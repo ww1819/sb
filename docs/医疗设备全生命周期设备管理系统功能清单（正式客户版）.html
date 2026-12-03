@@ -3,406 +3,450 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>医疗设备全生命周期管理系统 · 功能清单（正式客户版）</title>
+<title>医疗设备全生命周期管理系统功能清单（正式客户版）</title>
 <style>
-  :root {
-    --ink: #1a2332;
-    --muted: #5a6577;
-    --line: #d8dee8;
-    --band: #0b3d5c;
-    --accent: #c45c26;
-    --soft: #f4f7fa;
-    --ok: #1f6b4a;
-  }
+  /* Word 公文风格：白底黑字、宋体正文、黑体标题、表格细线 */
   * { box-sizing: border-box; }
   body {
     margin: 0;
-    font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif;
-    color: var(--ink);
-    background: #eef2f6;
-    line-height: 1.65;
-    font-size: 15px;
+    background: #c8c8c8;
+    color: #000;
+    font-family: "SimSun", "宋体", "NSimSun", "Times New Roman", serif;
+    font-size: 12pt;
+    line-height: 1.75;
   }
   .toolbar {
     position: sticky; top: 0; z-index: 20;
-    display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
-    padding: 10px 18px;
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    padding: 8px 16px;
+    background: #f3f3f3;
+    border-bottom: 1px solid #999;
+    font-family: "Microsoft YaHei", "SimSun", sans-serif;
+    font-size: 10.5pt;
+  }
+  .toolbar button {
+    font: inherit;
+    padding: 4px 12px;
+    cursor: pointer;
+    border: 1px solid #666;
     background: #fff;
-    border-bottom: 1px solid var(--line);
-    box-shadow: 0 1px 0 rgba(0,0,0,.04);
   }
-  .toolbar strong { color: var(--band); margin-right: 8px; }
-  .toolbar button, .toolbar a.btn {
-    appearance: none; border: 1px solid var(--line);
-    background: var(--soft); color: var(--ink);
-    padding: 7px 14px; border-radius: 6px; cursor: pointer;
-    font: inherit; text-decoration: none;
-  }
-  .toolbar button.primary { background: var(--band); color: #fff; border-color: var(--band); }
-  .hint { color: var(--muted); font-size: 13px; }
-  .page {
-    max-width: 920px;
-    margin: 24px auto 60px;
+  .toolbar .hint { color: #444; }
+  .sheet {
+    width: 210mm;
+    min-height: 297mm;
+    margin: 12mm auto;
+    padding: 25.4mm 31.7mm;
     background: #fff;
-    padding: 48px 56px;
-    box-shadow: 0 8px 28px rgba(26,35,50,.08);
+    box-shadow: 0 0 6px rgba(0,0,0,.25);
   }
-  .cover {
-    text-align: center;
-    padding: 28px 12px 36px;
-    border-bottom: 3px solid var(--band);
-    margin-bottom: 28px;
+  .cover { text-align: center; margin-bottom: 28pt; }
+  .cover .doc-type {
+    font-family: "SimHei", "黑体", "Microsoft YaHei", sans-serif;
+    font-size: 16pt;
+    letter-spacing: 4pt;
+    margin-bottom: 18pt;
   }
-  .cover .org { color: var(--muted); letter-spacing: .08em; font-size: 14px; }
   .cover h1 {
-    margin: 18px 0 8px;
-    font-size: 28px;
-    color: var(--band);
-    letter-spacing: .06em;
-    line-height: 1.35;
+    font-family: "SimHei", "黑体", "Microsoft YaHei", sans-serif;
+    font-size: 22pt;
+    font-weight: bold;
+    line-height: 1.5;
+    margin: 0 0 16pt;
+    letter-spacing: 2pt;
   }
-  .cover .sub { color: var(--accent); font-weight: 600; font-size: 16px; }
-  .cover .meta { margin-top: 22px; color: var(--muted); font-size: 13px; }
+  .cover .sub {
+    font-size: 14pt;
+    margin: 8pt 0;
+  }
+  .cover .meta {
+    margin-top: 24pt;
+    font-size: 12pt;
+    text-align: center;
+  }
+  .cover .meta p { margin: 4pt 0; }
   h2 {
-    margin: 36px 0 14px;
-    padding: 8px 12px;
-    background: var(--band);
-    color: #fff;
-    font-size: 18px;
-    letter-spacing: .04em;
+    font-family: "SimHei", "黑体", "Microsoft YaHei", sans-serif;
+    font-size: 14pt;
+    font-weight: bold;
+    margin: 18pt 0 10pt;
+    text-align: left;
+    page-break-after: avoid;
   }
   h3 {
-    margin: 22px 0 10px;
-    color: var(--band);
-    font-size: 16px;
-    border-left: 4px solid var(--accent);
-    padding-left: 10px;
+    font-family: "SimHei", "黑体", "Microsoft YaHei", sans-serif;
+    font-size: 12pt;
+    font-weight: bold;
+    margin: 14pt 0 8pt;
+    page-break-after: avoid;
   }
-  p { margin: 8px 0 12px; }
-  ul, ol { margin: 8px 0 14px; padding-left: 1.4em; }
-  li { margin: 4px 0; }
-  .lead {
-    background: var(--soft);
-    border: 1px solid var(--line);
-    padding: 14px 16px;
-    border-radius: 8px;
+  h4 {
+    font-family: "SimSun", "宋体", serif;
+    font-size: 12pt;
+    font-weight: bold;
+    margin: 10pt 0 6pt;
   }
-  .grid-2 {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
+  p {
+    margin: 0 0 8pt;
+    text-indent: 2em;
+    text-align: justify;
   }
-  .card {
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 14px 16px;
-    background: #fff;
+  p.noindent { text-indent: 0; }
+  ul, ol {
+    margin: 0 0 10pt;
+    padding-left: 0;
+    list-style: none;
   }
-  .card h4 {
-    margin: 0 0 8px;
-    color: var(--band);
-    font-size: 15px;
+  li {
+    margin: 0 0 4pt;
+    padding-left: 2em;
+    text-indent: 0;
+    position: relative;
   }
-  .tag {
-    display: inline-block;
-    font-size: 12px;
-    padding: 2px 8px;
-    border-radius: 999px;
-    background: #e8f3ee;
-    color: var(--ok);
-    margin-left: 6px;
-    vertical-align: middle;
+  ul li::before {
+    content: "（" counter(item) "）";
+    counter-increment: item;
+    position: absolute;
+    left: 0;
+    width: 2em;
   }
-  .tag.hot { background: #fdeee6; color: var(--accent); }
+  ul { counter-reset: item; }
+  ol.cn {
+    list-style: none;
+    counter-reset: cn;
+  }
+  ol.cn > li {
+    counter-increment: cn;
+    padding-left: 2em;
+  }
+  ol.cn > li::before {
+    content: counter(cn) "．";
+    position: absolute;
+    left: 0;
+  }
   table {
     width: 100%;
     border-collapse: collapse;
-    margin: 10px 0 18px;
-    font-size: 14px;
+    margin: 8pt 0 12pt;
+    font-size: 10.5pt;
+    table-layout: fixed;
   }
   th, td {
-    border: 1px solid var(--line);
-    padding: 9px 10px;
+    border: 1px solid #000;
+    padding: 6pt 8pt;
     vertical-align: top;
     text-align: left;
+    word-wrap: break-word;
   }
-  th { background: #e8eef4; color: var(--band); font-weight: 600; }
-  tr:nth-child(even) td { background: #fafbfc; }
-  .compare th:first-child, .compare td:first-child { width: 22%; }
-  .footnote {
-    margin-top: 40px;
-    padding-top: 16px;
-    border-top: 1px solid var(--line);
-    color: var(--muted);
-    font-size: 12px;
+  th {
+    font-family: "SimHei", "黑体", "Microsoft YaHei", sans-serif;
+    font-weight: bold;
+    text-align: center;
+    background: #fff;
   }
+  td.center { text-align: center; }
+  .sec-intro { text-indent: 2em; }
   .pagebreak { page-break-before: always; break-before: page; }
+  .footer-note {
+    margin-top: 24pt;
+    border-top: 1px solid #000;
+    padding-top: 8pt;
+    font-size: 10.5pt;
+    color: #333;
+  }
+  .footer-note p { text-indent: 0; margin: 2pt 0; }
   @media print {
     body { background: #fff; }
     .toolbar { display: none !important; }
-    .page {
-      margin: 0; padding: 12mm 14mm;
-      box-shadow: none; max-width: none;
+    .sheet {
+      width: auto;
+      min-height: auto;
+      margin: 0;
+      padding: 0;
+      box-shadow: none;
     }
-    h2 { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    a { color: inherit; text-decoration: none; }
   }
-  @media (max-width: 720px) {
-    .page { padding: 28px 18px; margin: 12px; }
-    .grid-2 { grid-template-columns: 1fr; }
+  @page {
+    size: A4;
+    margin: 25.4mm 31.7mm;
   }
 </style>
 </head>
 <body>
 
 <div class="toolbar">
-  <strong>导出提示</strong>
-  <button class="primary" type="button" onclick="window.print()">打印 / 另存 PDF</button>
-  <span class="hint">Word：用 Word 直接打开本 HTML →「另存为」.docx；PPT：复制各章节到幻灯片，或打印为 PDF 后插入演示稿。</span>
+  <button type="button" onclick="window.print()">打印 / 另存为 PDF</button>
+  <span class="hint">可用 Microsoft Word 直接打开本文件，再另存为 .docx；版式按 Word 公文习惯排版。</span>
 </div>
 
-<article class="page" id="doc">
+<div class="sheet" id="doc">
 
   <header class="cover">
-    <div class="org">医疗设备全生命周期管理系统</div>
-    <h1>功能清单与建设说明<br/>（正式客户版）</h1>
-    <div class="sub">面向临床科室 · 设备科 · 资产与运维管理</div>
-    <div class="meta">商务沟通资料 · 不含内部实现细节 · 版本日期：2026-12-03</div>
+    <div class="doc-type">正式资料</div>
+    <h1>医疗设备全生命周期管理系统<br/>功能清单</h1>
+    <div class="sub">（面向医院设备科管理人员）</div>
+    <div class="meta">
+      <p>文档用途：建设范围说明与功能介绍</p>
+      <p>编制日期：2026年12月3日</p>
+    </div>
   </header>
 
-  <h2>一、建设目标</h2>
-  <p class="lead">
-    本系统围绕医疗设备「采购论证 → 入库建档 → 在用运维 → 质控合规 → 调配共享 → 报废处置 → 效益分析」全链路，
-    为医院提供统一台账、可追溯履历、移动现场作业与管理决策支撑。界面与流程按<strong>临床护士站 / 设备科工程师 / 资产管理员</strong>真实作业习惯设计，
-    强调「查得清、改得准、现场办得快、事后说得清」。
-  </p>
+  <h2>一、编制说明</h2>
+  <p>本功能清单面向医院设备科（医学工程科）日常管理需要编制，用于说明系统建设范围与主要业务能力。表述侧重设备科在台账管理、运维保障、质控合规、资产盘点及与临床协同等方面的实际工作，不展开软件内部实现细节。</p>
+  <p>系统覆盖医疗设备从采购论证、验收入账、在用运维、保养巡检、计量质控、调配借用，到报废处置及效益分析的全过程管理，帮助设备科做到：账目清楚、过程可查、现场能办、迎检有据。</p>
 
-  <h2>二、相对同类产品的特色优势</h2>
-  <p>市面多数设备/资产管理系统能管「当前台账」，但对<strong>历史状态、区间履历、补录与纠错边界</strong>往往偏弱；移动端多为附属 App，与院内落地场景脱节。本系统在下列方面形成差异化能力：</p>
+  <h2>二、系统特色与比较优势</h2>
+  <p>设备科在选型时，除关注模块是否齐全外，更关心：台账能否管细、历史能否说清、现场能否少跑腿、上线后是否好用。对照市面常见设备或资产管理系统，本系统突出以下特点：</p>
 
-  <div class="grid-2">
-    <div class="card">
-      <h4>1. 台账「全量、可查、可审」<span class="tag hot">核心特色</span></h4>
-      <p>一台设备一档：基本信息、资产属性、位置归属、证照附件、维保与关联业务一站可查；字段覆盖满足三甲日常管理与迎检查阅，避免「Excel 多份账、口头对账」。</p>
-    </div>
-    <div class="card">
-      <h4>2. 历史履历优于「只看当前」<span class="tag hot">核心特色</span></h4>
-      <p>不只保存此刻科室/状态，还可按时间回顾<strong>设备在各阶段的归属、位置与关键信息变化</strong>；支持规范补录与纠错，满足审计、纠纷举证、交接清册与等级评审材料准备。</p>
-    </div>
-    <div class="card">
-      <h4>3. 移动端真正能落地<span class="tag hot">核心特色</span></h4>
-      <p>报修、盘点、巡检保养、现场查档等与 Web 同源数据；界面按现场场景精简，减少「回办公室再补录」。开发与实施团队具备医院项目落地经验，流程贴合医工与临床协同。</p>
-    </div>
-    <div class="card">
-      <h4>4. 使用习惯优先于「系统自嗨」</h4>
-      <p>列表可读、状态中文、关键信息「编码+名称」并陈；操作路径短、提示清楚。功能取舍以设备科日清日结、临床少填少错为先，而非堆砌华而不实模块。</p>
-    </div>
-  </div>
+  <h3>（一）台账信息完整，满足日常管理与迎检查阅</h3>
+  <p>一台设备建立一份电子档案，集中登记基本信息、资产属性、使用科室与存放位置、证照与技术资料、维保及关联业务摘要。设备科可在同一界面完成查询、核对与导出，减少多套 Excel、纸质档案与口头对账带来的差错。</p>
 
-  <h3>与常见同类方案对比（商务口径）</h3>
-  <table class="compare">
+  <h3>（二）历史履历可按时间段回溯，不止于“当前状态”</h3>
+  <p>不少同类系统以维护“当前科室、当前状态”为主，事后难以回答“某年某月这台设备归哪个科、放在哪里”。本系统支持按时间查阅设备在不同阶段的归属、位置等关键信息变化，便于科室交接、内部审计、纠纷说明及等级医院评审材料准备。对上线前或历史漏记情况，可按规定补录；对录入错误与真实业务变更加以区分处理，避免履历被随意覆盖。</p>
+
+  <h3>（三）移动端服务现场，贴合设备科与临床协同</h3>
+  <p>工程师巡场、临床报修、科室盘点等场景可通过移动端完成查档、报修、盘点及巡检保养登记，数据与电脑端一致，减少“现场记纸条、回办公室再补录”。界面按现场填写习惯精简，降低培训成本。</p>
+
+  <h3>（四）流程贴合医院设备管理工作习惯</h3>
+  <p>列表信息可读、状态以中文显示、科室与设备标识便于辨认；操作路径贴近设备科日清、派工、催办与资料归档习惯。建设与实施团队具备医院设备管理项目落地经验，沟通与配置更贴近科室实际节奏。</p>
+
+  <h3>（五）与常见方案对照（供设备科参阅）</h3>
+  <table>
     <thead>
       <tr>
-        <th>关注点</th>
-        <th>常见同类产品</th>
-        <th>本系统</th>
+        <th style="width:18%">关注事项</th>
+        <th style="width:41%">常见同类系统情况</th>
+        <th style="width:41%">本系统情况</th>
       </tr>
     </thead>
     <tbody>
       <tr>
-        <td>设备台账</td>
-        <td>能建档、能查当前信息；历史往往只有零散操作日志</td>
-        <td>台账要素齐全；业务与档案联动，查阅路径清晰</td>
+        <td class="center">设备台账</td>
+        <td>可建档、可查当前信息；附件与关联业务往往分散</td>
+        <td>台账要素较全，业务与档案可对照查阅</td>
       </tr>
       <tr>
-        <td>历史状态</td>
-        <td>多只能看到「现在在哪个科室 / 什么状态」</td>
-        <td>可按时间段回顾归属、位置等关键履历，支持规范补录</td>
+        <td class="center">历史状态</td>
+        <td>多只能查看“现在在哪个科、什么状态”</td>
+        <td>可按时间段回顾归属、位置等履历，支持规范补录</td>
       </tr>
       <tr>
-        <td>纠错与变更</td>
-        <td>直接改字段，事后难以区分「真变更」还是「录错改正」</td>
-        <td>变更与纠错边界清晰，履历可读、责任可界定</td>
+        <td class="center">信息修改</td>
+        <td>直接改字段，事后难区分录错改正还是真实变更</td>
+        <td>变更与纠错区分处理，便于界定责任、保留说明</td>
       </tr>
       <tr>
-        <td>移动端</td>
-        <td>功能缩水或与 PC 脱节，现场仍靠纸笔</td>
-        <td>临床报修、现场盘点查档等与管理端一致，适配医工巡场</td>
+        <td class="center">移动应用</td>
+        <td>功能偏少或与电脑端脱节，现场仍依赖纸笔</td>
+        <td>报修、盘点、查档等与管理端数据一致，便于巡场</td>
       </tr>
       <tr>
-        <td>落地经验</td>
-        <td>偏通用资产或纯软件交付</td>
-        <td>团队具备医院设备管理项目实施经验，懂临床与设备科协作节奏</td>
+        <td class="center">落地使用</td>
+        <td>偏通用资产或纯软件交付，院内磨合成本高</td>
+        <td>团队熟悉医院设备科与临床协作方式，便于落地</td>
       </tr>
       <tr>
-        <td>迎检与审计</td>
-        <td>材料靠临时拼凑导出</td>
-        <td>过程留痕、履历完整，便于快速调阅与举证</td>
+        <td class="center">迎检审计</td>
+        <td>材料多靠临时汇总导出</td>
+        <td>过程留痕、履历完整，便于快速调阅</td>
       </tr>
     </tbody>
   </table>
 
-  <h2 class="pagebreak">三、功能清单总览</h2>
-  <p>下列为正式交付能力概览（商务说明级）。具体菜单名称、启用范围可按院内组织与分期建设约定裁剪。</p>
+  <h2 class="pagebreak">三、功能介绍</h2>
+  <p class="sec-intro">本章按设备科日常工作条理说明系统主要功能。具体菜单名称与分期启用范围，可在项目实施阶段结合医院组织架构共同确定。</p>
 
-  <h3>3.1 设备台账与电子档案 <span class="tag hot">重点</span></h3>
+  <h3>（一）设备台账与电子档案</h3>
+  <p>台账是设备科工作的基础。系统为每台设备建立统一电子档案，便于全院一本账管理。</p>
+  <h4>1．建档与基本信息</h4>
   <ul>
-    <li>全院设备统一建档：名称、型号规格、厂商、序列号、资产编号、分类、价值与资金来源等</li>
-    <li>使用科室 / 院区 / 楼层房间等位置信息维护；责任归属清晰可查</li>
-    <li>设备状态（在用、维修、闲置、报废等）与业务单据联动更新</li>
-    <li>证照、说明书、合同与验收材料等附件集中归档，现场扫码可调阅摘要</li>
-    <li>配件、附属设备、培训与授权使用等信息可挂靠主设备查阅</li>
-    <li>多条件组合查询、列表导出，支撑日常台账核对与专项清查</li>
+    <li>登记设备名称、型号规格、生产厂家、出厂编号、资产编号、设备分类、购置日期、启用日期、原值与资金来源等常用信息；</li>
+    <li>维护使用科室、院区及楼层、房间等存放位置，明确责任归属；</li>
+    <li>记录设备当前业务状态（如在用、维修中、闲置、待报废、已报废等），并与相关业务单据联动更新，减少手工改状态遗漏。</li>
+  </ul>
+  <h4>2．资料与附属信息</h4>
+  <ul>
+    <li>集中归档注册证、说明书、合同、验收报告、培训记录等电子资料，方便科室查阅与迎检调取；</li>
+    <li>配件、附属设备、使用授权与培训情况可挂靠主设备查看，避免“主设备有账、附件无着落”；</li>
+    <li>支持按科室、分类、状态、关键字等条件组合查询，列表可导出，便于日常核对、专项清查和向院领导报送。</li>
+  </ul>
+  <h4>3．对设备科的实际帮助</h4>
+  <p class="noindent">新设备入账后信息一次录入、多方共用；工程师下科室可快速核对铭牌与系统是否一致；迎检时按设备调取档案与过程记录，缩短找材料时间。</p>
+
+  <h3>（二）历史履历与可追溯管理（重点能力）</h3>
+  <p>设备科经常需要说明：某台设备何时从 A 科转到 B 科、某段时间放在哪栋楼哪个房间、信息是真实变更还是当初录错。系统对此单独加强。</p>
+  <ul>
+    <li><strong>按时间段查阅履历：</strong>不只显示当前科室与位置，还可查看设备在不同时期的归属与存放情况，便于回答“当时是什么情况”；</li>
+    <li><strong>重要变更留有说明：</strong>调整关键信息时可保留原因与经办痕迹，便于交接签字与内部核查；</li>
+    <li><strong>历史补录：</strong>对系统上线前或漏记的区间，可按规定补录，补录确认后纳入正式履历，满足“旧账也要说得清”；</li>
+    <li><strong>区分纠错与真实变更：</strong>录入错误的改正与实际发生的科室/位置变更分开处理，避免履历被直接改掉、事后无法解释；</li>
+    <li><strong>与业务单据相互印证：</strong>调拨、借用、报废、维修等过程与台账履历对照，形成“台账 + 单据”双证据，便于审计与纠纷处理。</li>
+  </ul>
+  <p class="noindent">相对许多只能维护“当前台账页”的产品，本能力更贴近设备科对全程可追溯、可说明的管理要求。</p>
+
+  <h3>（三）采购论证与验收建档</h3>
+  <p>从科室提出需求到设备落地建档，过程资料集中管理，减少散落在个人电脑与纸质夹中的情况。</p>
+  <ul>
+    <li>支持科室需求申请与论证材料归集，采购关键节点可留痕备查；</li>
+    <li>到货验收、安装调试情况可登记，验收资料可归档；</li>
+    <li>验收通过后完善设备台账，降低重复录入与信息不一致；</li>
+    <li>便于设备科掌握“待论证—采购中—待验收—已入账”的整体进度。</li>
   </ul>
 
-  <h3>3.2 历史履历与可追溯管理 <span class="tag hot">重点</span></h3>
+  <h3>（四）库房与资产管理</h3>
+  <p>规范设备及配件在库、领用、转移与盘点环节，服务设备科与库房岗位协作。</p>
   <ul>
-    <li><strong>时间轴履历</strong>：查阅设备在不同时间段的归属科室、存放位置等关键信息，不只「当前一屏」</li>
-    <li><strong>变更可说明</strong>：重要信息调整保留原因与经办痕迹，便于科室交接与内部审计</li>
-    <li><strong>历史补录</strong>：对上线前或漏记区间支持规范补录，补录生效后纳入正式履历</li>
-    <li><strong>纠错与真变更区分</strong>：录错改正与实际业务变更分开处理，避免履历被「悄悄改掉」</li>
-    <li>与调拨、借用、报废、维修等业务相互印证，形成「台账 + 单据」双证据链</li>
+    <li>入库、出库及库存查询，与台账、科室领用衔接；</li>
+    <li>资产调拨、科室间转移可走申请与确认，过程可回查，台账归属同步更新；</li>
+    <li>盘点任务可按科室或范围下发，支持现场核对；差异登记与结果归档，便于账实核对；</li>
+    <li>报废鉴定、处置流程与台账退出联动，避免“实物已处理、账上仍在用”。</li>
   </ul>
 
-  <h3>3.3 采购论证与验收建档</h3>
+  <h3>（五）调配、借用与共享</h3>
+  <p>应对临床临时用机、科室间调剂及通用设备共享等常见场景。</p>
   <ul>
-    <li>科室需求申请、论证材料归集、采购过程节点留痕</li>
-    <li>到货验收、安装调试记录与资料归档</li>
-    <li>验收通过后形成 / 完善设备台账，减少二次录入</li>
+    <li>借用与归还登记，去向清楚；逾期可提醒催还，减少设备长期滞留难找；</li>
+    <li>跨科室调配申请与交接确认，责任交接有据；</li>
+    <li>共享使用登记，辅助统计大型或通用设备利用情况，为调配和购置论证提供参考。</li>
   </ul>
 
-  <h3>3.4 库房与资产管理</h3>
+  <h3>（六）维修与运维管理</h3>
+  <p>覆盖临床报修到完工回访的日常运维，方便设备科调度人员、掌握停机情况与费用线索。</p>
   <ul>
-    <li>入库、出库、库存查询；与台账、科室领用衔接</li>
-    <li>资产调拨、科室间转移；过程可审批、可回查</li>
-    <li>盘点任务下发、差异核对、结果归档；支持移动端现场盘点</li>
-    <li>报废鉴定、处置流程与台账退出联动</li>
+    <li>临床可通过电脑或移动端报修；设备科受理、派工、过程记录、完工确认与回访；</li>
+    <li>维修经过挂靠到具体设备，形成该机维修履历，便于再次故障时参考；</li>
+    <li>外修、厂商上门服务及主要配件更换情况可摘要留存；</li>
+    <li>维保合同与服务到期可提醒，减少漏保、漏续签；</li>
+    <li>便于统计报修量、响应与完工情况，支撑科内考核与向院里汇报。</li>
   </ul>
 
-  <h3>3.5 调配、借用与共享</h3>
+  <h3>（七）保养、巡检与计量质控</h3>
+  <p>将预防性维护与合规类工作从“靠记事本催”转为“有计划、有记录、有提醒”。</p>
   <ul>
-    <li>设备借用 / 归还登记，逾期可催办</li>
-    <li>跨科室调配申请与交接确认</li>
-    <li>共享设备使用登记，辅助提高大型 / 通用设备利用率</li>
+    <li>保养、巡检计划制定与任务执行登记，执行结果可归档；</li>
+    <li>计量器具相关信息、检定（校准）周期与证书要点可维护，到期前提醒；</li>
+    <li>质控相关记录归集，便于安全检查与专项督查时调阅；</li>
+    <li>临期、超期事项集中展示，方便设备科安排周计划与催办临床配合。</li>
   </ul>
 
-  <h3>3.6 维修与运维协同</h3>
+  <h3>（八）不良事件与安全管理</h3>
   <ul>
-    <li>临床多渠道报修；工单受理、派工、过程记录、完工回访</li>
-    <li>维修履历挂靠设备，便于下次故障参考</li>
-    <li>外修 / 厂商服务记录、配件更换摘要留存</li>
-    <li>维保合同与到期提醒，减少漏保</li>
+    <li>不良事件登记、跟踪办理与资料归档；</li>
+    <li>与设备档案关联，便于同类设备排查与安全分析；</li>
+    <li>过程留痕，便于向主管部门或院内安全管理部门说明处置情况。</li>
   </ul>
 
-  <h3>3.7 保养、巡检与质控计量</h3>
+  <h3>（九）统计查询与管理视图</h3>
   <ul>
-    <li>保养 / 巡检计划、任务执行与结果登记</li>
-    <li>计量器具台账、检定校准周期与证书信息</li>
-    <li>质控相关记录归集，支撑安全与合规检查</li>
-    <li>到期、超期事项统一提醒</li>
+    <li>按科室、分类、状态等查看设备分布与结构，掌握全院或本科室家底；</li>
+    <li>维修、保养、盘点等业务完成情况统计，辅助科内工作安排；</li>
+    <li>为大型设备效益分析、购置论证和调配决策提供数据基础（按权限开放）；</li>
+    <li>常用报表可导出，减少手工汇总。</li>
   </ul>
 
-  <h3>3.8 不良事件与安全管理</h3>
+  <h3>（十）移动端应用</h3>
+  <p>移动端面向设备科工程师巡场与临床科室快速办事，与电脑端共用同一套数据。</p>
   <ul>
-    <li>不良事件登记、跟踪与资料归档</li>
-    <li>与设备档案关联，便于同类风险排查</li>
+    <li>扫码查看设备档案摘要、当前状态及近期运维情况；</li>
+    <li>临床报修字段精简、提交方便，进度可跟踪，减少电话反复询问；</li>
+    <li>支持盘点、巡检、保养等现场登记，减少纸质表二次录入；</li>
+    <li>权限与岗位对应，临床与工程师所见范围可区分。</li>
   </ul>
 
-  <h3>3.9 效益分析与管理驾驶舱</h3>
+  <h3>（十一）提醒、权限与基础管理</h3>
   <ul>
-    <li>设备分布、状态结构、维修与保养完成情况等统计</li>
-    <li>为采购论证、调配决策、成本控制提供数据视图（按权限开放）</li>
+    <li>维保、计量、证照、合同等到期提醒，降低漏办风险；</li>
+    <li>按岗位授权：设备科管理人员、工程师、临床科室、库房、领导查阅等角色可区分；</li>
+    <li>组织机构、基础字典与常用参数维护；</li>
+    <li>关键操作留痕，满足院内审计与责任追溯需要。</li>
   </ul>
 
-  <h3>3.10 移动端能力 <span class="tag hot">重点</span></h3>
-  <ul>
-    <li>扫码查档：现场快速查看设备摘要、状态与近期运维信息</li>
-    <li>临床报修：少字段、快提交，进度可跟踪</li>
-    <li>盘点、巡检、保养等现场作业录入，减少纸质二次誊写</li>
-    <li>与管理端数据一致，避免「手机一套、电脑一套」</li>
-  </ul>
+  <h2 class="pagebreak">四、推荐服务器配置</h2>
+  <p>建议采用两台服务器：一台作为业务主机（同时运行应用、数据库与文件存储），一台作为前置机（负责接入与安全隔离）。该方案便于医院信息科运维，也适合设备科作为建设需求提出。</p>
 
-  <h3>3.11 提醒、权限与系统支撑</h3>
-  <ul>
-    <li>维保、计量、证照、合同等到期提醒</li>
-    <li>按角色授权（设备科、临床科室、库房、领导查阅等）</li>
-    <li>组织机构、字典与基础参数维护</li>
-    <li>关键操作留痕，满足内部审计需要</li>
-  </ul>
-
-  <h2 class="pagebreak">四、推荐部署与服务器配置</h2>
-  <p>建议采用「业务主机 1 台 + 前置机 1 台」精简拓扑：应用、数据库与文件服务同机部署于业务主机；前置机承担对外接入、反向代理与安全隔离。</p>
-
-  <h3>4.1 业务主机（应用 + 数据库 + 文件）</h3>
+  <h3>（一）业务主机（应用、数据库、文件）</h3>
   <table>
-    <thead><tr><th>项目</th><th>推荐配置</th><th>说明</th></tr></thead>
+    <thead>
+      <tr><th style="width:22%">项目</th><th style="width:38%">推荐配置</th><th style="width:40%">说明</th></tr>
+    </thead>
     <tbody>
-      <tr><td>用途</td><td>应用服务、业务库、附件文件存储</td><td>三合一，降低运维复杂度</td></tr>
-      <tr><td>CPU</td><td>16 核及以上</td><td>支撑日常并发与报表统计</td></tr>
+      <tr><td>用途</td><td>应用服务、业务数据库、附件文件</td><td>三合一部署，降低运维复杂度</td></tr>
+      <tr><td>CPU</td><td>16 核及以上</td><td>满足日常使用与统计查询</td></tr>
       <tr><td>内存</td><td>64 GB 及以上</td><td>应用与数据库同机预留余量</td></tr>
-      <tr><td>系统盘</td><td>SSD 480 GB 及以上</td><td>操作系统与程序</td></tr>
-      <tr><td>数据盘</td><td>SSD 1 TB 起步，可扩</td><td>库数据；建议定期备份至院内备份体系</td></tr>
-      <tr><td>文件盘</td><td>HDD/SSD 2 TB 起步，可扩</td><td>说明书、证书、现场照片等附件</td></tr>
-      <tr><td>网络</td><td>千兆网卡，双网口更佳</td><td>业务网与管理网可分离</td></tr>
-      <tr><td>操作系统</td><td>主流服务器 OS（国产可选）</td><td>按医院信创与等保要求选型</td></tr>
+      <tr><td>系统盘</td><td>固态硬盘 480 GB 及以上</td><td>操作系统与程序</td></tr>
+      <tr><td>数据盘</td><td>固态硬盘 1 TB 起，可扩展</td><td>业务数据；纳入医院备份体系</td></tr>
+      <tr><td>文件盘</td><td>2 TB 起，可扩展</td><td>说明书、证书、现场照片等</td></tr>
+      <tr><td>网络</td><td>千兆网卡，建议双网口</td><td>业务网与管理网可分离</td></tr>
+      <tr><td>操作系统</td><td>主流服务器操作系统（可选国产）</td><td>按医院信创与等级保护要求确定</td></tr>
     </tbody>
   </table>
 
-  <h3>4.2 前置机</h3>
+  <h3>（二）前置机</h3>
   <table>
-    <thead><tr><th>项目</th><th>推荐配置</th><th>说明</th></tr></thead>
+    <thead>
+      <tr><th style="width:22%">项目</th><th style="width:38%">推荐配置</th><th style="width:40%">说明</th></tr>
+    </thead>
     <tbody>
-      <tr><td>用途</td><td>反向代理、证书终结、访问控制、与外网/专网隔离</td><td>业务主机不直接暴露</td></tr>
-      <tr><td>CPU</td><td>8 核及以上</td><td></td></tr>
-      <tr><td>内存</td><td>16–32 GB</td><td></td></tr>
-      <tr><td>磁盘</td><td>SSD 240 GB 及以上</td><td></td></tr>
+      <tr><td>用途</td><td>访问接入、证书与访问控制、网络隔离</td><td>业务主机不直接对用户网段暴露</td></tr>
+      <tr><td>CPU</td><td>8 核及以上</td><td>—</td></tr>
+      <tr><td>内存</td><td>16 GB～32 GB</td><td>—</td></tr>
+      <tr><td>磁盘</td><td>固态硬盘 240 GB 及以上</td><td>—</td></tr>
       <tr><td>网络</td><td>千兆，双网口</td><td>一侧接用户访问区，一侧接业务区</td></tr>
     </tbody>
   </table>
-  <p class="hint">以上为中等规模医院起步建议；设备体量更大、影像附件更多或需要高可用时，可升级为库表分离、文件独立存储或双机方案（另案评估）。</p>
+  <p>以上为中等规模医院起步建议。设备数量很大、附件很多或需要高可用时，可由医院信息科与建设方另行评估扩容或双机方案。</p>
 
-  <h2>五、对外接口清单（对接概览）</h2>
-  <p>接口以「业务能力对接」列出，具体字段与联调方案在实施阶段按院方现有系统约定，不在此展开技术细节。</p>
+  <h2>五、与院内其他系统的接口（概览）</h2>
+  <p>下列为常见对接方向，供设备科与信息科共同评估。具体对接内容与联调安排在实施阶段确定，本文不列技术报文。</p>
   <table>
     <thead>
-      <tr><th>类别</th><th>对接对象（典型）</th><th>主要内容</th></tr>
+      <tr>
+        <th style="width:18%">类别</th>
+        <th style="width:32%">对接对象（常见）</th>
+        <th style="width:50%">主要内容</th>
+      </tr>
     </thead>
     <tbody>
-      <tr><td>身份与组织</td><td>统一身份认证 / 人事组织</td><td>用户登录、科室人员主数据同步（可选）</td></tr>
-      <tr><td>临床业务</td><td>HIS</td><td>科室字典、（可选）相关业务触发或查询协同</td></tr>
-      <tr><td>影像 / 检验</td><td>PACS / LIS 等</td><td>大型设备使用量或检查量类数据对接（按需）</td></tr>
-      <tr><td>财务资产</td><td>财务 / 固定资产系统</td><td>资产卡片、原值折旧等口径协同（按需）</td></tr>
-      <tr><td>消息通知</td><td>短信 / 企微 / 钉钉 / 院内消息</td><td>报修、到期、待办提醒推送（按需）</td></tr>
-      <tr><td>移动与门户</td><td>医院 App / 统一门户</td><td>单点登录、待办入口集成（按需）</td></tr>
-      <tr><td>本系统开放能力</td><td>院内其他系统</td><td>设备档案查询、报修状态查询、主数据只读共享等（按授权）</td></tr>
+      <tr><td class="center">身份与组织</td><td>统一身份认证、人事组织</td><td>登录认证；科室与人员信息同步（可选）</td></tr>
+      <tr><td class="center">临床业务</td><td>医院信息系统（HIS）</td><td>科室字典等基础信息协同（按需）</td></tr>
+      <tr><td class="center">医技系统</td><td>PACS、LIS 等</td><td>大型设备工作量类数据对接（按需）</td></tr>
+      <tr><td class="center">财务资产</td><td>财务或固定资产系统</td><td>资产价值、折旧等口径协同（按需）</td></tr>
+      <tr><td class="center">消息通知</td><td>短信、企业微信、钉钉、院内消息</td><td>报修、到期、待办提醒（按需）</td></tr>
+      <tr><td class="center">门户集成</td><td>医院 App、统一门户</td><td>单点登录、待办入口（按需）</td></tr>
+      <tr><td class="center">开放查询</td><td>院内其他业务系统</td><td>在授权范围内提供设备档案、报修进度等查询</td></tr>
     </tbody>
   </table>
 
-  <h2>六、适用角色与价值</h2>
+  <h2>六、主要使用人员及作用</h2>
   <table>
-    <thead><tr><th>角色</th><th>主要价值</th></tr></thead>
+    <thead>
+      <tr><th style="width:28%">使用人员</th><th style="width:72%">主要作用</th></tr>
+    </thead>
     <tbody>
-      <tr><td>临床科室</td><td>报修省事、进度可见；本科设备家底清楚</td></tr>
-      <tr><td>设备科 / 医工</td><td>台账与履历完整；现场作业移动化；运维可调度</td></tr>
-      <tr><td>资产 / 库房</td><td>进出调拨盘点规范；账实易核对</td></tr>
-      <tr><td>质控 / 计量相关岗位</td><td>周期事项不漏；证书与记录可查</td></tr>
-      <tr><td>院领导 / 职能科室</td><td>家底、风险与效益有数，决策有据</td></tr>
+      <tr><td>设备科管理人员</td><td>全院台账与履历管理，运维调度，盘点报废，迎检材料调阅，统计分析</td></tr>
+      <tr><td>医学工程 / 维修人员</td><td>接单维修、现场查档、保养巡检执行、移动端作业</td></tr>
+      <tr><td>临床科室设备管理员</td><td>本科设备查询、报修、配合盘点与借用归还</td></tr>
+      <tr><td>库房 / 资产相关岗位</td><td>出入库、调拨、盘点差异处理</td></tr>
+      <tr><td>计量 / 质控相关岗位</td><td>周期计划、证书与记录维护、超期催办</td></tr>
+      <tr><td>院领导及职能科室</td><td>按权限查阅家底、风险与效益相关汇总</td></tr>
     </tbody>
   </table>
 
-  <h2>七、配套说明</h2>
-  <ol>
-    <li>本清单用于建设范围与商务沟通，不替代详细实施方案与培训手册。</li>
-    <li>为保护双方知识产权与系统安全，本文不包含内部数据结构、接口报文与实现逻辑。</li>
-    <li>分期上线、模块裁剪、历史数据迁移与接口联调工作量，在项目启动后共同确认。</li>
-    <li>服务器可由院方提供，也可由双方按等保与运维规范联合确认最终规格。</li>
+  <h2>七、其他说明</h2>
+  <ol class="cn">
+    <li>本清单用于建设范围沟通与功能介绍，不替代详细实施方案、操作手册与培训安排。</li>
+    <li>为保护双方权益与系统安全，本文不包含内部数据结构、接口报文及程序实现说明。</li>
+    <li>模块启用范围、历史数据整理迁移、接口联调等工作量，在项目启动后由设备科、信息科与建设方共同确认。</li>
+    <li>服务器可由医院提供，最终规格结合信息科机房条件、等级保护及备份要求确定。</li>
   </ol>
 
-  <div class="footnote">
-    文档性质：正式客户商务资料 · 医疗设备全生命周期管理系统功能清单<br/>
-    建议保存方式：浏览器打开本页 →「打印」另存 PDF；或使用 Microsoft Word 打开本 HTML 后另存为 .docx。
+  <div class="footer-note">
+    <p>文档名称：医疗设备全生命周期管理系统功能清单（正式客户版）</p>
+    <p>阅读对象：医院设备科（医学工程科）管理人员</p>
+    <p>保存建议：本页可用 Word 打开后另存为 .docx，或通过浏览器打印为 PDF。</p>
   </div>
-</article>
+
+</div>
 
 </body>
 </html>
