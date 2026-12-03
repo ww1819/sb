@@ -18,6 +18,7 @@
         <text class="desc">
           {{ r.plan_code || '—' }}
           <text v-if="r.title"> · {{ r.title }}</text>
+          <text v-if="r.estimated_amount != null"> · 预算 {{ r.estimated_amount }}</text>
           <text v-if="r.applicant_name"> · {{ r.applicant_name }}</text>
         </text>
       </view>
@@ -135,7 +136,7 @@ async function removeRow(r: Record<string, unknown>) {
 
 .page {
   min-height: 100vh;
-  padding: 24rpx;
+  padding: 24rpx 24rpx calc(48rpx + env(safe-area-inset-bottom));
   background: $meis-page-bg;
   box-sizing: border-box;
 }

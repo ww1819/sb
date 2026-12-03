@@ -66,6 +66,19 @@ const ZH: Record<string, Record<string, string>> = {
     kingdee: '金蝶',
     other: '其他系统',
   },
+  warranty_coverage_type: {
+    full: '全保',
+    labor: '仅人工',
+    parts: '仅配件',
+    onsite: '上门服务',
+    other: '其他',
+  },
+  accessory_status: {
+    in_use: '在用',
+    missing: '缺失',
+    damaged: '损坏',
+    scrapped: '报废',
+  },
   approval_status: {
     draft: '未提交',
     pending: '审批中',

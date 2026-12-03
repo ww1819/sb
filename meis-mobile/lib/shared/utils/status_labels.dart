@@ -135,6 +135,19 @@ const Map<String, Map<String, String>> _zhCatalog = {
     'maintain': '维保授权',
     'operate_maintain': '操作+维护',
   },
+  'warranty_coverage_type': {
+    'full': '全保',
+    'labor': '仅人工',
+    'parts': '仅配件',
+    'onsite': '上门服务',
+    'other': '其他',
+  },
+  'accessory_status': {
+    'in_use': '在用',
+    'missing': '缺失',
+    'damaged': '损坏',
+    'scrapped': '报废',
+  },
   'udi_change_reason': {
     'update': '更新',
     'correct': '纠错',

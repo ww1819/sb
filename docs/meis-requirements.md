@@ -2724,6 +2724,9 @@ standby_current_min_ma DECIMAL(10,2)  -- 待机电流下限(mA)
 | 2.246 | 2026-12-03 | — | SYS-B-02 大波续挂：通用 page/list/export、计量/巡检/保养/PM、动力、合同验收、用户 |
 | 2.247 | 2026-12-03 | — | SYS-B-02 due/审批/预算；UNMANNED 二期免审开关+授权名单 |
 | 2.248 | 2026-12-03 | — | PUR-FRONT-01：招标前阶段单据+生命周期投影+菜单 |
+| 2.266 | 2026-12-03 | — | AST-UI-LAYOUT-01 移动端：报修/招标前/盘点页分区与双列收口 |
+| 2.265 | 2026-12-03 | — | AST-UI-LAYOUT-01：字段/Sheet 增多后列表收窄与表单双列布局 |
+| 2.264 | 2026-12-03 | — | AST-FIELD-ENRICH-01：既有功能字段充实第一波（迁库/写路径/schema/字典/多端） |
 | 2.263 | 2026-12-03 | — | 基线复核：断链/CRUD 缺口修补（处置盘亏口径、软删写、证照培训 upsert、字典分型） |
 | 2.262 | 2026-12-03 | — | AST-YK-01：盘亏不写台账；财务处置登记 Web+改状态；字典/菜单 |
 | 2.261 | 2026-12-03 | — | AST-14：综合查询详情复用 DeviceLedgerForm 查看态；Lifecycle readonly |
@@ -3165,6 +3168,7 @@ standby_current_min_ma DECIMAL(10,2)  -- 待机电流下限(mA)
 | BACKLOG-AST-ARCH-02 | 资产 | 档案列表分页、卡片视图、缩略图、上传自动命名、Word→PDF 预览 | [AST-ARCH-02](#ast-arch-02-档案预览合同批量与排序体验定稿2026-10-15) P2 | P2 | AST-ARCH-02 已落 P0/P1 | 可排期 |
 | BACKLOG-AST-DEMO-ARCH-01 | 资产 | 演示种子扩设备档案/图片样例行 | AST-DEMO-01 衍生 | P2 | 可选 | 可排期 |
 | BACKLOG-AST-YK-01 | 资产 | 盘点盘亏口径 + 财务处置后登记 | [AST-YK-01](#ast-yk-01-盘点盘亏与财务处置登记2026-12-03)；[AST-SNJ-01](#ast-snj-01-神农架设备管理对照后续池定稿2026-10-15) | P0 | 不做盈亏单/盘盈；external 登记+改状态 | 已完成 |
+| BACKLOG-AST-FIELD-ENRICH-02 | 资产/采购/运维 | 字段充实第二波：合同付款凭证附件结构化、验收安装环境、计量温湿度、不良事件随访联系人等 | AST-FIELD-ENRICH-01 / v2.264 | P2 | 第一波 TOP12 已落地 | 未开始 |
 | BACKLOG-AST-KD-01 | 资产/集成 | 金蝶/外部资产单向抓取或回写契约 | SNJ；DISP-FIN；与 `BACKLOG-AST-FIN-SYNC-01`/Q-01 协同 | P0 | 冲突策略未定；建档同步优先于处置回写 | 可排期 |
 | BACKLOG-AST-BEN-01 | 效益 | 效益对照→审核→设备效益报表最小闭环 | [AST-SNJ-01](#ast-snj-01-神农架设备管理对照后续池定稿2026-10-15)；ANA-* | P0 | 现有多为 sync/占位 | 可排期 |
 | BACKLOG-AST-RFID-01 | 资产/电流 | RFID EPC 字段+定位大屏（与 Power 边界） | [AST-SNJ-01](#ast-snj-01-神农架设备管理对照后续池定稿2026-10-15) | P1 | 按现场是否用定位选型 | 可排期 |
@@ -4648,7 +4652,7 @@ powershell -File scripts/bs/ensure-tenant-tables.ps1
 | `lot_no` | `VARCHAR(64)` | 生产批号 |
 | `energy_class` | `VARCHAR(20)` | 能效等级 |
 
-#### `device_accessory`（设备附属低值品，AST-BASELINE-01）
+#### `device_accessory`（设备附属低值品，AST-BASELINE-01 / AST-FIELD-ENRICH-01）
 
 | 字段名 | 类型 | 中文注释 |
 |---|---|---|
@@ -4657,12 +4661,15 @@ powershell -File scripts/bs/ensure-tenant-tables.ps1
 | `device_name` | `VARCHAR(200)` | 设备名称冗余 |
 | `accessory_name` | `VARCHAR(200)` | 附属品名称 |
 | `accessory_code` | `VARCHAR(50)` | 附属品编码 |
+| `specification` | `VARCHAR(200)` | 规格型号 |
+| `serial_number` | `VARCHAR(100)` | 序列号 |
+| `status` | `VARCHAR(20)` | 状态 in_use/missing/damaged/scrapped |
 | `quantity` | `INTEGER` | 数量 |
 | `unit_price` | `DECIMAL` | 单价 |
 | `purchase_date` | `DATE` | 采购日期 |
 | `remark` | `TEXT` | 备注 |
 
-#### `external_asset_disposition`（外部/财务处置，AST-T-DISP-01）
+#### `external_asset_disposition`（外部/财务处置，AST-T-DISP-01 / AST-FIELD-ENRICH-01）
 
 | 字段名 | 类型 | 中文注释 |
 |---|---|---|
@@ -4673,6 +4680,11 @@ powershell -File scripts/bs/ensure-tenant-tables.ps1
 | `external_ref` | `VARCHAR(100)` | 外部单号 |
 | `disposition_type` | `VARCHAR(40)` | 处置类型码 |
 | `disposition_type_label` | `VARCHAR(80)` | 处置类型中文 |
+| `scrap_id` | `UUID` | 关联报废单 |
+| `scrap_no` | `VARCHAR(30)` | 报废单号冗余 |
+| `dept_id` | `UUID` | 使用科室快照 |
+| `dept_name` | `VARCHAR(100)` | 科室名称快照 |
+| `voucher_url` | `VARCHAR(500)` | 财务凭证附件 URL |
 | `amount` | `DECIMAL` | 金额 |
 | `occurred_at` | `TIMESTAMPTZ` | 发生时间 |
 | `sync_status` | `VARCHAR(20)` | 同步状态 |
@@ -4800,12 +4812,13 @@ powershell -File scripts/bs/ensure-tenant-tables.ps1
 | `license_no` | `VARCHAR(100)` | 证照编号 |
 | `issue_date` | `DATE` | 发证日期 |
 | `expiry_date` | `DATE` | 有效期至 |
+| `next_inspect_date` | `DATE` | 下次检定/检验日期（可与有效期不同） |
 | `issuer_name` | `VARCHAR(200)` | 发证机关 |
 | `file_url` | `VARCHAR(500)` | 附件地址 |
 | `file_name` | `VARCHAR(200)` | 附件文件名 |
 | `remark` | `TEXT` | 备注 |
 
-#### `device_training_auth`（培训授权，AST-GAP O-03）
+#### `device_training_auth`（培训授权，AST-GAP O-03 / AST-FIELD-ENRICH-01）
 
 | 字段名 | 类型 | 中文注释 |
 |---|---|---|
@@ -4819,6 +4832,9 @@ powershell -File scripts/bs/ensure-tenant-tables.ps1
 | `trained_at` | `DATE` | 培训/取证日期 |
 | `expiry_date` | `DATE` | 授权有效期至 |
 | `auth_scope` | `VARCHAR(100)` | 授权范围 |
+| `trainer_name` | `VARCHAR(100)` | 培训机构/讲师 |
+| `file_url` | `VARCHAR(500)` | 证书扫描件地址 |
+| `file_name` | `VARCHAR(200)` | 证书扫描件文件名 |
 | `remark` | `TEXT` | 备注 |
 
 #### `device_archive_file`（设备档案附件，AST-GAP O-04 / AST-ARCH-01）
@@ -5113,7 +5129,7 @@ powershell -File scripts/bs/ensure-tenant-tables.ps1
 | `sort_order` | `INTEGER` | 排序号 |
 | `is_active` | `BOOLEAN` | 是否启用 |
 
-#### `device_warranty`（设备维保信息头，AST-WRN-02）
+#### `device_warranty`（设备维保信息头，AST-WRN-02 / AST-FIELD-ENRICH-01）
 
 | 字段名 | 类型 | 中文注释 |
 |---|---|---|
@@ -5123,6 +5139,9 @@ powershell -File scripts/bs/ensure-tenant-tables.ps1
 | `end_date` | `DATE` | 维保结束日期 |
 | `total_amount` | `DECIMAL(15,2)` | 维保总价 |
 | `coverage_content` | `TEXT` | 维保内容 |
+| `coverage_type` | `VARCHAR(20)` | 维保范围 full/labor/parts/onsite/other |
+| `contact_person` | `VARCHAR(100)` | 维保联系人 |
+| `contact_phone` | `VARCHAR(50)` | 维保服务电话 |
 | `contract_id` | `UUID` | 维保合同预留 |
 | `contract_code` | `VARCHAR(50)` | 合同编码冗余预留 |
 | `remark` | `TEXT` | 备注 |
@@ -8754,4 +8773,101 @@ AST-SD-01 / W5-01 / W6-01 / W01 / T-OWN-01 / CH-01 / DUP-01~03。
 
 **基线结论**：资产主路径表/接口/对象 CRUD 与 AST-BASELINE-01 对齐度提升；AST-YK 盘亏展示与财务核销口径一致；软删写过滤与专用删除入口已收口。重启 meis-tenant 以应用字典分型。
 
-继续
+###### AST-FIELD-ENRICH-01 既有功能字段充实第一波（2026-12-03·继续 / v2.264）
+
+> 用户要求：检查现有功能并按经验补字段，使业务记录更完整详实。本波取高频薄弱点 TOP12，不新开业务能力。
+
+**审查结论（合理可落地）**
+
+| 对象 | 补强字段 | 理由 |
+|------|----------|------|
+| `device_scrap` | 原值/净值/科室快照、评估日期 | 报废审批与财务核销常需账面与归属留痕 |
+| `device_license` | `next_inspect_date` | 检定周期与证照有效期常分离 |
+| `device_training_auth` | 讲师、证书附件 | 授权举证与复训依据 |
+| `device_warranty` | 联系人/电话、`coverage_type`、途径列 | 报修对接与范围口径 |
+| `inventory_check_item` | `serial_number` 快照 | 盘点对账与串号核对 |
+| `external_asset_disposition` | 报废关联、科室快照、凭证附件 | 盘亏/报废财务闭环 |
+| `repair_workorder` | `contact_phone` | 报修回访联系 |
+| `shared_device_loan` | 申请人/科室名称快照（W.5/W.6） | 列表与历史可读，不依赖 JOIN |
+| `purchase_front_stage` | `estimated_amount` | 论证/会议预算金额 |
+| `device_accessory` | 规格/序列号/`status` | 附属品盘点与缺失追踪 |
+
+**落地**
+
+- 迁库：`R__columns_biz` 追加列；`R__data_fix` 字典 `warranty_coverage_type` / `accessory_status`
+- 写路径：报废/证照/培训/维保/盘点/财务处置/借调/招标前/附属品/报修联系电话
+- 前端：`businessSchemas` + 招标前 Web/MP/App 表单；Web/MP/App 静态 catalog 同步新字典
+- 变更快照：附录 T.5 + `SNAPSHOT_FIELDS` 同步扩展字段
+
+**第二波（记 BACKLOG，不挡本轮）**
+
+- 合同付款凭证附件结构化、验收安装环境明细、计量执行环境温湿度、不良事件随访联系人等 → `BACKLOG-AST-FIELD-ENRICH-02`
+
+重启 meis-tenant 以应用新列与字典。
+
+###### AST-FIELD-ENRICH-01 前端齐套复核（2026-12-03·继续 / v2.264）
+
+> 用户问：Web/移动端是否都已补齐？编辑填写修改查看是否完整？
+
+**结论：原先未齐；本轮已补主要缺口。**
+
+| 对象 | Web | MP/App | 说明 |
+|------|-----|--------|------|
+| 报废/维保/财务处置/借调（schema 驱动 Crud） | 已齐（列表/新建/编辑/查看走 schema） | 无对等写入口（本就不在移动端） | 姓名科室快照服务端写；借调移动端原有表单不需手填快照 |
+| 招标前 `estimated_amount` | 已齐 | 已齐（列表/表单） | 三端同批 |
+| 证照/培训/附属品（台账 Sheet 硬编码） | **本轮补齐**列表+弹窗编辑 | 无写入口（仅 Web/台账） | 此前只改了 schema，Sheet 表单漏字段 |
+| 报修 `contact_phone` | schema 已有 | **本轮补齐**填报+详情查看 | 共有能力须同批（MOB-SYNC-01） |
+| 盘点明细 `serial_number` | schema 明细列已有 | **本轮补齐**明细展示 | 移动端只读展示即可 |
+
+**仍不在本波范围**
+
+- 证照/培训/附属品/维保/报废/财务处置：**不做**移动端新建编辑（后台主数据能力）
+- 第二波字段见 `BACKLOG-AST-FIELD-ENRICH-02`
+
+
+###### AST-UI-LAYOUT-01 字段/Sheet 增多后的布局收口（2026-12-03·继续 / v2.265）
+
+> 用户要求：字段与 Sheet 增多后优化布局，避免错乱，保持顺畅美观。
+
+**原则**
+
+1. **列表只留关键列**：途径/附件 URL/长文本等退回表单；列表列给稳定宽度，次要信息靠查看态
+2. **表单双列栅格**：报废/维保/财务处置/证照/培训等 `formGroupColumns: 2`；textarea `span: 24` 通栏
+3. **Sheet 表横向滚动**：`device-child-panel__table-wrap`，操作列 `fixed=right`；弹窗 `lg` + 双列表单
+4. **台账内容区**：Sheet 表格允许横向滚动，不裁切列
+
+**落地范围**
+
+| 面 | 处理 |
+|----|------|
+| 台账 Sheet：证照/培训/附属品 | 表精简列 + 双列弹窗；共享 `device-child-panel.css` |
+| Crud 列表 schema | 报废/维保/财务处置/证照/培训/附属品列收窄 |
+| pageRegistry | 上述页 `formDrawerSize` + `formGroupColumns` |
+| 招标前阶段页 | 工具条与表格自适应 |
+
+不扩大到全站无关模块；后续若再加字段，优先遵循本原则。
+
+###### AST-UI-LAYOUT-01 移动端收口（2026-12-03·继续 / v2.266）
+
+> 用户要求：移动端页面布局一并修正优化（对齐 Web 布局原则）。
+
+**原则（MP / App）**
+
+1. **短字段并排**：紧急程度/故障类型等同级下拉并排，减少纵向堆叠
+2. **分区卡片**：基本信息 vs 说明附件；金额行内展示并带单位
+3. **列表信息分层**：标题/编码分行；序列号等用轻量标签，勿挤成一行长文
+4. **安全区**：底部留 `safe-area`，避免按钮贴底
+
+**落地**
+
+| 端 | 页 | 处理 |
+|----|----|------|
+| MP | 报修填报 | 紧急+类型双列；字段间距与安全区 |
+| MP | 报修详情 | 联系电话突出；途径一行压缩 |
+| MP | 招标前表单/列表 | 分区；预算金额行内+「元」 |
+| MP | 盘点明细 | 编码分行 + SN 标签 |
+| App | 报修表单 | 分区标签；紧急/类型并排；电话 denser |
+| App | 招标前表单 | 基本信息/说明分区；金额 suffix「元」 |
+| App | 盘点明细 | 名称突出 + SN chip |
+
+仍不扩到未因 ENRICH 变挤的无关页面。

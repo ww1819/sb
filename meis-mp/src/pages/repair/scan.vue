@@ -38,27 +38,39 @@
 
     <view class="section">
       <text class="section-title">故障信息</text>
-      <view class="field">
-        <text class="label">紧急程度</text>
-        <picker
-          :disabled="readonly"
-          :range="urgencyLabels"
-          :value="urgencyIndex"
-          @change="onUrgencyChange"
-        >
-          <view class="picker">{{ urgencyLabels[urgencyIndex] }}</view>
-        </picker>
+      <view class="field-row">
+        <view class="field field--half">
+          <text class="label">紧急程度</text>
+          <picker
+            :disabled="readonly"
+            :range="urgencyLabels"
+            :value="urgencyIndex"
+            @change="onUrgencyChange"
+          >
+            <view class="picker">{{ urgencyLabels[urgencyIndex] }}</view>
+          </picker>
+        </view>
+        <view class="field field--half">
+          <text class="label">故障类型</text>
+          <picker
+            :disabled="readonly || !faultTypes.length"
+            :range="faultTypeLabels"
+            :value="faultTypeIndex"
+            @change="onFaultTypeChange"
+          >
+            <view class="picker">{{ faultTypeLabels[faultTypeIndex] || '可选' }}</view>
+          </picker>
+        </view>
       </view>
       <view class="field">
-        <text class="label">故障类型</text>
-        <picker
-          :disabled="readonly || !faultTypes.length"
-          :range="faultTypeLabels"
-          :value="faultTypeIndex"
-          @change="onFaultTypeChange"
-        >
-          <view class="picker">{{ faultTypeLabels[faultTypeIndex] || '请选择（可选）' }}</view>
-        </picker>
+        <text class="label">联系电话</text>
+        <input
+          v-model="contactPhone"
+          class="input"
+          type="number"
+          :disabled="readonly"
+          placeholder="便于回访（可选）"
+        />
       </view>
       <view class="field">
         <text class="label">故障描述</text>
@@ -80,14 +92,16 @@
           maxlength="200"
         />
       </view>
-      <view class="field">
+      <view class="field field--last">
         <text class="label">故障图片（最多 3 张）</text>
         <view class="photos">
           <view v-for="(u, i) in photos" :key="u + i" class="thumb-wrap">
             <image :src="u" class="thumb" mode="aspectFill" @click="preview(i)" />
             <text v-if="!readonly" class="thumb-del" @click.stop="photos.splice(i, 1)">×</text>
           </view>
-          <button v-if="!readonly && photos.length < 3" size="mini" @click="addPhoto">拍照/相册</button>
+          <button v-if="!readonly && photos.length < 3" size="mini" class="photo-add" @click="addPhoto">
+            拍照/相册
+          </button>
         </view>
       </view>
     </view>
@@ -128,6 +142,7 @@ const deviceCode = ref('')
 const device = ref<DeviceInfo | null>(null)
 const candidates = ref<DeviceInfo[]>([])
 const faultDescription = ref('')
+const contactPhone = ref('')
 const remark = ref('')
 const photos = ref<string[]>([])
 const workorderId = ref<string | null>(null)
@@ -190,6 +205,7 @@ async function loadWorkorder(id: string) {
     readonly.value = st !== 'draft'
     deviceCode.value = String(m.device_code || '')
     faultDescription.value = String(m.fault_description || '')
+    contactPhone.value = String(m.contact_phone || '')
     remark.value = String(m.remark || '')
     const urg = String(m.urgency_level || 'normal')
     urgencyIndex.value = Math.max(0, urgencyOptions.findIndex((o) => o.value === urg))
@@ -298,6 +314,7 @@ function buildBody() {
     report_method: 'miniprogram',
     client: 'mp',
     fault_description: faultDescription.value.trim(),
+    contact_phone: contactPhone.value.trim() || null,
     urgency_level: urgencyOptions[urgencyIndex.value].value,
     fault_type_id: ft?.id ?? null,
     remark: remark.value.trim() || null,
@@ -372,7 +389,7 @@ onLoad(async (query) => {
 @import '../../uni.scss';
 
 .repair-page {
-  padding: 24rpx 24rpx 60rpx;
+  padding: 24rpx 24rpx calc(48rpx + env(safe-area-inset-bottom));
   background: $meis-page-bg;
   min-height: 100vh;
   box-sizing: border-box;
@@ -380,7 +397,7 @@ onLoad(async (query) => {
 .section {
   background: #fff;
   border-radius: $meis-radius-lg;
-  padding: 28rpx 24rpx;
+  padding: 24rpx 24rpx 8rpx;
   margin-bottom: 20rpx;
   border: 1px solid $meis-border;
 }
@@ -389,22 +406,33 @@ onLoad(async (query) => {
   font-size: 28rpx;
   font-weight: 600;
   color: $meis-text;
-  margin-bottom: 20rpx;
+  margin-bottom: 16rpx;
 }
 .row-actions {
   display: flex;
   gap: 16rpx;
-  margin-bottom: 20rpx;
+  margin-bottom: 16rpx;
 }
 .btn {
   margin: 0;
 }
+.field-row {
+  display: flex;
+  gap: 16rpx;
+}
 .field {
+  margin-bottom: 16rpx;
+  min-width: 0;
+}
+.field--half {
+  flex: 1;
+}
+.field--last {
   margin-bottom: 20rpx;
 }
 .label {
   display: block;
-  margin-bottom: 10rpx;
+  margin-bottom: 8rpx;
   font-size: 24rpx;
   color: $meis-text-secondary;
 }
@@ -415,16 +443,16 @@ onLoad(async (query) => {
   box-sizing: border-box;
   background: $meis-page-bg;
   border-radius: $meis-radius;
-  padding: 20rpx 24rpx;
+  padding: 18rpx 20rpx;
   font-size: 28rpx;
   color: $meis-text;
 }
 .textarea {
-  min-height: 180rpx;
+  min-height: 160rpx;
   width: auto;
 }
 .textarea.remark {
-  min-height: 100rpx;
+  min-height: 88rpx;
 }
 .candidates {
   margin-top: 12rpx;
@@ -472,6 +500,9 @@ onLoad(async (query) => {
   flex-wrap: wrap;
   gap: 12rpx;
   align-items: center;
+}
+.photo-add {
+  margin: 0;
 }
 .thumb-wrap {
   position: relative;

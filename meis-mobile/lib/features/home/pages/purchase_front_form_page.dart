@@ -28,6 +28,7 @@ class PurchaseFrontFormPage extends ConsumerStatefulWidget {
 class _PurchaseFrontFormPageState extends ConsumerState<PurchaseFrontFormPage> {
   final titleCtrl = TextEditingController();
   final summaryCtrl = TextEditingController();
+  final estimatedAmountCtrl = TextEditingController();
   final attachmentCtrl = TextEditingController();
   final remarkCtrl = TextEditingController();
 
@@ -54,6 +55,7 @@ class _PurchaseFrontFormPageState extends ConsumerState<PurchaseFrontFormPage> {
   void dispose() {
     titleCtrl.dispose();
     summaryCtrl.dispose();
+    estimatedAmountCtrl.dispose();
     attachmentCtrl.dispose();
     remarkCtrl.dispose();
     super.dispose();
@@ -72,6 +74,7 @@ class _PurchaseFrontFormPageState extends ConsumerState<PurchaseFrontFormPage> {
         planLabel = m['plan_code']?.toString() ?? planId ?? '';
         titleCtrl.text = m['title']?.toString() ?? '';
         summaryCtrl.text = m['summary']?.toString() ?? '';
+        estimatedAmountCtrl.text = m['estimated_amount']?.toString() ?? '';
         attachmentCtrl.text = m['attachment_url']?.toString() ?? '';
         remarkCtrl.text = m['remark']?.toString() ?? '';
         readonly = result != 'draft' && result != 'in_progress';
@@ -106,12 +109,14 @@ class _PurchaseFrontFormPageState extends ConsumerState<PurchaseFrontFormPage> {
     }
     setState(() => saving = true);
     try {
+      final amountRaw = estimatedAmountCtrl.text.trim();
       final body = <String, dynamic>{
         if (id != null) 'id': id,
         'stage': stage,
         'plan_id': planId,
         'title': titleCtrl.text.trim().isEmpty ? null : titleCtrl.text.trim(),
         'summary': summaryCtrl.text.trim().isEmpty ? null : summaryCtrl.text.trim(),
+        if (amountRaw.isNotEmpty) 'estimated_amount': double.tryParse(amountRaw),
         'attachment_url': attachmentCtrl.text.trim().isEmpty ? null : attachmentCtrl.text.trim(),
         'remark': remarkCtrl.text.trim().isEmpty ? null : remarkCtrl.text.trim(),
         'client': 'app',
@@ -154,9 +159,10 @@ class _PurchaseFrontFormPageState extends ConsumerState<PurchaseFrontFormPage> {
                   style: TextStyle(fontSize: 12, color: AppColors.textMuted, height: 1.4),
                 ),
                 const SizedBox(height: AppSpacing.md),
-                const MeisSectionLabel('阶段'),
+                const MeisSectionLabel('基本信息'),
                 DropdownButtonFormField<String>(
                   value: stage,
+                  isExpanded: true,
                   items: [
                     for (final s in _stages)
                       DropdownMenuItem(
@@ -165,61 +171,100 @@ class _PurchaseFrontFormPageState extends ConsumerState<PurchaseFrontFormPage> {
                       ),
                   ],
                   onChanged: readonly ? null : (v) => setState(() => stage = v ?? stage),
-                  decoration: const InputDecoration(border: OutlineInputBorder()),
+                  decoration: const InputDecoration(
+                    labelText: '阶段',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.md),
-                const MeisSectionLabel('采购计划'),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(planLabel.isEmpty ? '点击选择计划' : planLabel),
-                  subtitle: planId == null ? const Text('必填') : null,
-                  trailing: readonly ? null : const Icon(Icons.search),
-                  onTap: pickPlan,
+                Material(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+                  child: ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                    title: Text(planLabel.isEmpty ? '点击选择计划' : planLabel),
+                    subtitle: Text(planId == null ? '采购计划（必填）' : '采购计划'),
+                    trailing: readonly ? null : const Icon(Icons.search),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+                      side: const BorderSide(color: AppColors.borderLight),
+                    ),
+                    onTap: pickPlan,
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.md),
-                const MeisSectionLabel('标题'),
+                TextField(
+                  controller: estimatedAmountCtrl,
+                  enabled: !readonly,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(
+                    labelText: '预算金额',
+                    hintText: '可选',
+                    suffixText: '元',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.lg),
+                const MeisSectionLabel('说明与附件'),
                 TextField(
                   controller: titleCtrl,
                   enabled: !readonly,
-                  decoration: const InputDecoration(border: OutlineInputBorder()),
+                  decoration: const InputDecoration(
+                    labelText: '标题',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.md),
-                const MeisSectionLabel('摘要'),
                 TextField(
                   controller: summaryCtrl,
                   enabled: !readonly,
                   maxLines: 3,
-                  decoration: const InputDecoration(border: OutlineInputBorder()),
+                  decoration: const InputDecoration(
+                    labelText: '摘要',
+                    border: OutlineInputBorder(),
+                    alignLabelWithHint: true,
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.md),
-                const MeisSectionLabel('附件 URL'),
                 TextField(
                   controller: attachmentCtrl,
                   enabled: !readonly,
                   decoration: const InputDecoration(
-                    border: OutlineInputBorder(),
+                    labelText: '附件 URL',
                     hintText: '可选',
+                    border: OutlineInputBorder(),
+                    isDense: true,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.md),
-                const MeisSectionLabel('备注'),
                 TextField(
                   controller: remarkCtrl,
                   enabled: !readonly,
                   maxLines: 2,
-                  decoration: const InputDecoration(border: OutlineInputBorder()),
+                  decoration: const InputDecoration(
+                    labelText: '备注',
+                    border: OutlineInputBorder(),
+                    alignLabelWithHint: true,
+                    isDense: true,
+                  ),
                 ),
                 if (!readonly) ...[
-                  const SizedBox(height: AppSpacing.lg),
-                  FilledButton(
-                    onPressed: saving ? null : save,
-                    child: saving
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Text('保存'),
+                  const SizedBox(height: AppSpacing.xl),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: saving ? null : save,
+                      child: saving
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Text('保存'),
+                    ),
                   ),
                 ],
               ],

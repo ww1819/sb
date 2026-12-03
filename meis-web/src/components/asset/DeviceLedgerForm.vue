@@ -1036,10 +1036,14 @@ async function cancelShared() {
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
-  overflow-x: hidden;
+  overflow-x: auto;
   scrollbar-gutter: stable;
   padding-right: 12px;
   padding-bottom: 8px;
+}
+
+.device-ledger-form__panel :deep(.device-child-panel__table-wrap) {
+  margin-bottom: 4px;
 }
 
 .device-ledger-form__card-pane {

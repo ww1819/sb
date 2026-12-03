@@ -6,11 +6,13 @@
         <text class="no">{{ wo.wo_no }}</text>
         <text class="meta">{{ wo.device_name }}（{{ wo.device_code }}）</text>
         <text class="meta">状态：{{ statusLabel(wo.status) }}</text>
-        <text class="meta">
-          制单途径：{{ channelLabel(wo.create_channel) }} · 提交途径：{{ channelLabel(wo.submit_channel) }}
-        </text>
-        <text class="meta">
-          修改途径：{{ channelLabel(wo.update_channel) }} · 验收途径：{{ channelLabel(wo.confirm_channel) }}
+        <view v-if="wo.contact_phone" class="phone-row">
+          <text class="meta">联系电话</text>
+          <text class="phone">{{ wo.contact_phone }}</text>
+        </view>
+        <text class="meta channel">
+          {{ channelLabel(wo.create_channel) }} / {{ channelLabel(wo.submit_channel) }}
+          · {{ channelLabel(wo.update_channel) }} / {{ channelLabel(wo.confirm_channel) }}
         </text>
         <text class="desc">{{ wo.fault_description }}</text>
       </view>
@@ -193,7 +195,7 @@ async function verifyFail() {
 
 .page {
   min-height: 100vh;
-  padding: 24rpx 24rpx 80rpx;
+  padding: 24rpx 24rpx calc(48rpx + env(safe-area-inset-bottom));
   background: $meis-page-bg;
   box-sizing: border-box;
 }
@@ -225,6 +227,24 @@ async function verifyFail() {
   margin-top: 8rpx;
   font-size: 24rpx;
   color: $meis-text-secondary;
+}
+.meta.channel {
+  line-height: 1.4;
+}
+.phone-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin-top: 8rpx;
+}
+.phone-row .meta {
+  margin-top: 0;
+}
+.phone {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: $meis-primary;
 }
 .desc {
   display: block;

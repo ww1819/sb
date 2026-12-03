@@ -99,7 +99,7 @@ public class ExternalAssetDispositionController {
         }
         UUID deviceId = UUID.fromString(body.get("device_id").toString());
         var devices = jdbc.queryForList(
-                "SELECT device_code, device_name, device_status FROM medical_device WHERE id = ?::uuid"
+                "SELECT device_code, device_name, device_status, dept_id FROM medical_device WHERE id = ?::uuid"
                         + SoftDeleteSupport.notDeletedClause(jdbc, "medical_device", null), deviceId);
         if (devices.isEmpty()) throw new BizException(404, "设备不存在");
 
@@ -118,6 +118,22 @@ public class ExternalAssetDispositionController {
         String typeLabel = resolveTypeLabel(type, body.get("disposition_type_label"));
         String syncStatus = Objects.toString(body.getOrDefault("sync_status", "synced"), "synced");
         String client = OpsClientChannel.of(body);
+        Object scrapId = blankToNull(body.get("scrap_id"));
+        String scrapNo = Objects.toString(body.get("scrap_no"), null);
+        if (scrapId != null && (scrapNo == null || scrapNo.isBlank())) {
+            var scraps = jdbc.queryForList(
+                    "SELECT scrap_no FROM device_scrap WHERE id = ?::uuid"
+                            + SoftDeleteSupport.notDeletedClause(jdbc, "device_scrap", null), scrapId);
+            if (!scraps.isEmpty()) scrapNo = Objects.toString(scraps.get(0).get("scrap_no"), null);
+        }
+        Object deptId = blankToNull(body.get("dept_id"));
+        if (deptId == null) deptId = devices.get(0).get("dept_id");
+        String deptName = Objects.toString(body.get("dept_name"), null);
+        if ((deptName == null || deptName.isBlank()) && deptId != null) {
+            var depts = jdbc.queryForList("SELECT dept_name FROM department WHERE id = ?::uuid", deptId);
+            if (!depts.isEmpty()) deptName = Objects.toString(depts.get(0).get("dept_name"), null);
+        }
+        String voucherUrl = Objects.toString(body.get("voucher_url"), null);
 
         if (exists) {
             jdbc.update("""
@@ -125,12 +141,13 @@ public class ExternalAssetDispositionController {
                       device_id=?::uuid, device_code=?, device_name=?, source_system=?, external_ref=?,
                       disposition_type=?, disposition_type_label=?, amount=?, occurred_at=?,
                       sync_status=?, sync_message=?, remark=?,
+                      scrap_id=?::uuid, scrap_no=?, dept_id=?::uuid, dept_name=?, voucher_url=?,
                       updated_by=?::uuid, updated_by_name=?, updated_at=NOW()
                     WHERE id=?::uuid
                     """ + SoftDeleteSupport.notDeletedClause(jdbc, TABLE, null),
                     deviceId, code, name, source, body.get("external_ref"), type, typeLabel,
                     body.get("amount"), body.get("occurred_at"), syncStatus, body.get("sync_message"),
-                    body.get("remark"), actor, actorName, id);
+                    body.get("remark"), scrapId, scrapNo, deptId, deptName, voucherUrl, actor, actorName, id);
             SoftDeleteSupport.applyChannels(jdbc, TABLE, id, body, "update_channel");
             Map<String, Object> after = load(id);
             changeLog.recordUpdate(TABLE, id, before, after, client);
@@ -142,11 +159,12 @@ public class ExternalAssetDispositionController {
                 INSERT INTO external_asset_disposition
                 (id, device_id, device_code, device_name, source_system, external_ref, disposition_type,
                  disposition_type_label, amount, occurred_at, sync_status, sync_message, remark,
+                 scrap_id, scrap_no, dept_id, dept_name, voucher_url,
                  created_by, created_by_name)
-                VALUES (?::uuid,?::uuid,?,?,?,?,?,?,?,?,?,?,?,?::uuid,?)
+                VALUES (?::uuid,?::uuid,?,?,?,?,?,?,?,?,?,?,?,?::uuid,?,?::uuid,?,?,?::uuid,?)
                 """, id, deviceId, code, name, source, body.get("external_ref"), type, typeLabel,
                 body.get("amount"), body.get("occurred_at"), syncStatus, body.get("sync_message"),
-                body.get("remark"), actor, actorName);
+                body.get("remark"), scrapId, scrapNo, deptId, deptName, voucherUrl, actor, actorName);
         SoftDeleteSupport.applyChannels(jdbc, TABLE, id, body, "create_channel");
         Map<String, Object> after = load(id);
         changeLog.recordCreate(TABLE, id, after, client);
@@ -230,5 +248,11 @@ public class ExternalAssetDispositionController {
 
     private static boolean hasText(String v) {
         return v != null && !v.isBlank();
+    }
+
+    private static Object blankToNull(Object v) {
+        if (v == null) return null;
+        String s = v.toString().trim();
+        return s.isEmpty() ? null : s;
     }
 }

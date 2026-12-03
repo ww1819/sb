@@ -82,18 +82,22 @@ public class EntityChangeLogService {
                     "role_code", "role_name", "description", "sort_order", "is_active")),
             Map.entry("device_warranty", List.of(
                     "supplier_id", "supplier_name", "start_date", "end_date", "total_amount",
-                    "coverage_content", "contract_id", "contract_code", "remark")),
+                    "coverage_content", "coverage_type", "contact_person", "contact_phone",
+                    "contract_id", "contract_code", "remark")),
             Map.entry("device_warranty_device", List.of(
                     "warranty_id", "device_id", "device_code", "device_name", "unit_price", "remark")),
             Map.entry("device_accessory", List.of(
                     "device_id", "device_code", "device_name", "accessory_name", "accessory_code",
+                    "specification", "serial_number", "status",
                     "quantity", "unit_price", "purchase_date", "remark")),
             Map.entry("device_license", List.of(
                     "device_id", "device_code", "device_name", "license_type", "license_no",
-                    "issue_date", "expiry_date", "issuer_name", "file_url", "file_name", "remark")),
+                    "issue_date", "expiry_date", "next_inspect_date", "issuer_name",
+                    "file_url", "file_name", "remark")),
             Map.entry("device_training_auth", List.of(
                     "device_id", "device_code", "device_name", "user_id", "user_name",
-                    "cert_name", "cert_no", "trained_at", "expiry_date", "auth_scope", "remark")),
+                    "cert_name", "cert_no", "trained_at", "expiry_date", "auth_scope",
+                    "trainer_name", "file_url", "file_name", "remark")),
             Map.entry("device_archive_file", List.of(
                     "device_id", "device_code", "device_name", "archive_type", "title",
                     "file_url", "file_name", "file_size", "content_type", "version_no",
@@ -122,6 +126,7 @@ public class EntityChangeLogService {
             Map.entry("external_asset_disposition", List.of(
                     "device_id", "device_code", "device_name",
                     "source_system", "external_ref", "disposition_type", "disposition_type_label",
+                    "scrap_id", "scrap_no", "dept_id", "dept_name", "voucher_url",
                     "amount", "occurred_at", "sync_status", "sync_message", "remark")),
             Map.entry("device_shared_period", List.of(
                     "device_id", "device_code", "device_name",

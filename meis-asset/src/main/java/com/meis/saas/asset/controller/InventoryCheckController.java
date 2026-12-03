@@ -655,6 +655,8 @@ public class InventoryCheckController {
                 args.add(item.get("device_code"));
                 sets.add("device_name = ?");
                 args.add(item.get("device_name"));
+                sets.add("serial_number = COALESCE(?, serial_number)");
+                args.add(item.get("serial_number"));
                 sets.add("expected_location = ?");
                 args.add(item.get("expected_location"));
                 sets.add("actual_location = ?");
@@ -695,14 +697,22 @@ public class InventoryCheckController {
             } else {
                 Map<String, Object> audit = new LinkedHashMap<>();
                 SoftDeleteSupport.applyInsertAudit(jdbc, "inventory_check_item", audit);
+                Object serial = item.get("serial_number");
+                if ((serial == null || String.valueOf(serial).isBlank()) && blankToNull(item.get("device_id")) != null) {
+                    var snRows = jdbc.queryForList(
+                            "SELECT serial_number FROM medical_device WHERE id = ?::uuid"
+                                    + SoftDeleteSupport.notDeletedClause(jdbc, "medical_device", null),
+                            item.get("device_id"));
+                    if (!snRows.isEmpty()) serial = snRows.get(0).get("serial_number");
+                }
                 jdbc.update("""
                         INSERT INTO inventory_check_item (id, check_id, check_no, device_id, device_code, device_name,
-                        expected_location, actual_location, is_found, is_matched, need_reprint_label,
+                        serial_number, expected_location, actual_location, is_found, is_matched, need_reprint_label,
                         label_printed, label_print_count, condition_status, check_date, checker_id, checker_name,
                         remark, created_by, created_by_name, is_deleted)
-                        VALUES (?::uuid,?::uuid,?,?::uuid,?,?,?,?,?,?,?,FALSE,0,?,?,?::uuid,?,?,?::uuid,?,0)
+                        VALUES (?::uuid,?::uuid,?,?::uuid,?,?,?,?,?,?,?,?,FALSE,0,?,?,?::uuid,?,?,?::uuid,?,0)
                         """, itemId, checkId, checkNo, blankToNull(item.get("device_id")), item.get("device_code"),
-                        item.get("device_name"), item.get("expected_location"), item.get("actual_location"),
+                        item.get("device_name"), serial, item.get("expected_location"), item.get("actual_location"),
                         asBool(item.getOrDefault("is_found", false)),
                         asBool(item.getOrDefault("is_matched", false)),
                         needReprint != null ? needReprint : false,

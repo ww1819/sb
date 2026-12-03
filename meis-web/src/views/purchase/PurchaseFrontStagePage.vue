@@ -36,6 +36,7 @@
       </el-table-column>
       <el-table-column prop="plan_code" label="计划编号" min-width="120" />
       <el-table-column prop="title" label="标题" min-width="140" show-overflow-tooltip />
+      <el-table-column prop="estimated_amount" label="预算金额" width="110" />
       <el-table-column label="结果" width="90">
         <template #default="{ row }">
           {{ resolveCodedLabel({ dictType: 'lifecycle_result', value: row.result }) }}
@@ -91,6 +92,9 @@
         <el-form-item label="摘要">
           <el-input v-model="form.summary" type="textarea" :rows="3" />
         </el-form-item>
+        <el-form-item label="预算金额">
+          <el-input-number v-model="form.estimated_amount" :min="0" :precision="2" controls-position="right" style="width: 100%" />
+        </el-form-item>
         <el-form-item label="附件 URL">
           <el-input v-model="form.attachment_url" placeholder="可选" />
         </el-form-item>
@@ -136,6 +140,7 @@ const form = reactive({
   plan_label: '',
   title: '',
   summary: '',
+  estimated_amount: undefined as number | undefined,
   attachment_url: '',
   remark: ''
 })
@@ -172,6 +177,9 @@ function openForm(row?: Record<string, unknown>) {
   form.plan_label = row?.plan_code ? String(row.plan_code) : ''
   form.title = row?.title ? String(row.title) : ''
   form.summary = row?.summary ? String(row.summary) : ''
+  form.estimated_amount = row?.estimated_amount != null && row.estimated_amount !== ''
+    ? Number(row.estimated_amount)
+    : undefined
   form.attachment_url = row?.attachment_url ? String(row.attachment_url) : ''
   form.remark = row?.remark ? String(row.remark) : ''
   formVisible.value = true
@@ -195,6 +203,7 @@ async function save() {
       plan_id: form.plan_id.trim(),
       title: form.title || undefined,
       summary: form.summary || undefined,
+      estimated_amount: form.estimated_amount,
       attachment_url: form.attachment_url || undefined,
       remark: form.remark || undefined,
       client: 'web'
@@ -252,18 +261,31 @@ onMounted(load)
 <style scoped>
 .front-stage-page {
   padding: 12px;
+  min-width: 0;
 }
 .toolbar {
   margin-bottom: 12px;
 }
+.toolbar :deep(.el-form-item) {
+  margin-bottom: 8px;
+}
 .hint {
-  margin: 0;
+  margin: 8px 0 0;
   color: var(--el-text-color-secondary);
   font-size: 13px;
+  line-height: 1.4;
 }
 .plan-pick {
   display: flex;
   gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+.plan-pick .el-input {
+  flex: 1;
+  min-width: 0;
+}
+.front-stage-page :deep(.el-table) {
   width: 100%;
 }
 </style>

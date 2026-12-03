@@ -394,6 +394,8 @@ export const pageRegistry: Record<string, PageConfig> = {
     deleteUrl: '/asset/external-disposition',
     enableView: true,
     showRowIndex: true,
+    formDrawerSize: 'lg',
+    formGroupColumns: { basic: 2 },
     formTitles: {
       create: '登记财务处置',
       edit: '编辑财务处置',
@@ -601,6 +603,8 @@ export const pageRegistry: Record<string, PageConfig> = {
     listPageUrl: '/asset/scrap/page',
     saveUrl: '/asset/scrap',
     deleteUrl: '/asset/scrap',
+    formDrawerSize: 'lg',
+    formGroupColumns: { basic: 2, finance: 2, workflow: 2, approval: 2 },
     listFilters: [
       { key: 'status', label: '状态', dictType: 'scrap_status', multiple: true },
       { key: 'scrap_type', label: '报废类型', dictType: 'scrap_type', multiple: true }
@@ -756,6 +760,8 @@ export const pageRegistry: Record<string, PageConfig> = {
     listPageUrl: '/asset/scrap/page',
     saveUrl: '/asset/scrap',
     deleteUrl: '/asset/scrap',
+    formDrawerSize: 'lg',
+    formGroupColumns: { basic: 2, finance: 2, workflow: 2, approval: 2 },
     listFilters: [
       { key: 'status', label: '状态', dictType: 'scrap_status', multiple: true },
       { key: 'scrap_type', label: '报废类型', dictType: 'scrap_type', multiple: true }
@@ -769,6 +775,8 @@ export const pageRegistry: Record<string, PageConfig> = {
     saveUrl: '/asset/scrap',
     hideAdd: true,
     enableView: true,
+    formDrawerSize: 'lg',
+    formGroupColumns: { basic: 2, finance: 2, workflow: 2, approval: 2 },
     listParams: { status: 'pending' },
     listFilters: [{ key: 'scrap_type', label: '报废类型', dictType: 'scrap_type', multiple: true }]
   },
@@ -780,6 +788,8 @@ export const pageRegistry: Record<string, PageConfig> = {
     saveUrl: '/asset/scrap',
     hideAdd: true,
     enableView: true,
+    formDrawerSize: 'lg',
+    formGroupColumns: { basic: 2, finance: 2, workflow: 2, approval: 2 },
     listFilters: [
       { key: 'status', label: '状态', dictType: 'scrap_status', multiple: true },
       { key: 'scrap_type', label: '报废类型', dictType: 'scrap_type', multiple: true }
@@ -1010,6 +1020,8 @@ export const pageRegistry: Record<string, PageConfig> = {
     loadFormDetail: true,
     enableView: true,
     showRowIndex: true,
+    formDrawerSize: 'xl',
+    formGroupColumns: { basic: 2, remark: 1 },
     listFilters: [
       { key: 'under_warranty', label: '是否在保', type: 'select', actionBar: true, options: [
         { value: 'true', label: '在保' },
@@ -1029,6 +1041,8 @@ export const pageRegistry: Record<string, PageConfig> = {
     deleteUrl: '/asset/device-license',
     enableView: true,
     showRowIndex: true,
+    formDrawerSize: 'lg',
+    formGroupColumns: { basic: 2 },
     listFilters: [
       { key: 'license_type', label: '证照类型', dictType: 'device_license_type', actionBar: true }
     ]
@@ -1042,6 +1056,8 @@ export const pageRegistry: Record<string, PageConfig> = {
     deleteUrl: '/asset/device-training-auth',
     enableView: true,
     showRowIndex: true,
+    formDrawerSize: 'lg',
+    formGroupColumns: { basic: 2 },
     listFilters: [
       { key: 'auth_scope', label: '授权范围', dictType: 'auth_scope', actionBar: true }
     ]

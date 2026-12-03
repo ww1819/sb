@@ -117,6 +117,7 @@ public class PurchaseFrontStageService {
                     UPDATE purchase_front_stage SET
                       stage=?, title=?, summary=?, result=COALESCE(?, result),
                       occurred_at=?, attachment_url=?, attachment_name=?,
+                      estimated_amount=?,
                       dept_id=?::uuid, dept_name=?, applicant_id=?::uuid, applicant_name=?,
                       remark=?,
                       updated_by=?::uuid, updated_by_name=?, updated_at=NOW(),
@@ -126,6 +127,7 @@ public class PurchaseFrontStageService {
                     stage, title, body.get("summary"),
                     body.get("result") != null ? body.get("result").toString() : null,
                     occurred, body.get("attachment_url"), body.get("attachment_name"),
+                    body.get("estimated_amount"),
                     deptId, deptName, applicantId, applicantName,
                     body.get("remark"), userId, userName, client, id);
         } else {
@@ -138,11 +140,13 @@ public class PurchaseFrontStageService {
                     INSERT INTO purchase_front_stage (
                       id, stage_no, stage, chain_id, chain_no, plan_id, plan_code,
                       title, summary, result, occurred_at, attachment_url, attachment_name,
+                      estimated_amount,
                       dept_id, dept_name, applicant_id, applicant_name, remark,
                       created_by, created_by_name, is_deleted, create_channel
                     ) VALUES (
                       ?::uuid, ?, ?, ?::uuid, ?, ?::uuid, ?,
                       ?, ?, ?, ?, ?, ?,
+                      ?,
                       ?::uuid, ?, ?::uuid, ?, ?,
                       ?::uuid, ?, 0, ?
                     )
@@ -150,6 +154,7 @@ public class PurchaseFrontStageService {
                     id, stageNo, stage, chainId, chainNo, planId, planCode,
                     title, body.get("summary"), result, occurred,
                     body.get("attachment_url"), body.get("attachment_name"),
+                    body.get("estimated_amount"),
                     deptId, deptName, applicantId, applicantName, body.get("remark"),
                     audit.get("created_by"), audit.get("created_by_name"), client);
         }

@@ -10,6 +10,7 @@ import '../../../shared/services/repair_draft_store.dart';
 import '../../../shared/utils/barcode_scan.dart';
 import '../../../shared/utils/image_pick.dart';
 import '../../../shared/widgets/meis_list_card.dart';
+import '../../../shared/widgets/meis_section_label.dart';
 
 class RepairFormPage extends ConsumerStatefulWidget {
   const RepairFormPage({super.key, this.workorderId, this.localDraftId});
@@ -25,6 +26,7 @@ class RepairFormPage extends ConsumerStatefulWidget {
 class _RepairFormPageState extends ConsumerState<RepairFormPage> {
   final codeCtrl = TextEditingController();
   final faultCtrl = TextEditingController();
+  final contactPhoneCtrl = TextEditingController();
   final remarkCtrl = TextEditingController();
 
   Map<String, dynamic>? device;
@@ -64,6 +66,7 @@ class _RepairFormPageState extends ConsumerState<RepairFormPage> {
   void dispose() {
     codeCtrl.dispose();
     faultCtrl.dispose();
+    contactPhoneCtrl.dispose();
     remarkCtrl.dispose();
     super.dispose();
   }
@@ -92,6 +95,7 @@ class _RepairFormPageState extends ConsumerState<RepairFormPage> {
         readonly = status != 'draft';
         codeCtrl.text = m['device_code']?.toString() ?? '';
         faultCtrl.text = m['fault_description']?.toString() ?? '';
+        contactPhoneCtrl.text = m['contact_phone']?.toString() ?? '';
         remarkCtrl.text = m['remark']?.toString() ?? '';
         urgency = m['urgency_level']?.toString() ?? 'normal';
         faultTypeId = m['fault_type_id']?.toString();
@@ -133,6 +137,7 @@ class _RepairFormPageState extends ConsumerState<RepairFormPage> {
         localDraftId = id;
         codeCtrl.text = payload['device_code']?.toString() ?? row['device_code']?.toString() ?? '';
         faultCtrl.text = payload['fault_description']?.toString() ?? '';
+        contactPhoneCtrl.text = payload['contact_phone']?.toString() ?? '';
         remarkCtrl.text = payload['remark']?.toString() ?? '';
         urgency = payload['urgency_level']?.toString() ?? 'normal';
         faultTypeId = payload['fault_type_id']?.toString();
@@ -165,6 +170,7 @@ class _RepairFormPageState extends ConsumerState<RepairFormPage> {
       'report_method': 'app',
       'client': 'app',
       'fault_description': faultCtrl.text.trim(),
+      'contact_phone': contactPhoneCtrl.text.trim().isEmpty ? null : contactPhoneCtrl.text.trim(),
       'urgency_level': urgency,
       'fault_type_id': faultTypeId,
       'remark': remarkCtrl.text.trim().isEmpty ? null : remarkCtrl.text.trim(),
@@ -193,6 +199,7 @@ class _RepairFormPageState extends ConsumerState<RepairFormPage> {
         'dept_name': device!['dept_name'],
       },
       'fault_description': faultCtrl.text.trim(),
+      'contact_phone': contactPhoneCtrl.text.trim().isEmpty ? null : contactPhoneCtrl.text.trim(),
       'urgency_level': urgency,
       'fault_type_id': faultTypeId,
       'remark': remarkCtrl.text.trim().isEmpty ? null : remarkCtrl.text.trim(),
@@ -489,47 +496,97 @@ class _RepairFormPageState extends ConsumerState<RepairFormPage> {
                   ),
                 ],
                 const SizedBox(height: AppSpacing.lg),
-                DropdownButtonFormField<String>(
-                  value: urgency,
-                  decoration: const InputDecoration(labelText: '紧急程度'),
-                  items: [
-                    for (final o in urgencyOptions)
-                      DropdownMenuItem(value: o.$1, child: Text(o.$2)),
+                const MeisSectionLabel('故障信息'),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        value: urgency,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: '紧急程度',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                        items: [
+                          for (final o in urgencyOptions)
+                            DropdownMenuItem(value: o.$1, child: Text(o.$2)),
+                        ],
+                        onChanged: readonly || !canContinue
+                            ? null
+                            : (v) => setState(() => urgency = v ?? 'normal'),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: DropdownButtonFormField<String?>(
+                        value: faultTypeId,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: '故障类型',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                        items: [
+                          const DropdownMenuItem(value: null, child: Text('未选择')),
+                          for (final t in faultTypes)
+                            DropdownMenuItem(
+                              value: t['id']?.toString(),
+                              child: Text(
+                                t['fault_name']?.toString() ?? t['id']?.toString() ?? '',
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                        ],
+                        onChanged: readonly || !canContinue
+                            ? null
+                            : (v) => setState(() => faultTypeId = v),
+                      ),
+                    ),
                   ],
-                  onChanged: readonly || !canContinue ? null : (v) => setState(() => urgency = v ?? 'normal'),
                 ),
                 const SizedBox(height: AppSpacing.md),
-                DropdownButtonFormField<String?>(
-                  value: faultTypeId,
-                  decoration: const InputDecoration(labelText: '故障类型'),
-                  items: [
-                    const DropdownMenuItem(value: null, child: Text('未选择')),
-                    for (final t in faultTypes)
-                      DropdownMenuItem(
-                        value: t['id']?.toString(),
-                        child: Text(t['fault_name']?.toString() ?? t['id']?.toString() ?? ''),
-                      ),
-                  ],
-                  onChanged: readonly || !canContinue ? null : (v) => setState(() => faultTypeId = v),
+                TextField(
+                  controller: contactPhoneCtrl,
+                  enabled: !readonly && canContinue,
+                  keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(
+                    labelText: '联系电话',
+                    hintText: '便于回访（可选）',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                    prefixIcon: Icon(Icons.phone_outlined, size: 20),
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.md),
                 TextField(
                   controller: faultCtrl,
                   enabled: !readonly && canContinue,
                   maxLines: 4,
-                  decoration: const InputDecoration(labelText: '故障描述 *'),
+                  decoration: const InputDecoration(
+                    labelText: '故障描述 *',
+                    border: OutlineInputBorder(),
+                    alignLabelWithHint: true,
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.md),
                 TextField(
                   controller: remarkCtrl,
                   enabled: !readonly && canContinue,
                   maxLines: 2,
-                  decoration: const InputDecoration(labelText: '备注'),
+                  decoration: const InputDecoration(
+                    labelText: '备注',
+                    border: OutlineInputBorder(),
+                    alignLabelWithHint: true,
+                    isDense: true,
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.lg),
+                const MeisSectionLabel('故障图片'),
                 const Text(
-                  '故障图片（最多 3 张）',
-                  style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                  '最多 3 张',
+                  style: TextStyle(fontSize: 12, color: AppColors.textMuted),
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 Wrap(

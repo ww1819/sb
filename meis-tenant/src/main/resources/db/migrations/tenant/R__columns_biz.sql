@@ -2097,3 +2097,71 @@ COMMENT ON COLUMN purchase_front_stage.stage IS 'demand_research/engineer_review
 COMMENT ON COLUMN purchase_front_stage.result IS 'draft/in_progress/passed/rejected/cancelled/completed';
 
 
+-- AST-FIELD-ENRICH-01：业务记录字段充实（2026-12-03）
+ALTER TABLE device_scrap ADD COLUMN IF NOT EXISTS original_value DECIMAL(15,2);
+ALTER TABLE device_scrap ADD COLUMN IF NOT EXISTS net_value DECIMAL(15,2);
+ALTER TABLE device_scrap ADD COLUMN IF NOT EXISTS dept_id UUID;
+ALTER TABLE device_scrap ADD COLUMN IF NOT EXISTS dept_name VARCHAR(100);
+ALTER TABLE device_scrap ADD COLUMN IF NOT EXISTS evaluation_date DATE;
+COMMENT ON COLUMN device_scrap.original_value IS '报废时账面原值快照';
+COMMENT ON COLUMN device_scrap.net_value IS '报废时账面净值快照';
+COMMENT ON COLUMN device_scrap.dept_id IS '报废时使用科室';
+COMMENT ON COLUMN device_scrap.dept_name IS '报废时使用科室名称快照（W.6）';
+COMMENT ON COLUMN device_scrap.evaluation_date IS '技术鉴定/评估日期';
+
+ALTER TABLE device_license ADD COLUMN IF NOT EXISTS next_inspect_date DATE;
+COMMENT ON COLUMN device_license.next_inspect_date IS '下次检定/检验日期（可与有效期不同）';
+
+ALTER TABLE device_training_auth ADD COLUMN IF NOT EXISTS file_url VARCHAR(500);
+ALTER TABLE device_training_auth ADD COLUMN IF NOT EXISTS file_name VARCHAR(200);
+ALTER TABLE device_training_auth ADD COLUMN IF NOT EXISTS trainer_name VARCHAR(100);
+COMMENT ON COLUMN device_training_auth.file_url IS '证书扫描件地址';
+COMMENT ON COLUMN device_training_auth.file_name IS '证书扫描件文件名';
+COMMENT ON COLUMN device_training_auth.trainer_name IS '培训机构/讲师';
+
+ALTER TABLE device_warranty ADD COLUMN IF NOT EXISTS contact_phone VARCHAR(50);
+ALTER TABLE device_warranty ADD COLUMN IF NOT EXISTS contact_person VARCHAR(100);
+ALTER TABLE device_warranty ADD COLUMN IF NOT EXISTS coverage_type VARCHAR(20);
+ALTER TABLE device_warranty ADD COLUMN IF NOT EXISTS create_channel VARCHAR(20);
+ALTER TABLE device_warranty ADD COLUMN IF NOT EXISTS update_channel VARCHAR(20);
+COMMENT ON COLUMN device_warranty.contact_phone IS '维保服务电话';
+COMMENT ON COLUMN device_warranty.contact_person IS '维保联系人';
+COMMENT ON COLUMN device_warranty.coverage_type IS '维保范围 full/labor/parts/onsite/other';
+COMMENT ON COLUMN device_warranty.create_channel IS '制单途径 web/app/mp';
+COMMENT ON COLUMN device_warranty.update_channel IS '修改途径 web/app/mp';
+
+ALTER TABLE inventory_check_item ADD COLUMN IF NOT EXISTS serial_number VARCHAR(100);
+COMMENT ON COLUMN inventory_check_item.serial_number IS '盘点时序列号快照';
+
+ALTER TABLE external_asset_disposition ADD COLUMN IF NOT EXISTS scrap_id UUID;
+ALTER TABLE external_asset_disposition ADD COLUMN IF NOT EXISTS scrap_no VARCHAR(30);
+ALTER TABLE external_asset_disposition ADD COLUMN IF NOT EXISTS dept_id UUID;
+ALTER TABLE external_asset_disposition ADD COLUMN IF NOT EXISTS dept_name VARCHAR(100);
+ALTER TABLE external_asset_disposition ADD COLUMN IF NOT EXISTS voucher_url VARCHAR(500);
+COMMENT ON COLUMN external_asset_disposition.scrap_id IS '关联报废单';
+COMMENT ON COLUMN external_asset_disposition.scrap_no IS '报废单号冗余';
+COMMENT ON COLUMN external_asset_disposition.dept_id IS '设备使用科室快照';
+COMMENT ON COLUMN external_asset_disposition.dept_name IS '科室名称快照';
+COMMENT ON COLUMN external_asset_disposition.voucher_url IS '财务凭证附件URL';
+
+ALTER TABLE repair_workorder ADD COLUMN IF NOT EXISTS contact_phone VARCHAR(50);
+COMMENT ON COLUMN repair_workorder.contact_phone IS '报修联系电话';
+
+ALTER TABLE shared_device_loan ADD COLUMN IF NOT EXISTS applicant_name VARCHAR(100);
+ALTER TABLE shared_device_loan ADD COLUMN IF NOT EXISTS from_dept_name VARCHAR(100);
+ALTER TABLE shared_device_loan ADD COLUMN IF NOT EXISTS to_dept_name VARCHAR(100);
+COMMENT ON COLUMN shared_device_loan.applicant_name IS '申请人姓名快照（W.5）';
+COMMENT ON COLUMN shared_device_loan.from_dept_name IS '出借科室名称快照（W.6）';
+COMMENT ON COLUMN shared_device_loan.to_dept_name IS '借入科室名称快照（W.6）';
+
+ALTER TABLE purchase_front_stage ADD COLUMN IF NOT EXISTS estimated_amount DECIMAL(15,2);
+COMMENT ON COLUMN purchase_front_stage.estimated_amount IS '论证/会议预算金额';
+
+ALTER TABLE device_accessory ADD COLUMN IF NOT EXISTS status VARCHAR(20);
+ALTER TABLE device_accessory ADD COLUMN IF NOT EXISTS specification VARCHAR(200);
+ALTER TABLE device_accessory ADD COLUMN IF NOT EXISTS serial_number VARCHAR(100);
+ALTER TABLE device_accessory ADD COLUMN IF NOT EXISTS created_by_name VARCHAR(100);
+ALTER TABLE device_accessory ADD COLUMN IF NOT EXISTS updated_by_name VARCHAR(100);
+COMMENT ON COLUMN device_accessory.status IS '附属品状态 in_use/missing/damaged/scrapped';
+COMMENT ON COLUMN device_accessory.specification IS '规格型号';
+COMMENT ON COLUMN device_accessory.serial_number IS '序列号';

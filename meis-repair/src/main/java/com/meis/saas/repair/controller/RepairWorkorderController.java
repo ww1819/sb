@@ -41,7 +41,7 @@ public class RepairWorkorderController {
 
     private static final Set<String> DRAFT_EDITABLE_FIELDS = Set.of(
             "device_id", "device_code", "device_name", "reporter_id", "report_dept_id",
-            "report_method", "report_time", "fault_description", "urgency_level",
+            "contact_phone", "report_method", "report_time", "fault_description", "urgency_level",
             "fault_type_id", "remark", "fault_photos"
     );
 
@@ -588,11 +588,12 @@ public class RepairWorkorderController {
         if (TableColumnCache.hasColumn(jdbc, "repair_workorder", "reporter_name")) {
             jdbc.update("""
                 INSERT INTO repair_workorder (id, wo_no, device_id, device_code, device_name, reporter_id, reporter_name, report_dept_id,
-                    report_method, report_time, fault_description, fault_photos, urgency_level, fault_type_id, remark, status)
-                VALUES (?::uuid,?,?::uuid,?,?,?::uuid,?,?::uuid,?,?::timestamptz,?,CAST(? AS jsonb),?,?::uuid,?,?)
+                    contact_phone, report_method, report_time, fault_description, fault_photos, urgency_level, fault_type_id, remark, status)
+                VALUES (?::uuid,?,?::uuid,?,?,?::uuid,?,?::uuid,?,?,?::timestamptz,?,CAST(? AS jsonb),?,?::uuid,?,?)
                 """,
                     id, woNo, body.get("device_id"), body.get("device_code"), body.get("device_name"),
                     reporterId, reporterName, blankToNull(body.get("report_dept_id")),
+                    blankToNull(body.get("contact_phone")),
                     body.getOrDefault("report_method", "web"), reportTime,
                     body.get("fault_description"), faultPhotosJson,
                     body.getOrDefault("urgency_level", "normal"),
@@ -600,11 +601,12 @@ public class RepairWorkorderController {
         } else {
             jdbc.update("""
                 INSERT INTO repair_workorder (id, wo_no, device_id, device_code, device_name, reporter_id, report_dept_id,
-                    report_method, report_time, fault_description, fault_photos, urgency_level, fault_type_id, remark, status)
-                VALUES (?::uuid,?,?::uuid,?,?,?::uuid,?::uuid,?,?::timestamptz,?,CAST(? AS jsonb),?,?::uuid,?,?)
+                    contact_phone, report_method, report_time, fault_description, fault_photos, urgency_level, fault_type_id, remark, status)
+                VALUES (?::uuid,?,?::uuid,?,?,?::uuid,?::uuid,?,?,?::timestamptz,?,CAST(? AS jsonb),?,?::uuid,?,?)
                 """,
                     id, woNo, body.get("device_id"), body.get("device_code"), body.get("device_name"),
                     reporterId, blankToNull(body.get("report_dept_id")),
+                    blankToNull(body.get("contact_phone")),
                     body.getOrDefault("report_method", "web"), reportTime,
                     body.get("fault_description"), faultPhotosJson,
                     body.getOrDefault("urgency_level", "normal"),

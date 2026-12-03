@@ -1581,3 +1581,14 @@ INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) 
 ('disposition_source', 'other', '其他系统', 'other', 9)
 ON CONFLICT (dict_type, dict_code) DO NOTHING;
 
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('warranty_coverage_type', 'full', '全保', 'full', 1),
+('warranty_coverage_type', 'labor', '仅人工', 'labor', 2),
+('warranty_coverage_type', 'parts', '仅配件', 'parts', 3),
+('warranty_coverage_type', 'onsite', '上门服务', 'onsite', 4),
+('warranty_coverage_type', 'other', '其他', 'other', 9),
+('accessory_status', 'in_use', '在用', 'in_use', 1),
+('accessory_status', 'missing', '缺失', 'missing', 2),
+('accessory_status', 'damaged', '损坏', 'damaged', 3),
+('accessory_status', 'scrapped', '报废', 'scrapped', 4)
+ON CONFLICT (dict_type, dict_code) DO NOTHING;

@@ -101,6 +101,14 @@ public class DeviceScrapController {
             args.add(deviceSnap.get("device_code"));
             sets.add("device_name=?");
             args.add(deviceSnap.get("device_name"));
+            sets.add("dept_id=?::uuid");
+            args.add(firstNonNull(body.get("dept_id"), deviceSnap.get("dept_id")));
+            sets.add("dept_name=?");
+            args.add(firstNonNull(body.get("dept_name"), deviceSnap.get("dept_name")));
+            sets.add("original_value=?");
+            args.add(firstNonNull(body.get("original_value"), deviceSnap.get("original_value")));
+            sets.add("net_value=?");
+            args.add(firstNonNull(body.get("net_value"), deviceSnap.get("net_value")));
             sets.add("scrap_reason=?");
             args.add(body.get("scrap_reason"));
             sets.add("scrap_type=?");
@@ -111,6 +119,8 @@ public class DeviceScrapController {
             args.add(body.get("evaluator_id"));
             sets.add("evaluator_name=COALESCE(?, evaluator_name)");
             args.add(evaluatorName);
+            sets.add("evaluation_date=?");
+            args.add(body.get("evaluation_date"));
             sets.add("evaluation_result=?");
             args.add(body.get("evaluation_result"));
             sets.add("residual_value=?");
@@ -140,12 +150,19 @@ public class DeviceScrapController {
             Map<String, Object> audit = new LinkedHashMap<>(body);
             SoftDeleteSupport.applyInsertAudit(jdbc, "device_scrap", audit);
             jdbc.update("""
-                INSERT INTO device_scrap (id, scrap_no, device_id, device_code, device_name, scrap_reason, scrap_type,
+                INSERT INTO device_scrap (id, scrap_no, device_id, device_code, device_name,
+                dept_id, dept_name, original_value, net_value,
+                scrap_reason, scrap_type,
                 applicant_id, applicant_name, application_date, status, approval_status,
                 created_by, created_by_name, is_deleted)
-                VALUES (?::uuid,?,?::uuid,?,?,?,?,?::uuid,?,?,?,?,?::uuid,?,0)
+                VALUES (?::uuid,?,?::uuid,?,?,?::uuid,?,?,?,?,?,?::uuid,?,?,?,?,?::uuid,?,0)
                 """, id, body.getOrDefault("scrap_no", "SC" + System.currentTimeMillis()), body.get("device_id"),
-                    deviceSnap.get("device_code"), deviceSnap.get("device_name"), body.get("scrap_reason"), body.get("scrap_type"),
+                    deviceSnap.get("device_code"), deviceSnap.get("device_name"),
+                    firstNonNull(body.get("dept_id"), deviceSnap.get("dept_id")),
+                    firstNonNull(body.get("dept_name"), deviceSnap.get("dept_name")),
+                    firstNonNull(body.get("original_value"), deviceSnap.get("original_value")),
+                    firstNonNull(body.get("net_value"), deviceSnap.get("net_value")),
+                    body.get("scrap_reason"), body.get("scrap_type"),
                     applicantId, applicantName, body.get("application_date"), "draft", "draft",
                     audit.get("created_by"), audit.get("created_by_name"));
             SoftDeleteSupport.applyChannels(jdbc, "device_scrap", id, body, "create_channel", "update_channel");
@@ -174,10 +191,12 @@ public class DeviceScrapController {
         }
         String evaluatorName = resolveName(evaluatorId);
         jdbc.update("""
-                UPDATE device_scrap SET evaluator_id=?::uuid, evaluator_name=?, evaluation_result=?, residual_value=?,
+                UPDATE device_scrap SET evaluator_id=?::uuid, evaluator_name=?, evaluation_date=COALESCE(?, evaluation_date),
+                evaluation_result=?, residual_value=?,
                 updated_at=NOW() WHERE id=?::uuid
                 """ + SoftDeleteSupport.notDeletedClause(jdbc, "device_scrap", null),
-                evaluatorId, evaluatorName, body.get("evaluation_result"), body.get("residual_value"), id);
+                evaluatorId, evaluatorName, body.get("evaluation_date"),
+                body.get("evaluation_result"), body.get("residual_value"), id);
         return get(id);
     }
 
@@ -255,18 +274,31 @@ public class DeviceScrapController {
         String code = blankToNull(codeHint);
         String name = blankToNull(nameHint);
         if (deviceId != null && !String.valueOf(deviceId).isBlank()) {
-            var rows = jdbc.queryForList(
-                    "SELECT device_code, device_name FROM medical_device WHERE id = ?::uuid"
-                            + SoftDeleteSupport.notDeletedClause(jdbc, "medical_device", null),
+            var rows = jdbc.queryForList("""
+                    SELECT d.device_code, d.device_name, d.dept_id, d.original_value, d.net_value,
+                           dept.dept_name
+                    FROM medical_device d
+                    LEFT JOIN department dept ON dept.id = d.dept_id
+                    WHERE d.id = ?::uuid
+                    """ + SoftDeleteSupport.notDeletedClause(jdbc, "medical_device", "d"),
                     deviceId);
             if (!rows.isEmpty()) {
-                if (code == null) code = blankToNull(rows.get(0).get("device_code"));
-                if (name == null) name = blankToNull(rows.get(0).get("device_name"));
+                Map<String, Object> d = rows.get(0);
+                if (code == null) code = blankToNull(d.get("device_code"));
+                if (name == null) name = blankToNull(d.get("device_name"));
+                snap.put("dept_id", d.get("dept_id"));
+                snap.put("dept_name", d.get("dept_name"));
+                snap.put("original_value", d.get("original_value"));
+                snap.put("net_value", d.get("net_value"));
             }
         }
         snap.put("device_code", code);
         snap.put("device_name", name);
         return snap;
+    }
+
+    private static Object firstNonNull(Object a, Object b) {
+        return a != null && !String.valueOf(a).isBlank() && !"null".equalsIgnoreCase(String.valueOf(a)) ? a : b;
     }
 
     private String resolveName(Object userId) {

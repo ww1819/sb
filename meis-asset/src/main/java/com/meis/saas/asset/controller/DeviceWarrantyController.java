@@ -213,8 +213,15 @@ public class DeviceWarrantyController {
             args.add(totalAmount);
             sets.add("coverage_content = ?");
             args.add(body.get("coverage_content"));
+            sets.add("coverage_type = ?");
+            args.add(body.get("coverage_type"));
+            sets.add("contact_person = ?");
+            args.add(body.get("contact_person"));
+            sets.add("contact_phone = ?");
+            args.add(body.get("contact_phone"));
             sets.add("remark = ?");
             args.add(body.get("remark"));
+            SoftDeleteSupport.appendUpdateChannelFromBody(jdbc, "device_warranty", sets, args, body);
             SoftDeleteSupport.appendUpdateAuditSets(jdbc, TableColumnCache.columns(jdbc, "device_warranty"), sets, args);
             args.add(id);
             jdbc.update("UPDATE device_warranty SET " + String.join(", ", sets)
@@ -227,16 +234,20 @@ public class DeviceWarrantyController {
             jdbc.update("""
                     INSERT INTO device_warranty (
                       id, supplier_id, supplier_name, start_date, end_date, total_amount,
-                      coverage_content, remark, created_by, created_by_name, is_deleted
+                      coverage_content, coverage_type, contact_person, contact_phone, remark,
+                      created_by, created_by_name, is_deleted
                     ) VALUES (
                       ?::uuid, ?::uuid, ?, ?::date, ?::date, ?,
-                      ?, ?, ?::uuid, ?, 0
+                      ?, ?, ?, ?, ?,
+                      ?::uuid, ?, 0
                     )
                     """,
                     id, body.get("supplier_id"), body.get("supplier_name"),
                     start.toString(), end.toString(), totalAmount,
-                    body.get("coverage_content"), body.get("remark"),
+                    body.get("coverage_content"), body.get("coverage_type"),
+                    body.get("contact_person"), body.get("contact_phone"), body.get("remark"),
                     body.get("created_by"), body.get("created_by_name"));
+            SoftDeleteSupport.applyChannels(jdbc, "device_warranty", id, body, "create_channel");
             changeLog.recordCreate("device_warranty", id, changeLog.loadRow("device_warranty", id));
         }
 

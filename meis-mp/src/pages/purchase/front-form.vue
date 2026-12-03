@@ -3,7 +3,7 @@
     <view class="hint">不强制阶段顺序；保存后可在列表裁定通过/驳回。</view>
 
     <view class="section">
-      <text class="section-title">阶段</text>
+      <text class="section-title">基本信息</text>
       <picker
         v-if="editable"
         :range="stageOptions"
@@ -23,9 +23,26 @@
 
       <view class="field" @click="editable && openPlanPicker()">
         <text class="label">采购计划</text>
-        <text class="value">{{ planLabel || '请选择（必填）' }}</text>
+        <text class="value link">{{ planLabel || '请选择（必填）' }}</text>
       </view>
 
+      <view class="field">
+        <text class="label">预算金额</text>
+        <view class="amount-wrap">
+          <input
+            v-model="estimatedAmount"
+            class="input amount"
+            type="digit"
+            :disabled="!editable"
+            placeholder="可选"
+          />
+          <text class="unit">元</text>
+        </view>
+      </view>
+    </view>
+
+    <view class="section">
+      <text class="section-title">说明与附件</text>
       <view class="field col">
         <text class="label">标题</text>
         <input v-model="title" class="input" :disabled="!editable" placeholder="可选" />
@@ -108,6 +125,7 @@ const planId = ref('')
 const planLabel = ref('')
 const title = ref('')
 const summary = ref('')
+const estimatedAmount = ref('')
 const attachmentUrl = ref('')
 const remark = ref('')
 const result = ref('draft')
@@ -166,6 +184,9 @@ async function loadDetail(stageId: string) {
     planLabel.value = data.plan_code ? String(data.plan_code) : planId.value
     title.value = data.title ? String(data.title) : ''
     summary.value = data.summary ? String(data.summary) : ''
+    estimatedAmount.value = data.estimated_amount != null && data.estimated_amount !== ''
+      ? String(data.estimated_amount)
+      : ''
     attachmentUrl.value = data.attachment_url ? String(data.attachment_url) : ''
     remark.value = data.remark ? String(data.remark) : ''
     result.value = data.result ? String(data.result) : 'draft'
@@ -210,11 +231,13 @@ async function save() {
   }
   saving.value = true
   try {
+    const amountRaw = estimatedAmount.value.trim()
     const body: Record<string, unknown> = {
       stage: stage.value,
       plan_id: planId.value,
       title: title.value.trim() || undefined,
       summary: summary.value.trim() || undefined,
+      estimated_amount: amountRaw ? Number(amountRaw) : undefined,
       attachment_url: attachmentUrl.value.trim() || undefined,
       remark: remark.value.trim() || undefined,
       client: 'mp'
@@ -237,7 +260,7 @@ async function save() {
 
 .page {
   min-height: 100vh;
-  padding: 24rpx;
+  padding: 24rpx 24rpx calc(48rpx + env(safe-area-inset-bottom));
   background: $meis-page-bg;
   box-sizing: border-box;
 }
@@ -255,13 +278,13 @@ async function save() {
 .section {
   background: #fff;
   border-radius: $meis-radius-lg;
-  padding: 8rpx 24rpx 16rpx;
+  padding: 8rpx 24rpx 8rpx;
   border: 1px solid $meis-border;
-  margin-bottom: 24rpx;
+  margin-bottom: 20rpx;
 }
 .section-title {
   display: block;
-  padding: 16rpx 0 8rpx;
+  padding: 16rpx 0 4rpx;
   font-size: 26rpx;
   font-weight: 600;
   color: $meis-text;
@@ -270,9 +293,10 @@ async function save() {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 20rpx 0;
+  padding: 18rpx 0;
   border-bottom: 1px solid $meis-border;
   gap: 16rpx;
+  min-width: 0;
 }
 .field.col {
   flex-direction: column;
@@ -285,20 +309,55 @@ async function save() {
   font-size: 26rpx;
   color: $meis-text-secondary;
   flex-shrink: 0;
+  width: 160rpx;
+}
+.field.col .label {
+  width: auto;
 }
 .value {
+  flex: 1;
   font-size: 28rpx;
   color: $meis-text;
   text-align: right;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.value.link {
+  color: $meis-primary;
+}
+.amount-wrap {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  min-width: 0;
+  justify-content: flex-end;
 }
 .input {
-  margin-top: 8rpx;
+  margin-top: 0;
   font-size: 28rpx;
-  padding: 12rpx 0;
+  padding: 8rpx 0;
+  text-align: right;
+  min-width: 0;
+}
+.field.col .input {
+  text-align: left;
+  margin-top: 8rpx;
+}
+.amount {
+  flex: 1;
+  max-width: 280rpx;
+}
+.unit {
+  font-size: 24rpx;
+  color: $meis-text-muted;
+  flex-shrink: 0;
 }
 .textarea {
   margin-top: 8rpx;
-  min-height: 120rpx;
+  min-height: 100rpx;
   font-size: 28rpx;
   width: 100%;
 }
@@ -306,6 +365,9 @@ async function save() {
   display: flex;
   flex-direction: column;
   gap: 16rpx;
+}
+.actions button {
+  margin: 0;
 }
 .overlay {
   position: fixed;

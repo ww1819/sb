@@ -59,12 +59,15 @@ public class SharedLoanController {
         if (!exists) {
             jdbc.update("""
                 INSERT INTO shared_device_loan (id, loan_no, device_id, device_code, device_name,
-                from_dept_id, to_dept_id, applicant_id, loan_start, loan_end,
+                from_dept_id, from_dept_name, to_dept_id, to_dept_name, applicant_id, applicant_name,
+                loan_start, loan_end,
                 fee_mode, fee_time_unit, fee_unit_price, reason, status, approval_status)
-                VALUES (?::uuid,?,?::uuid,?,?,?::uuid,?::uuid,?::uuid,?,?,?,?,?,?,?,?)
+                VALUES (?::uuid,?,?::uuid,?,?,?::uuid,?,?::uuid,?,?::uuid,?,?,?,?,?,?,?,?,?)
                 """, id, body.getOrDefault("loan_no", "SL" + System.currentTimeMillis()),
                     body.get("device_id"), body.get("device_code"), body.get("device_name"),
-                    body.get("from_dept_id"), body.get("to_dept_id"), body.get("applicant_id"),
+                    body.get("from_dept_id"), body.get("from_dept_name"),
+                    body.get("to_dept_id"), body.get("to_dept_name"),
+                    body.get("applicant_id"), body.get("applicant_name"),
                     body.get("loan_start"), body.get("loan_end"),
                     body.get("fee_mode"), body.get("fee_time_unit"), body.get("fee_unit_price"),
                     body.get("reason"),
@@ -74,10 +77,10 @@ public class SharedLoanController {
             logLoan(id, "create", body, null);
         } else {
             jdbc.update("""
-                UPDATE shared_device_loan SET to_dept_id=?::uuid, loan_start=?, loan_end=?,
+                UPDATE shared_device_loan SET to_dept_id=?::uuid, to_dept_name=?, loan_start=?, loan_end=?,
                 reason=?, remark=?, updated_at=NOW()
                 WHERE id=?::uuid AND status IN ('draft','pending')
-                """, body.get("to_dept_id"), body.get("loan_start"), body.get("loan_end"),
+                """, body.get("to_dept_id"), body.get("to_dept_name"), body.get("loan_start"), body.get("loan_end"),
                     body.get("reason"), body.get("remark"), id);
             SoftDeleteSupport.applyChannels(jdbc, "shared_device_loan", id, body, "update_channel");
             logLoan(id, "update", body, null);
@@ -217,14 +220,20 @@ public class SharedLoanController {
         pageArgs.add(query.limit());
         pageArgs.add(query.offset());
         var rows = jdbc.queryForList("""
-            SELECT l.*, fd.dept_name AS from_dept_name, td.dept_name AS to_dept_name, u.real_name AS applicant_name
+            SELECT l.*,
+              COALESCE(NULLIF(l.from_dept_name, ''), fd.dept_name) AS from_dept_name,
+              COALESCE(NULLIF(l.to_dept_name, ''), td.dept_name) AS to_dept_name,
+              COALESCE(NULLIF(l.applicant_name, ''), u.real_name) AS applicant_name
             """ + from + where + " ORDER BY l.created_at DESC LIMIT ? OFFSET ?", pageArgs.toArray());
         return PageResult.of(rows, total, query.getPage(), query.getSize());
     }
 
     private Map<String, Object> loadLoan(UUID id) {
         var rows = jdbc.queryForList("""
-            SELECT l.*, fd.dept_name AS from_dept_name, td.dept_name AS to_dept_name, u.real_name AS applicant_name
+            SELECT l.*,
+              COALESCE(NULLIF(l.from_dept_name, ''), fd.dept_name) AS from_dept_name,
+              COALESCE(NULLIF(l.to_dept_name, ''), td.dept_name) AS to_dept_name,
+              COALESCE(NULLIF(l.applicant_name, ''), u.real_name) AS applicant_name
             FROM shared_device_loan l
             LEFT JOIN department fd ON fd.id = l.from_dept_id
             LEFT JOIN department td ON td.id = l.to_dept_id
@@ -249,5 +258,19 @@ public class SharedLoanController {
         if (body.get("fee_mode") == null) body.put("fee_mode", d.get("shared_fee_mode"));
         if (body.get("fee_time_unit") == null) body.put("fee_time_unit", d.get("shared_fee_time_unit"));
         if (body.get("fee_unit_price") == null) body.put("fee_unit_price", d.get("shared_fee_unit_price"));
+        body.put("from_dept_name", resolveDeptName(body.get("from_dept_id")));
+        body.put("to_dept_name", resolveDeptName(body.get("to_dept_id")));
+        if (body.get("applicant_id") == null && SoftDeleteSupport.currentUserId() != null) {
+            body.put("applicant_id", SoftDeleteSupport.currentUserId());
+        }
+        if (body.get("applicant_id") != null) {
+            body.put("applicant_name", SoftDeleteSupport.resolveUserDisplayName(jdbc, body.get("applicant_id")));
+        }
+    }
+
+    private String resolveDeptName(Object deptId) {
+        if (deptId == null || String.valueOf(deptId).isBlank()) return null;
+        var rows = jdbc.queryForList("SELECT dept_name FROM department WHERE id = ?::uuid", deptId);
+        return rows.isEmpty() ? null : Objects.toString(rows.get(0).get("dept_name"), null);
     }
 }

@@ -114,20 +114,29 @@ class _InventoryDetailPageState extends ConsumerState<InventoryDetailPage>
         'check_type': fromPayload['check_type'] ?? check['check_type'],
         'dept_name': fromPayload['dept_name'] ?? check['dept_name'],
       };
-      items = localItems
-          .map((e) => {
-                'id': e['id'],
-                'device_id': e['device_id'],
-                'device_code': e['device_code'],
-                'device_name': e['device_name'],
-                'is_found': e['is_found'] == 1,
-                'need_reprint_label': e['need_reprint_label'] == 1,
-                'actual_location': e['actual_location'],
-                'row_version': e['row_version'],
-                'dirty': e['dirty'] == 1,
-                'expected_location': null,
-              })
-          .toList();
+      items = localItems.map((e) {
+        Map<String, dynamic> fromPayload = {};
+        final payload = e['payload_json']?.toString();
+        if (payload != null && payload.isNotEmpty) {
+          try {
+            final m = jsonDecode(payload);
+            if (m is Map) fromPayload = Map<String, dynamic>.from(m);
+          } catch (_) {}
+        }
+        return {
+          'id': e['id'],
+          'device_id': e['device_id'],
+          'device_code': e['device_code'],
+          'device_name': e['device_name'],
+          'serial_number': fromPayload['serial_number'] ?? e['serial_number'],
+          'is_found': e['is_found'] == 1,
+          'need_reprint_label': e['need_reprint_label'] == 1,
+          'actual_location': e['actual_location'],
+          'row_version': e['row_version'],
+          'dirty': e['dirty'] == 1,
+          'expected_location': fromPayload['expected_location'],
+        };
+      }).toList();
       localMode = true;
     });
   }
@@ -255,15 +264,24 @@ class _InventoryDetailPageState extends ConsumerState<InventoryDetailPage>
           ),
           const SizedBox(height: 8),
           Text(
-            '名称：${_text(row, 'device_name')}',
-            style: const TextStyle(fontSize: 13, color: AppColors.textPrimary, height: 1.35),
+            _text(row, 'device_name'),
+            style: const TextStyle(fontSize: 14, color: AppColors.textPrimary, height: 1.35, fontWeight: FontWeight.w500),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              if (_text(row, 'serial_number') != '—')
+                MeisStatusChip('SN ${_text(row, 'serial_number')}', emphasize: true),
+              Text(
+                '账面 ${_text(row, 'expected_location')}',
+                style: const TextStyle(fontSize: 12, color: AppColors.textSecondary, height: 1.35),
+              ),
+            ],
           ),
           Text(
-            '账面位置：${_text(row, 'expected_location')}',
-            style: const TextStyle(fontSize: 13, color: AppColors.textSecondary, height: 1.35),
-          ),
-          Text(
-            '实盘位置：${_text(row, 'actual_location')}',
+            '实盘 ${_text(row, 'actual_location')}',
             style: const TextStyle(fontSize: 13, color: AppColors.textSecondary, height: 1.35),
           ),
           const Divider(height: 16),

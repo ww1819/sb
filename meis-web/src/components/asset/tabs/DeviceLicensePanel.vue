@@ -12,30 +12,32 @@
         <el-button v-if="!readonly" type="primary" @click="openCreate">新增证照</el-button>
         <el-button :icon="Refresh" @click="load">刷新</el-button>
       </div>
-      <el-table v-loading="loading" :data="rows" border stripe class="system-table">
-        <el-table-column prop="license_type" label="证照类型" width="120">
-          <template #default="{ row }">
-            <StatusTag :value="row.license_type" dict-type="device_license_type" />
-          </template>
-        </el-table-column>
-        <el-table-column prop="license_no" label="证号" min-width="140" show-overflow-tooltip />
-        <el-table-column prop="issue_date" label="发证日期" width="120" />
-        <el-table-column prop="expiry_date" label="有效期至" width="120" />
-        <el-table-column prop="issuer_name" label="发证机关" min-width="120" show-overflow-tooltip />
-        <el-table-column prop="file_name" label="附件" min-width="120" show-overflow-tooltip />
-        <el-table-column label="操作" :width="readonly ? 100 : 200" fixed="right">
-          <template #default="{ row }">
-            <el-button link type="primary" @click="openChangeLog(row)">变更记录</el-button>
-            <template v-if="!readonly">
-              <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
-              <el-button link type="danger" @click="onDelete(row)">删除</el-button>
+      <div class="device-child-panel__table-wrap">
+        <el-table v-loading="loading" :data="rows" border stripe class="system-table" size="small">
+          <el-table-column prop="license_type" label="证照类型" width="110">
+            <template #default="{ row }">
+              <StatusTag :value="row.license_type" dict-type="device_license_type" />
             </template>
+          </el-table-column>
+          <el-table-column prop="license_no" label="证号" min-width="130" show-overflow-tooltip />
+          <el-table-column prop="expiry_date" label="有效期至" width="110" />
+          <el-table-column prop="next_inspect_date" label="下次检定" width="110" />
+          <el-table-column prop="issuer_name" label="发证机关" min-width="120" show-overflow-tooltip />
+          <el-table-column prop="file_name" label="附件" min-width="100" show-overflow-tooltip />
+          <el-table-column label="操作" :width="readonly ? 88 : 168" fixed="right">
+            <template #default="{ row }">
+              <el-button link type="primary" @click="openChangeLog(row)">变更</el-button>
+              <template v-if="!readonly">
+                <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
+                <el-button link type="danger" @click="onDelete(row)">删除</el-button>
+              </template>
+            </template>
+          </el-table-column>
+          <template #empty>
+            <PageEmpty description="暂无设备证照" :image-size="72" />
           </template>
-        </el-table-column>
-        <template #empty>
-          <PageEmpty description="暂无设备证照" :image-size="72" />
-        </template>
-      </el-table>
+        </el-table>
+      </div>
     </template>
 
     <EntityChangeHistoryDrawer
@@ -44,10 +46,10 @@
       :entity-id="changeLogId"
     />
 
-    <AppModal v-model="visible" :title="form.id ? '编辑证照' : '新增证照'" size="md">
-      <el-form label-width="100px">
+    <AppModal v-model="visible" :title="form.id ? '编辑证照' : '新增证照'" size="lg">
+      <el-form label-width="96px" class="device-child-panel__form form-grid--2">
         <el-form-item label="证照类型" required>
-          <el-select v-model="form.license_type" style="width: 100%">
+          <el-select v-model="form.license_type">
             <el-option v-for="o in licenseTypes" :key="o.value" :label="o.label" :value="o.value" />
           </el-select>
         </el-form-item>
@@ -55,21 +57,24 @@
           <el-input v-model="form.license_no" />
         </el-form-item>
         <el-form-item label="发证日期">
-          <el-date-picker v-model="form.issue_date" type="date" value-format="YYYY-MM-DD" style="width: 100%" />
+          <el-date-picker v-model="form.issue_date" type="date" value-format="YYYY-MM-DD" />
         </el-form-item>
         <el-form-item label="有效期至">
-          <el-date-picker v-model="form.expiry_date" type="date" value-format="YYYY-MM-DD" style="width: 100%" />
+          <el-date-picker v-model="form.expiry_date" type="date" value-format="YYYY-MM-DD" />
+        </el-form-item>
+        <el-form-item label="下次检定">
+          <el-date-picker v-model="form.next_inspect_date" type="date" value-format="YYYY-MM-DD" />
         </el-form-item>
         <el-form-item label="发证机关">
           <el-input v-model="form.issuer_name" />
         </el-form-item>
-        <el-form-item label="附件">
+        <el-form-item label="附件" class="form-span-2">
           <el-upload :show-file-list="false" :http-request="onUpload" :disabled="uploading">
             <el-button :loading="uploading">上传文件</el-button>
           </el-upload>
           <span v-if="form.file_name" class="device-child-panel__file">{{ form.file_name }}</span>
         </el-form-item>
-        <el-form-item label="备注">
+        <el-form-item label="备注" class="form-span-2">
           <el-input v-model="form.remark" type="textarea" :rows="2" />
         </el-form-item>
       </el-form>
@@ -108,6 +113,7 @@ const form = reactive({
   license_no: '',
   issue_date: '',
   expiry_date: '',
+  next_inspect_date: '',
   issuer_name: '',
   file_url: '',
   file_name: '',
@@ -134,6 +140,7 @@ function reset() {
     license_no: '',
     issue_date: '',
     expiry_date: '',
+    next_inspect_date: '',
     issuer_name: '',
     file_url: '',
     file_name: '',
@@ -157,6 +164,7 @@ function openEdit(row: Record<string, unknown>) {
   form.license_no = String(row.license_no ?? '')
   form.issue_date = row.issue_date ? String(row.issue_date).slice(0, 10) : ''
   form.expiry_date = row.expiry_date ? String(row.expiry_date).slice(0, 10) : ''
+  form.next_inspect_date = row.next_inspect_date ? String(row.next_inspect_date).slice(0, 10) : ''
   form.issuer_name = String(row.issuer_name ?? '')
   form.file_url = String(row.file_url ?? '')
   form.file_name = String(row.file_name ?? '')
@@ -212,16 +220,3 @@ async function onDelete(row: Record<string, unknown>) {
 onMounted(load)
 watch(() => props.deviceId, load)
 </script>
-
-<style scoped>
-.device-child-panel__toolbar {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-.device-child-panel__file {
-  margin-left: 8px;
-  color: var(--el-text-color-secondary);
-  font-size: 12px;
-}
-</style>

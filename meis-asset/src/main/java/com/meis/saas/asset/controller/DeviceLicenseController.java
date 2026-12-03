@@ -105,6 +105,7 @@ public class DeviceLicenseController {
         row.put("license_no", DeviceChildEntitySupport.str(body.get("license_no")));
         row.put("issue_date", DeviceChildEntitySupport.str(body.get("issue_date")));
         row.put("expiry_date", DeviceChildEntitySupport.str(body.get("expiry_date")));
+        row.put("next_inspect_date", DeviceChildEntitySupport.str(body.get("next_inspect_date")));
         row.put("issuer_name", DeviceChildEntitySupport.str(body.get("issuer_name")));
         row.put("file_url", DeviceChildEntitySupport.str(body.get("file_url")));
         row.put("file_name", DeviceChildEntitySupport.str(body.get("file_name")));
@@ -113,17 +114,17 @@ public class DeviceLicenseController {
         jdbc.update("""
                 INSERT INTO device_license (
                   id, device_id, device_code, device_name, license_type, license_no,
-                  issue_date, expiry_date, issuer_name, file_url, file_name, remark,
+                  issue_date, expiry_date, next_inspect_date, issuer_name, file_url, file_name, remark,
                   created_by, created_by_name, is_deleted
                 ) VALUES (
                   ?::uuid, ?::uuid, ?, ?, ?, ?,
-                  ?::date, ?::date, ?, ?, ?, ?,
+                  ?::date, ?::date, ?::date, ?, ?, ?, ?,
                   ?::uuid, ?, 0
                 )
                 """,
                 id, row.get("device_id"), row.get("device_code"), row.get("device_name"),
                 row.get("license_type"), row.get("license_no"),
-                row.get("issue_date"), row.get("expiry_date"), row.get("issuer_name"),
+                row.get("issue_date"), row.get("expiry_date"), row.get("next_inspect_date"), row.get("issuer_name"),
                 row.get("file_url"), row.get("file_name"), row.get("remark"),
                 row.get("created_by"), row.get("created_by_name"));
         SoftDeleteSupport.applyChannels(jdbc, TABLE, id, body, "create_channel");
@@ -159,6 +160,10 @@ public class DeviceLicenseController {
         if (body.containsKey("expiry_date")) {
             sets.add("expiry_date = ?::date");
             args.add(DeviceChildEntitySupport.str(body.get("expiry_date")));
+        }
+        if (body.containsKey("next_inspect_date")) {
+            sets.add("next_inspect_date = ?::date");
+            args.add(DeviceChildEntitySupport.str(body.get("next_inspect_date")));
         }
         if (body.containsKey("issuer_name")) {
             sets.add("issuer_name = ?");

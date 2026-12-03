@@ -44,7 +44,10 @@ public class DeviceAccessoryController {
         }
         if (query.getKeyword() != null && !query.getKeyword().isBlank()) {
             String kw = "%" + query.getKeyword().trim() + "%";
-            where.append(" AND (t.device_code ILIKE ? OR t.device_name ILIKE ? OR t.accessory_name ILIKE ? OR t.accessory_code ILIKE ?) ");
+            where.append(" AND (t.device_code ILIKE ? OR t.device_name ILIKE ? OR t.accessory_name ILIKE ?"
+                    + " OR t.accessory_code ILIKE ? OR t.serial_number ILIKE ? OR t.specification ILIKE ?) ");
+            args.add(kw);
+            args.add(kw);
             args.add(kw);
             args.add(kw);
             args.add(kw);
@@ -94,6 +97,10 @@ public class DeviceAccessoryController {
         child.fillDeviceSnapshot(row, deviceId);
         row.put("accessory_name", accessoryName);
         row.put("accessory_code", DeviceChildEntitySupport.str(body.get("accessory_code")));
+        row.put("specification", DeviceChildEntitySupport.str(body.get("specification")));
+        row.put("serial_number", DeviceChildEntitySupport.str(body.get("serial_number")));
+        String status = DeviceChildEntitySupport.str(body.get("status"));
+        row.put("status", status != null ? status : "in_use");
         row.put("quantity", DeviceChildEntitySupport.parseInt(body.get("quantity"), 1));
         row.put("unit_price", body.get("unit_price"));
         row.put("purchase_date", DeviceChildEntitySupport.str(body.get("purchase_date")));
@@ -102,16 +109,19 @@ public class DeviceAccessoryController {
         jdbc.update("""
                 INSERT INTO device_accessory (
                   id, device_id, device_code, device_name, accessory_name, accessory_code,
+                  specification, serial_number, status,
                   quantity, unit_price, purchase_date, remark,
                   created_by, created_by_name, is_deleted
                 ) VALUES (
                   ?::uuid, ?::uuid, ?, ?, ?, ?,
+                  ?, ?, ?,
                   ?, ?, ?::date, ?,
                   ?::uuid, ?, 0
                 )
                 """,
                 id, row.get("device_id"), row.get("device_code"), row.get("device_name"),
                 row.get("accessory_name"), row.get("accessory_code"),
+                row.get("specification"), row.get("serial_number"), row.get("status"),
                 row.get("quantity"), row.get("unit_price"), row.get("purchase_date"), row.get("remark"),
                 row.get("created_by"), row.get("created_by_name"));
         SoftDeleteSupport.applyChannels(jdbc, TABLE, id, body, "create_channel");
@@ -139,6 +149,19 @@ public class DeviceAccessoryController {
         if (body.containsKey("accessory_code")) {
             sets.add("accessory_code = ?");
             args.add(DeviceChildEntitySupport.str(body.get("accessory_code")));
+        }
+        if (body.containsKey("specification")) {
+            sets.add("specification = ?");
+            args.add(DeviceChildEntitySupport.str(body.get("specification")));
+        }
+        if (body.containsKey("serial_number")) {
+            sets.add("serial_number = ?");
+            args.add(DeviceChildEntitySupport.str(body.get("serial_number")));
+        }
+        if (body.containsKey("status")) {
+            String status = DeviceChildEntitySupport.str(body.get("status"));
+            sets.add("status = ?");
+            args.add(status != null ? status : "in_use");
         }
         if (body.containsKey("quantity")) {
             sets.add("quantity = ?");

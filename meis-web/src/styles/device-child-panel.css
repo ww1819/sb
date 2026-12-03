@@ -1,0 +1,56 @@
+/**
+ * 台账 Sheet / 子对象面板布局（AST-UI-LAYOUT-01）
+ * 字段增多时：表横向滚动、弹窗双列表单，避免挤爆视口。
+ */
+.device-child-panel__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.device-child-panel__table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-gutter: stable;
+}
+
+.device-child-panel__table-wrap .system-table {
+  min-width: 640px;
+}
+
+.device-child-panel__file {
+  margin-left: 8px;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  word-break: break-all;
+}
+
+.device-child-panel__form.form-grid--2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 16px;
+}
+
+.device-child-panel__form.form-grid--2 > .el-form-item {
+  margin-bottom: 14px;
+  min-width: 0;
+}
+
+.device-child-panel__form.form-grid--2 > .form-span-2 {
+  grid-column: 1 / -1;
+}
+
+.device-child-panel__form.form-grid--2 .el-select,
+.device-child-panel__form.form-grid--2 .el-date-editor,
+.device-child-panel__form.form-grid--2 .el-input-number {
+  width: 100%;
+}
+
+@media (max-width: 720px) {
+  .device-child-panel__form.form-grid--2 {
+    grid-template-columns: 1fr;
+  }
+}

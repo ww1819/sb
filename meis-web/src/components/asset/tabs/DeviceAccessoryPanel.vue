@@ -12,31 +12,33 @@
         <el-button v-if="!readonly" type="primary" @click="openCreate">新增附属品</el-button>
         <el-button :icon="Refresh" @click="load">刷新</el-button>
       </div>
-      <el-table v-loading="loading" :data="rows" border stripe class="system-table">
-        <el-table-column prop="accessory_name" label="附属品名称" min-width="140" show-overflow-tooltip />
-        <el-table-column prop="accessory_code" label="编码" width="120" show-overflow-tooltip />
-        <el-table-column prop="quantity" label="数量" width="80" />
-        <el-table-column prop="unit_price" label="单价" width="100" />
-        <el-table-column prop="purchase_date" label="采购日期" width="120" />
-        <el-table-column prop="create_channel" label="制单途径" width="90">
-          <template #default="{ row }">
-            <StatusTag :value="row.create_channel" dict-type="execution_channel" />
-          </template>
-        </el-table-column>
-        <el-table-column prop="remark" label="备注" min-width="120" show-overflow-tooltip />
-        <el-table-column label="操作" :width="readonly ? 100 : 200" fixed="right">
-          <template #default="{ row }">
-            <el-button link type="primary" @click="openChangeLog(row)">变更记录</el-button>
-            <template v-if="!readonly">
-              <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
-              <el-button link type="danger" @click="onDelete(row)">删除</el-button>
+      <div class="device-child-panel__table-wrap">
+        <el-table v-loading="loading" :data="rows" border stripe class="system-table" size="small">
+          <el-table-column prop="accessory_name" label="附属品名称" min-width="140" show-overflow-tooltip />
+          <el-table-column prop="accessory_code" label="编码" width="110" show-overflow-tooltip />
+          <el-table-column prop="specification" label="规格型号" min-width="110" show-overflow-tooltip />
+          <el-table-column prop="serial_number" label="序列号" min-width="110" show-overflow-tooltip />
+          <el-table-column prop="status" label="状态" width="88">
+            <template #default="{ row }">
+              <StatusTag :value="row.status" dict-type="accessory_status" />
             </template>
+          </el-table-column>
+          <el-table-column prop="quantity" label="数量" width="72" align="right" />
+          <el-table-column prop="unit_price" label="单价" width="96" align="right" />
+          <el-table-column label="操作" :width="readonly ? 88 : 168" fixed="right">
+            <template #default="{ row }">
+              <el-button link type="primary" @click="openChangeLog(row)">变更</el-button>
+              <template v-if="!readonly">
+                <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
+                <el-button link type="danger" @click="onDelete(row)">删除</el-button>
+              </template>
+            </template>
+          </el-table-column>
+          <template #empty>
+            <PageEmpty description="暂无附属低值品" :image-size="72" />
           </template>
-        </el-table-column>
-        <template #empty>
-          <PageEmpty description="暂无附属低值品" :image-size="72" />
-        </template>
-      </el-table>
+        </el-table>
+      </div>
     </template>
 
     <EntityChangeHistoryDrawer
@@ -45,13 +47,27 @@
       :entity-id="changeLogId"
     />
 
-    <AppModal v-model="visible" :title="form.id ? '编辑附属品' : '新增附属品'" size="md">
-      <el-form label-width="100px">
-        <el-form-item label="附属品名称" required>
+    <AppModal v-model="visible" :title="form.id ? '编辑附属品' : '新增附属品'" size="lg">
+      <el-form label-width="96px" class="device-child-panel__form form-grid--2">
+        <el-form-item label="附属品名称" required class="form-span-2">
           <el-input v-model="form.accessory_name" />
         </el-form-item>
         <el-form-item label="附属品编码">
           <el-input v-model="form.accessory_code" />
+        </el-form-item>
+        <el-form-item label="状态">
+          <el-select v-model="form.status">
+            <el-option label="在用" value="in_use" />
+            <el-option label="缺失" value="missing" />
+            <el-option label="损坏" value="damaged" />
+            <el-option label="报废" value="scrapped" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="规格型号">
+          <el-input v-model="form.specification" />
+        </el-form-item>
+        <el-form-item label="序列号">
+          <el-input v-model="form.serial_number" />
         </el-form-item>
         <el-form-item label="数量">
           <el-input-number v-model="form.quantity" :min="1" :controls="true" />
@@ -59,15 +75,14 @@
         <el-form-item label="单价">
           <el-input-number v-model="form.unit_price" :min="0" :precision="2" :controls="false" />
         </el-form-item>
-        <el-form-item label="采购日期">
+        <el-form-item label="采购日期" class="form-span-2">
           <el-date-picker
             v-model="form.purchase_date"
             type="date"
             value-format="YYYY-MM-DD"
-            style="width: 100%"
           />
         </el-form-item>
-        <el-form-item label="备注">
+        <el-form-item label="备注" class="form-span-2">
           <el-input v-model="form.remark" type="textarea" :rows="2" />
         </el-form-item>
       </el-form>
@@ -100,6 +115,9 @@ const form = reactive({
   id: '',
   accessory_name: '',
   accessory_code: '',
+  specification: '',
+  serial_number: '',
+  status: 'in_use',
   quantity: 1 as number | undefined,
   unit_price: undefined as number | undefined,
   purchase_date: '',
@@ -122,6 +140,9 @@ function reset() {
     id: '',
     accessory_name: '',
     accessory_code: '',
+    specification: '',
+    serial_number: '',
+    status: 'in_use',
     quantity: 1,
     unit_price: undefined,
     purchase_date: '',
@@ -143,6 +164,9 @@ function openEdit(row: Record<string, unknown>) {
   form.id = String(row.id ?? '')
   form.accessory_name = String(row.accessory_name ?? '')
   form.accessory_code = String(row.accessory_code ?? '')
+  form.specification = String(row.specification ?? '')
+  form.serial_number = String(row.serial_number ?? '')
+  form.status = String(row.status ?? 'in_use')
   form.quantity = row.quantity != null ? Number(row.quantity) : 1
   form.unit_price = row.unit_price != null ? Number(row.unit_price) : undefined
   form.purchase_date = row.purchase_date ? String(row.purchase_date).slice(0, 10) : ''
@@ -182,11 +206,3 @@ async function onDelete(row: Record<string, unknown>) {
 onMounted(load)
 watch(() => props.deviceId, load)
 </script>
-
-<style scoped>
-.device-child-panel__toolbar {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-</style>

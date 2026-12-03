@@ -108,23 +108,29 @@ public class DeviceTrainingAuthController {
         row.put("trained_at", DeviceChildEntitySupport.str(body.get("trained_at")));
         row.put("expiry_date", DeviceChildEntitySupport.str(body.get("expiry_date")));
         row.put("auth_scope", DeviceChildEntitySupport.str(body.get("auth_scope")));
+        row.put("trainer_name", DeviceChildEntitySupport.str(body.get("trainer_name")));
+        row.put("file_url", DeviceChildEntitySupport.str(body.get("file_url")));
+        row.put("file_name", DeviceChildEntitySupport.str(body.get("file_name")));
         row.put("remark", body.get("remark"));
         SoftDeleteSupport.applyInsertAudit(jdbc, TABLE, row);
         jdbc.update("""
                 INSERT INTO device_training_auth (
                   id, device_id, device_code, device_name, user_id, user_name,
-                  cert_name, cert_no, trained_at, expiry_date, auth_scope, remark,
+                  cert_name, cert_no, trained_at, expiry_date, auth_scope,
+                  trainer_name, file_url, file_name, remark,
                   created_by, created_by_name, is_deleted
                 ) VALUES (
                   ?::uuid, ?::uuid, ?, ?, ?::uuid, ?,
-                  ?, ?, ?::date, ?::date, ?, ?,
+                  ?, ?, ?::date, ?::date, ?,
+                  ?, ?, ?, ?,
                   ?::uuid, ?, 0
                 )
                 """,
                 id, row.get("device_id"), row.get("device_code"), row.get("device_name"),
                 row.get("user_id"), row.get("user_name"),
                 row.get("cert_name"), row.get("cert_no"), row.get("trained_at"), row.get("expiry_date"),
-                row.get("auth_scope"), row.get("remark"),
+                row.get("auth_scope"), row.get("trainer_name"), row.get("file_url"), row.get("file_name"),
+                row.get("remark"),
                 row.get("created_by"), row.get("created_by_name"));
         SoftDeleteSupport.applyChannels(jdbc, TABLE, id, body, "create_channel");
         String client = OpsClientChannel.of(body);
@@ -181,6 +187,18 @@ public class DeviceTrainingAuthController {
         if (body.containsKey("auth_scope")) {
             sets.add("auth_scope = ?");
             args.add(DeviceChildEntitySupport.str(body.get("auth_scope")));
+        }
+        if (body.containsKey("trainer_name")) {
+            sets.add("trainer_name = ?");
+            args.add(DeviceChildEntitySupport.str(body.get("trainer_name")));
+        }
+        if (body.containsKey("file_url")) {
+            sets.add("file_url = ?");
+            args.add(DeviceChildEntitySupport.str(body.get("file_url")));
+        }
+        if (body.containsKey("file_name")) {
+            sets.add("file_name = ?");
+            args.add(DeviceChildEntitySupport.str(body.get("file_name")));
         }
         if (body.containsKey("remark")) {
             sets.add("remark = ?");

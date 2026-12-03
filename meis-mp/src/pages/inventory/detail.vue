@@ -12,9 +12,17 @@
       <view class="card">
         <text class="section">明细（{{ items.length }}）</text>
         <view v-for="it in items" :key="String(it.id)" class="item">
-          <text class="item-title">{{ it.device_name || '—' }}（{{ it.device_code || '—' }}）</text>
+          <view class="item-head">
+            <text class="item-title">{{ it.device_name || '—' }}</text>
+            <text class="item-code">{{ it.device_code || '—' }}</text>
+          </view>
+          <view class="chips">
+            <text v-if="it.serial_number" class="chip">SN {{ it.serial_number }}</text>
+            <text class="chip">
+              {{ resolveStatusLabel('inventory_item_result', it.check_result) || it.check_result || '未盘' }}
+            </text>
+          </view>
           <text class="meta">账面 {{ it.book_qty ?? '—' }} · 实盘 {{ it.actual_qty ?? '—' }}</text>
-          <text class="meta">结果：{{ resolveStatusLabel('inventory_item_result', it.check_result) || it.check_result || '—' }}</text>
         </view>
         <view v-if="!items.length" class="empty-sm">暂无明细</view>
       </view>
@@ -71,14 +79,14 @@ async function load() {
 @import '../../uni.scss';
 .page {
   min-height: 100vh;
-  padding: 24rpx 28rpx 80rpx;
+  padding: 24rpx 24rpx calc(48rpx + env(safe-area-inset-bottom));
   background: $meis-page-bg;
   box-sizing: border-box;
 }
 .card {
   background: #fff;
   border-radius: $meis-radius-lg;
-  padding: 24rpx 28rpx;
+  padding: 24rpx;
   margin-bottom: 20rpx;
   border: 1px solid $meis-border;
 }
@@ -93,22 +101,52 @@ async function load() {
   display: block;
   font-size: 28rpx;
   font-weight: 600;
-  margin-bottom: 16rpx;
+  margin-bottom: 8rpx;
 }
 .meta {
   display: block;
   font-size: 24rpx;
   color: $meis-text-secondary;
-  margin-top: 4rpx;
+  margin-top: 6rpx;
 }
 .item {
-  padding: 16rpx 0;
+  padding: 18rpx 0;
   border-top: 1px solid $meis-border;
 }
+.item:first-of-type {
+  border-top: none;
+  padding-top: 8rpx;
+}
+.item-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12rpx;
+}
 .item-title {
-  display: block;
+  flex: 1;
   font-size: 28rpx;
-  font-weight: 500;
+  font-weight: 600;
+  color: $meis-text;
+  min-width: 0;
+}
+.item-code {
+  flex-shrink: 0;
+  font-size: 22rpx;
+  color: $meis-text-muted;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8rpx;
+  margin-top: 10rpx;
+}
+.chip {
+  font-size: 22rpx;
+  color: $meis-primary-dark;
+  background: rgba(22, 119, 255, 0.08);
+  border-radius: 999rpx;
+  padding: 4rpx 14rpx;
 }
 .empty,
 .empty-sm {
