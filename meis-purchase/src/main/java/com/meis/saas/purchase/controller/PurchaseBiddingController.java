@@ -2,12 +2,14 @@ package com.meis.saas.purchase.controller;
 
 import com.meis.saas.common.audit.OperationLog;
 import com.meis.saas.common.exception.BizException;
+import com.meis.saas.common.ops.OpsClientChannel;
 import com.meis.saas.common.page.PageQuery;
 import com.meis.saas.common.page.PageResult;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
 import com.meis.saas.common.rbac.PermissionContext;
 import com.meis.saas.common.rbac.PermissionInterceptor;
 import com.meis.saas.common.result.Result;
+import com.meis.saas.purchase.support.PurchaseBizChainService;
 import com.meis.saas.purchase.support.PurchasePageQueries;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -23,6 +25,7 @@ import java.util.*;
 @RequiredArgsConstructor
 public class PurchaseBiddingController {
     private final JdbcTemplate jdbc;
+    private final PurchaseBizChainService bizChainService;
 
     @GetMapping("/page")
     public Result<PageResult<Map<String, Object>>> page(PageQuery query,
@@ -142,12 +145,15 @@ public class PurchaseBiddingController {
         assertNotBiddingReviewed(itemId);
         assertReadyForBiddingReview(itemId);
         String result = blankToNull(body.get("result"));
-        if (result == null || (!"passed".equals(result) && !"rejected".equals(result))) {
-            throw new BizException(400, "请选择招标通过或招标未通过");
+        if (result == null || (!"passed".equals(result) && !"rejected".equals(result) && !"failed_bid".equals(result))) {
+            throw new BizException(400, "请选择招标通过、招标未通过或流标");
         }
         String comment = blankToNull(body.get("comment"));
         if (comment == null) {
             throw new BizException(400, "请填写招标建议");
+        }
+        if ("passed".equals(result)) {
+            assertReadyForBiddingReview(itemId);
         }
         PermissionContext ctx = PermissionInterceptor.CTX.get();
         UUID actorId = null;
@@ -166,14 +172,29 @@ public class PurchaseBiddingController {
                     updated_at = NOW()
                 WHERE id = ?::uuid
                 """, result, comment, actorId, actorName, itemId);
+        boolean openAttempt = Boolean.TRUE.equals(body.get("open_new_attempt"))
+                || "true".equalsIgnoreCase(String.valueOf(body.get("open_new_attempt")));
+        if (openAttempt && ("failed_bid".equals(result) || "rejected".equals(result))) {
+            var planRows = jdbc.queryForList("""
+                    SELECT plan_id FROM purchase_plan_item WHERE id = ?::uuid
+                    """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan_item", null), itemId);
+            if (!planRows.isEmpty() && planRows.get(0).get("plan_id") != null) {
+                UUID planId = UUID.fromString(planRows.get(0).get("plan_id").toString());
+                var chain = bizChainService.ensureFromPlan(planId, OpsClientChannel.of(body));
+                UUID chainId = UUID.fromString(chain.get("id").toString());
+                String fork = "failed_bid".equals(result) ? "rebidding" : "rejected_retry";
+                bizChainService.forkAttempt(chainId, fork, result, comment, OpsClientChannel.of(body));
+            }
+        }
         var out = jdbc.queryForList("""
                 SELECT id, order_no, bidding_no, bidding_review_result, bidding_review_comment,
                        bidding_reviewed_at, bidding_reviewed_by, bidding_reviewed_by_name
                 FROM purchase_plan_item WHERE id = ?::uuid
                 """, itemId);
         Map<String, Object> row = out.isEmpty() ? new LinkedHashMap<>() : new LinkedHashMap<>(out.get(0));
-        row.put("bidding_status", "passed".equals(String.valueOf(row.get("bidding_review_result")))
-                ? "已招标" : "未招标");
+        String br = String.valueOf(row.get("bidding_review_result"));
+        row.put("bidding_status", "passed".equals(br) ? "已招标"
+                : ("failed_bid".equals(br) ? "流标" : "未招标"));
         return Result.ok(row);
     }
 

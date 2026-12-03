@@ -53,6 +53,7 @@ class _ChangePasswordPageState extends ConsumerState<ChangePasswordPage> {
       await ref.read(apiServiceProvider).postData('/system/users/me/change-password', {
         'oldPassword': oldPwd,
         'newPassword': newPwd,
+        'client': 'app',
       });
       if (!mounted) return;
       showAppSnackBar(context, '密码已修改');

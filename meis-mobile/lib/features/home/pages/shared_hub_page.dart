@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_spacing.dart';
+import '../../../shared/services/feature_capability_service.dart';
 import '../../../shared/utils/permission_util.dart';
 import '../../../shared/widgets/meis_nav_tile.dart';
 import '../../../shared/widgets/meis_section_label.dart';
@@ -10,6 +11,7 @@ import 'shared_loan_approve_page.dart';
 import 'shared_loan_list_page.dart';
 import 'shared_return_approve_page.dart';
 import 'shared_return_list_page.dart';
+import 'shared_unmanned_scan_page.dart';
 
 /// 设备调配入口（MOB-SHR-01）
 class SharedHubPage extends ConsumerWidget {
@@ -20,11 +22,19 @@ class SharedHubPage extends ConsumerWidget {
     'shared_loan_approve',
     'shared_return',
     'shared_return_approve',
+    'shared_unmanned',
+    'shared_lock',
   ];
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(authProvider).user;
+    final features = ref.watch(featureCapabilityProvider).valueOrNull ?? const FeatureCapability();
+    final canUnmanned = features.lock &&
+        (hasMenu(user, 'shared_unmanned') ||
+            hasMenu(user, 'shared_loan') ||
+            hasMenu(user, 'shared_return') ||
+            hasMenu(user, 'shared_lock'));
 
     return Scaffold(
       appBar: AppBar(title: const Text('设备调配')),
@@ -64,6 +74,13 @@ class SharedHubPage extends ConsumerWidget {
               title: '归还审核',
               subtitle: '待审归还单通过 / 驳回',
               onTap: () => _push(context, const SharedReturnApprovePage()),
+            ),
+          if (canUnmanned)
+            MeisNavTile(
+              icon: Icons.lock_open_outlined,
+              title: '扫母端开锁/归还',
+              subtitle: '绑锁设备开锁计费、合扣归还（一期不免审）',
+              onTap: () => _push(context, const SharedUnmannedScanPage()),
             ),
         ],
       ),

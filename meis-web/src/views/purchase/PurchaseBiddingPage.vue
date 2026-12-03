@@ -210,6 +210,7 @@
           <el-radio-group v-model="biddingReviewResult" @change="onBiddingReviewResultChange">
             <el-radio value="passed">招标通过</el-radio>
             <el-radio value="rejected">招标未通过</el-radio>
+            <el-radio value="failed_bid">流标</el-radio>
           </el-radio-group>
         </el-form-item>
         <el-form-item label="招标建议" required>
@@ -221,6 +222,9 @@
             show-word-limit
             placeholder="请填写招标建议"
           />
+        </el-form-item>
+        <el-form-item v-if="biddingReviewResult === 'failed_bid' || biddingReviewResult === 'rejected'" label="再招">
+          <el-checkbox v-model="openNewAttempt">同链开启新 Attempt（流标/未通过后再招）</el-checkbox>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -295,8 +299,9 @@ const winnerKey = ref('')
 const biddingReviewVisible = ref(false)
 const biddingReviewSubmitting = ref(false)
 const biddingReviewRow = ref<Record<string, unknown> | null>(null)
-const biddingReviewResult = ref<'passed' | 'rejected'>('passed')
+const biddingReviewResult = ref<'passed' | 'rejected' | 'failed_bid'>('passed')
 const biddingReviewComment = ref('招标通过')
+const openNewAttempt = ref(true)
 
 const qtyField: FieldSchema = { prop: 'quantity', label: '数量', type: 'number' }
 const totalField: FieldSchema = { prop: 'total_price', label: '总金额', type: 'number' }
@@ -570,11 +575,11 @@ async function submitBid() {
   }
 }
 
-function onBiddingReviewResultChange(result: 'passed' | 'rejected') {
-  const defaults = { passed: '招标通过', rejected: '招标未通过' }
+function onBiddingReviewResultChange(result: 'passed' | 'rejected' | 'failed_bid') {
+  const defaults = { passed: '招标通过', rejected: '招标未通过', failed_bid: '流标' }
   const cur = biddingReviewComment.value.trim()
-  if (!cur || cur === defaults.passed || cur === defaults.rejected) {
-    biddingReviewComment.value = result === 'rejected' ? defaults.rejected : defaults.passed
+  if (!cur || Object.values(defaults).includes(cur)) {
+    biddingReviewComment.value = defaults[result]
   }
 }
 
@@ -584,28 +589,10 @@ async function openBiddingReview(row: Record<string, unknown>) {
     ElMessage.warning('该明细已招标审核，不能重复审核')
     return
   }
-  try {
-    const { data } = await http.get(`/purchase/bidding/approved-items/${row.id}/suppliers`)
-    const list = (data.data ?? []) as Record<string, unknown>[]
-    if (!list.length) {
-      ElMessage.warning('请先维护招标供应商后再招标审核')
-      return
-    }
-    const winners = list.filter(
-      (r) => r.is_winner === true || r.is_winner === 'true' || r.is_winner === 1
-    )
-    if (!winners.length) {
-      ElMessage.warning('请先选定中标供应商后再招标审核')
-      return
-    }
-  } catch (e: unknown) {
-    const err = e as { response?: { data?: { message?: string } } }
-    ElMessage.error(err?.response?.data?.message || '校验招标供应商失败')
-    return
-  }
   biddingReviewRow.value = row
   biddingReviewResult.value = 'passed'
   biddingReviewComment.value = '招标通过'
+  openNewAttempt.value = true
   biddingReviewVisible.value = true
 }
 
@@ -618,9 +605,26 @@ async function submitBiddingReview() {
   }
   biddingReviewSubmitting.value = true
   try {
+    if (biddingReviewResult.value === 'passed') {
+      const { data: suppliersRes } = await http.get(`/purchase/bidding/approved-items/${row.id}/suppliers`)
+      const list = (suppliersRes.data ?? []) as Record<string, unknown>[]
+      if (!list.length) {
+        ElMessage.warning('请先维护招标供应商后再招标审核')
+        return
+      }
+      const winners = list.filter(
+        (r) => r.is_winner === true || r.is_winner === 'true' || r.is_winner === 1
+      )
+      if (!winners.length) {
+        ElMessage.warning('请先选定中标供应商后再招标审核')
+        return
+      }
+    }
     const { data } = await http.post(`/purchase/bidding/approved-items/${row.id}/bidding-review`, {
       result: biddingReviewResult.value,
-      comment: biddingReviewComment.value.trim()
+      comment: biddingReviewComment.value.trim(),
+      open_new_attempt: openNewAttempt.value,
+      client: 'web'
     })
     const saved = data.data ?? {}
     Object.assign(row, saved)

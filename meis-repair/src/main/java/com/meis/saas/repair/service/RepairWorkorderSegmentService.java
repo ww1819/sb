@@ -88,29 +88,116 @@ public class RepairWorkorderSegmentService {
                         + " WHERE s.workorder_id = ?::uuid" + segClause
                         + " ORDER BY s.started_at ASC, s.id ASC",
                 workorderId);
+        if (segments.isEmpty()) return segments;
+
+        List<UUID> segIds = new ArrayList<>(segments.size());
+        Map<String, Map<String, Object>> byId = new LinkedHashMap<>();
+        for (Map<String, Object> seg : segments) {
+            UUID segId = UUID.fromString(String.valueOf(seg.get("id")));
+            segIds.add(segId);
+            byId.put(segId.toString(), seg);
+            seg.put("parts", List.of());
+            seg.put("open", seg.get("ended_at") == null);
+            enrichSegmentConfirmed(seg);
+        }
+        // REP-PERF-02 / 约定包 §5.20：本单 parts + users 一次 IN，禁止段级 N+1
+        attachPartsBatch(segIds, byId, partClause);
+        attachUsersBatch(segIds, byId);
+        return segments;
+    }
+
+    private void attachPartsBatch(List<UUID> segIds, Map<String, Map<String, Object>> byId, String partClause) {
+        if (segIds.isEmpty()) return;
         boolean hasSupplierId = TableColumnCache.hasColumn(jdbc, "repair_workorder_segment_part", "supplier_id");
         String supplierJoin = hasSupplierId
                 ? " LEFT JOIN supplier sup ON sup.id = p.supplier_id"
                         + SoftDeleteSupport.notDeletedClause(jdbc, "supplier", "sup")
                 : "";
         String supplierSelect = hasSupplierId ? ", sup.supplier_name" : "";
-        for (Map<String, Object> seg : segments) {
-            UUID segId = UUID.fromString(String.valueOf(seg.get("id")));
-            List<Map<String, Object>> parts = jdbc.queryForList(
-                    "SELECT p.*, sp.part_code, sp.part_name"
-                            + supplierSelect
-                            + " FROM repair_workorder_segment_part p"
-                            + " LEFT JOIN spare_part sp ON sp.id = p.spare_part_id"
-                            + SoftDeleteSupport.notDeletedClause(jdbc, "spare_part", "sp")
-                            + supplierJoin
-                            + " WHERE p.segment_id = ?::uuid" + partClause + " ORDER BY p.created_at ASC",
-                    segId);
-            seg.put("parts", parts);
-            seg.put("open", seg.get("ended_at") == null);
-            enrichSegmentConfirmed(seg);
-            attachSegmentUsers(seg, segId);
+        String placeholders = String.join(",", Collections.nCopies(segIds.size(), "?::uuid"));
+        List<Map<String, Object>> allParts = jdbc.queryForList(
+                "SELECT p.*, sp.part_code, sp.part_name"
+                        + supplierSelect
+                        + " FROM repair_workorder_segment_part p"
+                        + " LEFT JOIN spare_part sp ON sp.id = p.spare_part_id"
+                        + SoftDeleteSupport.notDeletedClause(jdbc, "spare_part", "sp")
+                        + supplierJoin
+                        + " WHERE p.segment_id IN (" + placeholders + ")" + partClause
+                        + " ORDER BY p.created_at ASC",
+                segIds.toArray());
+        Map<String, List<Map<String, Object>>> grouped = new HashMap<>();
+        for (Map<String, Object> p : allParts) {
+            if (p.get("segment_id") == null) continue;
+            String sid = UUID.fromString(p.get("segment_id").toString()).toString();
+            grouped.computeIfAbsent(sid, k -> new ArrayList<>()).add(p);
         }
-        return segments;
+        for (Map.Entry<String, Map<String, Object>> e : byId.entrySet()) {
+            e.getValue().put("parts", grouped.getOrDefault(e.getKey(), List.of()));
+        }
+    }
+
+    private void attachUsersBatch(List<UUID> segIds, Map<String, Map<String, Object>> byId) {
+        if (segIds.isEmpty()) return;
+        if (!TableColumnCache.hasTable(jdbc, "repair_workorder_segment_user")) {
+            for (Map<String, Object> seg : byId.values()) {
+                applySegmentUsersFallback(seg, List.of());
+            }
+            return;
+        }
+        String clause = SoftDeleteSupport.notDeletedClause(jdbc, "repair_workorder_segment_user", "su");
+        boolean hasWorkContent = TableColumnCache.hasColumn(jdbc, "repair_workorder_segment_user", "work_content");
+        boolean hasUserNameCol = TableColumnCache.hasColumn(jdbc, "repair_workorder_segment_user", "user_name");
+        boolean hasLaborCost = TableColumnCache.hasColumn(jdbc, "repair_workorder_segment_user", "labor_cost");
+        String workContentSelect = hasWorkContent ? ", su.work_content" : "";
+        String laborSelect = hasLaborCost ? ", su.labor_cost" : "";
+        String userNameSelect = hasUserNameCol
+                ? ", COALESCE(NULLIF(TRIM(su.user_name), ''), u.real_name) AS user_name"
+                : ", u.real_name AS user_name";
+        String placeholders = String.join(",", Collections.nCopies(segIds.size(), "?::uuid"));
+        List<Map<String, Object>> allUsers = jdbc.queryForList(
+                "SELECT su.segment_id, su.user_id, su.is_primary"
+                        + userNameSelect + workContentSelect + laborSelect
+                        + " FROM repair_workorder_segment_user su"
+                        + " LEFT JOIN sys_user u ON u.id = su.user_id"
+                        + SoftDeleteSupport.notDeletedClause(jdbc, "sys_user", "u")
+                        + " WHERE su.segment_id IN (" + placeholders + ")" + clause
+                        + " ORDER BY su.is_primary DESC, su.created_at ASC",
+                segIds.toArray());
+        Map<String, List<Map<String, Object>>> grouped = new HashMap<>();
+        for (Map<String, Object> r : allUsers) {
+            if (r.get("segment_id") == null) continue;
+            String sid = UUID.fromString(r.get("segment_id").toString()).toString();
+            grouped.computeIfAbsent(sid, k -> new ArrayList<>()).add(r);
+        }
+        for (Map.Entry<String, Map<String, Object>> e : byId.entrySet()) {
+            applySegmentUsersFallback(e.getValue(), grouped.getOrDefault(e.getKey(), List.of()));
+        }
+    }
+
+    /** 将段工程师行写入 seg；无成员表行时回退段头 user_id。 */
+    private void applySegmentUsersFallback(Map<String, Object> seg, List<Map<String, Object>> rows) {
+        if (rows == null || rows.isEmpty()) {
+            Object uid = seg.get("user_id");
+            if (uid != null) {
+                seg.put("user_ids", List.of(String.valueOf(uid)));
+                seg.put("user_names", seg.get("user_name") != null
+                        ? List.of(String.valueOf(seg.get("user_name"))) : List.of());
+            } else {
+                seg.put("user_ids", List.of());
+                seg.put("user_names", List.of());
+            }
+            return;
+        }
+        List<String> ids = new ArrayList<>();
+        List<String> names = new ArrayList<>();
+        for (Map<String, Object> r : rows) {
+            if (r.get("user_id") != null) ids.add(String.valueOf(r.get("user_id")));
+            names.add(r.get("user_name") != null ? String.valueOf(r.get("user_name")) : "");
+        }
+        seg.put("user_ids", ids);
+        seg.put("user_names", names);
+        seg.put("users", rows);
+        seg.put("engineers", rows);
     }
 
     /**
@@ -781,16 +868,7 @@ public class RepairWorkorderSegmentService {
 
     private void attachSegmentUsers(Map<String, Object> seg, UUID segmentId) {
         if (!TableColumnCache.hasTable(jdbc, "repair_workorder_segment_user")) {
-            Object uid = seg.get("user_id");
-            if (uid != null) {
-                seg.put("user_ids", List.of(String.valueOf(uid)));
-                if (seg.get("user_name") != null) {
-                    seg.put("user_names", List.of(String.valueOf(seg.get("user_name"))));
-                }
-            } else {
-                seg.put("user_ids", List.of());
-                seg.put("user_names", List.of());
-            }
+            applySegmentUsersFallback(seg, List.of());
             return;
         }
         String clause = SoftDeleteSupport.notDeletedClause(jdbc, "repair_workorder_segment_user", "su");
@@ -811,22 +889,7 @@ public class RepairWorkorderSegmentService {
                         + " WHERE su.segment_id = ?::uuid" + clause
                         + " ORDER BY su.is_primary DESC, su.created_at ASC",
                 segmentId);
-        if (rows.isEmpty() && seg.get("user_id") != null) {
-            seg.put("user_ids", List.of(String.valueOf(seg.get("user_id"))));
-            seg.put("user_names", seg.get("user_name") != null
-                    ? List.of(String.valueOf(seg.get("user_name"))) : List.of());
-            return;
-        }
-        List<String> ids = new ArrayList<>();
-        List<String> names = new ArrayList<>();
-        for (Map<String, Object> r : rows) {
-            if (r.get("user_id") != null) ids.add(String.valueOf(r.get("user_id")));
-            names.add(r.get("user_name") != null ? String.valueOf(r.get("user_name")) : "");
-        }
-        seg.put("user_ids", ids);
-        seg.put("user_names", names);
-        seg.put("users", rows);
-        seg.put("engineers", rows);
+        applySegmentUsersFallback(seg, rows);
     }
 
     /** 旧接口：仅 userId 列表，委托到带 work_content 的保存。 */

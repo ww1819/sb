@@ -667,6 +667,8 @@ COMMENT ON COLUMN medical_device.service_expiry_date IS '使用年限到期日';
 CREATE TABLE IF NOT EXISTS device_accessory (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     device_id UUID REFERENCES medical_device(id) ON DELETE CASCADE,
+    device_code VARCHAR(50),
+    device_name VARCHAR(200),
     accessory_name VARCHAR(200) NOT NULL,
     accessory_code VARCHAR(50),
     quantity INTEGER DEFAULT 1,
@@ -678,10 +680,12 @@ CREATE TABLE IF NOT EXISTS device_accessory (
 COMMENT ON TABLE device_accessory IS '设备附属低值品表';
 COMMENT ON COLUMN device_accessory.id IS '主键';
 COMMENT ON COLUMN device_accessory.device_id IS '关联设备';
-COMMENT ON COLUMN device_accessory.accessory_name IS 'accessory名称';
-COMMENT ON COLUMN device_accessory.accessory_code IS 'accessory编码';
+COMMENT ON COLUMN device_accessory.device_code IS '设备编码快照（W.6）';
+COMMENT ON COLUMN device_accessory.device_name IS '设备名称快照（W.6）';
+COMMENT ON COLUMN device_accessory.accessory_name IS '附属品名称';
+COMMENT ON COLUMN device_accessory.accessory_code IS '附属品编码';
 COMMENT ON COLUMN device_accessory.quantity IS '数量';
-COMMENT ON COLUMN device_accessory.unit_price IS 'unit price';
+COMMENT ON COLUMN device_accessory.unit_price IS '单价';
 COMMENT ON COLUMN device_accessory.purchase_date IS '采购日期';
 COMMENT ON COLUMN device_accessory.remark IS '备注';
 COMMENT ON COLUMN device_accessory.created_at IS '创建时间';

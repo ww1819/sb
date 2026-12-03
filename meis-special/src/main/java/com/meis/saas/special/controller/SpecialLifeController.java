@@ -5,6 +5,7 @@ import com.meis.saas.common.exception.BizException;
 import com.meis.saas.common.page.PageQuery;
 import com.meis.saas.common.page.PageResult;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
+import com.meis.saas.common.rbac.DataScopeHelper;
 import com.meis.saas.common.result.Result;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -34,6 +35,8 @@ public class SpecialLifeController {
         if (Boolean.TRUE.equals(expiringOnly)) {
             where.append(" AND l.next_test_date IS NOT NULL AND l.next_test_date <= CURRENT_DATE + INTERVAL '30 days' ");
         }
+        DataScopeHelper.append(where, args, jdbc, "l.created_by",
+                "(SELECT dept_id FROM medical_device md WHERE md.id = l.device_id)");
         long total = jdbc.queryForObject("SELECT COUNT(*) FROM life_support_device l" + where, Long.class, args.toArray());
         List<Object> pageArgs = new ArrayList<>(args);
         pageArgs.add(query.limit());

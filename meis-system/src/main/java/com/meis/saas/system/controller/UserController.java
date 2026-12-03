@@ -7,6 +7,7 @@ import com.meis.saas.common.exception.BizException;
 import com.meis.saas.common.page.PageQuery;
 import com.meis.saas.common.page.PageResult;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
+import com.meis.saas.common.rbac.DataScopeHelper;
 import com.meis.saas.common.rbac.PermissionService;
 import com.meis.saas.common.result.Result;
 import com.meis.saas.common.tenant.TenantContext;
@@ -42,17 +43,20 @@ public class UserController {
 
     @GetMapping
     public Result<List<Map<String, Object>>> list() {
+        StringBuilder where = new StringBuilder(" WHERE 1=1 ");
+        where.append(SoftDeleteSupport.notDeletedClause(jdbc, "sys_user", "u"));
+        List<Object> args = new ArrayList<>();
+        DataScopeHelper.append(where, args, jdbc, "u.id", "u.dept_id");
         List<Map<String, Object>> users = jdbc.queryForList(
                 "SELECT " + USER_LIST_COLS
                         + " FROM sys_user u LEFT JOIN department d ON u.dept_id = d.id"
                         + SoftDeleteSupport.notDeletedClause(jdbc, "department", "d")
-                        + " WHERE 1=1 "
-                        + SoftDeleteSupport.notDeletedClause(jdbc, "sys_user", "u")
-                        + " ORDER BY u.created_at DESC");
+                        + where + " ORDER BY u.created_at DESC",
+                args.toArray());
         for (Map<String, Object> u : users) {
             normalizeUser(u);
-            enrichRoleName(u);
         }
+        enrichRoleNames(users);
         return Result.ok(users);
     }
 
@@ -96,6 +100,7 @@ public class UserController {
             where.append(" AND COALESCE(u.permission_mode, 'synced') = ? ");
             args.add(permissionMode);
         }
+        DataScopeHelper.append(where, args, jdbc, "u.id", "u.dept_id");
         String from = " FROM sys_user u LEFT JOIN department d ON u.dept_id = d.id"
                 + SoftDeleteSupport.notDeletedClause(jdbc, "department", "d") + " ";
         Long total = jdbc.queryForObject("SELECT COUNT(*)" + from + where, Long.class, args.toArray());
@@ -107,8 +112,8 @@ public class UserController {
                 pageArgs.toArray());
         for (Map<String, Object> u : users) {
             normalizeUser(u);
-            enrichRoleName(u);
         }
+        enrichRoleNames(users);
         return Result.ok(PageResult.of(users, total != null ? total : 0, query.getPage(), query.getSize()));
     }
 
@@ -122,7 +127,7 @@ public class UserController {
                 id);
         if (rows.isEmpty()) throw new BizException(404, "user not found");
         normalizeUser(rows.get(0));
-        enrichRoleName(rows.get(0));
+        enrichRoleNames(rows);
         return Result.ok(rows.get(0));
     }
 
@@ -286,6 +291,7 @@ public class UserController {
     @PostMapping("/me/change-password")
     @OperationLog(module = "system", description = "修改本人密码")
     public Result<Void> changeMyPassword(@RequestBody Map<String, String> body) {
+        // 3.3-a：客户端须传 client（web/app/mp）；@OperationLog 记审计，body.client 供网关/日志关联
         UUID userId = requireCurrentUserId();
         String oldPassword = body == null ? null : body.get("oldPassword");
         String newPassword = body == null ? null : body.get("newPassword");
@@ -513,17 +519,37 @@ public class UserController {
         }
     }
 
-    private void enrichRoleName(Map<String, Object> user) {
-        UUID[] roleIds = toRoleIds(user.get("role_ids"));
-        if (roleIds.length == 0) return;
+    /** SYS-PERF-01：本页角色 IN 批量，禁止行级查 sys_role。 */
+    private void enrichRoleNames(List<Map<String, Object>> users) {
+        if (users == null || users.isEmpty()) return;
+        Set<UUID> roleIds = new LinkedHashSet<>();
+        Map<String, UUID> firstRoleByUser = new HashMap<>();
+        for (Map<String, Object> user : users) {
+            UUID[] ids = toRoleIds(user.get("role_ids"));
+            if (ids.length == 0) continue;
+            roleIds.add(ids[0]);
+            firstRoleByUser.put(String.valueOf(user.get("id")), ids[0]);
+        }
+        if (roleIds.isEmpty()) return;
+        List<UUID> idList = new ArrayList<>(roleIds);
+        String placeholders = String.join(",", Collections.nCopies(idList.size(), "?::uuid"));
         List<Map<String, Object>> roles = jdbc.queryForList(
-                "SELECT role_code, role_name FROM sys_role WHERE id = ?::uuid "
+                "SELECT id, role_code, role_name FROM sys_role WHERE id IN (" + placeholders + ") "
                         + SoftDeleteSupport.notDeletedClause(jdbc, "sys_role", null),
-                roleIds[0]);
-        if (!roles.isEmpty()) {
-            user.put("role_id", roleIds[0].toString());
-            user.put("role_code", roles.get(0).get("role_code"));
-            user.put("role_name", roles.get(0).get("role_name"));
+                idList.toArray());
+        Map<String, Map<String, Object>> byId = new HashMap<>();
+        for (Map<String, Object> r : roles) {
+            if (r.get("id") == null) continue;
+            byId.put(UUID.fromString(r.get("id").toString()).toString(), r);
+        }
+        for (Map<String, Object> user : users) {
+            UUID rid = firstRoleByUser.get(String.valueOf(user.get("id")));
+            if (rid == null) continue;
+            Map<String, Object> role = byId.get(rid.toString());
+            if (role == null) continue;
+            user.put("role_id", rid.toString());
+            user.put("role_code", role.get("role_code"));
+            user.put("role_name", role.get("role_name"));
         }
     }
 

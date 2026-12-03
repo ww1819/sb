@@ -1,6 +1,7 @@
 package com.meis.saas.common.excel;
 
 import com.meis.saas.common.persistence.SoftDeleteSupport;
+import com.meis.saas.common.rbac.DataScopeHelper;
 import cn.hutool.core.text.csv.CsvUtil;
 import cn.hutool.core.text.csv.CsvWriter;
 import jakarta.servlet.http.HttpServletResponse;
@@ -45,28 +46,40 @@ public final class ExcelExportHelper {
                 args.add(idList.get(i));
             }
             where.append(") ");
-        } else if (keyword != null && !keyword.isBlank()) {
-            String kw = "%" + keyword.trim() + "%";
-            // 通用兜底：常见文本列存在则 OR 匹配
-            List<String> cols = jdbc.queryForList(
-                    "SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = ?",
-                    String.class, table);
-            List<String> candidates = List.of("name", "code", "title", "real_name", "username",
-                    "dept_name", "dept_code", "type_name", "type_code", "item_name", "item_code");
-            List<String> hit = candidates.stream().filter(cols::contains).toList();
-            if (!hit.isEmpty()) {
-                where.append(" AND (");
-                for (int i = 0; i < hit.size(); i++) {
-                    if (i > 0) where.append(" OR ");
-                    where.append(hit.get(i)).append("::text ILIKE ?");
-                    args.add(kw);
+            // 勾选导出仍须过 DataScope，防越权拼 id
+            appendExportDataScope(jdbc, table, where, args);
+        } else {
+            if (keyword != null && !keyword.isBlank()) {
+                String kw = "%" + keyword.trim() + "%";
+                // 通用兜底：常见文本列存在则 OR 匹配
+                List<String> cols = jdbc.queryForList(
+                        "SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = ?",
+                        String.class, table);
+                List<String> candidates = List.of("name", "code", "title", "real_name", "username",
+                        "dept_name", "dept_code", "type_name", "type_code", "item_name", "item_code",
+                        "device_code", "device_name");
+                List<String> hit = candidates.stream().filter(cols::contains).toList();
+                if (!hit.isEmpty()) {
+                    where.append(" AND (");
+                    for (int i = 0; i < hit.size(); i++) {
+                        if (i > 0) where.append(" OR ");
+                        where.append(hit.get(i)).append("::text ILIKE ?");
+                        args.add(kw);
+                    }
+                    where.append(") ");
                 }
-                where.append(") ");
             }
+            appendExportDataScope(jdbc, table, where, args);
         }
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT * FROM " + table + where + " LIMIT 5000", args.toArray());
         writeRows(resp, table + ".csv", rows);
+    }
+
+    /** SYS-B-02：通用导出挂 DataScope（与 PageableJdbc / appendForTable 同约定）。 */
+    private static void appendExportDataScope(JdbcTemplate jdbc, String table,
+                                              StringBuilder where, List<Object> args) {
+        DataScopeHelper.appendForTable(jdbc, table, where, args);
     }
 
     private static void writeEmpty(HttpServletResponse resp) throws IOException {

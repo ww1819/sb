@@ -6,6 +6,12 @@
         <text class="no">{{ wo.wo_no }}</text>
         <text class="meta">{{ wo.device_name }}（{{ wo.device_code }}）</text>
         <text class="meta">状态：{{ statusLabel(wo.status) }}</text>
+        <text class="meta">
+          制单途径：{{ channelLabel(wo.create_channel) }} · 提交途径：{{ channelLabel(wo.submit_channel) }}
+        </text>
+        <text class="meta">
+          修改途径：{{ channelLabel(wo.update_channel) }} · 验收途径：{{ channelLabel(wo.confirm_channel) }}
+        </text>
         <text class="desc">{{ wo.fault_description }}</text>
       </view>
 
@@ -49,6 +55,10 @@ const submitting = ref(false)
 
 function statusLabel(s: unknown) {
   return resolveStatusLabel('wo_status', s)
+}
+
+function channelLabel(s: unknown) {
+  return resolveStatusLabel('execution_channel', s) || '—'
 }
 
 const canVerify = computed(() => wo.value?.status === 'pending_verify')

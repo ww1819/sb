@@ -8,6 +8,7 @@ import com.meis.saas.common.page.PageResult;
 import com.meis.saas.common.ops.OpsClientChannel;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
 import com.meis.saas.common.persistence.TableColumnCache;
+import com.meis.saas.common.rbac.DataScopeHelper;
 import com.meis.saas.common.result.Result;
 import com.meis.saas.common.tenant.TenantContext;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -117,6 +118,8 @@ public class RepairWorkorderController {
             sql.append(" AND d.device_status = ? ");
             args.add(deviceStatus.trim());
         }
+        // SYS-B-02：报修候选设备对齐台账科室范围
+        DataScopeHelper.append(sql, args, jdbc, null, "d.dept_id");
         sql.append(" ORDER BY d.device_code LIMIT 500");
         return Result.ok(jdbc.queryForList(sql.toString(), args.toArray()));
     }
@@ -364,6 +367,8 @@ public class RepairWorkorderController {
             where.append(" AND report_time < (?::date + INTERVAL '1 day') ");
             args.add(reportTimeTo);
         }
+        // SYS-B-02：self=报修人/派工人；dept/custom=报修科室
+        DataScopeHelper.appendRepair(where, args, jdbc);
 
         Long total = jdbc.queryForObject("SELECT COUNT(*) FROM repair_workorder" + where, Long.class, args.toArray());
         List<Object> pageArgs = new ArrayList<>(args);

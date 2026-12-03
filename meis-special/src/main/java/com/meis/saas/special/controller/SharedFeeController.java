@@ -4,6 +4,7 @@ import com.meis.saas.common.audit.OperationLog;
 import com.meis.saas.common.page.FilterCsvSupport;
 import com.meis.saas.common.page.PageQuery;
 import com.meis.saas.common.page.PageResult;
+import com.meis.saas.common.rbac.DataScopeHelper;
 import com.meis.saas.common.result.Result;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -37,6 +38,8 @@ public class SharedFeeController {
             where.append(" AND f.device_id = ?::uuid ");
             args.add(deviceId);
         }
+        // SYS-B-02：沿借调单申请人/借出科室
+        DataScopeHelper.append(where, args, jdbc, "l.applicant_id", "l.from_dept_id");
         String from = " FROM shared_device_fee f LEFT JOIN shared_device_loan l ON l.id = f.loan_id ";
         long total = jdbc.queryForObject("SELECT COUNT(*) " + from + where, Long.class, args.toArray());
         List<Object> pageArgs = new ArrayList<>(args);

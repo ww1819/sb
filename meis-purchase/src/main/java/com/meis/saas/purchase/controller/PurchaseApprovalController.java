@@ -54,6 +54,7 @@ public class PurchaseApprovalController {
             args.add(kw);
             args.add(kw);
         }
+        com.meis.saas.common.rbac.DataScopeHelper.append(outerWhere, args, jdbc, "i.applicant_id", "p.dept_id");
 
         String from = """
                 FROM (
@@ -106,18 +107,20 @@ public class PurchaseApprovalController {
     @GetMapping("/summary")
     public Result<Map<String, Object>> summary() {
         Map<String, Object> result = new LinkedHashMap<>();
+        long totalPending = 0;
         for (String type : PURCHASE_TYPES) {
-            long pending = jdbc.queryForObject(
-                    "SELECT COUNT(*) FROM sys_approval_instance WHERE business_type=? AND status='pending'"
-                            + SoftDeleteSupport.notDeletedClause(jdbc, "sys_approval_instance", null),
-                    Long.class, type);
-            result.put(type, pending);
+            StringBuilder where = new StringBuilder(
+                    " WHERE business_type=? AND status='pending' ");
+            where.append(SoftDeleteSupport.notDeletedClause(jdbc, "sys_approval_instance", null));
+            List<Object> args = new ArrayList<>();
+            args.add(type);
+            com.meis.saas.common.rbac.DataScopeHelper.append(where, args, jdbc, "applicant_id", null);
+            Long pending = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM sys_approval_instance" + where, Long.class, args.toArray());
+            long n = pending != null ? pending : 0;
+            result.put(type, n);
+            totalPending += n;
         }
-        long totalPending = jdbc.queryForObject("""
-                SELECT COUNT(*) FROM sys_approval_instance
-                WHERE business_type IN ('purchase_plan','purchase_project','purchase_contract','purchase_acceptance','contract_payment')
-                  AND status='pending'
-                """ + SoftDeleteSupport.notDeletedClause(jdbc, "sys_approval_instance", null), Long.class);
         result.put("totalPending", totalPending);
         return Result.ok(result);
     }

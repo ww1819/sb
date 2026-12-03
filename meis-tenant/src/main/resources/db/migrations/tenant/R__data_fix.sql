@@ -366,6 +366,10 @@ INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) 
 ('shared_fee_time_unit', 'month', '月', 'month', 1),
 ('shared_fee_time_unit', 'day', '天', 'day', 2),
 ('shared_fee_time_unit', 'hour', '小时', 'hour', 3),
+('shared_period_source', 'register', '公用管理登记', 'register', 1),
+('shared_period_source', 'cancel', '取消公用', 'cancel', 2),
+('shared_period_source', 'ledger', '台账操作', 'ledger', 3),
+('shared_period_source', 'backfill', '历史回填', 'backfill', 4),
 ('shared_loan_display_status', 'in_stock', '在库', 'in_stock', 1),
 ('shared_loan_display_status', 'loan_pending', '借调申请中', 'loan_pending', 2),
 ('shared_loan_display_status', 'on_loan', '已借用', 'on_loan', 3),
@@ -1313,6 +1317,7 @@ INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) 
 ('sync_status', 'ignored', '已忽略', 'ignored', 4),
 ('auth_scope', 'operate', '操作授权', 'operate', 1),
 ('auth_scope', 'maintain', '维保授权', 'maintain', 2),
+('auth_scope', 'operate_maintain', '操作+维护', 'operate_maintain', 3),
 ('udi_change_reason', 'update', '更新', 'update', 1),
 ('udi_change_reason', 'correct', '纠错', 'correct', 2),
 ('udi_change_reason', 'import', '导入', 'import', 3),
@@ -1369,3 +1374,210 @@ WHERE COALESCE(d.is_deleted, 0) = 0
   AND d.service_life_years > 0
   AND d.service_expiry_date IS NULL
   AND COALESCE(d.enable_date, d.production_date, d.acceptance_date, d.purchase_date, d.created_at::date) IS NOT NULL;
+
+-- AST-BASELINE-01：附属低值品回填设备编码/名称
+UPDATE device_accessory a
+SET device_code = COALESCE(NULLIF(TRIM(a.device_code), ''), d.device_code),
+    device_name = COALESCE(NULLIF(TRIM(a.device_name), ''), d.device_name)
+FROM medical_device d
+WHERE a.device_id = d.id
+  AND COALESCE(a.is_deleted, 0) = 0
+  AND COALESCE(d.is_deleted, 0) = 0
+  AND (
+    NULLIF(TRIM(COALESCE(a.device_code, '')), '') IS NULL
+    OR NULLIF(TRIM(COALESCE(a.device_name, '')), '') IS NULL
+  );
+
+-- AST-BASELINE-01.1：设备从表历史途径回填 web（仅已有业务行且 create_channel 为空）
+UPDATE device_accessory SET create_channel = 'web' WHERE create_channel IS NULL AND COALESCE(is_deleted,0)=0;
+UPDATE device_license SET create_channel = 'web' WHERE create_channel IS NULL AND COALESCE(is_deleted,0)=0;
+UPDATE device_training_auth SET create_channel = 'web' WHERE create_channel IS NULL AND COALESCE(is_deleted,0)=0;
+UPDATE device_archive_file SET create_channel = 'web' WHERE create_channel IS NULL AND COALESCE(is_deleted,0)=0;
+UPDATE device_udi_history SET create_channel = 'web' WHERE create_channel IS NULL AND COALESCE(is_deleted,0)=0;
+UPDATE device_part_replacement SET create_channel = 'web' WHERE create_channel IS NULL AND COALESCE(is_deleted,0)=0;
+UPDATE device_ownership_period SET create_channel = 'web' WHERE create_channel IS NULL AND COALESCE(is_deleted,0)=0;
+UPDATE device_location_period SET create_channel = 'web' WHERE create_channel IS NULL AND COALESCE(is_deleted,0)=0;
+
+
+-- SHR-SHARED-HIST-01：当前公用设备补开放区间（无开放段时）
+INSERT INTO device_shared_period (
+  id, device_id, device_code, device_name, effective_from,
+  shared_fee_mode, shared_fee_time_unit, shared_fee_unit_price,
+  source_mode, create_channel, created_by_name, is_deleted
+)
+SELECT uuid_generate_v4(), d.id, d.device_code, d.device_name,
+       COALESCE(d.updated_at, d.created_at, NOW()),
+       d.shared_fee_mode, d.shared_fee_time_unit, d.shared_fee_unit_price,
+       'backfill', 'web', 'system', 0
+FROM medical_device d
+WHERE COALESCE(d.is_shared_device, FALSE) = TRUE
+  AND COALESCE(d.is_deleted, 0) = 0
+  AND NOT EXISTS (
+    SELECT 1 FROM device_shared_period p
+    WHERE p.device_id = d.id AND p.effective_to IS NULL AND COALESCE(p.is_deleted, 0) = 0
+  );
+
+-- PUR-CHAIN-01 / AST-LC-01：阶段/结果字典 + 链回填
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('lifecycle_stage', 'apply', '申请', 'apply', 10),
+('lifecycle_stage', 'apply_approve', '批复', 'apply_approve', 20),
+('lifecycle_stage', 'meeting', '上会', 'meeting', 25),
+('lifecycle_stage', 'demand_research', '需求调研', 'demand_research', 30),
+('lifecycle_stage', 'engineer_review', '工程师审核', 'engineer_review', 40),
+('lifecycle_stage', 'argumentation', '论证', 'argumentation', 50),
+('lifecycle_stage', 'demand_submit', '需求提报', 'demand_submit', 60),
+('lifecycle_stage', 'bidding', '招标', 'bidding', 70),
+('lifecycle_stage', 'repack', '重新组包', 'repack', 80),
+('lifecycle_stage', 'contract', '合同', 'contract', 90),
+('lifecycle_stage', 'acceptance', '验收', 'acceptance', 100),
+('lifecycle_stage', 'entry', '入库', 'entry', 110),
+('lifecycle_stage', 'issue', '出库', 'issue', 120),
+('lifecycle_stage', 'in_use', '使用期事件', 'in_use', 130),
+('lifecycle_stage', 'scrap', '报废', 'scrap', 140)
+ON CONFLICT (dict_type, dict_code) DO NOTHING;
+
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('lifecycle_result', 'in_progress', '进行中', 'in_progress', 1),
+('lifecycle_result', 'passed', '通过', 'passed', 2),
+('lifecycle_result', 'rejected', '未通过', 'rejected', 3),
+('lifecycle_result', 'failed_bid', '流标', 'failed_bid', 4),
+('lifecycle_result', 'cancelled', '已取消', 'cancelled', 5),
+('lifecycle_result', 'repacked', '已重新组包', 'repacked', 6),
+('lifecycle_result', 'completed', '已完成', 'completed', 7)
+ON CONFLICT (dict_type, dict_code) DO NOTHING;
+
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('lifecycle_link_type', 'formal', '入库正式关联', 'formal', 1),
+('lifecycle_link_type', 'backfill', '事后补关联', 'backfill', 2)
+ON CONFLICT (dict_type, dict_code) DO NOTHING;
+
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('bidding_review_result', 'passed', '招标通过', 'passed', 1),
+('bidding_review_result', 'rejected', '招标未通过', 'rejected', 2),
+('bidding_review_result', 'failed_bid', '流标', 'failed_bid', 3)
+ON CONFLICT (dict_type, dict_code) DO NOTHING;
+
+-- 存量 business_chain_no → purchase_biz_chain + attempt#1
+INSERT INTO purchase_biz_chain (id, chain_no, title, plan_id, dept_id, status, create_channel, created_by_name, is_deleted)
+SELECT uuid_generate_v4(), x.chain_no, x.title, x.plan_id, x.dept_id, 'open', 'web', 'system', 0
+FROM (
+  SELECT DISTINCT ON (COALESCE(NULLIF(TRIM(pl.business_chain_no), ''), pl.plan_code))
+         COALESCE(NULLIF(TRIM(pl.business_chain_no), ''), 'BC-' || pl.plan_code) AS chain_no,
+         COALESCE(pl.plan_code, pl.business_chain_no) AS title,
+         pl.id AS plan_id,
+         pl.dept_id
+  FROM purchase_plan pl
+  WHERE COALESCE(pl.is_deleted, 0) = 0
+  ORDER BY COALESCE(NULLIF(TRIM(pl.business_chain_no), ''), pl.plan_code), pl.created_at NULLS LAST
+) x
+WHERE NOT EXISTS (
+  SELECT 1 FROM purchase_biz_chain c
+  WHERE c.chain_no = x.chain_no AND COALESCE(c.is_deleted, 0) = 0
+);
+
+INSERT INTO purchase_biz_attempt (id, chain_id, attempt_no, fork_reason, status, result, create_channel, created_by_name, is_deleted)
+SELECT uuid_generate_v4(), c.id, 1, 'initial', 'open', 'in_progress', 'web', 'system', 0
+FROM purchase_biz_chain c
+WHERE COALESCE(c.is_deleted, 0) = 0
+  AND NOT EXISTS (
+    SELECT 1 FROM purchase_biz_attempt a
+    WHERE a.chain_id = c.id AND COALESCE(a.is_deleted, 0) = 0
+  );
+
+-- 已有合同关联的台账 formal 回填
+INSERT INTO device_lifecycle_link (
+  id, device_id, device_code, device_name, chain_id, attempt_id, link_type, linked_at,
+  create_channel, created_by_name, is_deleted
+)
+SELECT uuid_generate_v4(), d.id, d.device_code, d.device_name, c.id, a.id, 'formal',
+       COALESCE(d.created_at, NOW()), 'web', 'system', 0
+FROM medical_device d
+JOIN purchase_contract pc ON pc.id = d.contract_id AND COALESCE(pc.is_deleted, 0) = 0
+JOIN purchase_biz_chain c ON c.chain_no = pc.business_chain_no AND COALESCE(c.is_deleted, 0) = 0
+LEFT JOIN purchase_biz_attempt a ON a.chain_id = c.id AND a.attempt_no = 1 AND COALESCE(a.is_deleted, 0) = 0
+WHERE COALESCE(d.is_deleted, 0) = 0
+  AND pc.business_chain_no IS NOT NULL AND TRIM(pc.business_chain_no) <> ''
+  AND NOT EXISTS (
+    SELECT 1 FROM device_lifecycle_link l
+    WHERE l.device_id = d.id AND l.chain_id = c.id AND COALESCE(l.is_deleted, 0) = 0
+  );
+
+-- SHR-LOCK-01：锁状态/绑锁方式字典 + 硬件选配开关
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('lock_status', 'closed', '合扣锁闭', 'closed', 1),
+('lock_status', 'open', '已开锁', 'open', 2),
+('lock_status', 'offline', '离线', 'offline', 3),
+('lock_status', 'unknown', '未知', 'unknown', 4)
+ON CONFLICT (dict_type, dict_code) DO NOTHING;
+
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('lock_bind_source', 'bind', '绑锁', 'bind', 1),
+('lock_bind_source', 'unbind', '解绑', 'unbind', 2),
+('lock_bind_source', 'ledger', '台账操作', 'ledger', 3),
+('lock_bind_source', 'backfill', '历史回填', 'backfill', 4)
+ON CONFLICT (dict_type, dict_code) DO NOTHING;
+
+INSERT INTO sys_config (config_key, config_value, config_type, description, is_system, category_code, category_name, item_code, item_name, sort_order)
+SELECT 'shared.unmanned.skip_approval.enabled', 'false', 'boolean',
+       '无人值守二期：授权名单内可免借出审批直接开锁（默认关；须有 shared_unmanned_auth）', FALSE,
+       'integration', '集成选配', 'unmanned_skip', '免审开锁', 32
+WHERE NOT EXISTS (SELECT 1 FROM sys_config WHERE config_key = 'shared.unmanned.skip_approval.enabled');
+
+INSERT INTO sys_config (config_key, config_value, config_type, description, is_system, category_code, category_name, item_code, item_name, sort_order)
+SELECT 'feature.lock.enabled', 'true', 'boolean', '智能锁能力开关（PLT-HW-OPT-01；关则仅隐藏入口，主数据可保留）', FALSE,
+       'hardware', '硬件选配', 'lock', '智能锁', 20
+WHERE NOT EXISTS (SELECT 1 FROM sys_config WHERE config_key = 'feature.lock.enabled');
+
+INSERT INTO sys_config (config_key, config_value, config_type, description, is_system, category_code, category_name, item_code, item_name, sort_order)
+SELECT 'feature.power.enabled', 'true', 'boolean', '电流监测能力开关（PLT-HW-OPT-01）', FALSE,
+       'hardware', '硬件选配', 'power', '电流监测', 10
+WHERE NOT EXISTS (SELECT 1 FROM sys_config WHERE config_key = 'feature.power.enabled');
+
+-- SHR-UNMANNED-01：锁会话类型字典
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('lock_session_type', 'unlock', '开锁借出', 'unlock', 1),
+('lock_session_type', 'return', '合扣归还', 'return', 2)
+ON CONFLICT (dict_type, dict_code) DO NOTHING;
+
+-- AST-FIN-SYNC-01：财务同步能力开关与冲突策略（一期默认 skip_existing）
+INSERT INTO sys_config (config_key, config_value, config_type, description, is_system, category_code, category_name, item_code, item_name, sort_order)
+SELECT 'feature.fin_sync.enabled', 'true', 'boolean', '财务台账同步入能力开关（AST-FIN-SYNC-01；关则隐藏入口）', FALSE,
+       'integration', '集成选配', 'fin_sync', '财务同步建档', 30
+WHERE NOT EXISTS (SELECT 1 FROM sys_config WHERE config_key = 'feature.fin_sync.enabled');
+
+INSERT INTO sys_config (config_key, config_value, config_type, description, is_system, category_code, category_name, item_code, item_name, sort_order)
+SELECT 'fin_sync.conflict_policy', 'skip_existing', 'string', '财务同步冲突策略（一期暂定 skip_existing；overwrite/manual 待院方确认）', FALSE,
+       'integration', '集成选配', 'fin_sync_policy', '冲突策略', 31
+WHERE NOT EXISTS (SELECT 1 FROM sys_config WHERE config_key = 'fin_sync.conflict_policy');
+
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('fin_sync_status', 'draft', '草稿', 'draft', 1),
+('fin_sync_status', 'running', '执行中', 'running', 2),
+('fin_sync_status', 'completed', '已完成', 'completed', 3),
+('fin_sync_status', 'failed', '失败', 'failed', 4),
+('fin_sync_action', 'pending', '待处理', 'pending', 1),
+('fin_sync_action', 'create', '新建台账', 'create', 2),
+('fin_sync_action', 'skip', '跳过', 'skip', 3),
+('fin_sync_action', 'update', '更新', 'update', 4),
+('fin_sync_action', 'conflict', '冲突', 'conflict', 5),
+('fin_sync_conflict_policy', 'skip_existing', '已有编码跳过', 'skip_existing', 1),
+('fin_sync_conflict_policy', 'overwrite', '覆盖更新（待确认）', 'overwrite', 2),
+('fin_sync_conflict_policy', 'manual', '人工确认（待确认）', 'manual', 3)
+ON CONFLICT (dict_type, dict_code) DO NOTHING;
+
+-- AST-YK-01：盘亏不写台账；财务处置登记字典（勿覆盖 disposition_type 仓单/处置 Sheet 码）
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('device_status', 'inventory_loss', '盘亏已核销', 'inventory_loss', 95)
+ON CONFLICT (dict_type, dict_code) DO NOTHING;
+
+DELETE FROM sys_dict WHERE dict_type = 'external_disposition_type';
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('external_disposition_type', 'inventory_loss', '盘亏核销', 'inventory_loss', 1),
+('external_disposition_type', 'scrap', '报废处置', 'scrap', 2),
+('external_disposition_type', 'transfer_out', '调出/转让', 'transfer_out', 3),
+('external_disposition_type', 'other', '其他财务处置', 'other', 9),
+('disposition_source', 'manual', '手工登记', 'manual', 1),
+('disposition_source', 'kingdee', '金蝶', 'kingdee', 2),
+('disposition_source', 'other', '其他系统', 'other', 9)
+ON CONFLICT (dict_type, dict_code) DO NOTHING;
+

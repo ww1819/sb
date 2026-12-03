@@ -164,20 +164,31 @@
       </el-table>
     </SystemPageCard>
 
-    <el-drawer v-model="detailVisible" title="设备档案详情" size="72%" destroy-on-close>
-      <DeviceDetailTabs v-if="detailDevice" :device="detailDevice" />
+    <el-drawer
+      v-model="detailVisible"
+      title="设备档案详情"
+      size="86%"
+      destroy-on-close
+      class="asset-query-detail-drawer"
+    >
+      <DeviceLedgerForm
+        v-if="detailDevice"
+        :model="detailDevice"
+        mode="view"
+      />
     </el-drawer>
   </div>
 </template>
 
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
+import { ElMessage } from 'element-plus'
 import http from '@/api/http'
 import SystemPageCard from '@/components/system/SystemPageCard.vue'
 import PageFilterBar from '@/components/system/PageFilterBar.vue'
 import PageEmpty from '@/components/table/PageEmpty.vue'
 import TableCellValue from '@/components/table/TableCellValue.vue'
-import DeviceDetailTabs from '@/components/DeviceDetailTabs.vue'
+import DeviceLedgerForm from '@/components/asset/DeviceLedgerForm.vue'
 import { useSystemTableHeight } from '@/composables/useSystemTableHeight'
 import { useDict } from '@/composables/useDict'
 
@@ -301,10 +312,17 @@ function onReset() {
 }
 
 async function openDetail(row: Record<string, unknown>) {
-  const { data } = await http.get(`/asset/device/${row.id}/detail`)
-  if (data.code === 0) {
-    detailDevice.value = data.data
-    detailVisible.value = true
+  try {
+    const { data } = await http.get(`/asset/device/${row.id}/detail`)
+    if (data.code === 0 && data.data) {
+      detailDevice.value = data.data
+      detailVisible.value = true
+    } else {
+      ElMessage.warning(data.message || '未找到设备详情')
+    }
+  } catch (e: unknown) {
+    const err = e as { response?: { data?: { message?: string } } }
+    ElMessage.error(err?.response?.data?.message || '加载设备详情失败')
   }
 }
 
@@ -317,5 +335,19 @@ onMounted(async () => {
 <style scoped>
 .filter-multi {
   min-width: 160px;
+}
+</style>
+
+<style>
+/* 抽屉内容区给侧栏导航留高，避免裁切滚动条 */
+.asset-query-detail-drawer .el-drawer__body {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-top: 8px;
+}
+.asset-query-detail-drawer .device-ledger-form {
+  flex: 1;
+  min-height: 0;
 }
 </style>

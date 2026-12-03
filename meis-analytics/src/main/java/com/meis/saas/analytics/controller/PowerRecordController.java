@@ -2,6 +2,7 @@ package com.meis.saas.analytics.controller;
 
 import com.meis.saas.common.page.PageQuery;
 import com.meis.saas.common.page.PageResult;
+import com.meis.saas.common.rbac.DataScopeHelper;
 import com.meis.saas.common.result.Result;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -41,6 +42,8 @@ public class PowerRecordController {
             args.add(kw);
             args.add(kw);
         }
+        DataScopeHelper.append(where, args, jdbc, null,
+                "(SELECT d0.dept_id FROM medical_device d0 WHERE d0.id = r.device_id)");
         long total = jdbc.queryForObject("SELECT COUNT(*) FROM power_monitor_record r" + where, Long.class, args.toArray());
         int offset = (query.getPage() - 1) * query.getSize();
         args.add(query.getSize());

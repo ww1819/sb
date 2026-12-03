@@ -13,6 +13,7 @@ import com.meis.saas.common.page.PageResult;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
 import com.meis.saas.common.persistence.TableColumnCache;
 import com.meis.saas.common.result.Result;
+import com.meis.saas.common.rbac.DataScopeHelper;
 import com.meis.saas.common.rbac.PermissionContext;
 import com.meis.saas.common.rbac.PermissionInterceptor;
 import com.meis.saas.common.tenant.TenantContext;
@@ -141,7 +142,7 @@ public class AssetDeviceController {
                 warehouse_id, category_id, asset_category_id, finance_category_id,
                 category_kw, asset_category_kw, finance_category_kw, stock_scope, hide_returned);
         long total = Optional.ofNullable(jdbc.queryForObject(
-                "SELECT COUNT(*) " + fb.from + fb.where, Long.class, fb.args.toArray())).orElse(0L);
+                "SELECT COUNT(*) " + fb.fromFilter + fb.where, Long.class, fb.args.toArray())).orElse(0L);
         List<Object> args = new ArrayList<>(fb.args);
         int offset = (query.getPage() - 1) * query.getSize();
         args.add(query.getSize());
@@ -165,29 +166,16 @@ public class AssetDeviceController {
                             ELSE FALSE END AS service_expiry_reached,
                        CASE WHEN d.service_expiry_date IS NULL THEN NULL
                             ELSE GREATEST(0, (d.service_expiry_date - CURRENT_DATE)) END AS service_expiry_remaining_days,
-                       CASE WHEN pt.tag_code IS NOT NULL THEN TRUE ELSE FALSE END AS has_power_tag,
-                       pt.tag_code AS power_tag_code,
-                       d.use_dept_head AS responsible_person_name,
-                       NULLIF(TRIM(CONCAT_WS(' ',
-                         (SELECT NULLIF(TRIM(b.building_name), '') FROM building b
-                          WHERE b.id = d.building_id AND COALESCE(b.is_deleted, 0) = 0 LIMIT 1),
-                         NULLIF(TRIM(d.location_floor), ''),
-                         NULLIF(TRIM(d.room_number), '')
-                       )), '') AS install_location,
-                       EXISTS (
-                         SELECT 1 FROM device_warranty_device wd
-                         JOIN device_warranty w ON w.id = wd.warranty_id
-                         WHERE wd.device_id = d.id
-                           AND w.start_date <= CURRENT_DATE AND w.end_date >= CURRENT_DATE
-                           AND wd.is_deleted = 0 AND w.is_deleted = 0
-                       ) AS under_warranty
-                """ + fb.from + powerTagLateralJoin() + fb.where + buildOrderBy(query)
+                       d.use_dept_head AS responsible_person_name
+                """ + fb.fromSelect + fb.where + buildOrderBy(query)
                 + " LIMIT ? OFFSET ?", args.toArray());
+        // AST-PERF-01：本页批量装展示列（电流标签/安装位置/在保），去掉行级子查询与 LATERAL
+        enrichDevicePageDisplay(rows);
         MedicalDeviceDeleteGuard.enrichCanDelete(jdbc, rows);
         Map<String, Object> sum = jdbc.queryForMap(
                 "SELECT COALESCE(SUM(d.original_value), 0) AS sum_original_value, "
                         + "COALESCE(SUM(d.net_value), 0) AS sum_net_value "
-                        + fb.from + fb.where,
+                        + fb.fromFilter + fb.where,
                 fb.args.toArray());
         Map<String, Object> aggregates = new LinkedHashMap<>();
         aggregates.put("sum_original_value", sum.get("sum_original_value"));
@@ -242,11 +230,11 @@ public class AssetDeviceController {
                 category_id, asset_category_id, finance_category_id, category_kw, asset_category_kw,
                 finance_category_kw, stock_scope, hide_returned);
         long total = Optional.ofNullable(jdbc.queryForObject(
-                "SELECT COUNT(*) " + fb.from + fb.where, Long.class, fb.args.toArray())).orElse(0L);
+                "SELECT COUNT(*) " + fb.fromFilter + fb.where, Long.class, fb.args.toArray())).orElse(0L);
         if (total > BATCH_LIMIT) {
             throw new BizException(400, "当前查询结果超过 " + BATCH_LIMIT + " 条，请缩小条件后再全选");
         }
-        var rows = jdbc.queryForList("SELECT d.id " + fb.from + fb.where + " ORDER BY d.created_at DESC NULLS LAST",
+        var rows = jdbc.queryForList("SELECT d.id " + fb.fromFilter + fb.where + " ORDER BY d.created_at DESC NULLS LAST",
                 fb.args.toArray());
         List<String> ids = new ArrayList<>(rows.size());
         for (Map<String, Object> row : rows) {
@@ -406,8 +394,17 @@ public class AssetDeviceController {
             args.add(created_atTo.trim());
         }
         appendPowerTagFilters(where, args, has_power_tag, power_tag_code);
-        String from = buildFrom(true, true, true, true, true, true);
-        return new FilterBuild(from, where.toString(), args);
+        // SYS-B-02：列表按数据范围过滤（本科室 / 自定义科室；self 回落本科室）
+        DataScopeHelper.append(where, args, jdbc, null, "d.dept_id");
+        // AST-PERF-01：COUNT/ids/SUM 仅挂筛选所需 JOIN；列表 SELECT 仍全量 JOIN 取名称
+        boolean needSupplier = hasText(supplier_name);
+        boolean needManufacturer = hasText(manufacturer_name) && !hasText(manufacturer_id);
+        boolean needUseDept = hasText(dept_name) && !hasText(dept_id);
+        boolean needManageDept = hasText(manage_dept_name) && !hasText(manage_dept_id);
+        boolean needCategory = hasText(category_kw) || hasText(asset_category_kw) || hasText(finance_category_kw);
+        String fromFilter = buildFrom(needSupplier, needManufacturer, needUseDept, needManageDept, false, needCategory);
+        String fromSelect = buildFrom(true, true, true, true, true, true);
+        return new FilterBuild(fromFilter, fromSelect, where.toString(), args);
     }
 
     private List<String> resolveIdsByFilterBody(Map<String, Object> body) {
@@ -433,11 +430,11 @@ public class AssetDeviceController {
                 str(body.get("stock_scope")),
                 body.get("hide_returned") == null ? null : Boolean.valueOf(String.valueOf(body.get("hide_returned"))));
         long total = Optional.ofNullable(jdbc.queryForObject(
-                "SELECT COUNT(*) " + fb.from + fb.where, Long.class, fb.args.toArray())).orElse(0L);
+                "SELECT COUNT(*) " + fb.fromFilter + fb.where, Long.class, fb.args.toArray())).orElse(0L);
         if (total > BATCH_LIMIT) {
             throw new BizException(400, "单次批量修改不能超过 " + BATCH_LIMIT + " 条，请缩小查询条件");
         }
-        var rows = jdbc.queryForList("SELECT d.id " + fb.from + fb.where, fb.args.toArray());
+        var rows = jdbc.queryForList("SELECT d.id " + fb.fromFilter + fb.where, fb.args.toArray());
         List<String> ids = new ArrayList<>(rows.size());
         for (Map<String, Object> row : rows) {
             if (row.get("id") != null) ids.add(String.valueOf(row.get("id")));
@@ -463,7 +460,8 @@ public class AssetDeviceController {
         return v == null ? null : String.valueOf(v);
     }
 
-    private record FilterBuild(String from, String where, List<Object> args) {}
+    /** fromFilter：聚合/取 id；fromSelect：分页展示名称列。 */
+    private record FilterBuild(String fromFilter, String fromSelect, String where, List<Object> args) {}
 
     private static boolean hasText(String value) {
         return value != null && !value.isBlank();
@@ -510,19 +508,98 @@ public class AssetDeviceController {
         }
     }
 
-    /** AST-UI-16：列表带出一条有效标签编码 */
-    private String powerTagLateralJoin() {
-        String notDel = SoftDeleteSupport.notDeletedClause(jdbc, "power_tag", "pt");
-        return """
-                 LEFT JOIN LATERAL (
-                   SELECT pt.tag_code
-                   FROM power_tag pt
-                   WHERE pt.device_id = d.id
-                """ + notDel + """
-                   ORDER BY pt.updated_at DESC NULLS LAST, pt.created_at DESC NULLS LAST
-                   LIMIT 1
-                 ) pt ON TRUE
-                """;
+    /**
+     * AST-PERF-01 / AST-UI-16：本页 device_id IN 装电流标签、楼宇名拼装位置、在保标志。
+     * 筛选侧仍用 EXISTS（has_power_tag / power_tag_code），不改翻页集合。
+     */
+    private void enrichDevicePageDisplay(List<Map<String, Object>> rows) {
+        if (rows == null || rows.isEmpty()) return;
+        List<UUID> ids = new ArrayList<>(rows.size());
+        Set<UUID> buildingIds = new LinkedHashSet<>();
+        Map<String, Map<String, Object>> byId = new LinkedHashMap<>();
+        for (Map<String, Object> row : rows) {
+            if (row.get("id") == null) continue;
+            UUID id = row.get("id") instanceof UUID u ? u : UUID.fromString(row.get("id").toString());
+            ids.add(id);
+            byId.put(id.toString(), row);
+            row.put("has_power_tag", false);
+            row.put("power_tag_code", null);
+            row.put("under_warranty", false);
+            if (row.get("building_id") != null) {
+                try {
+                    buildingIds.add(row.get("building_id") instanceof UUID u
+                            ? u : UUID.fromString(row.get("building_id").toString()));
+                } catch (IllegalArgumentException ignored) { /* skip */ }
+            }
+            String loc = joinLocation(null,
+                    row.get("location_floor") != null ? row.get("location_floor").toString() : null,
+                    row.get("room_number") != null ? row.get("room_number").toString() : null);
+            row.put("install_location", loc);
+        }
+        if (ids.isEmpty()) return;
+        String placeholders = String.join(",", Collections.nCopies(ids.size(), "?::uuid"));
+        Object[] idArgs = ids.toArray();
+
+        String ptClause = SoftDeleteSupport.notDeletedClause(jdbc, "power_tag", "pt");
+        for (Map<String, Object> t : jdbc.queryForList("""
+                SELECT DISTINCT ON (pt.device_id) pt.device_id, pt.tag_code
+                FROM power_tag pt
+                WHERE pt.device_id IN (%s)
+                """.formatted(placeholders) + ptClause + """
+                ORDER BY pt.device_id, pt.updated_at DESC NULLS LAST, pt.created_at DESC NULLS LAST
+                """, idArgs)) {
+            Map<String, Object> row = byId.get(String.valueOf(t.get("device_id")));
+            if (row == null) continue;
+            row.put("has_power_tag", true);
+            row.put("power_tag_code", t.get("tag_code"));
+        }
+
+        for (Map<String, Object> w : jdbc.queryForList("""
+                SELECT DISTINCT wd.device_id
+                FROM device_warranty_device wd
+                JOIN device_warranty w ON w.id = wd.warranty_id
+                WHERE wd.device_id IN (%s)
+                  AND w.start_date <= CURRENT_DATE AND w.end_date >= CURRENT_DATE
+                  AND wd.is_deleted = 0 AND w.is_deleted = 0
+                """.formatted(placeholders), idArgs)) {
+            Map<String, Object> row = byId.get(String.valueOf(w.get("device_id")));
+            if (row != null) row.put("under_warranty", true);
+        }
+
+        if (!buildingIds.isEmpty()) {
+            List<UUID> bIds = new ArrayList<>(buildingIds);
+            String bPh = String.join(",", Collections.nCopies(bIds.size(), "?::uuid"));
+            Map<String, String> buildingNames = new HashMap<>();
+            for (Map<String, Object> b : jdbc.queryForList(
+                    "SELECT id, building_name FROM building WHERE id IN (" + bPh + ")"
+                            + SoftDeleteSupport.notDeletedClause(jdbc, "building", null),
+                    bIds.toArray())) {
+                if (b.get("id") == null) continue;
+                String name = b.get("building_name") != null ? b.get("building_name").toString().trim() : "";
+                if (!name.isEmpty()) buildingNames.put(b.get("id").toString(), name);
+            }
+            for (Map<String, Object> row : byId.values()) {
+                if (row.get("building_id") == null) continue;
+                String bName = buildingNames.get(row.get("building_id").toString());
+                row.put("install_location", joinLocation(bName,
+                        row.get("location_floor") != null ? row.get("location_floor").toString() : null,
+                        row.get("room_number") != null ? row.get("room_number").toString() : null));
+            }
+        }
+    }
+
+    private static String joinLocation(String building, String floor, String room) {
+        StringBuilder sb = new StringBuilder();
+        if (building != null && !building.isBlank()) sb.append(building.trim());
+        if (floor != null && !floor.isBlank()) {
+            if (!sb.isEmpty()) sb.append(' ');
+            sb.append(floor.trim());
+        }
+        if (room != null && !room.isBlank()) {
+            if (!sb.isEmpty()) sb.append(' ');
+            sb.append(room.trim());
+        }
+        return sb.isEmpty() ? null : sb.toString();
     }
 
     /** @deprecated 使用 {@link FilterCsvSupport#appendStrIn} */
@@ -659,10 +736,30 @@ public class AssetDeviceController {
 
     @GetMapping("/{id}/detail")
     public Result<Map<String, Object>> detail(@PathVariable UUID id) {
+        // P4：详情字段向 Web 列表充实靠拢（管理科室/分类/仓库/院区/厂家供应商等）
         var device = jdbc.queryForList("""
-                SELECT d.*, dept.dept_name
+                SELECT d.*,
+                       dept.dept_name AS dept_name,
+                       mgr_dept.dept_name AS manage_dept_name,
+                       wh.warehouse_name AS warehouse_name,
+                       camp.campus_name AS campus_name,
+                       mdc.category_name AS category_name,
+                       ac.category_name AS asset_category_name,
+                       mfr.manufacturer_code AS manufacturer_code,
+                       mfr.manufacturer_name AS manufacturer_name,
+                       sup.supplier_code AS supplier_code,
+                       sup.supplier_name AS supplier_name,
+                       b.building_name AS building_name
                 FROM medical_device d
                 LEFT JOIN department dept ON dept.id = d.dept_id
+                LEFT JOIN department mgr_dept ON mgr_dept.id = d.manage_dept_id
+                LEFT JOIN warehouse wh ON wh.id = d.warehouse_id
+                LEFT JOIN campus camp ON camp.id = d.campus_id
+                LEFT JOIN medical_device_category mdc ON mdc.id = d.category_id
+                LEFT JOIN asset_category ac ON ac.id = d.asset_category_id
+                LEFT JOIN manufacturer mfr ON mfr.id = d.manufacturer_id
+                LEFT JOIN supplier sup ON sup.id = d.supplier_id
+                LEFT JOIN building b ON b.id = d.building_id
                 WHERE d.id = ?::uuid
                 """ + SoftDeleteSupport.notDeletedClause(jdbc, "medical_device", "d"), id);
         if (device.isEmpty()) return Result.ok(null);
@@ -867,7 +964,8 @@ public class AssetDeviceController {
         if (!"asset_card".equalsIgnoreCase(template)) {
             jdbc.update("""
                     UPDATE medical_device SET label_printed = TRUE, qr_code_url = ?, updated_at = NOW() WHERE id = ?::uuid
-                    """, code, id);
+                    """ + SoftDeleteSupport.notDeletedClause(jdbc, "medical_device", null),
+                    code, id);
         }
         return Result.ok(jdbc.queryForList(
                 "SELECT * FROM device_label_print_log WHERE id = ?::uuid"

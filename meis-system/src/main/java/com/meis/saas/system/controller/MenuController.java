@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.meis.saas.common.cache.CacheKeys;
 import com.meis.saas.common.cache.MeisCacheProperties;
 import com.meis.saas.common.cache.RedisJsonCache;
+import com.meis.saas.common.feature.FeatureCapabilityService;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
 import com.meis.saas.common.rbac.PermissionService;
 import com.meis.saas.common.result.Result;
@@ -23,6 +24,7 @@ import java.util.UUID;
 public class MenuController {
     private final MenuService menuService;
     private final PermissionService permissionService;
+    private final FeatureCapabilityService featureCapability;
     private final JdbcTemplate jdbc;
     private final RedisJsonCache cache;
     private final MeisCacheProperties cacheProps;
@@ -43,6 +45,8 @@ public class MenuController {
         if (effectiveMenus.isEmpty() || effectiveMenus.contains("*")) {
             effectiveMenus = permissionService.tenantAuthorizedMenus(tenantId);
         }
+        // PLT-HW-OPT：按租户能力开关剔除锁/电流等菜单码后再组树
+        effectiveMenus = featureCapability.filterMenuCodes(effectiveMenus);
         return Result.ok(menuService.tenantMenus(tenantId, effectiveMenus));
     }
 
@@ -62,6 +66,7 @@ public class MenuController {
         Map<String, Object> rolePerms = permissionService.loadRolePermissions(schema, roleIds);
         @SuppressWarnings("unchecked")
         List<String> menus = (List<String>) permissionService.effectivePermissions(tenantId, rolePerms).get("menus");
+        menus = featureCapability.filterMenuCodes(menus);
         return Result.ok(menuService.tenantMenus(tenantId, menus));
     }
 

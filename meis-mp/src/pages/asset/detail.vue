@@ -20,6 +20,24 @@
       </view>
 
       <view class="card">
+        <view class="section-title">附属低值品（只读）</view>
+        <view v-if="accessories.length === 0" class="sub-empty">暂无附属低值品</view>
+        <view v-for="(row, i) in accessories" :key="row.id || i" class="sub-row">
+          <text class="sub-main">{{ text(row.accessory_name) }} · {{ text(row.accessory_code) }}</text>
+          <text class="sub-meta">数量 {{ text(row.quantity) }} · 单价 {{ text(row.unit_price) }}</text>
+        </view>
+      </view>
+
+      <view class="card">
+        <view class="section-title">换件履历（只读）</view>
+        <view v-if="spareReplacements.length === 0" class="sub-empty">暂无换件记录</view>
+        <view v-for="(row, i) in spareReplacements" :key="row.id || i" class="sub-row">
+          <text class="sub-main">{{ text(row.part_name || row.spare_part_name) }} · {{ text(row.part_code || row.spare_part_code) }}</text>
+          <text class="sub-meta">{{ text(row.replaced_at || row.created_at) }} · {{ text(row.source_mode || row.row_kind) }}</text>
+        </view>
+      </view>
+
+      <view class="card">
         <view class="section-title">证照（只读）</view>
         <view v-if="licenses.length === 0" class="sub-empty">暂无证照</view>
         <view v-for="(row, i) in licenses" :key="row.id || i" class="sub-row">
@@ -105,6 +123,8 @@ const archives = ref<Record<string, unknown>[]>([])
 const udiHist = ref<Record<string, unknown>[]>([])
 const ownerships = ref<Record<string, unknown>[]>([])
 const locations = ref<Record<string, unknown>[]>([])
+const accessories = ref<Record<string, unknown>[]>([])
+const spareReplacements = ref<Record<string, unknown>[]>([])
 const changes = ref<Record<string, unknown>[]>([])
 const loading = ref(false)
 
@@ -116,8 +136,21 @@ const basicFields: Field[] = [
   { key: 'specification', label: '规格' },
   { key: 'serial_number', label: '序列号' },
   { key: 'dept_name', label: '使用科室' },
+  { key: 'manage_dept_name', label: '管理科室' },
+  { key: 'category_name', label: '设备分类' },
+  { key: 'asset_category_name', label: '资产分类' },
   { key: 'device_status', label: '设备状态', dictType: 'device_status' },
-  { key: 'location', label: '位置' }
+  { key: 'risk_level', label: '风险等级', dictType: 'risk_level' },
+  { key: 'warehouse_name', label: '仓库' },
+  { key: 'campus_name', label: '院区' },
+  { key: '_location', label: '位置' },
+  { key: 'enable_date', label: '启用日期' },
+  { key: 'production_date', label: '生产日期' },
+  { key: 'acceptance_date', label: '验收日期' },
+  { key: '_manufacturer', label: '生产厂家' },
+  { key: '_supplier', label: '供应商' },
+  { key: 'registration_no', label: '注册证号' },
+  { key: 'original_value', label: '原值' }
 ]
 
 const idFields: Field[] = [
@@ -130,6 +163,8 @@ const idFields: Field[] = [
   { key: 'criticality', label: '关键等级', dictType: 'device_criticality' },
   { key: 'acquisition_mode', label: '购置方式', dictType: 'acquisition_mode' },
   { key: 'depreciation_method', label: '折旧方法', dictType: 'depreciation_method' },
+  { key: 'create_channel', label: '制单途径', dictType: 'execution_channel' },
+  { key: 'update_channel', label: '修改途径', dictType: 'execution_channel' },
   { key: 'ip_address', label: 'IP' },
   { key: 'mac_address', label: 'MAC' }
 ]
@@ -139,8 +174,28 @@ function text(v: unknown) {
   return String(v)
 }
 
+function deviceLocation(d: Record<string, unknown>) {
+  const parts = [d.building_name, d.location_floor, d.room_number, d.location_detail, d.install_location]
+    .map((x) => (x == null || x === '' ? '' : String(x)))
+    .filter(Boolean)
+  return parts.length ? parts.join(' / ') : '—'
+}
+
 function display(f: Field) {
   if (!device.value) return '—'
+  if (f.key === '_location') return deviceLocation(device.value)
+  if (f.key === '_manufacturer') {
+    const code = text(device.value.manufacturer_code)
+    const name = text(device.value.manufacturer_name)
+    if (code === '—' && name === '—') return '—'
+    return [code !== '—' ? code : '', name !== '—' ? name : ''].filter(Boolean).join(' ')
+  }
+  if (f.key === '_supplier') {
+    const code = text(device.value.supplier_code)
+    const name = text(device.value.supplier_name)
+    if (code === '—' && name === '—') return '—'
+    return [code !== '—' ? code : '', name !== '—' ? name : ''].filter(Boolean).join(' ')
+  }
   const v = device.value[f.key]
   if (v === null || v === undefined || v === '') return '—'
   if (f.dictType) return resolveStatusLabel(f.dictType, v)
@@ -170,13 +225,15 @@ function channelLabel(v: unknown) {
 
 async function loadChildren(id: string) {
   try {
-    const [lic, tr, arch, udi, own, loc, ch] = await Promise.all([
+    const [lic, tr, arch, udi, own, loc, acc, spare, ch] = await Promise.all([
       http.get<Record<string, unknown>[]>(`/asset/device-license/by-device/${id}`),
       http.get<Record<string, unknown>[]>(`/asset/device-training-auth/by-device/${id}`),
       http.get<Record<string, unknown>[]>(`/asset/device-archive/by-device/${id}`),
       http.get<Record<string, unknown>[]>(`/asset/device-udi-history/by-device/${id}`),
       http.get<Record<string, unknown>[]>(`/asset/ownership-period/by-device/${id}`),
       http.get<Record<string, unknown>[]>(`/asset/ownership-period/location/by-device/${id}`),
+      http.get<Record<string, unknown>[]>(`/asset/device-accessory/by-device/${id}`),
+      http.get<Record<string, unknown>[]>(`/asset/device/${id}/spare-replacements`),
       http.get<{ records?: Record<string, unknown>[] }>('/system/entity-change-log', {
         entityType: 'medical_device',
         entityId: id,
@@ -192,6 +249,8 @@ async function loadChildren(id: string) {
     udiHist.value = Array.isArray(udi) ? udi : []
     ownerships.value = Array.isArray(own) ? own : []
     locations.value = Array.isArray(loc) ? loc : []
+    accessories.value = Array.isArray(acc) ? acc : []
+    spareReplacements.value = Array.isArray(spare) ? spare : []
     changes.value = Array.isArray(ch?.records) ? ch.records : []
   } catch {
     licenses.value = []
@@ -200,6 +259,8 @@ async function loadChildren(id: string) {
     udiHist.value = []
     ownerships.value = []
     locations.value = []
+    accessories.value = []
+    spareReplacements.value = []
     changes.value = []
   }
 }

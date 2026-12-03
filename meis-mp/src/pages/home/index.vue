@@ -67,6 +67,32 @@
         class="tile"
         hover-class="tile--pressed"
         :hover-stay-time="80"
+        @click="go('/pages/engineer/hub')"
+      >
+        <view class="tile-body">
+          <text class="tile-title">工程师维修</text>
+          <text class="tile-desc">抢单、接单、完工（需工程师身份）</text>
+        </view>
+        <text class="tile-arrow">›</text>
+      </view>
+
+      <view
+        class="tile"
+        hover-class="tile--pressed"
+        :hover-stay-time="80"
+        @click="go('/pages/metrology/hub')"
+      >
+        <view class="tile-body">
+          <text class="tile-title">移动计量</text>
+          <text class="tile-desc">到期计划生成执行并填写结果</text>
+        </view>
+        <text class="tile-arrow">›</text>
+      </view>
+
+      <view
+        class="tile"
+        hover-class="tile--pressed"
+        :hover-stay-time="80"
         @click="go('/pages/asset/list')"
       >
         <view class="tile-icon">
@@ -93,6 +119,19 @@
       </view>
 
       <view
+        class="tile"
+        hover-class="tile--pressed"
+        :hover-stay-time="80"
+        @click="go('/pages/inventory/list')"
+      >
+        <view class="tile-body">
+          <text class="tile-title">移动盘点</text>
+          <text class="tile-desc">在线查看盘点单与明细（离线请用 App）</text>
+        </view>
+        <text class="tile-arrow">›</text>
+      </view>
+
+      <view
         v-if="showShared"
         class="tile"
         hover-class="tile--pressed"
@@ -102,6 +141,20 @@
         <view class="tile-body">
           <text class="tile-title">设备调配</text>
           <text class="tile-desc">公用设备借调、借出与归还</text>
+        </view>
+        <text class="tile-arrow">›</text>
+      </view>
+
+      <view
+        v-if="showPurchaseFront"
+        class="tile"
+        hover-class="tile--pressed"
+        :hover-stay-time="80"
+        @click="go('/pages/purchase/front-list')"
+      >
+        <view class="tile-body">
+          <text class="tile-title">招标前阶段</text>
+          <text class="tile-desc">调研/审核/论证/提报（不强制顺序）</text>
         </view>
         <text class="tile-arrow">›</text>
       </view>
@@ -163,13 +216,15 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { useAuthStore } from '@/stores/auth'
 import type { OpsModule } from '@/config/ops'
 import { hasMenu } from '@/utils/permission'
+import { featureEnabled, loadFeatures } from '@/utils/features'
 
 const auth = useAuthStore()
+const featuresReady = ref(false)
 
 const opsTiles: { module: OpsModule; title: string; desc: string }[] = [
   { module: 'maintain', title: '保养执行', desc: '扫码执行保养任务，可直开' },
@@ -185,14 +240,23 @@ const showShared = computed(
     hasMenu(auth.user, 'shared_return_approve')
 )
 
-const showPowerTag = computed(() => hasMenu(auth.user, 'power_tag'))
-const showPowerStation = computed(() => hasMenu(auth.user, 'power_station'))
+const showPurchaseFront = computed(() => hasMenu(auth.user, 'purchase_front'))
 
-onShow(() => {
+const showPowerTag = computed(
+  () => featuresReady.value && featureEnabled('power') && hasMenu(auth.user, 'power_tag')
+)
+const showPowerStation = computed(
+  () => featuresReady.value && featureEnabled('power') && hasMenu(auth.user, 'power_station')
+)
+
+onShow(async () => {
   auth.restore()
   if (!auth.isLoggedIn) {
     uni.reLaunch({ url: '/pages/login/index' })
+    return
   }
+  await loadFeatures()
+  featuresReady.value = true
 })
 
 function go(url: string) {

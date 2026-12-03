@@ -4,9 +4,11 @@ import com.meis.saas.asset.service.DeviceChildEntitySupport;
 import com.meis.saas.common.audit.EntityChangeLogService;
 import com.meis.saas.common.audit.OperationLog;
 import com.meis.saas.common.exception.BizException;
+import com.meis.saas.common.ops.OpsClientChannel;
 import com.meis.saas.common.page.PageQuery;
 import com.meis.saas.common.page.PageResult;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
+import com.meis.saas.common.rbac.DataScopeHelper;
 import com.meis.saas.common.persistence.TableColumnCache;
 import com.meis.saas.common.result.Result;
 import lombok.RequiredArgsConstructor;
@@ -54,6 +56,8 @@ public class DeviceTrainingAuthController {
             args.add(kw);
             args.add(kw);
         }
+        DataScopeHelper.append(where, args, jdbc, "t.created_by",
+                "(SELECT dept_id FROM medical_device md WHERE md.id = t.device_id)");
         String from = " FROM device_training_auth t ";
         Long total = jdbc.queryForObject("SELECT COUNT(*) " + from + where, Long.class, args.toArray());
         int offset = (query.getPage() - 1) * query.getSize();
@@ -85,8 +89,12 @@ public class DeviceTrainingAuthController {
 
     @PostMapping
     @Transactional
-    @OperationLog(module = "asset", description = "新增培训授权")
+    @OperationLog(module = "asset", description = "保存培训授权")
     public Result<Map<String, Object>> create(@RequestBody Map<String, Object> body) {
+        // CrudPage 独立页有 id 时仍 POST saveUrl；按 id upsert，避免重复建档
+        if (body.get("id") != null && !body.get("id").toString().isBlank()) {
+            return update(UUID.fromString(body.get("id").toString()), body);
+        }
         UUID deviceId = DeviceChildEntitySupport.parseUuid(body.get("device_id"));
         UUID userId = DeviceChildEntitySupport.parseUuid(body.get("user_id"));
         Map<String, Object> row = new LinkedHashMap<>();
@@ -118,8 +126,10 @@ public class DeviceTrainingAuthController {
                 row.get("cert_name"), row.get("cert_no"), row.get("trained_at"), row.get("expiry_date"),
                 row.get("auth_scope"), row.get("remark"),
                 row.get("created_by"), row.get("created_by_name"));
+        SoftDeleteSupport.applyChannels(jdbc, TABLE, id, body, "create_channel");
+        String client = OpsClientChannel.of(body);
         Map<String, Object> after = load(id);
-        changeLog.recordCreate(TABLE, id, after);
+        changeLog.recordCreate(TABLE, id, after, client);
         return Result.ok(after);
     }
 
@@ -177,24 +187,28 @@ public class DeviceTrainingAuthController {
             args.add(body.get("remark"));
         }
         if (sets.isEmpty()) return Result.ok(load(id));
+        SoftDeleteSupport.appendUpdateChannelFromBody(jdbc, TABLE, sets, args, body);
         SoftDeleteSupport.appendUpdateAuditSets(jdbc, TableColumnCache.columns(jdbc, TABLE), sets, args);
         args.add(id);
         jdbc.update("UPDATE device_training_auth SET " + String.join(", ", sets)
                 + " WHERE id = ?::uuid"
                 + SoftDeleteSupport.notDeletedClause(jdbc, TABLE, null), args.toArray());
         Map<String, Object> after = load(id);
-        changeLog.recordUpdate(TABLE, id, before, after);
+        String client = OpsClientChannel.of(body);
+        changeLog.recordUpdate(TABLE, id, before, after, client);
         return Result.ok(after);
     }
 
     @DeleteMapping("/{id}")
     @Transactional
     @OperationLog(module = "asset", description = "删除培训授权")
-    public Result<Void> delete(@PathVariable UUID id) {
+    public Result<Void> delete(@PathVariable UUID id,
+                               @RequestBody(required = false) Map<String, Object> body) {
         Map<String, Object> before = changeLog.loadRow(TABLE, id);
         if (before == null || before.isEmpty()) throw new BizException(404, "培训授权不存在");
-        SoftDeleteSupport.softDelete(jdbc, TABLE, id.toString());
-        changeLog.recordDelete(TABLE, id, before);
+        String client = OpsClientChannel.of(body);
+        SoftDeleteSupport.softDelete(jdbc, TABLE, id.toString(), client);
+        changeLog.recordDelete(TABLE, id, before, client);
         return Result.ok();
     }
 

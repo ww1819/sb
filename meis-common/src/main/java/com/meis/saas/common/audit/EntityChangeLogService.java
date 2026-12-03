@@ -21,7 +21,10 @@ public class EntityChangeLogService {
             "engineer", "fault_type_dict", "repair_process_type", "finance_category", "unit_dict", "sys_role",
             "device_warranty", "device_warranty_device",
             "device_license", "device_training_auth", "device_archive_file", "device_udi_history",
-            "device_ownership_period", "device_location_period", "device_part_replacement"
+            "device_ownership_period", "device_location_period", "device_part_replacement",
+            "device_accessory", "external_asset_disposition", "device_shared_period",
+            "device_lifecycle_link", "purchase_biz_chain", "purchase_biz_attempt",
+            "device_lock_pair", "device_lock_bind_period"
     );
 
     /** 附录 T.5：delete/submit/withdraw 精简快照字段（按实体） */
@@ -82,6 +85,9 @@ public class EntityChangeLogService {
                     "coverage_content", "contract_id", "contract_code", "remark")),
             Map.entry("device_warranty_device", List.of(
                     "warranty_id", "device_id", "device_code", "device_name", "unit_price", "remark")),
+            Map.entry("device_accessory", List.of(
+                    "device_id", "device_code", "device_name", "accessory_name", "accessory_code",
+                    "quantity", "unit_price", "purchase_date", "remark")),
             Map.entry("device_license", List.of(
                     "device_id", "device_code", "device_name", "license_type", "license_no",
                     "issue_date", "expiry_date", "issuer_name", "file_url", "file_name", "remark")),
@@ -112,7 +118,31 @@ public class EntityChangeLogService {
                     "device_id", "device_code", "device_name",
                     "spare_part_id", "part_code", "part_name", "part_specification", "part_model",
                     "quantity", "unit_price", "total_price", "supplier_id", "supplier_name",
-                    "replaced_at", "source_mode", "confirm_status", "remark"))
+                    "replaced_at", "source_mode", "confirm_status", "remark")),
+            Map.entry("external_asset_disposition", List.of(
+                    "device_id", "device_code", "device_name",
+                    "source_system", "external_ref", "disposition_type", "disposition_type_label",
+                    "amount", "occurred_at", "sync_status", "sync_message", "remark")),
+            Map.entry("device_shared_period", List.of(
+                    "device_id", "device_code", "device_name",
+                    "effective_from", "effective_to",
+                    "shared_fee_mode", "shared_fee_time_unit", "shared_fee_unit_price",
+                    "source_mode", "remark")),
+            Map.entry("device_lifecycle_link", List.of(
+                    "device_id", "device_code", "device_name",
+                    "chain_id", "attempt_id", "link_type", "linked_at", "remark")),
+            Map.entry("purchase_biz_chain", List.of(
+                    "chain_no", "title", "plan_id", "dept_id", "status", "origin_chain_id", "remark")),
+            Map.entry("purchase_biz_attempt", List.of(
+                    "chain_id", "parent_attempt_id", "attempt_no", "fork_reason", "status", "result", "remark")),
+            Map.entry("device_lock_pair", List.of(
+                    "lock_pair_no", "host_code", "tag_code", "lock_name", "location_detail",
+                    "device_id", "device_code", "device_name", "lock_status", "is_active",
+                    "vendor_code", "hardware_enabled", "remark")),
+            Map.entry("device_lock_bind_period", List.of(
+                    "lock_pair_id", "lock_pair_no", "host_code",
+                    "device_id", "device_code", "device_name",
+                    "effective_from", "effective_to", "source_mode", "remark"))
     );
 
     private static final Set<String> SENSITIVE = Set.of(

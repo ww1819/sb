@@ -67,6 +67,7 @@ public final class PageableJdbc {
             where.append(" AND ").append(k).append(uuidCol ? " = ?::uuid " : " = ? ");
             args.add(v);
         });
+        com.meis.saas.common.rbac.DataScopeHelper.appendForTable(jdbc, table, where, args);
         Long total = jdbc.queryForObject("SELECT COUNT(*) FROM " + table + where, Long.class, args.toArray());
         List<Object> pageArgs = new ArrayList<>(args);
         pageArgs.add(q.limit());

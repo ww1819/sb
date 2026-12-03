@@ -38,6 +38,16 @@ public final class PurchaseDataScope {
         if (ctx == null) return;
         String scope = ctx.getDataScope();
         if (scope == null || "all".equals(scope)) return;
+        if ("self".equals(scope) && ctx.getUserId() != null) {
+            where.append("""
+                 AND pj.plan_id IN (
+                   SELECT pl.id FROM purchase_plan pl
+                   WHERE pl.applicant_id = ?::uuid
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", "pl") + """
+                 ) """);
+            args.add(UUID.fromString(ctx.getUserId()));
+            return;
+        }
         if ("dept".equals(scope) && ctx.getUserId() != null) {
             where.append("""
                  AND pj.plan_id IN (
@@ -52,6 +62,109 @@ public final class PurchaseDataScope {
         if ("custom".equals(scope) && ctx.getDeptIds() != null && !ctx.getDeptIds().isEmpty()) {
             where.append(" AND pj.plan_id IN (SELECT pl.id FROM purchase_plan pl WHERE 1=1 "
                     + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", "pl") + " AND ");
+            appendDeptIn(where, args, "pl.dept_id", ctx.getDeptIds());
+            where.append(") ");
+        }
+    }
+
+    /** 合同：经项目→计划收窄。 */
+    public static void applyContractFilter(StringBuilder where, List<Object> args, JdbcTemplate jdbc) {
+        applyViaProjectPlan(where, args, jdbc, "c.project_id");
+    }
+
+    /** 验收：经合同→项目→计划收窄。 */
+    public static void applyAcceptanceFilter(StringBuilder where, List<Object> args, JdbcTemplate jdbc) {
+        PermissionContext ctx = PermissionInterceptor.CTX.get();
+        if (ctx == null) return;
+        String scope = ctx.getDataScope();
+        if (scope == null || "all".equals(scope)) return;
+        if ("self".equals(scope) && ctx.getUserId() != null) {
+            where.append("""
+                 AND EXISTS (
+                   SELECT 1 FROM purchase_contract c2
+                   JOIN purchase_project pj ON pj.id = c2.project_id
+                   JOIN purchase_plan pl ON pl.id = pj.plan_id
+                   WHERE c2.id = a.contract_id AND pl.applicant_id = ?::uuid
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_contract", "c2")
+                    + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_project", "pj")
+                    + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", "pl") + """
+                 ) """);
+            args.add(UUID.fromString(ctx.getUserId()));
+            return;
+        }
+        if ("dept".equals(scope) && ctx.getUserId() != null) {
+            where.append("""
+                 AND EXISTS (
+                   SELECT 1 FROM purchase_contract c2
+                   JOIN purchase_project pj ON pj.id = c2.project_id
+                   JOIN purchase_plan pl ON pl.id = pj.plan_id
+                   WHERE c2.id = a.contract_id AND pl.dept_id = (
+                     SELECT dept_id FROM sys_user WHERE id = ?::uuid
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "sys_user", null) + ")"
+                    + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_contract", "c2")
+                    + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_project", "pj")
+                    + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", "pl") + """
+                 ) """);
+            args.add(UUID.fromString(ctx.getUserId()));
+            return;
+        }
+        if ("custom".equals(scope) && ctx.getDeptIds() != null && !ctx.getDeptIds().isEmpty()) {
+            where.append("""
+                 AND EXISTS (
+                   SELECT 1 FROM purchase_contract c2
+                   JOIN purchase_project pj ON pj.id = c2.project_id
+                   JOIN purchase_plan pl ON pl.id = pj.plan_id
+                   WHERE c2.id = a.contract_id
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_contract", "c2")
+                    + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_project", "pj")
+                    + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", "pl") + " AND ");
+            appendDeptIn(where, args, "pl.dept_id", ctx.getDeptIds());
+            where.append(") ");
+        }
+    }
+
+    private static void applyViaProjectPlan(StringBuilder where, List<Object> args, JdbcTemplate jdbc,
+                                            String projectIdExpr) {
+        PermissionContext ctx = PermissionInterceptor.CTX.get();
+        if (ctx == null) return;
+        String scope = ctx.getDataScope();
+        if (scope == null || "all".equals(scope)) return;
+        if ("self".equals(scope) && ctx.getUserId() != null) {
+            where.append("""
+                 AND EXISTS (
+                   SELECT 1 FROM purchase_project pj
+                   JOIN purchase_plan pl ON pl.id = pj.plan_id
+                   WHERE pj.id = """).append(projectIdExpr).append("""
+                   AND pl.applicant_id = ?::uuid
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_project", "pj")
+                    + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", "pl") + """
+                 ) """);
+            args.add(UUID.fromString(ctx.getUserId()));
+            return;
+        }
+        if ("dept".equals(scope) && ctx.getUserId() != null) {
+            where.append("""
+                 AND EXISTS (
+                   SELECT 1 FROM purchase_project pj
+                   JOIN purchase_plan pl ON pl.id = pj.plan_id
+                   WHERE pj.id = """).append(projectIdExpr).append("""
+                   AND pl.dept_id = (SELECT dept_id FROM sys_user WHERE id = ?::uuid
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "sys_user", null) + ")"
+                    + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_project", "pj")
+                    + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", "pl") + """
+                 ) """);
+            args.add(UUID.fromString(ctx.getUserId()));
+            return;
+        }
+        if ("custom".equals(scope) && ctx.getDeptIds() != null && !ctx.getDeptIds().isEmpty()) {
+            where.append("""
+                 AND EXISTS (
+                   SELECT 1 FROM purchase_project pj
+                   JOIN purchase_plan pl ON pl.id = pj.plan_id
+                   WHERE pj.id = """).append(projectIdExpr)
+                    .append(SoftDeleteSupport.notDeletedClause(jdbc, "purchase_project", "pj"))
+                    .append(SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", "pl"))
+                    .append(" AND ");
             appendDeptIn(where, args, "pl.dept_id", ctx.getDeptIds());
             where.append(") ");
         }

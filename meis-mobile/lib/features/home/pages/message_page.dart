@@ -50,7 +50,9 @@ class _MessagePageState extends ConsumerState<MessagePage> {
     final type = msg['message_type']?.toString() ?? msg['notification_type']?.toString() ?? '';
     try {
       if (id != null && msg['is_read'] != true) {
-        await ref.read(apiServiceProvider).postData('/notification/messages/$id/read', {});
+        await ref.read(apiServiceProvider).postData('/notification/messages/$id/read', {
+          'client': 'app',
+        });
         setState(() => msg['is_read'] = true);
       }
     } catch (_) {}

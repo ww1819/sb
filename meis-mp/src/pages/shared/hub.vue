@@ -20,12 +20,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { useAuthStore } from '@/stores/auth'
 import { hasMenu } from '@/utils/permission'
+import { featureEnabled, loadFeatures } from '@/utils/features'
 
 const auth = useAuthStore()
+const featuresReady = ref(false)
 
 const ALL = [
   {
@@ -51,16 +53,35 @@ const ALL = [
     title: '归还审核',
     desc: '审核待审批的归还申请',
     path: '/pages/shared/return-approve'
+  },
+  {
+    code: 'shared_unmanned',
+    title: '扫母端开锁/归还',
+    desc: '绑锁设备：开锁计费、合扣归还（免审须开关+授权名单）',
+    path: '/pages/shared/lock-scan',
+    altCodes: ['shared_loan', 'shared_return', 'shared_lock'] as string[]
   }
 ] as const
 
-const entries = computed(() => ALL.filter((e) => hasMenu(auth.user, e.code)))
+const entries = computed(() =>
+  ALL.filter((e) => {
+    if (e.code === 'shared_unmanned' && (!featuresReady.value || !featureEnabled('lock'))) {
+      return false
+    }
+    if (hasMenu(auth.user, e.code)) return true
+    const alts = 'altCodes' in e ? e.altCodes : undefined
+    return !!alts?.some((c) => hasMenu(auth.user, c))
+  })
+)
 
-onShow(() => {
+onShow(async () => {
   auth.restore()
   if (!auth.isLoggedIn) {
     uni.reLaunch({ url: '/pages/login/index' })
+    return
   }
+  await loadFeatures()
+  featuresReady.value = true
 })
 
 function go(path: string) {

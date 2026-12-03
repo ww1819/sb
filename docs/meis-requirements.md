@@ -404,7 +404,7 @@
 - [ ] PUR-F-01 计划 → 申请 → 审批 → 项目 → 合同 → 验收 全链路
 - [~] PUR-B-01 ~~验收单由合同自动生成，不可页面直接新增~~ → **废止**，见 PUR-UI-24（仍可由合同审批通过自动创建；亦允许手工新增）
 - [ ] PUR-B-02 审批状态机与驳回重提规则
-- [ ] PUR-F-02 合同验收完成后联动设备入库（待确认流程）
+- [ ] PUR-F-02 合同验收完成后联动设备入库 → **降为可选**（Q-01：建档以手工/导入/财务接口为主，非本系统仓单驱动；有院内仓单流程时再启用）
 - [ ] PUR-I-01 专用分页/保存 API 与通用 CRUD 分工
 - [x] PUR-UI-01 采购申请/计划列表与编辑表单改造（见下定稿）
 - [x] PUR-UI-02 菜单「采购项目」更名为「设备采购计划表」（路由/`menu_code` 不变）
@@ -981,8 +981,22 @@
 | **原则** | 展示导致权属/在库/处置终态变化的操作；不替代原单据页 |
 | **本期纳入** | 入库、出库、退库、调拨/转仓、退货、报废、盘亏/盘实不符（展示）、手工归属真变更 |
 | **本期不纳入** | 公用借调（已有借调 Sheet） |
-| **实现** | 首版只读 UNION 聚合 API + 统一 DTO；外部/财务写入预留 `device_disposition_log` 或 `external_asset_disposition`（P3） |
+| **实现** | 首版只读 UNION 聚合 API + 统一 DTO；外部/财务写入 `external_asset_disposition`（AST-YK-01 / v2.262） |
 | **依赖** | 入库 complete 可靠写 `device_entry_item.device_id`（`BACKLOG-AST-ENTRY-DID-01`，P1/P2 必修） |
+
+##### AST-YK-01 盘点盘亏与财务处置登记（2026-12-03）
+
+| 项 | 定稿 |
+|----|------|
+| **盘点完成** | **禁止**因盘亏/盘盈写回 `medical_device`；仅刷新相符/不符/盘亏计数 |
+| **盘盈** | **不做**（本期不建档、不纠错自动化） |
+| **形态** | **A**：复用 `external_asset_disposition` 手工登记；**不做**神农架式盈亏处理单主从+审批 |
+| **财务处置后** | 设备科在 Web「财务处置登记」录入；进台账「处置记录」Sheet |
+| **留痕+改状态** | 保存记录后按类型改台账：`inventory_loss`→`device_status=inventory_loss`（盘亏已核销）；`scrap`→`scrap`；其它类型仅留痕 |
+| **删除记录** | 软删处置行；**不**回滚台账状态 |
+| **菜单** | `/asset/external-disposition`（报废管理组）；flagship/standard 套餐已挂 |
+| **金蝶** | 双向同步仍 `BACKLOG-AST-DISP-FIN-01` / `BACKLOG-AST-KD-01` |
+| **BACKLOG** | `BACKLOG-AST-YK-01` → 已完成；`BACKLOG-AST-07` 盘亏写回备注收口 |
 
 ##### AST-UI-22 Sheet 状态中文
 
@@ -1020,7 +1034,7 @@
 | **P0** | AST-UI-22；PLT-DEV-SHEET-01/AST-SRC-01 文档（已完成）+ 下钻/生成方式改造可同批或紧随 |
 | **P1** | AST-OWN-01/02+BF-01；AST-UI-23；**AST-PART-01**；调拨写 campus；entry `device_id`；混合 Sheet 生成方式列 |
 | **P2** | AST-DISP-01；盘亏展示；**AST-LOC-01** |
-| **P3** | 财务外部处置；盘亏是否写回台账；位置补录 Sheet（若做） |
+| **P3** | 财务外部处置+盘亏口径已定（AST-YK-01）；位置补录 Sheet（若做） |
 
 **PLT-DB-SYNC-01 定稿（2026-08-01）**
 
@@ -1045,7 +1059,7 @@
 
 | 项 | 定稿 |
 |----|------|
-| **范围** | 资产登记 `/asset/device` **查看态**「资产卡片」Tab（编辑/新增不含，延续 AST-UI-14）；综合查询不跟（`BACKLOG-AST-14`） |
+| **范围** | 资产登记 `/asset/device` **查看态**「资产卡片」Tab（编辑/新增不含，延续 AST-UI-14）；综合查询已复用同一查看态（AST-14 / v2.261） |
 | **形态** | A4 档案式一页一机；屏幕预览与浏览器打印共用布局 |
 | **页眉** | 院区名称 +「医疗设备资产卡片」 |
 | **识别区** | 真实 QR（载荷=`device_code`）+ 资产编码/名称 |
@@ -1245,7 +1259,7 @@
 
 | 项 | 定稿 |
 |----|------|
-| **范围** | 仅资产登记 `/asset/device`（`DeviceLedgerForm`）；**不含**资产综合查询 `DeviceDetailTabs`（入 `BACKLOG-AST-14`） |
+| **范围** | 资产登记 `/asset/device`（`DeviceLedgerForm`）；综合查询已同挂查看态（AST-14 / v2.261，废弃双轨 `DeviceDetailTabs`） |
 | **新增** | 基本信息 + 设备档案 + 设备图片 + **电流监测** + **维保信息**（AST-UI-17 / AST-WRN-02；无设备 id 时不可绑标签/维保） |
 | **编辑** | 基本信息 + 设备档案 + 设备图片 + **电流监测** + **维保信息**（**不含**资产卡片与其余业务 Sheet） |
 | **查看 Tab 顺序** | 基本信息 → 资产卡片 → 设备档案 → 设备图片 → **维保信息** → 资产标签 → 维修记录 → **配件更换记录** → 保养记录 → 保养计划 → 巡检记录 → 巡检计划 → 计量记录 → 计量计划 → PM维护记录 → PM维护计划 → 借调记录 → 借调费用 → 盘点记录 → 不良事件 → 电流读数 → 电流标签绑定记录；（规划）**归属历史**（AST-OWN-01）→ **位置历史**（AST-LOC-01）→ **处置记录**（AST-DISP-01）建议插在盘点与不良事件之间或借调之后，实现时定序 |
@@ -1980,6 +1994,8 @@
 - [x] SHR-D-01 租户 Schema 含 `shared_device*` 表（V1 已有）
 - [~] SHR-B-01 借调审批流程（骨架已有，待与状态/计费联动）
 - [~] SHR-B-02 归还验收与设备状态恢复（已有，缺自动计费）
+- [ ] SHR-UNMANNED-01 公用设备租用无人值守（**锁选配**；门禁辅助）——产品已确认；方案见 proposals；软件能力可先上，硬件客户选配
+
 
 ---
 
@@ -2679,17 +2695,17 @@ standby_current_min_ma DECIMAL(10,2)  -- 待机电流下限(mA)
 
 | 编号 | 模块 | 问题 | 选项/建议 | 决策 |
 |------|------|------|-----------|------|
-| Q-01 | 全局 | 设备主数据以何为准？采购入库 vs 手工建档 | 建议：入库/验收驱动建档 | 待确认 |
-| Q-02 | 维修 | 外协维修是否独立工单类型 | 建议：二期独立 | 待确认 |
+| Q-01 | 全局 | 设备主数据以何为准？采购入库 vs 手工建档 | 院内入库多在财务；本系统以手工/模板导入为主，有财务等接口则以接口同步为准 | **已确认**（2026-12-03）：手工或导入为主；有接口以接口为主（非本系统仓单驱动建档） |
+| Q-02 | 维修 | 外协维修是否独立工单类型 | 建议：二期独立 | **已确认**（2026-12-03）：按建议，二期独立 |
 | Q-03 | 电流监测 | 一设备多标签是否允许 | 禁止：同一设备同时仅允许一个未软删且有效绑定的标签 | **已确认**（2026-07-29，MOB-PWR-01） |
 | Q-09 | 电流监测 | 待机电流上下限维护在标签页是回写台账还是标签独立覆盖 | 回写 `medical_device` | **已确认** |
 | Q-10 | 电流监测 | 上下限未配置或部分配置时运行状态如何判定 | 见 §3.16.1 情形 A–D | **已确认** |
-| Q-11 | 电流监测 | 原始读数保留多久 | 影响存储与归档策略 | 待确认 |
+| Q-11 | 电流监测 | 原始读数保留多久 | 可配置保留期 + 运维归档 | **已确认**（2026-12-03）：租户可配置保留策略；支持运维侧存储归档操作 |
 | Q-04 | 库房 | 资产模块与库房模块菜单重复，如何分工 | 入库/出库/调拨/盘点/报废入口统一「库房管理」；仓库主数据统一「基础字典→仓库维护」；停用 `asset_entry` 等及 `warehouse_setting`/`system_warehouse` | **已确认**（2026-07-15） |
 | Q-05 | 保养/巡检/PM | 三模块边界与是否合并展示 | 三套业务表分离；定位见 [附录 OPS](#附录-ops巡检保养预防性维护主从与执行追溯2026-07-21) | **已确认**（2026-07-21） |
-| Q-06 | 权限 | 科室用户数据权限：本科室 vs 本院 | 需院方确认 | 待确认 |
+| Q-06 | 权限 | 科室用户数据权限：本科室 vs 本院 | SaaS：租户机构管理员授权科室/本院范围；后端按配置过滤（非写死角色） | **已确认**（2026-12-03·补）：机构管理员配置授权；租户隔离+数据范围**须后端执行**；见文末 Q-06 澄清 |
 | Q-07 | 移动端 | 一期移动端范围 | 报修 + 盘点（含扫码/补打标志） | **已确认**（2026-07-17，见 MOB / AST.INV） |
-| Q-08 | 部署 | 单院私有部署 vs 多租户 SaaS 优先级 | 影响认证与运维 | 待确认 |
+| Q-08 | 部署 | 单院私有部署 vs 多租户 SaaS 优先级 | 当前私有部署居多，架构保留 SaaS | **已确认**（2026-12-03）：两种都会有；近期以单院私有为主，后续 SaaS；多租户能力继续保留 |
 | Q-12 | 微信/审计 | 小程序操作是否记录当次微信 openid（可选 unionid）？多微信号与系统账号多对一/多对多如何绑定？ | 建议 C：A+B | **已确认**（2026-10-26）：选 C；区间绑定表+users 管理；解绑=闭合区间（不物理删）；一期不做启用/停用开关 |
 | Q-13 | 移动端 | 2026-10 审计后「一起补齐」范围 | 建议先做 P0/P1 | **已确认**（2026-10-26）：按建议执行 |
 | Q-14 | 变更/归属 | App/小程序台账详情是否补「归属历史/位置历史/变更记录」只读 | 建议做 | **已确认**（2026-10-26）：要；移动端**不能修改**位置/归属 |
@@ -2700,6 +2716,40 @@ standby_current_min_ma DECIMAL(10,2)  -- 待机电流下限(mA)
 
 | 版本 | 日期 | 作者 | 变更说明 |
 |------|------|------|----------|
+| 2.241 | 2026-12-03 | — | SHR-LOCK-01 锁软件壳；AST-LC 使用期节点扩；PLT-HW-OPT 开关种子 |
+| 2.242 | 2026-12-03 | — | SHR-UNMANNED-01 一期：扫母端开/关锁会话与计费起止（不免审） |
+| 2.243 | 2026-12-03 | — | PLT-HW-OPT 菜单显隐+锁 Mock 适配器；SYS-B-02 续挂出入库/公用费用等 |
+| 2.244 | 2026-12-03 | — | 采购追溯 DAG/重新组包；通用导出 DataScope；业务链列表 DataScope |
+| 2.245 | 2026-12-03 | — | AST-FIN-SYNC-01 软件壳（Mock+skip_existing）；SYS-B-02 综合查询/维保/同步批次 |
+| 2.246 | 2026-12-03 | — | SYS-B-02 大波续挂：通用 page/list/export、计量/巡检/保养/PM、动力、合同验收、用户 |
+| 2.247 | 2026-12-03 | — | SYS-B-02 due/审批/预算；UNMANNED 二期免审开关+授权名单 |
+| 2.248 | 2026-12-03 | — | PUR-FRONT-01：招标前阶段单据+生命周期投影+菜单 |
+| 2.263 | 2026-12-03 | — | 基线复核：断链/CRUD 缺口修补（处置盘亏口径、软删写、证照培训 upsert、字典分型） |
+| 2.262 | 2026-12-03 | — | AST-YK-01：盘亏不写台账；财务处置登记 Web+改状态；字典/菜单 |
+| 2.261 | 2026-12-03 | — | AST-14：综合查询详情复用 DeviceLedgerForm 查看态；Lifecycle readonly |
+| 2.260 | 2026-12-03 | — | AST-GAP：证照/培训套餐菜单；auth_scope 字典与中文 |
+| 2.259 | 2026-12-03 | — | AST-PERF：台账 COUNT/SUM/ids 按筛选裁剪 JOIN |
+| 2.258 | 2026-12-03 | — | AST-PERF 台账展示列批量；appendForTable 验收/档案旁路 |
+| 2.257 | 2026-12-03 | — | SYS-B-02：appendForTable 采购项目/合同 + 运维执行头旁路 |
+| 2.256 | 2026-12-03 | — | SYS-B-02：appendForTable 收窄 shared_*/device_* 通用旁路 |
+| 2.255 | 2026-12-03 | — | PUR-FRONT-MP-01：小程序招标前阶段列表/表单/裁定 |
+| 2.254 | 2026-12-03 | — | PUR-FRONT 确认不强制门禁；App 写路径；MP catalog；BACKLOG-MP |
+| 2.253 | 2026-12-03 | — | SYS-B-02 续挂：计量 due/不良事件/候选设备/公用 summary/可纳入计划 |
+| 2.252 | 2026-12-03 | — | PUR-PERF-01 列表去补号写；AST-PERF 运维设备页/维保列表展示列批量 |
+| 2.251 | 2026-12-03 | — | REP-PERF-02：listSegments parts/users 本单 IN 批量装载 |
+| 2.250 | 2026-12-03 | — | OPS-PERF-01 执行单 results 批量；SYS-PERF-01 用户列表角色 IN 批量 |
+| 2.249 | 2026-12-03 | — | 采购看板/审批摘要 DataScope；PUR-FRONT 计划选择器 |
+| 2.240 | 2026-12-03 | — | PUR-CHAIN/AST-LC 一期：Chain/Attempt/Link + 生命周期 Tab；招标流标；DataScope 报废 |
+| 2.239 | 2026-12-03 | — | P5：MP 计量/工程师；SYS-B-02 续挂盘点/公用设备/借还列表 |
+| 2.238 | 2026-12-03 | — | 续作：SYS-B-02 台账/维修 DataScope；移动 P4/P6/3.3 + MP 在线盘点；详情接口字段充实 |
+| 2.237 | 2026-12-03 | — | SHR-SHARED-HIST-01：device_shared_period 区间+台账/公用双向+回填；ACC/T-DISP 已落地 |
+| 2.236 | 2026-12-03 | — | 开工 ACC-01 Sheet + T-DISP-01 EntityChangeLog；硬件选配/缺口扫描已认可 |
+| 2.235 | 2026-12-03 | — | PLT-HW-OPT-01 硬件选配；缺口扫描；PUR-F-02 降可选；BACKLOG HW-OPT/SYS-B-02/FIN-SYNC；约定包 §5.21 |
+| 2.234 | 2026-12-03 | — | Q-06 澄清：SaaS 机构管理员配置授权；租户隔离+DataScope 后端执行，非写死角色 |
+| 2.233 | 2026-12-03 | — | B/C 待确认收口：LC/UNMANNED/报表/Q-01·02·06·08·11；衍生 SHR-SHARED-HIST / SHR-LOCK；INSP-DUAL 已落地 |
+| 2.232 | 2026-12-03 | — | AST-BASELINE-01：设备域基线检查；accessory W.6+CRUD+T.5；明细 schema 单号；BACKLOG-AST-ACC/T-DISP/INSP-DUAL |
+| 2.231 | 2026-11-27 | — | CUST-PACK-01：四项需求客户整合确认稿；BACKLOG-MET-RPT-01/RPT-OTHER-01（待模板） |
+| 2.230 | 2026-11-27 | — | AST-LC-01 / PUR-CHAIN-01：设备全生命周期时间线客户版+对内稿；BACKLOG-AST-LC-01/PUR-CHAIN-01/PUR-FRONT-01 |
 | 2.229 | 2026-10-26 16:00:00 | — | 彩页：关联图汇流条布局；功能细化；手工 vs 数字化专节 |
 | 2.228 | 2026-10-26 15:50:00 | — | 宣传彩页增补：政策/三甲、架构与台账关联图、分域流程图 |
 | 2.227 | 2026-10-26 15:40:00 | — | AST-LOC-01 补录位置历史 Sheet；MOB-18 小程序 tabBar 三栏（消息/工作台/我的） |
@@ -3067,40 +3117,55 @@ standby_current_min_ma DECIMAL(10,2)  -- 待机电流下限(mA)
 | BACKLOG-REP-07 | 维修 | 报修申请列表展示全部未删工单；维修处理列表范围与进程可编规则 | 附录 U.8 | P1 | — | 已完成 |
 | BACKLOG-REP-F-02 | 维修 | 配件库存扣减与费用汇总 | 附录 U.7 / REP-F-02 | P2 | 待真实用户、降低交付难度 | **长期搁置** |
 | BACKLOG-REP-F-03 | 维修 | 外协维修独立单据 | 附录 U.7 / REP-F-03 | P2 | 待真实用户、降低交付难度 | **长期搁置** |
-| BACKLOG-REP-PERF-02 | 维修 | 工单进程段 `listSegments` 批量装载 parts/users（详情 N+1） | REP-PERF-01 扫描 | P2 | 非 Crud 列表；段多时详情慢 | 可排期 |
-| BACKLOG-SYS-PERF-01 | 系统 | 用户列表 `enrichRoleName` 改本页角色 IN 批量 | REP-PERF-01 扫描 | P2 | 约 1 次/行，难打满 30s | 可排期 |
-| BACKLOG-OPS-PERF-01 | 运维 | 保养/巡检/PM/计量执行单详情 results 批量装载 | REP-PERF-01 扫描 | P2 | 非列表；明细多时详情慢 | 可排期 |
-| BACKLOG-AST-PERF-01 | 资产 | 设备台账/维保列表相关子查询与大 JOIN 性能评估优化 | REP-PERF-01 扫描 | P1 | 最像再撞 30s 的 Crud 列表 | 可排期 |
-| BACKLOG-PUR-PERF-01 | 采购 | 计划明细列表侧 `allocateMissingApproved` 移出热路径 | REP-PERF-01 扫描 | P2 | 缺号多时首次打开可能写库久等 | 可排期 |
+| BACKLOG-REP-PERF-02 | 维修 | 工单进程段 `listSegments` 批量装载 parts/users（详情 N+1） | REP-PERF-01 扫描 | P2 | — | 已完成 |
+| BACKLOG-SYS-PERF-01 | 系统 | 用户列表 `enrichRoleName` 改本页角色 IN 批量 | REP-PERF-01 扫描 | P2 | — | 已完成 |
+| BACKLOG-OPS-PERF-01 | 运维 | 保养/巡检/PM/计量执行单详情 results 批量装载 | REP-PERF-01 扫描 | P2 | — | 已完成 |
+| BACKLOG-AST-PERF-01 | 资产 | 设备台账/维保列表相关子查询与大 JOIN 性能评估优化 | REP-PERF-01 扫描 | P1 | 展示列批量+COUNT/SUM 裁剪 JOIN 已落；列表 SELECT 全 JOIN 可再 EXPLAIN | 部分完成 |
+| BACKLOG-PUR-PERF-01 | 采购 | 计划明细列表侧 `allocateMissingApproved` 移出热路径 | REP-PERF-01 扫描 | P2 | 含议价列表 `allocateMissingPassed` 同改 | 已完成 |
 | BACKLOG-PLT-DB-SYNC-01 | 平台 | 将 R__ 中仍未回写 V1 的扩展列分批同步进 `V1__tables.sql`（约 200 列：台账扩展、途径列等） | PLT-DB-SYNC-01 / 附录 D.1 | P2 | 本期已修关键业务路径；全量回填工作量大 | 可排期 |
 | BACKLOG-AST-W01 | 跨模块 | 保养/计量/巡检/PM 执行表与公用设备费用表等补齐 device_id/code/name 冗余 | 附录 W.3.2 | P1 | 执行明细/费用表已齐；仓单明细服务端快照+回填已齐；头表多设备不加 device_id | 已完成 |
 | BACKLOG-AST-SD-01 | 资产 | 设备域软删补强：盘点明细物理删→软删；exists/update 过滤已删；出库/调拨/报废删入口统一 SoftDeleteSupport | [AST-AUDIT-CONV-01](#ast-audit-conv-01-设备域审计冗余软删缺口扫描2026-11-24) A | P0 | 盘点明细、transfer/scrap 写路径 | 已完成 |
 | BACKLOG-AST-W5-01 | 资产 | 姓名快照补强：台账 clinical/asset_manager fillFromLink+后端双写；调拨/报废 created_by_name；盘点/盘点项人员姓名列 | AST-AUDIT-CONV-01 B | P0 | 与 W.5 / SoftDeleteSupport 对齐 | 已完成 |
 | BACKLOG-AST-W6-01 | 资产 | 单据冗余补强：asset_transfer 写 device_code/name+申请人姓名；出库明细 device/warehouse 名称；执行表/费用表并入 W01 | AST-AUDIT-CONV-01 C | P1 | 调拨+出库/退库/退货明细服务端快照已齐 | 已完成 |
 | BACKLOG-AST-T-OWN-01 | 资产 | 归属/位置区间、非维修换件、处置记录等纳入 EntityChangeLog TRACKED+T.5 快照 | AST-AUDIT-CONV-01 D | P1 | ownership/location/part 已落地；处置记录另议 | 已完成 |
+| BACKLOG-SHR-UNMANNED-01 | 公用/调配 | 无人值守租用：以锁为主（门禁次要）；绑锁后开/关锁计费；代还；一期不免审（有批准才可开锁） | [SHR-UNMANNED-01](proposals/shared-device-unmanned-proposal.md)；文末 BC 确认 | P1 | 一期+二期免审开关/授权名单已落；硬件仍 Mock；多点策略可续 | 二期已落地 |
+| BACKLOG-SHR-SHARED-HIST-01 | 公用/调配 | 公用设备标志改为区间历史：台账与公用管理双向设/取消；展示当前态+历史时段（对齐 AST-BF 思路） | 文末 BC 确认 B5；现 `is_shared_device` 仅布尔 | P1 | device_shared_period + 双向入口 | 已完成 |
+| BACKLOG-SHR-LOCK-01 | 公用/调配 | 锁对象主数据维护；台账绑锁/解绑；锁与台账双侧绑定历史时段；支撑开锁计费 | 文末 BC 确认 B5；[PLT-HW-OPT-01](#plt-hw-opt-01-硬件能力选配定稿2026-12-03) | P1 | 主数据+绑锁区间+菜单/台账 Sheet 已落地；开锁计费/无人过账见 UNMANNED | 部分完成 |
+| BACKLOG-PLT-HW-OPT-01 | 平台 | 硬件能力选配：电流监测/锁（及门禁）可关可开；无硬件核心流程可用；租户能力开关+降级路径+厂商适配/Mock | [PLT-HW-OPT-01](#plt-hw-opt-01-硬件能力选配定稿2026-12-03) | P1 | 开关+菜单显隐+`/system/features`+锁 Mock 适配器已落；真厂商适配器待选型 | 部分完成 |
+| BACKLOG-SYS-B-02 | 系统 | 用户科室归属与数据范围挂载：机构管理员配置；列表/详情/导出统一走 DataScope | Q-06；SYS-B-02 | P1 | 含验收/档案旁路；抢单池/审批待办仍可续 | 部分完成 |
+| BACKLOG-AST-FIN-SYNC-01 | 资产/集成 | 财务台账同步入（建档主路径之一）：契约、冲突、与手工/导入共存；与 KD/DISP 对齐 | Q-01 已确认 | P1 | 软件壳已落（Mock+skip_existing+菜单/开关）；真院方接口与 overwrite/manual 待院方 | 部分完成 |
+| BACKLOG-AST-LC-01 | 资产 | 台账生命周期时间线：聚合 API + 查看态展示；一期串已有后半段（可不含申请/论证前端） | [AST-LC-01](proposals/device-lifecycle-timeline-dev.md)；文末 BC | P1 | 聚合+Tab+补关联+使用期扩；已投影 PUR-FRONT 阶段 | 部分完成 |
+| BACKLOG-PUR-CHAIN-01 | 采购 | Chain/Attempt：流标≠招标未通过；流标再招=同 Chain 新 Attempt；重新组包=新 Chain（见 BC）；一设备可多条补关联 | 文末 BC 确认 B4 | P1 | 表+ensure/fork/repack+DAG API+追溯页/台账查看；FRONT 已挂链 | 部分完成 |
+| BACKLOG-PUR-FRONT-01 | 采购 | 需求调研 / 工程师审核 / 论证 / 需求提报等前端环节单据并挂时间线 | 客户生命周期诉求；PUR 分期 | P2 | Web+App+MP 写已落；**确认不强制门禁** | 已完成 |
+| BACKLOG-PUR-FRONT-MP-01 | 采购/小程序 | 招标前阶段小程序列表+保存+裁定（对齐 App `/purchase/front-stage`） | MOB-SYNC-01；FRONT App 已有入口 | P2 | — | 已完成 |
+| BACKLOG-MET-RPT-01 | 计量 | 计量分析报表定制（到期/完成率/合格率等，以院方模板为准） | [CUST-PACK-01](proposals/meis-customer-requirements-pack-zh.html) | P2 | 无模板，先不做 | **搁置待模板** |
+| BACKLOG-RPT-OTHER-01 | 报表/跨模块 | 其他管理报表分批定制（资产/维修/保养/效益等，模板驱动） | [CUST-PACK-01](proposals/meis-customer-requirements-pack-zh.html) | P2 | 无模板，先不做 | **搁置待模板** |
+| BACKLOG-AST-ACC-01 | 资产 | 台账查看态「附属低值品」Sheet/Tab（API/schema 已齐） | [AST-BASELINE-01](#ast-baseline-01-设备域基线检查表接口对象crud-结构对齐2026-12-03) | P2 | DeviceAccessoryPanel 已挂编辑/查看 | 已完成 |
+| BACKLOG-AST-T-DISP-01 | 资产 | external_asset_disposition 进 EntityChangeLog TRACKED+T.5 | AST-BASELINE-01；原 T-OWN 处置另议 | P2 | TRACKED+SNAPSHOT+T.5+写路径打点 | 已完成 |
+| BACKLOG-AST-INSP-DUAL-01 | 资产/质控 | 废弃 /api/asset/inspection，统一 /api/inspect | AST-BASELINE-01 | P2 | 已确认并落地 | 已完成 |
 | BACKLOG-AST-CH-01 | 资产 | 仓单/调拨/报废/盘点写入口补 `*_channel`（Web 回填 web；App 写库同事务） | AST-AUDIT-CONV-01 E / MOB-CHANNEL | P2 | 列+Web 写+通用回填已齐；App 仓单写入口仍无，待有写时同事务传 client | 已完成 |
 | BACKLOG-AST-DUP-01 | 资产 | 主从仓单保存改 upsert 保留明细 id；禁「全删再插新 UUID」；新建客户端预生成主单 id | [AST-DUP-IDEMP-01](#ast-dup-idemp-01-设备域重复明细与幂等并发审查2026-11-24) | P0 | 出库/退库/退货/入库 | 已完成 |
 | BACKLOG-AST-DUP-02 | 资产/平台 | 主从页与审批动作防连点；提交/发放/完成状态条件幂等；审批实例禁重复 pending | AST-DUP-IDEMP-01 | P0 | MasterDetailPage + ApprovalInstanceService | 已完成 |
 | BACKLOG-AST-DUP-03 | 资产 | 仓单/盘点并发：业务键唯一（如 check_id+device_id 未删）+ 状态锁；row_version 冲突明示 | AST-DUP-IDEMP-01 / 约定包 §6.7 | P1 | 出库/退库/退货/盘点唯一+row_version | 已完成 |
-| BACKLOG-AST-07 | 资产 | 科室盘点申请 / 设备盘点报表完整业务（表结构、流程、报表） | 主路径已实现（G5） | P1 | 盘亏写回台账另议 | 部分完成 |
+| BACKLOG-AST-07 | 资产 | 科室盘点申请 / 设备盘点报表完整业务（表结构、流程、报表） | 主路径已实现（G5） | P1 | 盘亏不写台账已定（AST-YK-01）；报表体验可续 | 部分完成 |
 | BACKLOG-AST-08 | 资产 | 资产动态统计完整业务（指标、图表、导出） | AST-UI-08 菜单已挂 | P1 | 先菜单入口；业务待排期 | 可排期 |
 | BACKLOG-AST-10 | 资产 | 报废审核 / 报废查询完整业务（状态流转、列表筛选） | 已实现（G5） | P1 | — | 已完成 |
 | BACKLOG-AST-11 | 资产 | 铭牌识别：小程序腾讯 OCR 采集 → 结果落从表 → Web 确认回填台账 | [PLT-OCR-01](#plt-ocr-01-铭牌图像识别回填台账待开发2026-07-24) | P1 | 引擎倾向腾讯 API；密钥走后端；表结构/字段映射排期时定 | 可排期 |
-| BACKLOG-AST-14 | 资产 | 资产综合查询 `DeviceDetailTabs` 与 AST-UI-14 查看 Tab 对齐 | AST-UI-14 本轮仅资产登记 | P2 | 双轨详情，本轮不同步 | 可排期 |
+| BACKLOG-AST-14 | 资产 | 资产综合查询详情对齐台账查看态 | AST-UI-14 / AST-UI-24 | P2 | 抽屉挂 `DeviceLedgerForm mode=view`；Lifecycle readonly | 已完成 |
 | BACKLOG-AST-18 | 资产/跨模块 | 出入库/盘点等剩余从属设备列表对齐 PLT-DEV-LIST-01 | 出入库/盘点/报修已落地（v2.185） | P2 | — | 已完成 |
-| BACKLOG-AST-GAP-01 | 资产 | 台账主表/从表缺口按 AST-GAP-01 / 三甲复核专文分批加列与对象 | [GAP-01](meis-requirements-asset-ledger-gap.md)、[复核](meis-requirements-tertiary-gap-review.md) | P1 | G1～G4 后端已落地（除效益）；前端菜单/Sheet 待挂 | 进行中 |
+| BACKLOG-AST-GAP-01 | 资产 | 台账主表/从表缺口按 AST-GAP-01 / 三甲复核专文分批加列与对象 | [GAP-01](meis-requirements-asset-ledger-gap.md)、[复核](meis-requirements-tertiary-gap-review.md) | P1 | G1～G4 Sheet 已齐；证照/培训套餐菜单已挂；综合查询已对齐；余 O-07 特种证照 | 部分完成 |
 | BACKLOG-AST-OWN-01 | 资产 | 归属区间 +「归属历史」+ 改科室/补录 + **确认生效** | 已实现 | P1 | 可选：Sheet 下钻路由增强 | 已完成 |
 | BACKLOG-AST-PART-01 | 资产 | 非维修配件更换表 + 编辑 Sheet + 查看聚合/生成方式 | 已实现 | P1 | 不强制扣库存 | 已完成 |
 | BACKLOG-AST-DISP-01 | 资产 | 处置记录聚合 Sheet | 已实现 | P1 | — | 已完成 |
 | BACKLOG-AST-UI-22 | 资产 | 台账业务 Sheet 状态中文 | 已实现 | P0 | 缺字典时回退未知(码) | 已完成 |
 | BACKLOG-AST-LOC-01 | 资产 | 位置区间 + 按钮真变更/纠错 +「位置历史」+ 补录 Sheet | 已实现 | P2 | — | 已完成 |
-| BACKLOG-AST-DISP-FIN-01 | 资产/集成 | 财务/金蝶等外部资产处置同步 | 预留表+手工 API 已落地；金蝶双向另议 | P2 | 金蝶对接与冲突策略未定 | 部分完成 |
+| BACKLOG-AST-DISP-FIN-01 | 资产/集成 | 财务/金蝶等外部资产处置同步 | 手工登记 Web 已落地（AST-YK-01）；金蝶双向另议 | P2 | 金蝶对接与冲突策略未定 | 部分完成 |
 | BACKLOG-AST-ENTRY-DID-01 | 资产 | 入库完成可靠回写 `device_entry_item.device_id` | 已随 OWN 实现 | P1 | — | 已完成 |
 | BACKLOG-AST-GAP-REVIEW-01 | 资产 | 三甲再审文档 + 非效益实施 | [复核专文](meis-requirements-tertiary-gap-review.md) | P2 | G1～G5 非效益已落地；效益排除 | 部分完成 |
 | BACKLOG-AST-ARCH-02 | 资产 | 档案列表分页、卡片视图、缩略图、上传自动命名、Word→PDF 预览 | [AST-ARCH-02](#ast-arch-02-档案预览合同批量与排序体验定稿2026-10-15) P2 | P2 | AST-ARCH-02 已落 P0/P1 | 可排期 |
 | BACKLOG-AST-DEMO-ARCH-01 | 资产 | 演示种子扩设备档案/图片样例行 | AST-DEMO-01 衍生 | P2 | 可选 | 可排期 |
-| BACKLOG-AST-YK-01 | 资产 | 盘点盈亏处理单主从+审批+是否写回台账 | [AST-SNJ-01](#ast-snj-01-神农架设备管理对照后续池定稿2026-10-15) | P0 | 完成盘点仅统计 diff，写回另议 | 可排期 |
-| BACKLOG-AST-KD-01 | 资产/集成 | 金蝶/外部资产单向抓取或回写契约 | [AST-SNJ-01](#ast-snj-01-神农架设备管理对照后续池定稿2026-10-15)；DISP-FIN | P0 | 冲突策略未定 | 可排期 |
+| BACKLOG-AST-YK-01 | 资产 | 盘点盘亏口径 + 财务处置后登记 | [AST-YK-01](#ast-yk-01-盘点盘亏与财务处置登记2026-12-03)；[AST-SNJ-01](#ast-snj-01-神农架设备管理对照后续池定稿2026-10-15) | P0 | 不做盈亏单/盘盈；external 登记+改状态 | 已完成 |
+| BACKLOG-AST-KD-01 | 资产/集成 | 金蝶/外部资产单向抓取或回写契约 | SNJ；DISP-FIN；与 `BACKLOG-AST-FIN-SYNC-01`/Q-01 协同 | P0 | 冲突策略未定；建档同步优先于处置回写 | 可排期 |
 | BACKLOG-AST-BEN-01 | 效益 | 效益对照→审核→设备效益报表最小闭环 | [AST-SNJ-01](#ast-snj-01-神农架设备管理对照后续池定稿2026-10-15)；ANA-* | P0 | 现有多为 sync/占位 | 可排期 |
 | BACKLOG-AST-RFID-01 | 资产/电流 | RFID EPC 字段+定位大屏（与 Power 边界） | [AST-SNJ-01](#ast-snj-01-神农架设备管理对照后续池定稿2026-10-15) | P1 | 按现场是否用定位选型 | 可排期 |
 | BACKLOG-AST-SPC-RY-01 | 特种 | 特种设备持证/作业人员主从 | [AST-SNJ-01](#ast-snj-01-神农架设备管理对照后续池定稿2026-10-15) | P1 | SPC-F-01 证照未完 | 可排期 |
@@ -4188,7 +4253,7 @@ powershell -File scripts/bs/ensure-tenant-tables.ps1
 
 | 主题 | 位置 |
 |------|------|
-| **跨项目可复用约定全集** | [reusable-engineering-conventions.md](reusable-engineering-conventions.md)（**v1.48**） |
+| **跨项目可复用约定全集** | [reusable-engineering-conventions.md](reusable-engineering-conventions.md)（**v1.54**） |
 | 数据库迁移双轨 / **固定槽位** / 串库防护 | [附录 D](#附录-d数据库迁移规范必读)（含 D.5 / D.6） |
 | 开发完成验收清单 | [附录 E](#附录-e开发完成验收清单必读) |
 | public schema 迁移 / **菜单唯一脚本** | [附录 F](#附录-fpublic-schema-迁移规范2026-07-11)、[PLT-MENU-01](#plt-menu-01-菜单唯一维护脚本2026-07-24) |
@@ -4238,6 +4303,7 @@ powershell -File scripts/bs/ensure-tenant-tables.ps1
 | 多端功能演进同批 | [MOB-SYNC-01](#mob-sync-01-多端功能演进同批定稿2026-08-01)、约定包 §5.18 |
 | 侧栏表单导航与内容滚动 | [AST-UI-25](#ast-ui-25-查看态侧栏内容滚动定稿2026-08-01)、约定包 §5.19 |
 | 列表充实禁止行级 N+1 | [REP-PERF-01](#rep-perf-01-报修列表充实性能定稿2026-08-03)、约定包 §5.20 |
+| 选配硬件与业务降级 | [PLT-HW-OPT-01](#plt-hw-opt-01-硬件能力选配定稿2026-12-03)、约定包 §5.21 |
 | 历史途径回填 / 追加多端约定 | [MOB-CHANNEL-02](#mob-channel-02-历史途径回填--展示齐套--约定-5106定稿2026-07-29)、约定包 §5.10.6 |
 | 现场包前端生产构建 | [PKG-WEB-01](#pkg-web-01-现场包加入前端生产构建定稿2026-07-30) |
 | 开发面板生产构建 | [PKG-WEB-02](#pkg-web-02-开发面板生产构建--现场打包定稿2026-07-30) |
@@ -4581,6 +4647,147 @@ powershell -File scripts/bs/ensure-tenant-tables.ps1
 | `gs1_gtin` | `VARCHAR(32)` | GS1 GTIN |
 | `lot_no` | `VARCHAR(64)` | 生产批号 |
 | `energy_class` | `VARCHAR(20)` | 能效等级 |
+
+#### `device_accessory`（设备附属低值品，AST-BASELINE-01）
+
+| 字段名 | 类型 | 中文注释 |
+|---|---|---|
+| `device_id` | `UUID` | 设备 |
+| `device_code` | `VARCHAR(50)` | 设备编码冗余 |
+| `device_name` | `VARCHAR(200)` | 设备名称冗余 |
+| `accessory_name` | `VARCHAR(200)` | 附属品名称 |
+| `accessory_code` | `VARCHAR(50)` | 附属品编码 |
+| `quantity` | `INTEGER` | 数量 |
+| `unit_price` | `DECIMAL` | 单价 |
+| `purchase_date` | `DATE` | 采购日期 |
+| `remark` | `TEXT` | 备注 |
+
+#### `external_asset_disposition`（外部/财务处置，AST-T-DISP-01）
+
+| 字段名 | 类型 | 中文注释 |
+|---|---|---|
+| `device_id` | `UUID` | 设备 |
+| `device_code` | `VARCHAR(50)` | 设备编码冗余 |
+| `device_name` | `VARCHAR(200)` | 设备名称冗余 |
+| `source_system` | `VARCHAR(40)` | 来源系统（manual/kingdee/other） |
+| `external_ref` | `VARCHAR(100)` | 外部单号 |
+| `disposition_type` | `VARCHAR(40)` | 处置类型码 |
+| `disposition_type_label` | `VARCHAR(80)` | 处置类型中文 |
+| `amount` | `DECIMAL` | 金额 |
+| `occurred_at` | `TIMESTAMPTZ` | 发生时间 |
+| `sync_status` | `VARCHAR(20)` | 同步状态 |
+| `sync_message` | `TEXT` | 同步信息 |
+| `remark` | `TEXT` | 备注 |
+
+#### `device_shared_period`（公用标志区间，SHR-SHARED-HIST-01）
+
+| 字段名 | 类型 | 中文注释 |
+|---|---|---|
+| `device_id` | `UUID` | 设备 |
+| `device_code` | `VARCHAR(50)` | 设备编码冗余 |
+| `device_name` | `VARCHAR(200)` | 设备名称冗余 |
+| `effective_from` | `TIMESTAMPTZ` | 设为公用起 |
+| `effective_to` | `TIMESTAMPTZ` | 取消公用止（空=当前仍为公用） |
+| `shared_fee_mode` | `VARCHAR(20)` | 计费方式快照 |
+| `shared_fee_time_unit` | `VARCHAR(10)` | 计时单位快照 |
+| `shared_fee_unit_price` | `DECIMAL` | 单价快照 |
+| `source_mode` | `VARCHAR(40)` | 生成方式 |
+| `remark` | `TEXT` | 备注 |
+
+#### `device_lifecycle_link`（设备-采购链关联，AST-LC-01）
+
+| 字段名 | 类型 | 中文注释 |
+|---|---|---|
+| `device_id` | `UUID` | 设备 |
+| `device_code` | `VARCHAR(50)` | 设备编码冗余 |
+| `device_name` | `VARCHAR(200)` | 设备名称冗余 |
+| `chain_id` | `UUID` | 采购业务链 |
+| `attempt_id` | `UUID` | 可选 Attempt |
+| `link_type` | `VARCHAR(20)` | formal/backfill |
+| `linked_at` | `TIMESTAMPTZ` | 关联时间 |
+| `remark` | `TEXT` | 备注 |
+
+#### `purchase_biz_chain`（采购业务链，PUR-CHAIN-01）
+
+| 字段名 | 类型 | 中文注释 |
+|---|---|---|
+| `chain_no` | `VARCHAR(40)` | 业务链编号 |
+| `title` | `VARCHAR(200)` | 链标题 |
+| `plan_id` | `UUID` | 来源计划 |
+| `dept_id` | `UUID` | 科室 |
+| `status` | `VARCHAR(20)` | open/closed/cancelled |
+| `origin_chain_id` | `UUID` | 重新组包原链 |
+| `remark` | `TEXT` | 备注 |
+
+#### `purchase_biz_attempt`（采购链尝试，PUR-CHAIN-01）
+
+| 字段名 | 类型 | 中文注释 |
+|---|---|---|
+| `chain_id` | `UUID` | 所属业务链 |
+| `parent_attempt_id` | `UUID` | 父尝试 |
+| `attempt_no` | `INT` | 尝试序号 |
+| `fork_reason` | `VARCHAR(40)` | initial/rebidding/… |
+| `status` | `VARCHAR(20)` | open/closed |
+| `result` | `VARCHAR(30)` | in_progress/passed/rejected/failed_bid/… |
+| `remark` | `TEXT` | 备注 |
+
+
+#### `device_lock_pair`（智能锁对，SHR-LOCK-01）
+
+| 字段名 | 类型 | 中文注释 |
+|---|---|---|
+| `lock_pair_no` | `VARCHAR(40)` | 锁对编号 |
+| `host_code` | `VARCHAR(80)` | 母端业务码 |
+| `tag_code` | `VARCHAR(80)` | 子端运维码 |
+| `lock_name` | `VARCHAR(200)` | 锁对名称 |
+| `location_detail` | `VARCHAR(500)` | 存放点 |
+| `device_id` | `UUID` | 当前绑定设备 |
+| `device_code` | `VARCHAR(50)` | 设备编码冗余 |
+| `device_name` | `VARCHAR(200)` | 设备名称冗余 |
+| `lock_status` | `VARCHAR(20)` | 锁状态 |
+| `is_active` | `BOOLEAN` | 启用 |
+| `vendor_code` | `VARCHAR(40)` | 厂商适配码 |
+| `hardware_enabled` | `BOOLEAN` | 是否启用真实硬件 |
+| `remark` | `TEXT` | 备注 |
+
+#### `device_lock_bind_period`（绑锁区间，SHR-LOCK-01）
+
+| 字段名 | 类型 | 中文注释 |
+|---|---|---|
+| `lock_pair_id` | `UUID` | 锁对 |
+| `lock_pair_no` | `VARCHAR(40)` | 锁对编号冗余 |
+| `host_code` | `VARCHAR(80)` | 母端码冗余 |
+| `device_id` | `UUID` | 设备 |
+| `device_code` | `VARCHAR(50)` | 设备编码冗余 |
+| `device_name` | `VARCHAR(200)` | 设备名称冗余 |
+| `effective_from` | `TIMESTAMPTZ` | 绑锁起 |
+| `effective_to` | `TIMESTAMPTZ` | 解绑止 |
+| `source_mode` | `VARCHAR(40)` | 生成方式 |
+| `remark` | `TEXT` | 备注 |
+
+
+#### `device_lock_session`（开/关锁扫码会话，SHR-UNMANNED-01）
+
+| 字段名 | 类型 | 中文注释 |
+|---|---|---|
+| `lock_pair_id` | `UUID` | 锁对 |
+| `lock_pair_no` | `VARCHAR(40)` | 锁对编号冗余 |
+| `host_code` | `VARCHAR(80)` | 母端业务码 |
+| `device_id` | `UUID` | 设备 |
+| `device_code` | `VARCHAR(50)` | 设备编码冗余 |
+| `device_name` | `VARCHAR(200)` | 设备名称冗余 |
+| `loan_id` | `UUID` | 关联借调单 |
+| `loan_no` | `VARCHAR(40)` | 借调单号冗余 |
+| `session_type` | `VARCHAR(20)` | unlock/return |
+| `operator_id` | `UUID` | 扫码人 |
+| `operator_name` | `VARCHAR(100)` | 扫码人姓名快照 |
+| `result_status` | `VARCHAR(20)` | success/rejected |
+| `result_message` | `VARCHAR(500)` | 结果说明 |
+| `occurred_at` | `TIMESTAMPTZ` | 发生时间 |
+| `client` | `VARCHAR(20)` | 途径 |
+| `remark` | `TEXT` | 备注 |
+
+> 会话为追加审计，不入 EntityChangeLog TRACKED；单据事件写 `DocChangeLogService`。
 
 #### `device_license`（设备证照，AST-GAP O-02）
 
@@ -6967,7 +7174,7 @@ Web 报修申请保存成功后同样询问是否立即提交（是/否）。
 | 优先级 | 模块/能力 | 神农架要点 | MEIS 现状 | BACKLOG |
 |--------|-----------|------------|-----------|---------|
 | **P0** | 台账字段与三甲对象 | 台账字段极全 | GAP/复核未全落地 | `BACKLOG-AST-GAP-01` |
-| **P0** | 盘点盈亏闭环 | `sbykcl`/`sbykbb` | 完成盘点仅统计 diff | `BACKLOG-AST-YK-01` |
+| **P0** | 盘点盈亏闭环 | `sbykcl`/`sbykbb` | 盘亏不写台账；财务处置登记已落地（不做盈亏单） | `BACKLOG-AST-YK-01`（已完成） |
 | **P0** | 金蝶/外部资产同步 | 多路 HTTP 同步 | 只读码 + DISP-FIN 预留 | `BACKLOG-AST-KD-01` |
 | **P0** | 效益分析最小闭环 | xyfx 对照/审核/报表 | sync/菜单占位多 | `BACKLOG-AST-BEN-01` |
 | **P0** | 资产动态统计 | `zcdttj` | 占位页 | `BACKLOG-AST-08` |
@@ -8022,3 +8229,529 @@ Web 报修申请保存成功后同样询问是否立即提交（是/否）。
 > **继续落地（2026-11-24·二）**：`BACKLOG-AST-W01`/`W6-01`——出库/退库/退货明细 `DeviceSnapshotSupport` 服务端快照 + `R__data_fix` 回填；执行明细/费用表确认已齐。`BACKLOG-AST-CH-01`——仓单/调拨/报废加 `*_channel` 列并挂 Web 写点与审批终态；历史 NULL 由 MOB-CHANNEL-02 通用回填；盘点原本已齐。App 仓单写入口仍无，日后同事务传 `client`。
 
 > **PLT-SCHEMA-ENSURE-01（2026-11-24）**：本地 `start.ps1` / `Start-MeisServices` 启动前自动跑 `scripts/bs/ensure-tenant-tables.ps1`——V1/V2 建表索引 + `R__columns_audit` + `R__columns_biz` 结构补全；即使 `meis-tenant` 已在监听被 skip，也能补列，无需再单独执行 `apply-tenant-patches.ps1`。`R__data_fix`（字典/回填）仍由重启 `meis-tenant` 的 Flyway 执行。跳过：`start.ps1 -SkipSchemaEnsure`。
+
+### SHR-UNMANNED-01 公用设备租用无人值守方案（2026-11-27）
+
+> **来源**：客户希望公用设备租用无人值守化，采用门禁 + 智能锁扣，租用/归还追踪到个人。  
+> **结论**：合理；在现有调配中心上叠加门禁与**子母锁扣**即可。  
+> **锁扣定稿（v0.3）**：子端与母端一一绑定、一设备一对；**错配子端无法插入或无法闭合**（硬件互锁）。业务侧 **开锁/归还均只扫母端码**；借出人=扫母端开锁人，归还人=合扣后扫母端账号（可与借出人不同）。子端业务码不必扫。仅锁体自动上报不作正式过账依据。  
+> **客户版（对外）**：[shared-device-unmanned-customer-zh.html](proposals/shared-device-unmanned-customer-zh.html)；**整合确认稿**：[meis-customer-requirements-pack-zh.html](proposals/meis-customer-requirements-pack-zh.html)。  
+> **对内稿**： [HTML](proposals/shared-device-unmanned-proposal-zh.html) / [Markdown](proposals/shared-device-unmanned-proposal.md)（v0.3，含锁对/接口细节，勿直接发客户）。  
+> **已确认（2026-12-03）**：以**锁**为主（门禁精度不足，降为辅助）；**允许代还**；未绑锁按申请/归还**审核时间**差计费，绑锁后按**开锁/关锁**时间差；台账可绑锁；锁对象维护 + 双侧绑定历史；**一期不免审**（有批准才可开锁执行）；公用标志改区间历史见 `BACKLOG-SHR-SHARED-HIST-01` / 锁见 `BACKLOG-SHR-LOCK-01`。  
+> **状态**：产品已确认；**一期已落地**（扫母端开锁/合扣归还+计费；硬件 Mock）。BACKLOG-SHR-UNMANNED-01。
+
+### AST-LC-01 / PUR-CHAIN-01 设备全生命周期时间线（2026-11-27）
+
+> **来源**：客户希望在台账查看申请→批复→调研/审核/论证/提报→招标（可多次）→取消或重新组包→合同→验收→入库→出库→使用维修→报废的全生命周期节点及各节点情况；UI 暂无强制要求。采购阶段存在流标折返与中间分叉；后续将补齐申请/需求调研等前端能力；设备建档后须能关联已中断的申请采购业务链。
+> **合理性**：合理。使用期 Sheet 已较全；缺口在「采购前节点」「多尝试/分叉链模型」「台账统一时间线投影」「建档后补关联」。现有 business_chain_no 偏单线，不足以表达流标再招与重新组包。
+> **定稿方向**：时间线为跨模块**只读投影**（事实仍在各业务表）；采购侧引入 Chain / Attempt（尝试）支持折返与分叉，失败节点禁止物理抹除；入库 formal 关联 + 建档后 backfill 关联；一期先串已有后半段与折返，前端采购环节分期。
+> **客户版（对外）**：[device-lifecycle-timeline-customer-zh.html](proposals/device-lifecycle-timeline-customer-zh.html)；**整合确认稿**：[meis-customer-requirements-pack-zh.html](proposals/meis-customer-requirements-pack-zh.html)
+> **对内稿**：[device-lifecycle-timeline-dev.md](proposals/device-lifecycle-timeline-dev.md)（缺口 G1–G10、折返/分叉流、建档后关联；勿直接发客户）
+> **已确认（2026-12-03）**：阶段名**加上「上会」等**；**流标 ≠ 招标未通过**（区分）；流标/未通过再招 = **同 Chain 新 Attempt**；**重新组包 = 新 Chain**（顾问建议已采纳，见文末 BC）；一设备**允许多条**事后补关联；一期**不必含**申请/论证前端（`PUR-FRONT-01` 二期）。
+> **状态**：产品已确认；**一期已开工落地**（Chain/Attempt/Link + 台账生命周期 Tab + 流标再招）。BACKLOG-AST-LC-01 / BACKLOG-PUR-CHAIN-01 部分完成；`PUR-FRONT-01` 仍二期。
+
+### CUST-PACK-01 客户需求整合确认稿（2026-11-27）
+
+> **来源**：客户另提计量分析报表、其他报表（均须医院先提供模板）；并要求将生命周期时间线、公用设备无人值守与上述报表诉求合并为一份对外文档。
+> **合理性**：合理。报表类无模板则无法定口径与验收，须院方先交样张；软件专题已有分册客户稿，整合稿便于一次会商确认。
+> **客户整合稿（提交客户）**：[meis-customer-requirements-pack-zh.html](proposals/meis-customer-requirements-pack-zh.html) ← **对外主送这一份**（可打印 PDF）。
+> **分册（仍保留）**：生命周期客户版 / 对内稿；无人值守客户版 / 对内稿（见 SHR-UNMANNED-01、AST-LC-01 节）。
+> **报表定稿方向**：计量分析及其他管理报表均 **模板驱动**——院方提供样张+口径后再排期定制；未收模板前不定开发细项。
+> **已确认（2026-12-03）**：**无模板，先不做** → BACKLOG-MET-RPT-01 / RPT-OTHER-01 **搁置待模板**。
+> **状态**：整合稿已出；报表搁置；专题一/二（LC/UNMANNED）已确认可排期。
+
+
+### AST-BASELINE-01 设备域基线检查（表/接口/对象/CRUD 结构对齐）（2026-12-03）
+
+> **来源**：按约定（附录 M.7 / 约定包 §7.4 / W.5·W.6 / 附录 T）对设备系统做基线检查，对齐库表、接口、对象、CRUD 并补齐结构。
+> **范围**：meis-asset + 租户资产/库房相关表；跨模块（采购/运维/计量/效益）仅标注归属。
+> **实现形态**：无 MyBatis Mapper；JdbcTemplate + GenericTableController + 专用 Controller。
+
+#### 结论摘要
+
+| 项 | 判定 |
+|----|------|
+| 台账/仓单/调拨/盘点/报废/证照/培训/维保/归属·位置·换件 | 与 M.7 / W.5 / W.6 / T **大体对齐**；AST-AUDIT-CONV-01 / DUP / CH-01 / W01 已落地项不重复报 |
+| DomainController TABLES | 22 张（含仓单主从、台账从表、巡检遗留） |
+| 专用 Controller | 仓单/调拨/盘点/报废/维保/证照/培训/档案/UDI/归属/换件/外部处置等齐全 |
+| 本轮结构补齐 | 见下「已落地」 |
+| 待产品确认 | 见 BACKLOG |
+
+#### 本轮已落地
+
+1. **明细 schema 业务单号**：device_outbound_item.outbound_no、device_return_item/device_goods_return_item.return_no、inventory_check_item.check_no（库列本已有，前端 schema 补齐只读展示）。
+2. **device_accessory**：V1 + db/source + R__columns_biz 加 device_code/device_name；R__data_fix 回填；businessSchemas.device_accessory；专用 DeviceAccessoryController（page/by-device/CRUD，服务端快照 + SoftDeleteSupport）；TRACKED_TABLES + SNAPSHOT_FIELDS + 附录 **T.5**。
+3. 附属品字段中文 COMMENT 修正（名称/编码/单价）。
+
+#### 不重复报（已完成批次）
+
+AST-SD-01 / W5-01 / W6-01 / W01 / T-OWN-01 / CH-01 / DUP-01~03。
+
+#### 待确认 / BACKLOG
+
+| 编号 | 摘要 |
+|------|------|
+| BACKLOG-AST-ACC-01 | 台账查看态挂「附属低值品」Sheet/Tab（API 已齐） |
+| BACKLOG-AST-T-DISP-01 | external_asset_disposition 是否进 EntityChangeLog TRACKED+T.5（此前处置另议） |
+| BACKLOG-AST-INSP-DUAL-01 | /api/asset/inspection 与 /api/inspect 双轨是否废弃 asset 遗留 |
+
+> **迁库**：固定槽位 V1__tables.sql / R__columns_biz.sql / R__data_fix.sql（及 db/source/create/tenant_tables.sql）。本地 ensure-tenant-tables / 重启 meis-tenant 后生效。
+> **状态**：基线扫描完成；结构补齐已落地；UI Tab / 处置审计 / 巡检双轨入 BACKLOG。
+
+#### 移动端对齐产品确认（2026-12-03，扫描 2.2 / 3.3）
+
+| 编号 | 原问题 | 决策 |
+|------|--------|------|
+| P1 | 仓单是否进 App/MP | **不需要**（移动端不做仓单） |
+| P2 | 附属低值品移动端 | **只读**（已挂详情；不做移动 CRUD） |
+| P3 | 非维修换件移动端补录/确认 | **不需要移动端**（只读履历可保留） |
+| P4 | 台账详情字段相对 Web 裁剪 | **补齐**（向 Web 关键字段靠拢） |
+| P5 | 小程序盘点 / 计量 / 工程师 | **补齐** |
+| P6 | App 不良事件 | **补齐** |
+| 3.3-a | 非资产写（改密、消息已读）途径/`client` | **补齐** |
+| 3.3-b | 仓单 / 附属写 / 换件写 | **移动端不做** |
+| 3.3-c | 只读详情展示途径 | **补齐** |
+
+> **衍生排期**：P4/P5/P6、3.3-a/c 入实施；P1/P3/3.3-b 关闭移动范围。Web「附属低值品」Sheet 仍见 `BACKLOG-AST-ACC-01`。
+
+#### 仍需您确认的事项（与本次移动对齐无关或未答）
+
+**A. 基线遗留（开发取舍）**
+
+1. **`BACKLOG-AST-T-DISP-01`**：`external_asset_disposition`（外部/金蝶处置）要不要进 EntityChangeLog（TRACKED + T.5）？
+2. **`BACKLOG-AST-INSP-DUAL-01`**：巡检是否废弃 `/api/asset/inspection`，只留 `/api/inspect`？
+3. **`BACKLOG-AST-ACC-01`**：Web 台账是否本迭代就挂「附属低值品」Sheet？（API 已齐；与移动只读无关）
+
+**B. 近期方案稿（客户/业务，未开工）**
+
+4. **生命周期时间线（AST-LC-01）**：阶段名称是否还要加「上会」等；流标 vs 招标未通过是否区分；重新组包 = **新 Chain** 还是同 Chain 新 Attempt；一台设备是否允许多条事后补关联；一期是否必须含申请/论证。
+5. **无人值守（SHR-UNMANNED-01）**：试点存放间与设备清单；门禁/锁接口；是否允许代还；计费起止；一期是否免审。
+6. **报表（MET-RPT / RPT-OTHER）**：院方计量分析及其他报表**模板**何时提供（无模板不定开发细项）。
+
+**C. 第 5 章长期待确认（可稍后）**
+
+7. Q-01 主数据以入库/验收还是手工建档为准  
+8. Q-02 外协维修是否独立工单  
+9. Q-06 科室数据权限范围  
+10. Q-08 私有部署 vs SaaS 优先级  
+11. Q-11 电流原始读数保留多久  
+
+> 若本轮只想先收口 **A**，请直接回复 1～3 的是/否或选项；B/C 可另约。
+
+#### A 基线取舍确认（2026-12-03）
+
+| # | 事项 | 决策 |
+|---|------|------|
+| 1 | external_asset_disposition 进 EntityChangeLog | **要**（实施 BACKLOG-AST-T-DISP-01） |
+| 2 | 巡检双轨 | **同意废弃** /api/asset/inspection，统一 /api/inspect（已落地） |
+| 3 | Web 台账挂附属低值品 Sheet | **挂上**（实施 BACKLOG-AST-ACC-01） |
+
+##### BACKLOG-AST-INSP-DUAL-01 落地（2026-12-03）
+
+- 删除 InspectionController（/api/asset/inspection）
+- DomainController 取消注册 inspection_plan/record/record_item（改由 meis-qc /api/inspect）
+- 删除 Web InspectionPage.vue 及 pageRegistry / ModulePage 旧路由 /asset/inspection
+- 正式入口：运维 → 巡检管理（/inspect/*）
+
+
+
+#### B/C 待确认收口（2026-12-03）
+
+##### B4 生命周期 / 采购链（AST-LC-01 / PUR-CHAIN-01）
+
+| # | 事项 | 决策 |
+|---|------|------|
+| 阶段名 | 是否加「上会」等 | **加上** |
+| 流标 vs 招标未通过 | 是否区分 | **区分**（不同 result 码） |
+| 流标/未通过后再招 | Chain 模型 | **同 Chain 新 Attempt** |
+| 重新组包 | Chain 模型 | **新 Chain**（见下方建议采纳） |
+| 建档后补关联 | 一设备多条 | **允许** |
+| 一期范围 | 申请/论证前端 | **不必含**（`PUR-FRONT-01` 二期） |
+
+**重新组包建议（已定稿）**：您提「同 Chain 新 Attempt」适合**同一采购意图下的再招**（流标/招标未通过）。**重新组包**往往改标的集合/预算边界，与原包不是同一「意图包」——定稿为 **新 Chain**，原 Chain/Attempt **只读保留**，设备可补关联到新 Chain。若仅改招标轮次、明细集合不变，走同 Chain 新 Attempt 即可。
+
+**一期不含申请/论证**：同意您的判断。一期串已有后半段（招标/合同/验收/入库/使用/报废）+ Chain/Attempt；中途介入与事后补录更灵活；申请/论证随 `PUR-FRONT-01` 二期上。
+
+##### B5 无人值守 / 公用 / 锁（SHR-UNMANNED-01 + 衍生）
+
+| # | 事项 | 决策 |
+|---|------|------|
+| 硬件重心 | 门禁 vs 锁 | **以锁为主**；门禁辅助、不作计费依据 |
+| 代还 | 归还人可≠借出人 | **允许** |
+| 计费起止 | 未绑锁 / 已绑锁 | 未绑锁：申请审核 ↔ 归还审核；已绑锁：开锁 ↔ 关锁 |
+| 公用标志 | 台账 + 公用管理 | 双向可设/取消；**须区间历史**（非仅布尔）→ `BACKLOG-SHR-SHARED-HIST-01` |
+| 锁主数据 | 对象 + 绑锁 | 锁 CRUD；台账绑锁；锁/台账双侧绑定历史 → `BACKLOG-SHR-LOCK-01` |
+| 一期免审 | 见说明 | **不免审**（定稿） |
+
+**「免审」含义**：方案里曾指——绑锁设备借还时，是否**跳过**借出申请审批 / 归还审批，改为扫母端开锁即借出、合扣扫码即归还。  
+**未绑锁**：必须走申请+审批（您已明确）。  
+**建议并定稿**：一期**整体不免审**——即使已绑锁，也须**先有批准的借出单**才允许开锁执行取机；归还可仍走归还确认/审批（或仅「合扣+扫码确认」但仍挂在已批准借出单上）。开锁/关锁只负责**执行与计费时刻**，不替代审批。二期若试点成熟，可再开「授权名单内免审批节点」开关。
+
+##### B6 报表
+
+| 编号 | 决策 |
+|------|------|
+| MET-RPT-01 / RPT-OTHER-01 | **无模板，先不做**（搁置待模板） |
+
+##### C 第 5 章
+
+| 编号 | 决策摘要 |
+|------|----------|
+| Q-01 | 手工/模板导入为主；有财务等接口则以接口同步为准（建档不依赖本系统仓单入库） |
+| Q-02 | 外协独立工单 → **二期** |
+| Q-06 | 本科室/本院由**机构管理员授权配置**；原则不越界；后端按 `data_scope` 过滤（见下方澄清） |
+| Q-08 | 私有部署与 SaaS 都会有；近期私有为主，多租户能力保留 |
+| Q-11 | 读数保留期**可配置**；支持运维侧归档 |
+
+> **本轮待确认项已全部收口。** 待实施（未开工）：ACC Sheet、T-DISP、P4–P6/3.3-a·c、LC/CHAIN、SHARED-HIST、LOCK、UNMANNED。
+
+
+
+##### Q-06 补充澄清（2026-12-03）
+
+> **您的理解**：SaaS 下每租户有**机构管理员**，由其给用户赋予本机构内科室权限，不必代码写死谁看本科室/本院。
+
+| 层 | 是否「硬控」 | 定稿 |
+|----|--------------|------|
+| **租户隔离** | **必须代码/基础设施保证** | Schema + `TenantContext`；机构管理员也**不能**跨租户 |
+| **授权配置** | **不写死业务角色** | 机构管理员（或等同角色）在用户/角色上配置数据范围：本科室 / 多科室 / 本院（全租户）等；默认业务用户偏本科室 |
+| **查询与写接口执行** | **必须后端按配置过滤** | 已有 `DataScopeHelper`（`all` / `dept` / `custom` / `self`）；列表/详情/导出须带上范围条件，**禁止只靠前端藏菜单** |
+| **私有单院部署** | 同模型 | 仍有机构管理员；无多租户时「本院」= 本机构全科室 |
+
+**结论**：不需要把「设备科=本院、护士=本科室」写死在代码里；但**需要**通用数据范围引擎在服务端生效。`SYS-B-02`（用户与科室归属、数据权限范围）按此方向排期补齐挂载面即可。
+
+
+
+### PLT-HW-OPT-01 硬件能力选配（定稿·2026-12-03）
+
+> **来源**：产品策略——电流监测标签、智能锁（及门禁）等为**客户选配**；软件提供能力，院方自行决定是否采购/启用硬件。  
+> **合理性**：与「未绑锁走审批计时、绑锁走开/关锁计时」及电流监测可空库演示一致；避免把选配硬件做成上线硬依赖。
+
+| 项 | 定稿 |
+|----|------|
+| **范围** | 电流监测（基站/标签/采集）、公用锁扣（及门禁，门禁更弱选配）、同类 IoT 外设 |
+| **软件** | 功能与主数据（标签/锁对象、绑定历史、监测记录、计费分支）**始终可交付**；无硬件时用手工维护 + Mock/空数据 |
+| **硬件** | 客户选配；未选型前不阻塞核心台账/维修/借还/采购 |
+| **降级** | **无锁**：借还审批 + 审核时刻计费；**无标签**：不采集、不判定运行状态，台账上下限可空 |
+| **租户开关** | 建议租户/机构级「能力开关」（或菜单授权）控制是否展示电流监测/锁管理；关闭≠删库表 |
+| **厂商** | 适配器模式 + 本地/联调 Mock；禁止业务代码绑死单一厂商 SDK |
+| **约定包** | [§5.21](reusable-engineering-conventions.md#521-选配硬件与业务降级强烈建议) |
+
+> **状态**：策略已确认。工程挂载见 `BACKLOG-PLT-HW-OPT-01`；锁业务见 LOCK/UNMANNED；电流见 §3.16 PWR。
+
+### 缺口扫描与经验补充（2026-12-03）
+
+> 第 5 章与文末 A/B/C **产品待确认已收口**。下列为扫描后仍值得补强的**工程/衍生缺口**（非再开一轮确认，除非您否决）。
+
+#### 1. 已收口但仍「未开工」的实施队列（提醒）
+
+| 优先级建议 | 项 | 说明 |
+|------------|----|------|
+| 短平快 | ACC Sheet、T-DISP | API/方向已齐 |
+| 权限底座 | SYS-B-02 / DataScope 挂载 | Q-06 已定；防越界靠后端 |
+| 公用可先软 | SHARED-HIST | **可不依赖锁**先做区间历史 |
+| 移动已确认 | P4 / P5 / P6、3.3-a·c | 与 Web 同批约定 |
+| 链模型 | PUR-CHAIN → AST-LC | 时间线依赖 Chain |
+| 选配硬件壳 | LOCK 主数据 → UNMANNED 联调 | 无硬件也可先维护锁档与绑定 |
+| 集成主路径 | FIN-SYNC / KD | Q-01：财务同步建档优先于仓单联动 |
+| 搁置 | MET-RPT / RPT-OTHER / 效益大盘 | 待模板或现场 |
+
+#### 2. 与已确认结论冲突/需改口径的旧条目
+
+| 项 | 处理 |
+|----|------|
+| PUR-F-02 验收→本系统入库 | **降为可选**（已改正文勾选说明）；主建档路径=手工/导入/财务接口 |
+| SHR-UNMANNED「实施前待确认硬件」 | 产品策略改为**选配**；未确认具体厂商不阻塞软件 |
+| 门禁 | 明确**弱于锁的选配**；一期可不做门禁对接 |
+| PWR 导出格式 | 默认 Excel（xlsx），不再单独立项确认 |
+
+#### 3. 经验性衍生（建议纳入，已进 BACKLOG）
+
+1. **`PLT-HW-OPT-01`**：选配硬件的租户开关、降级路径、适配器/Mock（见上节）。  
+2. **`SYS-B-02`**：机构管理员配置数据范围后，业务列表/导出须统一挂 `DataScopeHelper`（禁止仅前端隐藏）。  
+3. **`AST-FIN-SYNC-01`**：把 Q-01「财务同步建档」落成可排期集成项，与 KD/DISP 分工（同步入台账 vs 处置回写）。  
+4. **拆批**：`SHARED-HIST` 可先于 `LOCK`/`UNMANNED`；`LOCK` 软件主数据可先于真锁联调。  
+5. **一期不做**：申请/论证前端、报表定制、外协独立工单、绑锁免审。
+
+#### 4. 暂不新开确认、保持观察
+
+- 盘亏是否写回台账、金蝶冲突策略、RFID/效益闭环、蓝牙打印机型号——仍随现场/BACKLOG，不阻塞当前收口。  
+- 私有部署 vs SaaS：双模式已确认；近期私有为主即可。
+
+> **结论**：待确认池已空；剩余是**排期与实现**。硬件选配策略已定稿。
+
+#### 开工批次（2026-12-03·已认可）
+
+> **范围（本批）**：`BACKLOG-AST-ACC-01`、`BACKLOG-AST-T-DISP-01`（短平快）。后续按队列：SYS-B-02 / SHARED-HIST → 移动 P4–P6 → CHAIN/LC → LOCK 壳。
+
+##### BACKLOG-AST-ACC-01 落地
+
+- Web `DeviceAccessoryPanel`：台账编辑/查看态 Sheet「附属低值品」
+- API：`/api/asset/device-accessory`（既有）；变更记录抽屉 `device_accessory`
+
+##### BACKLOG-AST-T-DISP-01 落地
+
+- `EntityChangeLogService`：`external_asset_disposition` 入 TRACKED + SNAPSHOT_FIELDS
+- 附录 T.5 同步
+- `ExternalAssetDispositionController` save/delete 打点 create/update/delete
+
+##### BACKLOG-SHR-SHARED-HIST-01 落地
+
+- 新表 `device_shared_period`（V1 + R__columns_biz）；当前公用设备 R__data_fix 回填开放段
+- 登记/取消公用写开闭区间；`EntityChangeLog` TRACKED + T.5
+- 台账：公用标志只读 +「设为/取消公用」按钮；查看态「公用标志历史」Sheet
+- 公用设备管理：行操作「公用历史」；API `GET /api/shared/device/{id}/shared-history`
+
+
+##### 续作批次（2026-12-03·继续）
+
+###### SYS-B-02（部分）
+
+- `DataScopeHelper.append` / `appendRepair`：参数化；`dept` 回查 `sys_user.dept_id`
+- 已挂：台账 `AssetDeviceController`、维修 `RepairWorkorderController.page`
+- 续挂：盘点 `InventoryCheckController` page/report；公用设备 `SharedDeviceController.queryDevices`；借调 `SharedLoanController.queryLoans`；归还 `SharedReturnController.page`；报废 `DeviceScrapController.page`
+- 余量：其余业务列表/导出可继续挂载
+
+###### 移动 P4 / P6 / 3.3 / P5（部分）
+
+- **P6**：App `AdverseEventPage` + 工作台入口
+- **P4**：App/MP 台账详情补管理科室/分类/仓库/院区/厂家供应商/日期/注册证/原值/途径；`/asset/device/{id}/detail` JOIN 充实
+- **3.3-a**：改密/消息已读传 `client`；`sys_notification.read_channel`（V1+R__）
+- **3.3-c**：MP 报修详情展示制单/提交/修改/验收途径；台账详情展示途径
+- **P5**：
+  - MP 在线盘点列表+明细（`pages/inventory/*`）
+  - MP 移动计量 hub/detail（`pages/metrology/*`；工作台入口；`client=mp`）
+  - MP 工程师维修 hub/detail（`pages/engineer/*`；抢单/接单/完工；`client=mp`）
+
+##### 下一批建议（已接续）
+
+- ~~`BACKLOG-AST-LC-01` / `BACKLOG-PUR-CHAIN-01`~~ → 见下方「LC/CHAIN 一期」
+- `BACKLOG-SHR-LOCK-01` / `BACKLOG-SHR-UNMANNED-01`（锁与无人值守，选配）
+- `BACKLOG-AST-FIN-SYNC-01`；SYS-B-02 余量列表续挂
+
+###### PUR-CHAIN-01 / AST-LC-01 一期（2026-12-03·继续）
+
+- 表：`purchase_biz_chain` / `purchase_biz_attempt` / `device_lifecycle_link`（V1+R__ + 存量回填）
+- API：`GET /asset/device/{id}/lifecycle`；补关联/解除；`/purchase/biz-chain` page/ensure/fork
+- 入库 complete → formal 关联；台账查看态 Tab「生命周期」
+- 招标审核：区分 `failed_bid`（流标）与 `rejected`；可选同链新 Attempt
+- 字典：`lifecycle_stage` / `lifecycle_result` / `lifecycle_link_type` / `bidding_review_result`（含上会）
+- EntityChangeLog TRACKED + 附录 T.5
+- SYS-B-02 续挂：报废列表
+
+##### 再下一批建议（已接续）
+
+- ~~`BACKLOG-SHR-LOCK-01` 软件壳~~ → 见下方
+- ~~`BACKLOG-AST-LC-01` 使用期扩~~ → 见下方
+- `BACKLOG-AST-FIN-SYNC-01`（待院方接口）；~~`BACKLOG-SHR-UNMANNED-01` 开锁过账~~ → 见下方一期
+
+###### SHR-LOCK-01 / LC 余量（2026-12-03·继续）
+
+- 表：`device_lock_pair` / `device_lock_bind_period`（V1+R__）；菜单 `shared_lock`
+- API：`/shared/lock` CRUD、绑/解绑、锁侧/设备侧绑定历史、按母端码查询
+- Web：调配中心「智能锁对」页；台账查看态「绑锁历史」Sheet
+- PLT-HW-OPT：`sys_config feature.lock.enabled` / `feature.power.enabled` 种子
+- AST-LC：使用期投影扩保养/巡检/PM/借调/盘点/不良事件
+- EntityChangeLog TRACKED + 附录 T.5
+
+
+###### SHR-UNMANNED-01 一期（2026-12-03·继续）
+
+- 表：`device_lock_session`（V1+R__）；字典 `lock_session_type`
+- API：`GET /shared/lock/unmanned/preview`；`POST /shared/lock/unlock`；`POST /shared/lock/return-confirm`
+- 计费：绑锁设备批准不写 `billing_start_at`；开锁写起、合扣归还写止并生成费用；手工借出/归还对绑锁设备拦截并引导扫码
+- Web：调配「无人值守开锁」；MP/App：扫母端开锁/归还入口（代还可）
+- 硬件：未启用或无适配器一律 Mock 成功；`hardware_enabled` 预留
+- 菜单：`shared_unmanned`（flagship/standard 包）
+
+###### PLT-HW-OPT / SYS-B-02（2026-12-03·继续）
+
+- `FeatureCapabilityService`：读 `feature.lock/power.enabled`；`GET /system/features`
+- 有效菜单组装前剔除锁/电流相关 menu_code；关开关≠删表
+- 锁：`LockHardwareAdapter` + `MockLockHardwareAdapter` + `LockHardwareGateway`；UNMANNED 走网关
+- Web 侧栏随 effective 菜单；MP/App 电流与开锁入口读 features
+- SYS-B-02 续挂：出库/退库/退货/入库、公用费用/台账记录、锁对列表
+
+###### 采购追溯 DAG / SYS-B-02 导出（2026-12-03·继续）
+
+- API：`GET /purchase/biz-chain/{id}/dag`；`POST /purchase/biz-chain/{id}/repack`（新 Chain + origin_chain_id）
+- Web：业务追溯页挂 Attempt 时间线/边关系；台账生命周期「查看 DAG」
+- SYS-B-02：业务链列表 DataScope；`ExcelExportHelper` 对 medical_device/department/sys_user 导出挂范围
+
+###### AST-FIN-SYNC-01 软件壳 / SYS-B-02（2026-12-03·继续）
+
+- DDL：`finance_asset_sync_batch` / `finance_asset_sync_item`（V1 + R__columns_biz）；字典/开关种子（`feature.fin_sync.enabled`、`fin_sync.conflict_policy=skip_existing`）
+- API：`GET /asset/finance-sync/page|{id}`；`POST .../pull-mock`、`.../pull-mock/preview`；能力关闭时 403
+- Web：`/asset/finance-sync` 批次列表+明细；菜单 `asset_finance_sync`（flagship/standard）；catalog Web/MP
+- 冲突策略一期默认 **skip_existing**（已有编码跳过）；overwrite/manual 仅占位，待院方确认后实现
+- SYS-B-02 续挂：资产综合查询、维保信息列表、财务同步批次（created_by）
+
+##### 待完成任务盘点（2026-12-03）
+
+**本队列仍可续（不依赖院方/厂商选型）**
+
+| 项 | 状态 | 说明 |
+|----|------|------|
+| `SYS-B-02` | 部分完成 | appendForTable 两批已落；抢单池/审批待办仍可续 |
+| `PUR-FRONT-01` | 已完成 | Web+App+MP 写已落；**不强制门禁**（产品确认） |
+| UNMANNED 二期 | 已落地 | 免审开关+授权名单；多点授权策略可续 |
+| 性能 BACKLOG | 可排期 | AST/REP/OPS/SYS/PUR-PERF 等（见第 7 章） |
+
+**阻塞/待外部输入（暂不宜硬做）**
+
+| 项 | 阻塞点 |
+|----|--------|
+| `AST-FIN-SYNC-01` 真接口 | 院方财务接口契约；overwrite/manual 冲突策略定稿 |
+| `AST-KD-01` / `AST-DISP-FIN-01` 金蝶 | 对接契约与冲突策略；建档优先于处置回写 |
+| 真厂商锁/电流适配器 | `PLT-HW-OPT` / LOCK 壳已齐；等厂商选型 |
+| `MET-RPT-01` / `RPT-OTHER-01` | 搁置待院方报表模板 |
+| 效益 ANA-* / `AST-BEN-01` | 业务模板与范围待排 |
+
+**其它部分完成（第 7 章，非本队列急项）**：`SHR-LOCK-01`、`PLT-HW-OPT-01`、`AST-LC-01`、`PUR-CHAIN-01`、`AST-07`（盘亏写回）、`AST-GAP-01`（套餐菜单已挂；O-07/综合查询双轨另排）等。
+
+###### SYS-B-02 大波续挂（2026-12-03·继续 / v2.246）
+
+- 底座：`DataScopeHelper.appendForTable` / `appendAnyDept`；`PageableJdbc` 通用 page、`GenericTableController.list`、`ExcelExportHelper` 导出统一挂
+- 约定：`asset_transfer` 按申请人 + from/to_dept；动力表按设备 `dept_id` 子查询；`repair_workorder` 走 `appendRepair`
+- 专用列表：计量/巡检查询与执行、保养/PM 查询与执行、动力标签/状态/记录、用户 list/page、应急调配、采购合同/明细/验收（计划链）
+- 采购：`PurchaseDataScope` 补项目 self；合同/验收经项目→计划收窄
+
+###### SYS-B-02 due + UNMANNED 二期（2026-12-03·继续 / v2.247）
+
+- SYS-B-02：保养/PM/巡检/计量计划 `due`；采购审批列表；预算报表挂范围
+- UNMANNED 二期：`shared.unmanned.skip_approval.enabled`（默认关）+ 表 `shared_unmanned_auth`
+- 开锁：开关开且名单命中 → 无批准单时自动建已批准借出单再开锁；Web 授权 Tab；MP 文案同步
+- API：`/shared/unmanned-auth/settings|page` CRUD
+
+##### PUR-FRONT-01 定稿切片（2026-12-03）
+
+> **合理性**：招标前四段长期缺事实表，时间线断在申请与招标之间；不宜上工作流引擎。  
+> **定稿**：一张 `purchase_front_stage` 覆盖 `demand_research` / `engineer_review` / `argumentation` / `demand_submit`（可选 `meeting`）；挂 `chain_id`+`plan_id`；CRUD + 通过/驳回；**不**强制阶段门禁。论证以本表为准（计划附件可作参考迁入）。投影进 `DeviceLifecycleService`。  
+> **产品确认（2026-12-03）**：**维持不强制门禁**；不拦招标/Attempt；阶段可跳过、可补录。后续若改硬闸须另开定稿（拦点/必过阶段/豁免）。
+
+###### PUR-FRONT-01 落地（2026-12-03·继续 / v2.248）
+
+- DDL：`purchase_front_stage`（V1 + R__）
+- API：`/purchase/front-stage` page/get/save/pass/reject/cancel/delete；保存时 `ensureFromPlan`
+- 投影：`DeviceLifecycleService` 在申请批复与招标之间插入 FRONT 节点
+- Web：`/purchase/front-stage` + 菜单 `purchase_front`；catalog 补 `lifecycle_result.draft`
+
+###### 采购看板 DataScope + PUR-FRONT 选择器（2026-12-03·继续 / v2.249）
+
+- `PurchaseDashboardService` 计划/项目/合同/验收/入库统计与 pipeline/图表挂 `PurchaseDataScope`
+- 审批 `summary` 按 `applicant_id` DataScope
+- Web：`PurchasePlanPicker`；招标前阶段表单改选计划
+
+###### OPS/SYS 性能批量装载（2026-12-03·继续 / v2.250）
+
+- **OPS-PERF-01**：`OpsExecutionResultSupport.attachResults`；保养/PM/巡检/计量执行单 `get` 明细 results 一次 IN 装载（有 `sort_order` 则按序）
+- **SYS-PERF-01**：`UserController` 列表/分页/详情 `enrichRoleNames` 本页角色 IN 批量，禁止行级查 `sys_role`
+- BACKLOG-OPS-PERF-01 / SYS-PERF-01 → 已完成
+
+###### REP-PERF-02 进程段批量装载（2026-12-03·继续 / v2.251）
+
+- `RepairWorkorderSegmentService.listSegments`：`attachPartsBatch` + `attachUsersBatch` 对本单 segment_id IN 一次装载；单段 `loadSegment` 仍走 `attachSegmentUsers`
+- 无成员表行时回退段头 `user_id`/`user_name`（与原逻辑一致）
+- BACKLOG-REP-PERF-02 → 已完成
+
+###### PUR-PERF-01 + AST-PERF 展示列批量（2026-12-03·继续 / v2.252）
+
+- **PUR-PERF-01**：`approvedPlanItemPage` / `bargainPassedPlanItemPage` 去掉列表侧缺号补写；`allocateMissing*` 仅保留运维/迁移；正常号由审批/`assignIfAbsent` 写入
+- **AST-PERF（部分）**：`OpsDevicePageSupport` 主 SQL 仅留 `next_due_date` 排序；本页 IN 装计数与最近计划/执行；`DeviceWarrantyController.page` 本页聚合 `device_count`/`unit_price_sum`
+- 台账 `AssetDeviceController.page` 大 JOIN 仍待 EXPLAIN，BACKLOG-AST-PERF-01 → 部分完成；PUR-PERF-01 → 已完成
+
+###### SYS-B-02 余量续挂（2026-12-03·继续 / v2.253）
+
+- 计量旧 `MetrologyController.due`：`inspector_id` + 台账 `dept_id`
+- 不良事件 `page`/`summary`：`reporter_id` + 设备科室
+- 盘点/报修候选设备：`d.dept_id`（对齐台账）
+- 公用借还 `summary`：设备数/借还/费用/近期列表挂范围；`OpsPlanIncludeSupport.listEligiblePlans`：`created_by` + `dept_id`
+- **审查**：PUR-FRONT「强制门禁」与定稿「不强制」冲突，**暂不开发**（需产品定拦点/必过阶段/豁免）；移动端 FRONT 写未开，可另排
+
+###### PUR-FRONT 不强制门禁确认 + App 写（2026-12-03·继续 / v2.254）
+
+- **产品确认**：维持定稿「不强制阶段门禁」；不做招标/Attempt 硬拦；BACKLOG 去掉「强制门禁可续」歧义
+- App：`PurchaseFrontListPage` / `PurchaseFrontFormPage`（计划选择、`client:'app'`、通过/驳回/删除）；工作台 `purchase_front` 入口
+- catalog：App `status_labels` + MP `statusLabels` 补 FRONT 阶段/结果码（MP 页面见 `BACKLOG-PUR-FRONT-MP-01`）
+
+###### PUR-FRONT-MP-01（2026-12-03·继续 / v2.255）
+
+- 小程序：`pages/purchase/front-list` / `front-form`；计划选择；`client:'mp'`；通过/驳回/删除
+- 工作台入口 `purchase_front`；BACKLOG-PUR-FRONT-01 / FRONT-MP-01 → 已完成
+
+###### SYS-B-02 appendForTable 旁路首批（2026-12-03·继续 / v2.256）
+
+- `DataScopeHelper.appendForTable` 增补：`shared_device_loan` / `return` / `fee`；`device_license` / `training_auth` / `accessory`
+- 镜像专用 Controller 的 user/dept 列（含经 loan / medical_device 子查询）；堵住通用 page/list/export 全院泄漏
+- 次批可续：`purchase_project` / `purchase_contract` / 运维执行头表
+
+###### SYS-B-02 appendForTable 旁路次批（2026-12-03·继续 / v2.257）
+
+- `purchase_project`：经 `plan_id`→计划 applicant/dept（镜像 `PurchaseDataScope.applyProjectFilter`）
+- `purchase_contract`：经 project→plan EXISTS（镜像 `applyContractFilter`）
+- `maintenance_execution` / `pm_execution` / `inspection_execution` / `metrology_execution`：assignee/created_by + 明细首行 `dept_id`
+
+###### AST-PERF 台账展示列 + DataScope 旁路续（2026-12-03·继续 / v2.258）
+
+- **AST-PERF**：`AssetDeviceController.page` 去掉行级 `install_location`/`under_warranty` 子查询与 `power_tag` LATERAL；本页 IN 批量装载；筛选 EXISTS 不变
+- **SYS-B-02**：`purchase_acceptance`、`device_archive_file` 进 `appendForTable`
+- 台账筛选大 JOIN / COUNT·SUM 仍待 EXPLAIN，BACKLOG-AST-PERF-01 保持部分完成
+
+###### AST-PERF COUNT/SUM 裁剪 JOIN（2026-12-03·继续 / v2.259）
+
+- `FilterBuild` 拆 `fromFilter` / `fromSelect`：聚合与取 id 仅挂筛选实际引用的 JOIN；分页 SELECT 仍全量 JOIN 取名称
+- 无名称类筛选时 COUNT/SUM 可退化为仅 `medical_device d`（本地无 psql，未跑 EXPLAIN；属结构优化）
+
+###### AST-GAP 证照/培训套餐菜单（2026-12-03·继续 / v2.260）
+
+- 审查：台账 Sheet（证照/培训/档案/UDI）已齐；缺口是 `sys_package_menu` 未挂致侧栏不可见
+- flagship/standard 挂 `asset_device_license`、`asset_device_training_auth`
+- `auth_scope` 补 `operate_maintain`（字典种子 + Web/App/MP catalog）；培训列表 StatusTag + schema `dictType`
+- BACKLOG-AST-GAP-01 → 部分完成（余量：O-07 特种证照、AST-14 综合查询双轨）
+
+###### AST-14 综合查询详情对齐（2026-12-03·继续 / v2.261）
+
+- 审查：综合查询仍挂旧 `DeviceDetailTabs`（字段分组+内嵌少量记录），与 AST-UI-24 台账查看态双轨
+- 方案：`AssetQueryPage` 抽屉改挂 `DeviceLedgerForm mode=view`（复用 `/detail` 作 model）；`DeviceLifecyclePanel` 增 `readonly`，查看态隐藏关联/解除
+- BACKLOG-AST-14 → 已完成；AST-GAP-01 余量收窄为 O-07
+- 遗留：`DeviceDetailTabs.vue` 暂保留未删（无引用，可择机清理）
+
+###### AST-YK-01 盘亏口径 + 财务处置登记（2026-12-03·继续 / v2.262）
+
+- 产品确认：①A 复用 `external_asset_disposition`；②留痕+改状态；③不做盘盈
+- 盘点 `complete` 仅统计，禁止写台账；Web「财务处置登记」+ page/DataScope；`inventory_loss`/`scrap` 改 `device_status`
+- 字典：`device_status.inventory_loss`、`disposition_type`、`disposition_source`；菜单 `asset_external_disposition`
+- BACKLOG-AST-YK-01 → 已完成；金蝶双向仍 DISP-FIN/KD
+
+##### 再下一批建议
+
+1. **可立即续**：`BACKLOG-AST-08` 动态统计；或 AST-07 盘点报表体验
+2. **等产品**：抢单池/审批待办是否科室化；O-07 特种证照模型
+3. **等输入**：FIN 真接口、金蝶、真厂商适配器、报表/效益模板
+
+###### 基线复核（断链 / CRUD / 结构）（2026-12-03·继续 / v2.263）
+
+> 用户要求：暂缓新功能；扫描前后端冲突与业务断链、CRUD 缺口并补齐，最后基线检查。
+
+**已修补**
+
+| 级别 | 问题 | 处理 |
+|------|------|------|
+| CRITICAL | 处置 Sheet 盘亏含未完成盘点行 | `DeviceDispositionQueryService` 仅 `h.status=completed` 且未找到 |
+| CRITICAL | 仓单/调拨/报废/标签等写台账未滤软删 | outbound/return/goods_return/transfer/scrap/inventory/device 写路径补 `notDeletedClause` |
+| HIGH | 证照/培训独立页 POST 重复建档 | POST 有 id 时改走 update |
+| HIGH | 报废/盘点/证照/培训/财务处置删走通用表路径 | `PageConfig.deleteUrl` + registry；报废页改读 registry |
+| HIGH | `disposition_type` 仓单码与财务登记码打架 | 财务改用 `external_disposition_type`；catalog Web/MP/App 对齐 |
+| MEDIUM | DomainController 旁路可绕过专用校验 | 卸掉 accessory/license/training/inventory/scrap 通用注册 |
+| MEDIUM | 死代码 `DeviceDetailTabs` | 已删 |
+
+**本轮不挡、记余量**
+
+- 调拨专用 `/page` 仍缺（泛型可通）→ 可续
+- 动态统计占位页（AST-08）
+- 招标前阶段前端未接 `cancel`
+- 归属/位置不按裸 CRUD 化（§5.17 已定）
+
+**基线结论**：资产主路径表/接口/对象 CRUD 与 AST-BASELINE-01 对齐度提升；AST-YK 盘亏展示与财务核销口径一致；软删写过滤与专用删除入口已收口。重启 meis-tenant 以应用字典分型。
+
+继续

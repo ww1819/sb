@@ -10,6 +10,7 @@ import com.meis.saas.common.ops.OpsClientChannel;
 import com.meis.saas.common.persistence.DetailLineUpsertSupport;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
 import com.meis.saas.common.persistence.TableColumnCache;
+import com.meis.saas.common.rbac.DataScopeHelper;
 import com.meis.saas.common.result.Result;
 import com.meis.saas.common.tenant.TenantContext;
 import lombok.RequiredArgsConstructor;
@@ -64,6 +65,8 @@ public class InventoryCheckController {
         FilterCsvSupport.appendStrIn(where, args, "status", status);
         FilterCsvSupport.appendUuidIn(where, args, "dept_id", dept_id);
         where.append(SoftDeleteSupport.notDeletedClause(jdbc, "inventory_check", null));
+        // SYS-B-02：self=制单人；dept/custom=盘点科室
+        DataScopeHelper.append(where, args, jdbc, "created_by", "dept_id");
         Long total = jdbc.queryForObject("SELECT COUNT(*) FROM inventory_check" + where, Long.class, args.toArray());
         List<Object> pageArgs = new ArrayList<>(args);
         pageArgs.add(query.limit());
@@ -107,6 +110,7 @@ public class InventoryCheckController {
         if (status != null && !status.isBlank()) {
             FilterCsvSupport.appendStrIn(sql, args, "c.status", status);
         }
+        DataScopeHelper.append(sql, args, jdbc, "c.created_by", "c.dept_id");
         sql.append(" ORDER BY c.check_year DESC NULLS LAST, c.created_at DESC NULLS LAST LIMIT 500");
         return Result.ok(jdbc.queryForList(sql.toString(), args.toArray()));
     }
@@ -179,6 +183,8 @@ public class InventoryCheckController {
             sql.append(" AND d.device_status = ? ");
             args.add(deviceStatus.trim());
         }
+        // SYS-B-02：候选设备对齐台账科室范围
+        DataScopeHelper.append(sql, args, jdbc, null, "d.dept_id");
         sql.append(" ORDER BY d.device_code LIMIT 500");
         return Result.ok(jdbc.queryForList(sql.toString(), args.toArray()));
     }
@@ -560,7 +566,8 @@ public class InventoryCheckController {
             jdbc.update("""
                     UPDATE medical_device SET label_printed = TRUE, qr_code_url = ?, updated_at = NOW()
                     WHERE id = ?::uuid
-                    """, code, deviceId);
+                    """ + SoftDeleteSupport.notDeletedClause(jdbc, "medical_device", null),
+                    code, deviceId);
             jdbc.update("""
                     UPDATE inventory_check_item
                     SET need_reprint_label = FALSE, label_printed = TRUE,
@@ -584,13 +591,13 @@ public class InventoryCheckController {
                 UPDATE inventory_check
                 SET status = 'completed', actual_end_at = NOW(), updated_at = NOW()
                 WHERE id = ?::uuid
-                """, id);
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "inventory_check", null), id);
         SoftDeleteSupport.applyChannels(jdbc, "inventory_check", id, body, "update_channel");
         logInventory(id, "complete", body, null);
         return get(id);
     }
 
-    /** 刷新盘实相符/不符/盘亏计数（差异展示；写回台账另议） */
+    /** 刷新盘实相符/不符/盘亏计数（仅差异展示；禁止写回台账，见 AST-YK-01） */
     private void refreshDiffCounts(UUID id) {
         jdbc.update("""
             UPDATE inventory_check SET

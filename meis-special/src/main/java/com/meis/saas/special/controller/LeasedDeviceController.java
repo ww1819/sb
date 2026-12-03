@@ -4,6 +4,7 @@ import com.meis.saas.common.audit.OperationLog;
 import com.meis.saas.common.page.FilterCsvSupport;
 import com.meis.saas.common.page.PageQuery;
 import com.meis.saas.common.page.PageResult;
+import com.meis.saas.common.rbac.DataScopeHelper;
 import com.meis.saas.common.result.Result;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -34,6 +35,8 @@ public class LeasedDeviceController {
         if (Boolean.TRUE.equals(expiringOnly)) {
             where.append(" AND l.lease_end_date IS NOT NULL AND l.lease_end_date <= CURRENT_DATE + INTERVAL '30 days' ");
         }
+        DataScopeHelper.append(where, args, jdbc, "l.created_by",
+                "(SELECT dept_id FROM medical_device md WHERE md.id = l.device_id)");
         long total = jdbc.queryForObject("SELECT COUNT(*) FROM leased_device l" + where, Long.class, args.toArray());
         List<Object> pageArgs = new ArrayList<>(args);
         pageArgs.add(query.limit());

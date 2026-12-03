@@ -51,6 +51,8 @@ INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, 
 ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
 INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('asset_device', 'asset_change', '资产登记', 'menu', '/asset/device', NULL, 1, TRUE)
 ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
+INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('asset_finance_sync', 'asset_change', '财务同步建档', 'menu', '/asset/finance-sync', NULL, 2, TRUE)
+ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
 INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('asset_query', 'asset_query_group', '资产综合查询', 'menu', '/asset/query', NULL, 1, TRUE)
 ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
 INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('dashboard', 'mod_dashboard', '工作台', 'menu', '/dashboard', NULL, 1, TRUE)
@@ -79,6 +81,8 @@ INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, 
 ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
 INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('purchase_apply', 'mod_purchase', '采购申请', 'menu', '/purchase/apply', NULL, 1, TRUE)
 ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
+INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('purchase_front', 'mod_purchase', '招标前阶段', 'menu', '/purchase/front-stage', NULL, 2, TRUE)
+ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
 INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('purchase_plan', 'mod_purchase', '采购计划', 'menu', '/purchase/plan', NULL, 1, FALSE)
 ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
 INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('qc_adverse_group', 'mod_quality', '不良事件', 'group', NULL, NULL, 1, TRUE)
@@ -93,6 +97,11 @@ INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, 
 ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
 INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('shared_device', 'mod_shared', '公用设备管理', 'menu', '/shared/device', NULL, 1, TRUE)
 ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
+INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('shared_lock', 'mod_shared', '智能锁对', 'menu', '/shared/lock', NULL, 2, TRUE)
+ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
+INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('shared_unmanned', 'mod_shared', '无人值守开锁', 'menu', '/shared/unmanned', NULL, 3, TRUE)
+ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
+
 INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('special_life', 'mod_special', '生命支持设备', 'menu', '/special/life', NULL, 1, TRUE)
 ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
 INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('system_campus', 'mod_dict', '院区管理', 'menu', '/dict/campus', NULL, 1, TRUE)
@@ -212,6 +221,8 @@ ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_nam
 INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('warehouse_goods_return', 'mod_warehouse', '设备退货', 'menu', '/warehouse/goods-return', NULL, 3, TRUE)
 ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
 INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('warehouse_scrap_query', 'asset_scrap_mgmt', '报废查询', 'menu', '/warehouse/scrap-query', NULL, 3, TRUE)
+ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
+INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('asset_external_disposition', 'asset_scrap_mgmt', '财务处置登记', 'menu', '/asset/external-disposition', NULL, 4, TRUE)
 ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
 INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('warehouse_transfer', 'asset_change', '库房调拨', 'menu', '/warehouse/transfer', NULL, 3, TRUE)
 ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
@@ -366,12 +377,16 @@ INSERT INTO sys_package_menu (package_code, menu_code) VALUES
 ('flagship','asset_dept_inventory_apply'),
 ('flagship','asset_dept_inventory_report'),
 ('flagship','asset_device'),
+('flagship','asset_finance_sync'),
 ('flagship','asset_dynamic_stats'),
 ('flagship','asset_entry'),
 ('flagship','asset_import'),
 ('flagship','asset_inventory'),
 ('flagship','asset_maint_mgmt'),
 ('flagship','asset_warranty_term'),
+('flagship','asset_device_license'),
+('flagship','asset_device_training_auth'),
+('flagship','asset_external_disposition'),
 ('flagship','asset_outbound'),
 ('flagship','asset_query'),
 ('flagship','asset_query_group'),
@@ -435,6 +450,7 @@ INSERT INTO sys_package_menu (package_code, menu_code) VALUES
 ('flagship','power_tag'),
 ('flagship','purchase_acceptance'),
 ('flagship','purchase_apply'),
+('flagship','purchase_front'),
 ('flagship','purchase_approval'),
 ('flagship','purchase_bidding'),
 ('flagship','purchase_category'),
@@ -469,9 +485,11 @@ INSERT INTO sys_package_menu (package_code, menu_code) VALUES
 ('flagship','shared_fee'),
 ('flagship','shared_loan'),
 ('flagship','shared_loan_approve'),
+('flagship','shared_lock'),
 ('flagship','shared_record'),
 ('flagship','shared_return'),
 ('flagship','shared_return_approve'),
+('flagship','shared_unmanned'),
 ('flagship','special_alerts'),
 ('flagship','special_emergency'),
 ('flagship','special_leased'),
@@ -552,12 +570,16 @@ INSERT INTO sys_package_menu (package_code, menu_code) VALUES
 ('standard','asset_dept_inventory_apply'),
 ('standard','asset_dept_inventory_report'),
 ('standard','asset_device'),
+('standard','asset_finance_sync'),
 ('standard','asset_dynamic_stats'),
 ('standard','asset_entry'),
 ('standard','asset_import'),
 ('standard','asset_inventory'),
 ('standard','asset_maint_mgmt'),
 ('standard','asset_warranty_term'),
+('standard','asset_device_license'),
+('standard','asset_device_training_auth'),
+('standard','asset_external_disposition'),
 ('standard','asset_outbound'),
 ('standard','asset_query'),
 ('standard','asset_query_group'),
@@ -621,6 +643,7 @@ INSERT INTO sys_package_menu (package_code, menu_code) VALUES
 ('standard','power_tag'),
 ('standard','purchase_acceptance'),
 ('standard','purchase_apply'),
+('standard','purchase_front'),
 ('standard','purchase_approval'),
 ('standard','purchase_bidding'),
 ('standard','purchase_category'),
@@ -655,9 +678,11 @@ INSERT INTO sys_package_menu (package_code, menu_code) VALUES
 ('standard','shared_fee'),
 ('standard','shared_loan'),
 ('standard','shared_loan_approve'),
+('standard','shared_lock'),
 ('standard','shared_record'),
 ('standard','shared_return'),
 ('standard','shared_return_approve'),
+('standard','shared_unmanned'),
 ('standard','special_alerts'),
 ('standard','special_emergency'),
 ('standard','special_leased'),

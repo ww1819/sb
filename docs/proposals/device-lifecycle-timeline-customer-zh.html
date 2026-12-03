@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>设备全生命周期时间线 · 客户交流方案</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Noto+Serif+SC:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --ink: #1a2433;
+      --muted: #5c6b7a;
+      --brand: #0e5c5c;
+      --brand-deep: #0a3f3f;
+      --warm: #b85a2a;
+      --paper: #f4f6f5;
+      --panel: #fff;
+      --line: rgba(26, 36, 51, 0.1);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: Manrope, "PingFang SC", "Microsoft YaHei", sans-serif;
+      color: var(--ink);
+      background: var(--paper);
+      line-height: 1.65;
+      font-size: 15px;
+    }
+    h1, h2, h3 { font-family: "Noto Serif SC", "Songti SC", serif; font-weight: 700; line-height: 1.3; }
+    .wrap { max-width: 880px; margin: 0 auto; padding: 24px 18px 56px; }
+    .cover {
+      padding: 52px 40px 40px;
+      border-radius: 6px;
+      color: #f6fbfb;
+      margin-bottom: 22px;
+      background:
+        radial-gradient(600px 280px at 100% 0%, rgba(184,90,42,0.22), transparent 50%),
+        linear-gradient(150deg, #0a3f3f 0%, #0e5c5c 55%, #1a4555 100%);
+    }
+    .cover .label {
+      font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase;
+      opacity: 0.8; margin-bottom: 14px;
+    }
+    .cover h1 { font-size: clamp(26px, 4vw, 36px); margin-bottom: 14px; max-width: 16em; }
+    .cover .sub { font-size: 16px; opacity: 0.92; max-width: 36em; }
+    .cover .meta { margin-top: 22px; font-size: 13px; opacity: 0.78; }
+    .bar { display: flex; gap: 10px; flex-wrap: wrap; margin: 0 0 20px; }
+    .bar button {
+      appearance: none; border: 0; cursor: pointer;
+      padding: 8px 14px; border-radius: 4px; font-size: 13px; font-weight: 600;
+      background: var(--brand); color: #fff; font-family: inherit;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 26px 28px 22px;
+      margin-bottom: 16px;
+    }
+    .card h2 {
+      font-size: 20px;
+      margin-bottom: 12px;
+      padding-bottom: 8px;
+      border-bottom: 2px solid rgba(14,92,92,0.2);
+    }
+    .card h3 { font-size: 15px; color: var(--brand-deep); margin: 16px 0 8px; }
+    p { margin: 0 0 10px; }
+    .muted { color: var(--muted); font-size: 14px; }
+    ul, ol { margin: 0 0 10px 1.15em; }
+    li { margin: 5px 0; }
+    .pain {
+      display: grid; gap: 10px;
+      grid-template-columns: repeat(3, 1fr);
+    }
+    .pain div {
+      background: rgba(14,92,92,0.05);
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      padding: 14px 12px;
+      font-size: 14px;
+    }
+    .pain strong { display: block; margin-bottom: 6px; color: var(--brand-deep); }
+    .stages {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin: 12px 0 6px;
+    }
+    .stages .s {
+      padding: 12px 10px;
+      border-radius: 4px;
+      background: rgba(14,92,92,0.06);
+      border: 1px solid var(--line);
+      font-size: 13px;
+    }
+    .stages .s b { display: block; color: var(--warm); margin-bottom: 4px; font-size: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 10px 0 4px; }
+    th, td { border: 1px solid var(--line); padding: 10px 12px; text-align: left; vertical-align: top; }
+    th { background: rgba(14,92,92,0.07); }
+    .quote {
+      margin: 12px 0;
+      padding: 12px 14px;
+      border-left: 3px solid var(--brand);
+      background: rgba(14,92,92,0.04);
+      font-size: 14px;
+    }
+    .footer {
+      margin-top: 24px; padding-top: 14px; border-top: 1px solid var(--line);
+      font-size: 12px; color: var(--muted);
+    }
+    @media (max-width: 720px) {
+      .cover { padding: 36px 22px; }
+      .card { padding: 20px 16px; }
+      .pain, .stages { grid-template-columns: 1fr 1fr; }
+    }
+    @media print {
+      body { background: #fff; }
+      .bar { display: none; }
+      .card, .cover { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="cover">
+      <div class="label">客户交流方案</div>
+      <h1>设备全生命周期时间线</h1>
+      <p class="sub">在设备台账上一眼看清：从申请采购、招标合同、验收入库，到使用维修直至报废——每个节点发生过什么、结果如何，包括流标、重新招标、重新组包等「走弯路」的过程。</p>
+      <div class="meta">2026年11月 · 面向医院设备科 / 采购 / 资产管理人员 · 可与现有设备管理平台衔接</div>
+    </header>
+
+    <div class="bar">
+      <button type="button" onclick="window.print()">打印 / 另存为 PDF</button>
+    </div>
+
+    <section class="card">
+      <h2>一、我们希望帮您解决什么</h2>
+      <div class="pain">
+        <div>
+          <strong>过程散在各处</strong>
+          申请、论证、招标、合同、验收、维修分散在不同菜单与纸质材料里，查一台设备的「来龙去脉」要翻很多处。
+        </div>
+        <div>
+          <strong>走弯路看不见</strong>
+          招标流标、取消组包、重新招标是常事，但系统往往只留下「最后一次成功」，中间失败与折返难以说清。
+        </div>
+        <div>
+          <strong>建档后难回溯</strong>
+          设备已经入库上账，仍希望把历史上中断或分叉过的采购过程关联回来，方便审计与复盘。
+        </div>
+      </div>
+      <p style="margin-top:14px">本方案目标很明确：<strong>打开一台设备，就能按时间顺序看到它完整的一生；弯路、失败、重来也不抹掉。</strong></p>
+    </section>
+
+    <section class="card">
+      <h2>二、整体怎么做（一句话）</h2>
+      <div class="quote">
+        以「设备」为中心，把采购前、采购中、使用中、处置后的关键业务节点串成一条可展开的<strong>生命周期时间线</strong>。
+        每一次招标、每一次论证、每一次维修都是时间线上的节点；流标、取消、重新组包作为明确结果保留，而不是被覆盖。
+      </div>
+      <p class="muted">展示方式可先采用时间线列表（日期 · 阶段 · 结果 · 关键单号），贵院暂无强制 UI 要求；后续再按使用习惯优化。</p>
+    </section>
+
+    <section class="card">
+      <h2>三、时间线上会看到哪些阶段</h2>
+      <p>覆盖贵院关心的完整链路（阶段名称可按院内制度微调）：</p>
+      <div class="stages">
+        <div class="s"><b>采购前</b>申请 → 批复 → 需求调研 → 工程师审核 → 论证 → 需求提报</div>
+        <div class="s"><b>采购中</b>招标（可多次）→ 取消 / 重新组包 → 合同 → 验收</div>
+        <div class="s"><b>资产化</b>入库建档 → 出库领用 → 在用管理</div>
+        <div class="s"><b>运维与终点</b>维修保养 → 调拨借还 → 报废处置</div>
+      </div>
+      <h3>每个节点通常展示什么</h3>
+      <table>
+        <thead><tr><th>内容</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td>何时发生</td><td>节点日期 / 完成时间</td></tr>
+          <tr><td>处于哪一阶段</td><td>如「招标」「合同」「维修」等中文阶段名</td></tr>
+          <tr><td>结果如何</td><td>通过 / 未通过 / 流标 / 取消 / 重新组包 / 已完成 等</td></tr>
+          <tr><td>相关情况</td><td>单号、科室、金额、经办人、关键附件摘要；可点开查看单据详情</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>四、采购「走弯路」怎么记</h2>
+      <p>真实采购很少一条直线走完。本方案明确支持：</p>
+      <ul>
+        <li><strong>中断折返</strong>：例如第一次招标流标，从招标节点重新发起，再继续合同、验收。</li>
+        <li><strong>中间分叉</strong>：同一需求下部分失败、部分继续；或取消原组包后重新组包再走后续流程。</li>
+        <li><strong>历史不抹除</strong>：失败、取消的尝试作为「已结束分支」留在时间线上，便于解释「为什么多花了时间 / 为何换了供应商路径」。</li>
+      </ul>
+      <div class="quote">
+        举例：申请通过 → 论证完成 → 第一次招标流标 → 重新招标中标 → 签订合同 → 验收入库。
+        时间线上会同时看到「流标」与「中标」两次招标，而不是只剩最后一次。
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>五、设备建档之后还能关联历史吗</h2>
+      <p>可以。设备入库建档后，仍支持把此前<strong>已中断或部分完成</strong>的申请采购业务过程关联到该台设备上，使台账时间线补齐「出生前」的采购故事。</p>
+      <ul>
+        <li>适用于：手工建档设备补挂采购过程、历史数据迁移、一次采购多台设备分批入库等。</li>
+        <li>关联后：台账时间线可读；原业务单据仍可打开核对，不以「改写历史」的方式悄悄覆盖。</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>六、和现有工作方式的关系</h2>
+      <ul>
+        <li><strong>不是另起一套台账</strong>：时间线挂在现有设备台账查看界面，与日常登记、维修、报废同一入口。</li>
+        <li><strong>采购功能可分期补齐</strong>：申请、需求调研、论证等若贵院后续启用，时间线会自然多出对应节点；已有招标、合同、验收、入库、维修等也可先串起来。</li>
+        <li><strong>先看节点、后谈花样</strong>：一期优先保证「节点全、结果清、能下钻」；精美可视化可按贵院反馈再迭代。</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>七、建议怎么分步建设</h2>
+      <table>
+        <thead><tr><th>阶段</th><th>做什么</th><th>贵院能看到什么</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><strong>第一步</strong></td>
+            <td>把已有合同、验收、入库、出库、维修、报废等串成台账时间线；支持点开单据</td>
+            <td>打开设备即可回顾「建档以后」及已贯通的采购后半段</td>
+          </tr>
+          <tr>
+            <td><strong>第二步</strong></td>
+            <td>完善招标多次尝试、流标、取消、重新组包的记录与展示；支持建档后关联历史业务链</td>
+            <td>弯路可解释；补录历史采购过程成为可能</td>
+          </tr>
+          <tr>
+            <td><strong>第三步</strong></td>
+            <td>补齐申请、需求调研、工程师审核、论证、需求提报等前端环节，并纳入同一时间线</td>
+            <td>从「想买」到「报废」真正一条链说清</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>八、需要贵院配合确认的事项</h2>
+      <ol>
+        <li>院内标准阶段名称是否与上文一致（是否还有「可行性研究」「上会」等院内专有节点）</li>
+        <li>流标、废标、流标后直接谈判等结果如何命名与区分</li>
+        <li>重新组包时，原申请是否整单作废，还是拆分后部分继续</li>
+        <li>一台设备是否允许关联多条采购业务过程（例如历史补录 + 正式链路）</li>
+        <li>哪些角色可以查看时间线、哪些可以做「建档后关联」</li>
+      </ol>
+    </section>
+
+    <section class="card">
+      <h2>九、贵院可以期待的变化</h2>
+      <table>
+        <thead><tr><th>方面</th><th>变化</th></tr></thead>
+        <tbody>
+          <tr><td>查询</td><td>一台设备一个入口，看全生命周期，少翻多个模块</td></tr>
+          <tr><td>审计</td><td>流标、取消、重招有据可查，便于解释周期与费用</td></tr>
+          <tr><td>协同</td><td>设备科、采购、临床对「这台设备怎么来的」说法一致</td></tr>
+          <tr><td>演进</td><td>采购前端功能可分期上线，时间线随业务完善而变完整</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>十、建议的下一步</h2>
+      <ol>
+        <li>确认院内阶段清单与「流标 / 重新组包」业务规则</li>
+        <li>选定几台有代表性的设备（含走过弯路的采购）做样例串链演示</li>
+        <li>确认分期范围后启动实施</li>
+      </ol>
+      <p class="muted">本页为业务交流稿，便于会商与汇报；具体工期以双方确认的分期范围为准。</p>
+    </section>
+
+    <footer class="footer">
+      设备全生命周期时间线 · 客户交流稿 · 仅供方案沟通使用
+    </footer>
+  </div>
+</body>
+</html>

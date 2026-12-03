@@ -7,6 +7,7 @@ import com.meis.saas.common.page.PageQuery;
 import com.meis.saas.common.page.PageResult;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
 import com.meis.saas.common.persistence.TableColumnCache;
+import com.meis.saas.common.rbac.DataScopeHelper;
 import com.meis.saas.common.result.Result;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -79,6 +80,13 @@ public class DeviceWarrantyController {
             args.add(kw);
             args.add(kw);
         }
+        DataScopeHelper.append(where, args, jdbc, "w.created_by",
+                """
+                (SELECT md.dept_id FROM device_warranty_device wd
+                 JOIN medical_device md ON md.id = wd.device_id
+                 WHERE wd.warranty_id = w.id
+                 LIMIT 1)
+                """);
         String from = " FROM device_warranty w ";
         Long total = jdbc.queryForObject("SELECT COUNT(*) " + from + where, Long.class, args.toArray());
         int offset = (query.getPage() - 1) * query.getSize();
@@ -87,14 +95,6 @@ public class DeviceWarrantyController {
         pageArgs.add(offset);
         var rows = jdbc.queryForList("""
                 SELECT w.*,
-                       (SELECT COUNT(*) FROM device_warranty_device wd
-                        WHERE wd.warranty_id = w.id
-                """ + SoftDeleteSupport.notDeletedClause(jdbc, "device_warranty_device", "wd") + """
-                       ) AS device_count,
-                       (SELECT COALESCE(SUM(wd.unit_price), 0) FROM device_warranty_device wd
-                        WHERE wd.warranty_id = w.id
-                """ + SoftDeleteSupport.notDeletedClause(jdbc, "device_warranty_device", "wd") + """
-                       ) AS unit_price_sum,
                        CASE WHEN w.start_date <= CURRENT_DATE AND w.end_date >= CURRENT_DATE THEN TRUE ELSE FALSE END AS under_warranty,
                        CASE
                          WHEN w.start_date <= CURRENT_DATE AND w.end_date >= CURRENT_DATE THEN 'in_warranty'
@@ -103,7 +103,36 @@ public class DeviceWarrantyController {
                        END AS warranty_status
                 """ + from + where + " ORDER BY w.end_date DESC NULLS LAST, w.created_at DESC NULLS LAST LIMIT ? OFFSET ?",
                 pageArgs.toArray());
+        // AST-PERF-01：本页 warranty_id IN 聚合设备数/金额，去掉行级相关子查询
+        enrichWarrantyPageAggregates(rows);
         return Result.ok(new PageResult<>(rows, total != null ? total : 0L, query.getPage(), query.getSize()));
+    }
+
+    private void enrichWarrantyPageAggregates(List<Map<String, Object>> rows) {
+        if (rows == null || rows.isEmpty()) return;
+        List<UUID> ids = new ArrayList<>(rows.size());
+        Map<String, Map<String, Object>> byId = new LinkedHashMap<>();
+        for (Map<String, Object> row : rows) {
+            if (row.get("id") == null) continue;
+            UUID id = row.get("id") instanceof UUID u ? u : UUID.fromString(row.get("id").toString());
+            ids.add(id);
+            byId.put(id.toString(), row);
+            row.put("device_count", 0L);
+            row.put("unit_price_sum", BigDecimal.ZERO);
+        }
+        if (ids.isEmpty()) return;
+        String placeholders = String.join(",", Collections.nCopies(ids.size(), "?::uuid"));
+        String wdClause = SoftDeleteSupport.notDeletedClause(jdbc, "device_warranty_device", "wd");
+        for (Map<String, Object> agg : jdbc.queryForList(
+                "SELECT wd.warranty_id, COUNT(*) AS device_count, COALESCE(SUM(wd.unit_price), 0) AS unit_price_sum "
+                        + "FROM device_warranty_device wd WHERE wd.warranty_id IN (" + placeholders + ")"
+                        + wdClause + " GROUP BY wd.warranty_id",
+                ids.toArray())) {
+            Map<String, Object> row = byId.get(String.valueOf(agg.get("warranty_id")));
+            if (row == null) continue;
+            row.put("device_count", agg.get("device_count"));
+            row.put("unit_price_sum", agg.get("unit_price_sum"));
+        }
     }
 
     @GetMapping("/{id}")

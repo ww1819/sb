@@ -9,6 +9,7 @@ import com.meis.saas.common.page.PageQuery;
 import com.meis.saas.common.page.PageResult;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
 import com.meis.saas.common.persistence.TableColumnCache;
+import com.meis.saas.common.rbac.DataScopeHelper;
 import com.meis.saas.common.result.Result;
 import com.meis.saas.common.tenant.TenantContext;
 import jakarta.servlet.http.HttpServletResponse;
@@ -86,6 +87,7 @@ public class PowerTagController {
                 args.add(kw);
             }
         }
+        DataScopeHelper.append(where, args, jdbc, null, "d.dept_id");
         long total = jdbc.queryForObject("SELECT COUNT(*) FROM power_tag t"
                 + " LEFT JOIN medical_device d ON d.id = t.device_id" + where, Long.class, args.toArray());
         int offset = (query.getPage() - 1) * query.getSize();

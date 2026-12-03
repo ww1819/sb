@@ -17,6 +17,11 @@ public class PurchaseReportController {
     @GetMapping("/budget")
     public Result<Map<String, Object>> budget(@RequestParam(required = false) Integer planYear) {
         int year = planYear != null ? planYear : java.time.Year.now().getValue();
+        StringBuilder where = new StringBuilder(" WHERE p.plan_year = ? AND p.is_active IS NOT FALSE ");
+        where.append(SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", "p"));
+        List<Object> args = new ArrayList<>();
+        args.add(year);
+        com.meis.saas.purchase.support.PurchaseDataScope.applyPlanFilter(where, args, jdbc);
         var rows = jdbc.queryForList("""
             SELECT p.plan_code, p.plan_year, d.dept_name, p.total_budget, p.approval_status,
                    COALESCE(SUM(pj.total_amount), 0) AS project_amount,
@@ -31,12 +36,11 @@ public class PurchaseReportController {
             LEFT JOIN purchase_project pj ON pj.plan_id = p.id
             """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_project", "pj") + """
             LEFT JOIN purchase_contract pc ON pc.project_id = pj.id
-            """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_contract", "pc") + """
-            WHERE p.plan_year = ? AND p.is_active IS NOT FALSE
-            """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", "p") + """
+            """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_contract", "pc")
+                + where + """
             GROUP BY p.id, p.plan_code, p.plan_year, d.dept_name, p.total_budget, p.approval_status
             ORDER BY p.plan_code
-            """, year);
+            """, args.toArray());
         double totalBudget = rows.stream().mapToDouble(r -> toDouble(r.get("total_budget"))).sum();
         double totalContract = rows.stream().mapToDouble(r -> toDouble(r.get("contract_amount"))).sum();
         double totalPaid = rows.stream().mapToDouble(r -> toDouble(r.get("paid_amount"))).sum();

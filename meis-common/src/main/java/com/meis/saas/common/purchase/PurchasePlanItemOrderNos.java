@@ -35,7 +35,8 @@ public final class PurchasePlanItemOrderNos {
     }
 
     /**
-     * 补齐已审批通过但缺订单号的明细（历史数据 / 列表兜底）。
+     * 一次性补齐已审批通过但缺订单号的明细（运维/迁移用）。
+     * <p>禁止挂在列表/分页读路径（PUR-PERF-01）；正常缺号由 {@link #allocateForPlan} 在审批通过时写入。
      */
     public static int allocateMissingApproved(JdbcTemplate jdbc) {
         if (jdbc == null) return 0;

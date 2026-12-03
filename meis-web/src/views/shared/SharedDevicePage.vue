@@ -7,6 +7,7 @@
       <template #row-actions="{ row }">
         <el-button link type="primary" @click="openEdit(row)">计费维护</el-button>
         <el-button link type="primary" @click="openLoans(row)">借用记录</el-button>
+        <el-button link type="primary" @click="openSharedHistory(row)">公用历史</el-button>
         <el-button link type="danger" @click="cancelShared(row)">取消公用</el-button>
       </template>
     </CrudPage>
@@ -58,6 +59,31 @@
         <el-table-column prop="loan_end" label="计划结束" width="120" />
       </el-table>
     </AppModal>
+
+    <AppModal v-model="histVisible" :title="histTitle" size="xl">
+      <el-table :data="histRows" border stripe size="small">
+        <el-table-column prop="effective_from" label="设为公用" min-width="160" />
+        <el-table-column prop="effective_to" label="取消公用" min-width="160" />
+        <el-table-column prop="shared_fee_mode" label="计费方式" min-width="100">
+          <template #default="{ row }">
+            <TableCellValue
+              :field="{ prop: 'shared_fee_mode', dictType: 'shared_fee_mode' }"
+              :value="row.shared_fee_mode"
+            />
+          </template>
+        </el-table-column>
+        <el-table-column prop="shared_fee_unit_price" label="单价" width="100" />
+        <el-table-column prop="source_mode" label="生成方式" min-width="110">
+          <template #default="{ row }">
+            <TableCellValue
+              :field="{ prop: 'source_mode', dictType: 'shared_period_source' }"
+              :value="row.source_mode"
+            />
+          </template>
+        </el-table-column>
+        <el-table-column prop="remark" label="备注" min-width="120" show-overflow-tooltip />
+      </el-table>
+    </AppModal>
   </div>
 </template>
 
@@ -81,10 +107,13 @@ const { loadDict } = useDict()
 const registerVisible = ref(false)
 const editVisible = ref(false)
 const loansVisible = ref(false)
+const histVisible = ref(false)
 const registerForm = ref<Record<string, unknown> | null>(null)
 const record = ref<Record<string, unknown> | null>(null)
 const loanRows = ref<Record<string, unknown>[]>([])
+const histRows = ref<Record<string, unknown>[]>([])
 const loansTitle = ref('借用记录')
+const histTitle = ref('公用标志历史')
 
 const feeModeOptions = ref<{ label: string; value: string }[]>([])
 const feeUnitOptions = ref<{ label: string; value: string }[]>([])
@@ -132,6 +161,13 @@ async function openLoans(row: Record<string, unknown>) {
   const { data } = await http.get(`/shared/device/${row.id}/loans`)
   loanRows.value = data.data ?? []
   loansVisible.value = true
+}
+
+async function openSharedHistory(row: Record<string, unknown>) {
+  histTitle.value = `公用标志历史 — ${row.device_name ?? ''}`
+  const { data } = await http.get(`/shared/device/${row.id}/shared-history`)
+  histRows.value = data.data ?? []
+  histVisible.value = true
 }
 
 async function cancelShared(row: Record<string, unknown>) {

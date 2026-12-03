@@ -1,6 +1,8 @@
 package com.meis.saas.notification.controller;
 
+import com.meis.saas.common.ops.OpsClientChannel;
 import com.meis.saas.common.ops.OpsDueReminderSupport;
+import com.meis.saas.common.persistence.TableColumnCache;
 import com.meis.saas.common.result.Result;
 import com.meis.saas.common.tenant.TenantContext;
 import lombok.RequiredArgsConstructor;
@@ -33,8 +35,18 @@ public class NotificationController {
     }
 
     @PostMapping("/messages/{id}/read")
-    public Result<Void> markRead(@PathVariable UUID id) {
-        jdbc.update("UPDATE sys_notification SET is_read = true, read_at = NOW() WHERE id = ?::uuid", id);
+    public Result<Void> markRead(@PathVariable UUID id,
+                                 @RequestBody(required = false) Map<String, Object> body) {
+        // 3.3-a：有 read_channel 列则写入途径；无列时仍标记已读（兼容未迁库租户）
+        String client = OpsClientChannel.of(body);
+        var cols = TableColumnCache.columns(jdbc, "sys_notification");
+        if (cols.contains("read_channel")) {
+            jdbc.update(
+                    "UPDATE sys_notification SET is_read = true, read_at = NOW(), read_channel = ? WHERE id = ?::uuid",
+                    client, id);
+        } else {
+            jdbc.update("UPDATE sys_notification SET is_read = true, read_at = NOW() WHERE id = ?::uuid", id);
+        }
         return Result.ok();
     }
 

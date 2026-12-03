@@ -300,18 +300,21 @@ public class MaintenancePlanController {
 
     @GetMapping("/due")
     public Result<List<Map<String, Object>>> due() {
-        return Result.ok(jdbc.queryForList("""
-                SELECT i.*, p.plan_name, p.plan_no, p.template_id, p.maintenance_level, p.approval_status
-                FROM maintenance_plan_item i
-                INNER JOIN maintenance_plan p ON p.id = i.plan_id
+        StringBuilder where = new StringBuilder("""
                 WHERE p.status = 'active' AND p.approval_status = 'approved'
                   AND i.item_status = 'active'
                   AND i.next_due_date IS NOT NULL
                   AND i.next_due_date <= CURRENT_DATE + 7
-                """ + SoftDeleteSupport.notDeletedClause(jdbc, "maintenance_plan_item", "i")
-                + SoftDeleteSupport.notDeletedClause(jdbc, "maintenance_plan", "p") + """
-                ORDER BY i.next_due_date
-                """));
+                """);
+        where.append(SoftDeleteSupport.notDeletedClause(jdbc, "maintenance_plan_item", "i"));
+        where.append(SoftDeleteSupport.notDeletedClause(jdbc, "maintenance_plan", "p"));
+        List<Object> args = new ArrayList<>();
+        com.meis.saas.common.rbac.DataScopeHelper.append(where, args, jdbc, "i.assigned_user_id", "i.dept_id");
+        return Result.ok(jdbc.queryForList("""
+                SELECT i.*, p.plan_name, p.plan_no, p.template_id, p.maintenance_level, p.approval_status
+                FROM maintenance_plan_item i
+                INNER JOIN maintenance_plan p ON p.id = i.plan_id
+                """ + where + " ORDER BY i.next_due_date", args.toArray()));
     }
 
     private void upsertItems(UUID planId, String planNo, List<Map<String, Object>> items, String client) {

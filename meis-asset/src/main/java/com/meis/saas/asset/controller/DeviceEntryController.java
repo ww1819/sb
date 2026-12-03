@@ -1,15 +1,18 @@
 package com.meis.saas.asset.controller;
 
+import com.meis.saas.asset.service.DeviceLifecycleService;
 import com.meis.saas.asset.service.DeviceOwnershipPeriodService;
 import com.meis.saas.common.audit.OperationLog;
 import com.meis.saas.common.code.DeviceCodeGenerator;
 import com.meis.saas.common.exception.BizException;
+import com.meis.saas.common.ops.OpsClientChannel;
 import com.meis.saas.common.page.FilterCsvSupport;
 import com.meis.saas.common.page.PageQuery;
 import com.meis.saas.common.page.PageResult;
 import com.meis.saas.common.persistence.DetailLineUpsertSupport;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
 import com.meis.saas.common.persistence.TableColumnCache;
+import com.meis.saas.common.rbac.DataScopeHelper;
 import com.meis.saas.common.result.Result;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -27,6 +30,7 @@ public class DeviceEntryController {
     private final JdbcTemplate jdbc;
     private final DeviceCodeGenerator codeGenerator;
     private final DeviceOwnershipPeriodService ownershipService;
+    private final DeviceLifecycleService lifecycleService;
 
     @GetMapping("/page")
     public Result<PageResult<Map<String, Object>>> page(PageQuery query,
@@ -54,6 +58,9 @@ public class DeviceEntryController {
                 args.add(approval_status);
             }
         }
+        // SYS-B-02：self=创建人；dept/custom=创建人所属科室（入库头无科室列）
+        DataScopeHelper.append(where, args, jdbc, "e.created_by",
+                "(SELECT dept_id FROM sys_user u WHERE u.id = e.created_by)");
         String from = " FROM device_entry e "
                 + " LEFT JOIN purchase_contract pc ON pc.id = e.contract_id"
                 + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_contract", "pc")
@@ -407,6 +414,17 @@ public class DeviceEntryController {
                 deviceIds.add(deviceId);
                 ownershipService.openPeriodFromLedger(
                         deviceId, "biz_doc", "biz_doc", "device_entry", id, entryNo);
+                Object chainNo = entry.get("business_chain_no");
+                if (chainNo == null && entry.get("contract_id") != null) {
+                    var c = jdbc.queryForList(
+                            "SELECT business_chain_no FROM purchase_contract WHERE id = ?"
+                                    + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_contract", null),
+                            entry.get("contract_id"));
+                    if (!c.isEmpty()) chainNo = c.get(0).get("business_chain_no");
+                }
+                if (chainNo != null && !chainNo.toString().isBlank()) {
+                    lifecycleService.linkFormal(deviceId, chainNo.toString(), OpsClientChannel.of(body));
+                }
             }
             if (item.get("id") != null && (firstCode != null || firstDeviceId != null)) {
                 jdbc.update("""

@@ -719,8 +719,9 @@ function openChangeLog() {
 async function remove(row: Record<string, unknown>) {
   try {
     await ElMessageBox.confirm('确认删除该记录？', '删除', { type: 'warning' })
-    const url = props.deleteUrl
-      ? `${props.deleteUrl}/${row.id}`
+    const deleteBase = props.deleteUrl || props.config.deleteUrl
+    const url = deleteBase
+      ? `${deleteBase}/${row.id}`
       : `${props.config.apiBase}/${props.config.table}/${row.id}`
     await http.delete(url)
     emit('deleted', row)

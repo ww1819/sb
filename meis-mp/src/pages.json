@@ -92,6 +92,54 @@
       }
     },
     {
+      "path": "pages/inventory/list",
+      "style": {
+        "navigationBarTitleText": "移动盘点"
+      }
+    },
+    {
+      "path": "pages/inventory/detail",
+      "style": {
+        "navigationBarTitleText": "盘点明细"
+      }
+    },
+    {
+      "path": "pages/metrology/hub",
+      "style": {
+        "navigationBarTitleText": "移动计量"
+      }
+    },
+    {
+      "path": "pages/metrology/detail",
+      "style": {
+        "navigationBarTitleText": "计量执行"
+      }
+    },
+    {
+      "path": "pages/engineer/hub",
+      "style": {
+        "navigationBarTitleText": "工程师维修"
+      }
+    },
+    {
+      "path": "pages/engineer/detail",
+      "style": {
+        "navigationBarTitleText": "工单详情"
+      }
+    },
+    {
+      "path": "pages/purchase/front-list",
+      "style": {
+        "navigationBarTitleText": "招标前阶段"
+      }
+    },
+    {
+      "path": "pages/purchase/front-form",
+      "style": {
+        "navigationBarTitleText": "招标前阶段表单"
+      }
+    },
+    {
       "path": "pages/shared/hub",
       "style": {
         "navigationBarTitleText": "设备调配"
@@ -131,6 +179,12 @@
       "path": "pages/shared/return-approve",
       "style": {
         "navigationBarTitleText": "归还审核"
+      }
+    },
+    {
+      "path": "pages/shared/lock-scan",
+      "style": {
+        "navigationBarTitleText": "扫母端开锁/归还"
       }
     },
     {

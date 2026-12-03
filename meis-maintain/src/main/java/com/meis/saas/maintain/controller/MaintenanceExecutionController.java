@@ -12,6 +12,7 @@ import com.meis.saas.common.page.FilterCsvSupport;
 import com.meis.saas.common.page.PageQuery;
 import com.meis.saas.common.page.PageResult;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
+import com.meis.saas.common.rbac.DataScopeHelper;
 import com.meis.saas.common.result.Result;
 import com.meis.saas.common.tenant.TenantContext;
 import com.meis.saas.maintain.maintain.MaintenanceExecutionGenerator;
@@ -70,6 +71,13 @@ public class MaintenanceExecutionController {
             args.add(kw);
             args.add(kw);
         }
+        DataScopeHelper.append(where, args, jdbc, "COALESCE(e.assigned_user_id, e.created_by)",
+                """
+                (SELECT ei.dept_id FROM maintenance_execution_item ei
+                 WHERE ei.execution_id = e.id
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "maintenance_execution_item", "ei") + """
+                 LIMIT 1)
+                """);
         long total = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM maintenance_execution e" + where, Long.class, args.toArray());
         int offset = (query.getPage() - 1) * query.getSize();
@@ -114,14 +122,8 @@ public class MaintenanceExecutionController {
                 WHERE ei.execution_id = ?::uuid
                 """ + SoftDeleteSupport.notDeletedClause(jdbc, "maintenance_execution_item", "ei")
                 + " ORDER BY ei.created_at", id);
-        for (Map<String, Object> item : items) {
-            UUID itemId = (UUID) item.get("id");
-            item.put("results", jdbc.queryForList(
-                    "SELECT * FROM maintenance_execution_result WHERE execution_item_id = ?::uuid "
-                            + SoftDeleteSupport.notDeletedClause(jdbc, "maintenance_execution_result", null)
-                            + " ORDER BY sort_order NULLS LAST, created_at",
-                    itemId));
-        }
+        com.meis.saas.common.ops.OpsExecutionResultSupport.attachResults(
+                jdbc, "maintenance_execution_result", items);
         result.put("items", items);
         return Result.ok(result);
     }

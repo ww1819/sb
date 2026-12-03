@@ -421,7 +421,7 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'is_life_support', label: '生命支持', type: 'boolean', group: 'status' },
     { prop: 'is_emergency', label: '应急设备', type: 'boolean', group: 'status' },
     { prop: 'is_metrology', label: '计量设备', type: 'boolean', list: true, group: 'status' },
-    { prop: 'is_shared_device', label: '公用设备', type: 'boolean', list: true, group: 'status' },
+    { prop: 'is_shared_device', label: '公用设备', type: 'boolean', list: true, group: 'status', readonly: true },
     { prop: 'is_maintain_device', label: '保养设备', type: 'boolean', list: true, group: 'status' },
     { prop: 'is_inspection_device', label: '巡检设备', type: 'boolean', list: true, group: 'status' },
     { prop: 'is_pm_device', label: '预防性维护设备', type: 'boolean', list: true, group: 'status', width: 140 },
@@ -545,6 +545,7 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'audit_channel', label: '审核途径', dictType: 'execution_channel', list: true, readonly: true, form: true, width: 90 }
   ],
   device_outbound_item: [
+    { prop: 'outbound_no', label: '出库单号', list: true, detail: true, readonly: true, form: false, width: 140 },
     { prop: 'device_code', label: '资产编码', list: true, detail: true, width: 140 },
     { prop: 'device_name', label: '资产名称', list: true, detail: true, width: 140 },
     ...deviceLedgerDetailFields,
@@ -634,6 +635,7 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'remark', label: '备注', type: 'textarea' }
   ],
   inventory_check_item: [
+    { prop: 'check_no', label: '盘点单号', list: true, detail: true, readonly: true, form: false, width: 140 },
     { prop: 'device_code', label: '资产编码', list: true, detail: true, readonly: true, width: 120 },
     { prop: 'device_name', label: '资产名称', list: true, detail: true, readonly: true, width: 140 },
     ...deviceLedgerDetailFields,
@@ -678,6 +680,7 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'confirm_channel', label: '完成途径', dictType: 'execution_channel', list: true, readonly: true, form: true, width: 90 }
   ],
   device_return_item: [
+    { prop: 'return_no', label: '退库单号', list: true, detail: true, readonly: true, form: false, width: 140 },
     { prop: 'device_code', label: '资产编码', list: true, detail: true, width: 140 },
     { prop: 'device_name', label: '资产名称', list: true, detail: true, width: 140 },
     ...deviceLedgerDetailFields,
@@ -721,6 +724,7 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'confirm_channel', label: '完成途径', dictType: 'execution_channel', list: true, readonly: true, form: true, width: 90 }
   ],
   device_goods_return_item: [
+    { prop: 'return_no', label: '退货单号', list: true, detail: true, readonly: true, form: false, width: 140 },
     { prop: 'device_code', label: '资产编码', list: true, detail: true, width: 140 },
     { prop: 'device_name', label: '资产名称', list: true, detail: true, width: 140 },
     ...deviceLedgerDetailFields,
@@ -1289,6 +1293,27 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'emergency_protocol', label: '应急预案', type: 'textarea', group: 'compliance' },
     { prop: 'remark', label: '备注', type: 'textarea', group: 'remark' }
   ],
+  device_accessory: [
+    {
+      prop: 'device_id',
+      label: '设备',
+      linkTable: 'medical_device',
+      group: 'basic',
+      required: true,
+      fillFromLink: { device_code: 'device_code', device_name: 'device_name' }
+    },
+    { prop: 'device_code', label: '资产编码', list: true, group: 'basic', readonly: true, form: false, width: 130 },
+    { prop: 'device_name', label: '资产名称', list: true, group: 'basic', readonly: true, form: false, width: 160 },
+    { prop: 'accessory_name', label: '附属品名称', list: true, group: 'basic', required: true, width: 160 },
+    { prop: 'accessory_code', label: '附属品编码', list: true, group: 'basic', width: 120 },
+    { prop: 'quantity', label: '数量', type: 'number', list: true, group: 'basic', width: 80 },
+    { prop: 'unit_price', label: '单价', type: 'number', list: true, group: 'basic', width: 100 },
+    { prop: 'purchase_date', label: '采购日期', type: 'date', list: true, group: 'basic', width: 120 },
+    { prop: 'remark', label: '备注', type: 'textarea', group: 'basic' },
+    { prop: 'create_channel', label: '制单途径', dictType: 'execution_channel', list: true, readonly: true, form: true, group: 'basic', width: 90 },
+    { prop: 'update_channel', label: '修改途径', dictType: 'execution_channel', list: false, readonly: true, form: true, group: 'basic', width: 90 },
+    { prop: 'delete_channel', label: '删除途径', dictType: 'execution_channel', list: false, readonly: true, form: true, group: 'basic', width: 90 }
+  ],
   device_license: [
     { prop: 'device_code', label: '资产编码', list: true, group: 'basic', width: 130 },
     { prop: 'device_name', label: '资产名称', list: true, group: 'basic', width: 160 },
@@ -1300,7 +1325,10 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'issuer_name', label: '发证机关', list: true, group: 'basic' },
     { prop: 'file_url', label: '附件URL', group: 'basic' },
     { prop: 'file_name', label: '附件名', group: 'basic' },
-    { prop: 'remark', label: '备注', type: 'textarea', group: 'basic' }
+    { prop: 'remark', label: '备注', type: 'textarea', group: 'basic' },
+    { prop: 'create_channel', label: '制单途径', dictType: 'execution_channel', list: true, readonly: true, form: true, group: 'basic', width: 90 },
+    { prop: 'update_channel', label: '修改途径', dictType: 'execution_channel', list: false, readonly: true, form: true, group: 'basic', width: 90 },
+    { prop: 'delete_channel', label: '删除途径', dictType: 'execution_channel', list: false, readonly: true, form: true, group: 'basic', width: 90 }
   ],
   device_training_auth: [
     { prop: 'device_code', label: '资产编码', list: true, group: 'basic', width: 130 },
@@ -1310,10 +1338,13 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'user_name', label: '人员姓名', list: true, group: 'basic', readonly: true },
     { prop: 'cert_name', label: '证书名称', list: true, group: 'basic' },
     { prop: 'cert_no', label: '证书编号', list: true, group: 'basic' },
-    { prop: 'auth_scope', label: '授权范围', list: true, group: 'basic' },
+    { prop: 'auth_scope', label: '授权范围', dictType: 'auth_scope', list: true, group: 'basic' },
     { prop: 'trained_at', label: '培训日期', type: 'date', list: true, group: 'basic' },
     { prop: 'expiry_date', label: '有效期至', type: 'date', list: true, group: 'basic' },
-    { prop: 'remark', label: '备注', type: 'textarea', group: 'basic' }
+    { prop: 'remark', label: '备注', type: 'textarea', group: 'basic' },
+    { prop: 'create_channel', label: '制单途径', dictType: 'execution_channel', list: true, readonly: true, form: true, group: 'basic', width: 90 },
+    { prop: 'update_channel', label: '修改途径', dictType: 'execution_channel', list: false, readonly: true, form: true, group: 'basic', width: 90 },
+    { prop: 'delete_channel', label: '删除途径', dictType: 'execution_channel', list: false, readonly: true, form: true, group: 'basic', width: 90 }
   ],
 
   special_device: [
@@ -1384,6 +1415,22 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'shared_fee_unit_price', label: '单价(元)', type: 'number', list: true, group: 'finance', required: true },
     { prop: 'location_detail', label: '存放位置', list: true, group: 'basic' },
     { prop: 'is_shared_device', label: '公用设备', type: 'boolean', group: 'status', readonly: true }
+  ],
+  device_lock_pair: [
+    { prop: 'lock_pair_no', label: '锁对编号', list: true, required: true, group: 'basic' },
+    { prop: 'host_code', label: '母端业务码', list: true, required: true, group: 'basic' },
+    { prop: 'tag_code', label: '子端运维码', list: true, group: 'basic' },
+    { prop: 'lock_name', label: '锁对名称', list: true, group: 'basic' },
+    { prop: 'location_detail', label: '存放点', list: true, group: 'basic' },
+    { prop: 'device_code', label: '设备编码', list: true, readonly: true, group: 'device' },
+    { prop: 'device_name', label: '设备名称', list: true, readonly: true, group: 'device' },
+    { prop: 'lock_status', label: '锁状态', dictType: 'lock_status', list: true, group: 'status' },
+    { prop: 'is_active', label: '启用', type: 'boolean', list: true, group: 'status' },
+    { prop: 'hardware_enabled', label: '启用真实硬件', type: 'boolean', list: true, group: 'status' },
+    { prop: 'vendor_code', label: '厂商适配码', group: 'status' },
+    { prop: 'create_channel', label: '制单途径', dictType: 'execution_channel', list: true, readonly: true, form: false },
+    { prop: 'update_channel', label: '修改途径', dictType: 'execution_channel', list: true, readonly: true, form: false },
+    { prop: 'remark', label: '备注', type: 'textarea', group: 'remark' }
   ],
   shared_device_loan: [
     { prop: 'loan_no', label: '借调单号', list: true, group: 'basic', readonly: true },
@@ -1679,6 +1726,51 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'create_channel', label: '制单途径', dictType: 'execution_channel', list: true, readonly: true, form: true, width: 90 },
     { prop: 'update_channel', label: '修改途径', dictType: 'execution_channel', list: true, readonly: true, form: true, width: 90 },
     { prop: 'remark', label: '备注', type: 'textarea' }
+  ],
+  external_asset_disposition: [
+    {
+      prop: 'device_id',
+      label: '设备',
+      linkTable: 'medical_device',
+      required: true,
+      group: 'basic'
+    },
+    { prop: 'device_code', label: '设备编码', list: true, readonly: true, group: 'basic', width: 120 },
+    { prop: 'device_name', label: '设备名称', list: true, readonly: true, group: 'basic', width: 160 },
+    {
+      prop: 'disposition_type',
+      label: '处置类型',
+      dictType: 'external_disposition_type',
+      list: true,
+      required: true,
+      group: 'basic',
+      width: 110
+    },
+    { prop: 'disposition_type_label', label: '类型说明', readonly: true, group: 'basic', form: false },
+    { prop: 'external_ref', label: '财务/外部单号', list: true, group: 'basic', width: 140 },
+    { prop: 'amount', label: '金额', type: 'number', list: true, group: 'basic', width: 100 },
+    { prop: 'occurred_at', label: '处置时间', type: 'datetime', list: true, group: 'basic', width: 160 },
+    {
+      prop: 'source_system',
+      label: '来源系统',
+      dictType: 'disposition_source',
+      list: true,
+      group: 'basic',
+      width: 100
+    },
+    {
+      prop: 'sync_status',
+      label: '同步状态',
+      dictType: 'sync_status',
+      list: true,
+      readonly: true,
+      group: 'basic',
+      width: 100
+    },
+    { prop: 'create_channel', label: '登记途径', dictType: 'execution_channel', list: true, readonly: true, form: true, width: 90 },
+    { prop: 'remark', label: '备注', type: 'textarea', group: 'basic' },
+    { prop: 'created_by_name', label: '登记人', list: true, readonly: true, form: false, width: 90 },
+    { prop: 'created_at', label: '登记时间', list: true, readonly: true, form: false, width: 160 }
   ],
   power_device_status: [
     { prop: 'device_code', label: '设备编码', list: true, readonly: true },

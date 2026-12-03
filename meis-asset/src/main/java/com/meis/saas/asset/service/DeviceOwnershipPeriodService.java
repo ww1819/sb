@@ -3,6 +3,7 @@ package com.meis.saas.asset.service;
 import com.meis.saas.common.asset.DeviceOwnershipWriteback;
 import com.meis.saas.common.audit.EntityChangeLogService;
 import com.meis.saas.common.exception.BizException;
+import com.meis.saas.common.ops.OpsClientChannel;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
 import com.meis.saas.common.persistence.TableColumnCache;
 import com.meis.saas.common.tenant.TenantContext;
@@ -865,7 +866,9 @@ public class DeviceOwnershipPeriodService implements DeviceOwnershipWriteback {
                 body.get("created_by"), body.get("updated_by"),
                 body.get("created_by_name"), body.get("updated_by_name"),
                 body.get("is_deleted") != null ? body.get("is_deleted") : 0);
-        changeLog.recordCreate(OWN_TABLE, body.get("id"), changeLog.loadRow(OWN_TABLE, body.get("id")));
+        SoftDeleteSupport.applyChannels(jdbc, OWN_TABLE, String.valueOf(body.get("id")), body, "create_channel");
+        changeLog.recordCreate(OWN_TABLE, body.get("id"), changeLog.loadRow(OWN_TABLE, body.get("id")),
+                OpsClientChannel.of(body));
     }
 
     private void insertLocation(Map<String, Object> body) {
@@ -900,7 +903,9 @@ public class DeviceOwnershipPeriodService implements DeviceOwnershipWriteback {
                 body.get("created_by"), body.get("updated_by"),
                 body.get("created_by_name"), body.get("updated_by_name"),
                 body.get("is_deleted") != null ? body.get("is_deleted") : 0);
-        changeLog.recordCreate(LOC_TABLE, body.get("id"), changeLog.loadRow(LOC_TABLE, body.get("id")));
+        SoftDeleteSupport.applyChannels(jdbc, LOC_TABLE, String.valueOf(body.get("id")), body, "create_channel");
+        changeLog.recordCreate(LOC_TABLE, body.get("id"), changeLog.loadRow(LOC_TABLE, body.get("id")),
+                OpsClientChannel.of(body));
     }
 
     private Map<String, Object> loadOwnership(UUID id) {

@@ -254,6 +254,8 @@ public final class OpsPlanIncludeSupport {
             sql.append(" AND p.next_due_date <= ?::date ");
             args.add(nextDueTo.trim());
         }
+        // SYS-B-02：可纳入计划按计划科室收窄
+        com.meis.saas.common.rbac.DataScopeHelper.append(sql, args, jdbc, "p.created_by", "p.dept_id");
         sql.append(" ORDER BY p.next_due_date NULLS LAST, p.created_at DESC LIMIT 200");
         return jdbc.queryForList(sql.toString(), args.toArray());
     }

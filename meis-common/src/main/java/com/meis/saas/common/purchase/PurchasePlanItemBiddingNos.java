@@ -23,7 +23,8 @@ public final class PurchasePlanItemBiddingNos {
     }
 
     /**
-     * 补齐议价已通过但缺招标单号的明细（历史数据 / 列表兜底）。
+     * 一次性补齐议价已通过但缺招标单号的明细（运维/迁移用）。
+     * <p>禁止挂在列表读路径（PUR-PERF-01）；正常缺号由 {@link #assignIfAbsent} 在议价通过时写入。
      */
     public static int allocateMissingPassed(JdbcTemplate jdbc) {
         if (jdbc == null) return 0;

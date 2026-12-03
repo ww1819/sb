@@ -8,10 +8,12 @@ import com.meis.saas.common.page.FilterCsvSupport;
 import com.meis.saas.common.page.PageQuery;
 import com.meis.saas.common.page.PageResult;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
+import com.meis.saas.common.rbac.DataScopeHelper;
 import com.meis.saas.common.result.Result;
 import com.meis.saas.common.tenant.TenantContext;
 import com.meis.saas.common.workflow.ApprovalInstanceService;
 import com.meis.saas.common.shared.SharedFeeCalculator;
+import com.meis.saas.special.service.SharedUnmannedLockService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,6 +32,7 @@ public class SharedReturnController {
     private final JdbcTemplate jdbc;
     private final ApprovalInstanceService approvalService;
     private final DocChangeLogService docLog;
+    private final SharedUnmannedLockService unmannedLockService;
 
     @GetMapping("/page")
     public Result<PageResult<Map<String, Object>>> page(
@@ -49,6 +52,8 @@ public class SharedReturnController {
         } else {
             where.append(" AND r.status = 'pending' ");
         }
+        // SYS-B-02：self=申请人；dept/custom=原借出科室
+        DataScopeHelper.append(where, args, jdbc, "r.applicant_id", "l.from_dept_id");
         String from = """
             FROM shared_device_return r
             LEFT JOIN shared_device_loan l ON l.id = r.loan_id
@@ -85,6 +90,11 @@ public class SharedReturnController {
         if (loan.isEmpty()) throw new BizException(404, "借调单不存在");
         if (!"on_loan".equals(String.valueOf(loan.get(0).get("status")))) {
             throw new BizException(400, "仅借出中单据可申请归还");
+        }
+        Object deviceIdObj = loan.get(0).get("device_id");
+        if (deviceIdObj != null
+                && unmannedLockService.deviceHasActiveLock(UUID.fromString(deviceIdObj.toString()))) {
+            throw new BizException(400, "该设备已绑锁，请合扣后扫母端确认归还");
         }
         jdbc.update("""
             INSERT INTO shared_device_return (id, return_no, loan_id, device_id, return_date, condition_desc,
@@ -131,7 +141,7 @@ public class SharedReturnController {
             """, approver, approverName, id);
         SoftDeleteSupport.applyChannels(jdbc, "shared_device_return", id, body,
                 "confirm_channel", "update_channel");
-        completeReturn(ret, billingEnd);
+        completeReturn(ret, billingEnd, OpsClientChannel.of(body));
         logReturn(id, "approve", body, null);
         return get(id);
     }
@@ -156,7 +166,7 @@ public class SharedReturnController {
                 event, OpsClientChannel.of(body), remark);
     }
 
-    private void completeReturn(Map<String, Object> ret, Instant billingEnd) {
+    private void completeReturn(Map<String, Object> ret, Instant billingEnd, String client) {
         var loans = jdbc.queryForList("SELECT * FROM shared_device_loan WHERE id = ?::uuid", ret.get("loan_id"));
         if (loans.isEmpty()) return;
         Map<String, Object> loan = loans.get(0);
@@ -169,6 +179,10 @@ public class SharedReturnController {
                     loan.get("from_dept_id"), loan.get("device_id"));
         }
         createFeeIfAbsent(loan, billingEnd);
+        if (loan.get("device_id") != null) {
+            unmannedLockService.syncLockClosedAfterReturn(
+                    UUID.fromString(loan.get("device_id").toString()), client);
+        }
     }
 
     private void createFeeIfAbsent(Map<String, Object> loan, Instant billingEnd) {

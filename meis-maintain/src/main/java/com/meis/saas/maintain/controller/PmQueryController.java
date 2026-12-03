@@ -4,6 +4,7 @@ import com.meis.saas.common.page.FilterCsvSupport;
 import com.meis.saas.common.page.PageQuery;
 import com.meis.saas.common.page.PageResult;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
+import com.meis.saas.common.rbac.DataScopeHelper;
 import com.meis.saas.common.result.Result;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -39,6 +40,7 @@ public class PmQueryController {
             args.add(kw);
             args.add(kw);
         }
+        DataScopeHelper.append(where, args, jdbc, "ei.executor_id", "ei.dept_id");
         long total = jdbc.queryForObject("""
                 SELECT COUNT(*) FROM pm_execution_item ei
                 JOIN pm_execution e ON e.id = ei.execution_id

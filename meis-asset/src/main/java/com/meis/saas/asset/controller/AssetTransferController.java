@@ -138,16 +138,20 @@ public class AssetTransferController {
         if (row.isEmpty()) throw new BizException(404, "not found");
         Map<String, Object> t = row.get(0);
         UUID deviceId = t.get("device_id") != null ? UUID.fromString(t.get("device_id").toString()) : null;
+        String mdAlive = SoftDeleteSupport.notDeletedClause(jdbc, "medical_device", null);
         if (t.get("to_dept_id") != null && deviceId != null) {
-            jdbc.update("UPDATE medical_device SET dept_id = ?::uuid, warehouse_id = NULL, updated_at = NOW() WHERE id = ?::uuid",
+            jdbc.update("UPDATE medical_device SET dept_id = ?::uuid, warehouse_id = NULL, updated_at = NOW() WHERE id = ?::uuid"
+                            + mdAlive,
                     t.get("to_dept_id"), deviceId);
         }
         if (t.get("to_warehouse_id") != null && deviceId != null) {
-            jdbc.update("UPDATE medical_device SET warehouse_id = ?::uuid, updated_at = NOW() WHERE id = ?::uuid",
+            jdbc.update("UPDATE medical_device SET warehouse_id = ?::uuid, updated_at = NOW() WHERE id = ?::uuid"
+                            + mdAlive,
                     t.get("to_warehouse_id"), deviceId);
         }
         if (t.get("to_campus_id") != null && deviceId != null) {
-            jdbc.update("UPDATE medical_device SET campus_id = ?::uuid, updated_at = NOW() WHERE id = ?::uuid",
+            jdbc.update("UPDATE medical_device SET campus_id = ?::uuid, updated_at = NOW() WHERE id = ?::uuid"
+                            + mdAlive,
                     t.get("to_campus_id"), deviceId);
         }
         if (deviceId != null && (t.get("to_dept_id") != null || t.get("to_warehouse_id") != null
@@ -156,7 +160,8 @@ public class AssetTransferController {
             ownershipService.openPeriodFromLedger(
                     deviceId, "biz_doc", "biz_doc", "asset_transfer", id, transferNo);
         }
-        jdbc.update("UPDATE asset_transfer SET status = 'completed', updated_at = NOW() WHERE id = ?::uuid", id);
+        jdbc.update("UPDATE asset_transfer SET status = 'completed', updated_at = NOW() WHERE id = ?::uuid"
+                        + SoftDeleteSupport.notDeletedClause(jdbc, "asset_transfer", null), id);
         return get(id);
     }
 

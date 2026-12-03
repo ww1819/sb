@@ -10,6 +10,7 @@ import com.meis.saas.common.page.PageResult;
 import com.meis.saas.common.persistence.DetailLineUpsertSupport;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
 import com.meis.saas.common.persistence.TableColumnCache;
+import com.meis.saas.common.rbac.DataScopeHelper;
 import com.meis.saas.common.result.Result;
 import com.meis.saas.common.workflow.ApprovalInstanceService;
 import lombok.RequiredArgsConstructor;
@@ -60,6 +61,8 @@ public class DeviceOutboundController {
             FilterCsvSupport.appendStrIn(where, args, "o.doc_status", doc_status);
         }
         FilterCsvSupport.appendUuidIn(where, args, "o.dept_id", dept_id);
+        // SYS-B-02：self=创建人；dept/custom=领用科室
+        DataScopeHelper.append(where, args, jdbc, "o.created_by", "o.dept_id");
         String from = " FROM device_outbound o "
                 + " LEFT JOIN department d ON d.id = o.dept_id"
                 + SoftDeleteSupport.notDeletedClause(jdbc, "department", "d")
@@ -332,7 +335,8 @@ public class DeviceOutboundController {
                     SET device_status = 'in_use', warehouse_id = NULL, dept_id = COALESCE(?, dept_id),
                         updated_at = NOW()
                     WHERE id = ?
-                    """, deptId, item.get("device_id"));
+                    """ + SoftDeleteSupport.notDeletedClause(jdbc, "medical_device", null),
+                        deptId, item.get("device_id"));
                 if (deviceId != null) {
                     ownershipService.openPeriodFromLedger(
                             deviceId, "biz_doc", "biz_doc", "device_outbound", id, outboundNo);

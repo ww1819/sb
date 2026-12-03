@@ -8,6 +8,7 @@ import com.meis.saas.common.page.FilterCsvSupport;
 import com.meis.saas.common.page.PageQuery;
 import com.meis.saas.common.page.PageResult;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
+import com.meis.saas.common.rbac.DataScopeHelper;
 import com.meis.saas.common.result.Result;
 import com.meis.saas.common.tenant.TenantContext;
 import lombok.RequiredArgsConstructor;
@@ -63,6 +64,8 @@ public class AdverseEventController {
         if (Boolean.TRUE.equals(openOnly)) {
             where.append(" AND a.status <> 'closed' ");
         }
+        // SYS-B-02：报告人 + 设备科室
+        DataScopeHelper.append(where, args, jdbc, "a.reporter_id", "d.dept_id");
         String from = """
             FROM adverse_event a
             LEFT JOIN medical_device d ON d.id = a.device_id
@@ -83,24 +86,32 @@ public class AdverseEventController {
 
     @GetMapping("/summary")
     public Result<Map<String, Object>> summary() {
-        String nd = SoftDeleteSupport.notDeletedClause(jdbc, "adverse_event", null);
+        StringBuilder base = new StringBuilder(" WHERE 1=1 ");
+        base.append(SoftDeleteSupport.notDeletedClause(jdbc, "adverse_event", "a"));
+        List<Object> scopeArgs = new ArrayList<>();
+        DataScopeHelper.append(base, scopeArgs, jdbc, "a.reporter_id", "d.dept_id");
+        String from = """
+                FROM adverse_event a
+                LEFT JOIN medical_device d ON d.id = a.device_id
+                """;
+        Object[] args = scopeArgs.toArray();
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("total", jdbc.queryForObject("SELECT COUNT(*) FROM adverse_event WHERE 1=1" + nd, Long.class));
+        result.put("total", jdbc.queryForObject("SELECT COUNT(*) " + from + base, Long.class, args));
         result.put("open_count", jdbc.queryForObject(
-                "SELECT COUNT(*) FROM adverse_event WHERE status <> 'closed'" + nd, Long.class));
+                "SELECT COUNT(*) " + from + base + " AND a.status <> 'closed'", Long.class, args));
         result.put("reported_count", jdbc.queryForObject(
-                "SELECT COUNT(*) FROM adverse_event WHERE status = 'reported'" + nd, Long.class));
+                "SELECT COUNT(*) " + from + base + " AND a.status = 'reported'", Long.class, args));
         result.put("authority_count", jdbc.queryForObject(
-                "SELECT COUNT(*) FROM adverse_event WHERE reported_to_authority = true" + nd, Long.class));
+                "SELECT COUNT(*) " + from + base + " AND a.reported_to_authority = true", Long.class, args));
         result.put("by_status", jdbc.queryForList(
-                "SELECT status, COUNT(*) AS count FROM adverse_event WHERE 1=1" + nd
-                        + " GROUP BY status ORDER BY count DESC"));
+                "SELECT a.status, COUNT(*) AS count " + from + base
+                        + " GROUP BY a.status ORDER BY count DESC", args));
         result.put("by_severity", jdbc.queryForList(
-                "SELECT severity_level, COUNT(*) AS count FROM adverse_event WHERE 1=1" + nd
-                        + " GROUP BY severity_level ORDER BY count DESC"));
+                "SELECT a.severity_level, COUNT(*) AS count " + from + base
+                        + " GROUP BY a.severity_level ORDER BY count DESC", args));
         result.put("by_type", jdbc.queryForList(
-                "SELECT event_type, COUNT(*) AS count FROM adverse_event WHERE 1=1" + nd
-                        + " GROUP BY event_type ORDER BY count DESC"));
+                "SELECT a.event_type, COUNT(*) AS count " + from + base
+                        + " GROUP BY a.event_type ORDER BY count DESC", args));
         return Result.ok(result);
     }
 

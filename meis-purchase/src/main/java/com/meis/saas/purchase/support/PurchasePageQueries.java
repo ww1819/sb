@@ -4,8 +4,6 @@ import com.meis.saas.common.page.FilterCsvSupport;
 import com.meis.saas.common.page.PageQuery;
 import com.meis.saas.common.page.PageResult;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
-import com.meis.saas.common.purchase.PurchasePlanItemBiddingNos;
-import com.meis.saas.common.purchase.PurchasePlanItemOrderNos;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.util.ArrayList;
@@ -95,20 +93,7 @@ public final class PurchasePageQueries {
      * 设备采购计划表：仅展示审批已通过计划的明细行（PUR-UI-08）。
      */
     public static PageResult<Map<String, Object>> approvedPlanItemPage(JdbcTemplate jdbc, PageQuery q) {
-        // 历史已通过明细补齐订单号（PUR-UI-09）
-        List<Integer> missing = jdbc.query("""
-                SELECT 1
-                FROM purchase_plan_item i
-                JOIN purchase_plan p ON p.id = i.plan_id
-                WHERE p.approval_status = 'approved'
-                  AND (i.order_no IS NULL OR TRIM(i.order_no) = '')
-                """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", "p")
-                + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan_item", "i") + """
-                LIMIT 1
-                """, (rs, rowNum) -> 1);
-        if (!missing.isEmpty()) {
-            PurchasePlanItemOrderNos.allocateMissingApproved(jdbc);
-        }
+        // PUR-PERF-01：列表禁止调 allocateMissingApproved（写热路径）；缺号由审批通过 allocateForPlan 写入
         StringBuilder where = new StringBuilder(" WHERE p.approval_status = 'approved' ");
         where.append(SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", "p"));
         where.append(SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan_item", "i"));
@@ -178,21 +163,7 @@ public final class PurchasePageQueries {
 
     public static PageResult<Map<String, Object>> bargainPassedPlanItemPage(JdbcTemplate jdbc, PageQuery q,
             String biddingReviewResult) {
-        // 历史议价通过明细补齐招标单号（PUR-UI-20）
-        List<Integer> missing = jdbc.query("""
-                SELECT 1
-                FROM purchase_plan_item i
-                JOIN purchase_plan p ON p.id = i.plan_id
-                WHERE p.approval_status = 'approved'
-                  AND i.bargain_review_result = 'passed'
-                  AND (i.bidding_no IS NULL OR TRIM(i.bidding_no) = '')
-                """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", "p")
-                + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan_item", "i") + """
-                LIMIT 1
-                """, (rs, rowNum) -> 1);
-        if (!missing.isEmpty()) {
-            PurchasePlanItemBiddingNos.allocateMissingPassed(jdbc);
-        }
+        // PUR-PERF-01：列表禁止调 allocateMissingPassed；缺号由议价通过 assignIfAbsent 写入
         StringBuilder where = new StringBuilder(" WHERE p.approval_status = 'approved' ");
         where.append(" AND i.bargain_review_result = 'passed' ");
         List<Object> args = new ArrayList<>();
@@ -242,6 +213,7 @@ public final class PurchasePageQueries {
         appendKeyword(where, args, q.getKeyword(), "c.contract_code", "c.contract_name", "pj.project_name", "s.supplier_name");
         appendContractApprovalFilter(where, args, approvalStatus);
         FilterCsvSupport.appendStrIn(where, args, "c.acceptance_status", acceptanceStatus);
+        PurchaseDataScope.applyContractFilter(where, args, jdbc);
         String from = """
             FROM purchase_contract c
             LEFT JOIN purchase_project pj ON pj.id = c.project_id
@@ -269,6 +241,7 @@ public final class PurchasePageQueries {
         List<Object> args = new ArrayList<>();
         appendKeyword(where, args, q.getKeyword(),
                 "c.contract_code", "c.contract_name", "ci.device_name", "ci.specification");
+        PurchaseDataScope.applyContractFilter(where, args, jdbc);
         String from = """
             FROM purchase_contract_item ci
             JOIN purchase_contract c ON c.id = ci.contract_id
@@ -310,6 +283,7 @@ public final class PurchasePageQueries {
         appendKeyword(where, args, q.getKeyword(), "a.acceptance_no", "c.contract_code", "s.supplier_name");
         FilterCsvSupport.appendStrIn(where, args, "a.acceptance_status", acceptanceStatus);
         FilterCsvSupport.appendStrIn(where, args, "a.approval_status", approvalStatus);
+        PurchaseDataScope.applyAcceptanceFilter(where, args, jdbc);
         String from = """
             FROM purchase_acceptance a
             LEFT JOIN purchase_contract c ON c.id = a.contract_id

@@ -4,6 +4,7 @@ import com.meis.saas.common.audit.OperationLog;
 import com.meis.saas.common.exception.BizException;
 import com.meis.saas.common.page.PageQuery;
 import com.meis.saas.common.page.PageResult;
+import com.meis.saas.common.rbac.DataScopeHelper;
 import com.meis.saas.common.result.Result;
 import com.meis.saas.common.tenant.TenantContext;
 import lombok.RequiredArgsConstructor;
@@ -29,6 +30,8 @@ public class EmergencyPoolController {
             args.add(kw);
             args.add(kw);
         }
+        DataScopeHelper.append(where, args, jdbc, "p.created_by",
+                "(SELECT dept_id FROM sys_user u WHERE u.id = COALESCE(p.manager_id, p.created_by))");
         long total = jdbc.queryForObject("SELECT COUNT(*) FROM emergency_device_pool p" + where, Long.class, args.toArray());
         List<Object> pageArgs = new ArrayList<>(args);
         pageArgs.add(query.limit());
@@ -57,6 +60,7 @@ public class EmergencyPoolController {
             args.add(kw);
             args.add(kw);
         }
+        DataScopeHelper.append(where, args, jdbc, "a.applicant_id", "a.to_dept_id");
         long total = jdbc.queryForObject("SELECT COUNT(*) FROM emergency_device_allocation a" + where, Long.class, args.toArray());
         List<Object> pageArgs = new ArrayList<>(args);
         pageArgs.add(query.limit());

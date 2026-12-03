@@ -74,7 +74,7 @@ async function onTap(m: Msg) {
   const type = String(m.message_type ?? m.notification_type ?? '')
   try {
     if (id && m.is_read !== true) {
-      await http.post(`/notification/messages/${id}/read`, {})
+      await http.post(`/notification/messages/${id}/read`, { client: 'mp' })
       m.is_read = true
     }
   } catch {

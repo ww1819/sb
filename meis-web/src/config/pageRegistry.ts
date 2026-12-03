@@ -58,6 +58,8 @@ export interface PageConfig {
   listParams?: Record<string, string | number | boolean | undefined>
   /** 保存接口（POST，支持新增/编辑合一） */
   saveUrl?: string
+  /** 删除接口前缀（默认 `${apiBase}/${table}`；专用软删/状态校验须显式指定） */
+  deleteUrl?: string
   /** 启用查看（只读） */
   enableView?: boolean
   /** 是否提供变更记录（默认跟随 enableView） */
@@ -336,6 +338,12 @@ export const pageRegistry: Record<string, PageConfig> = {
   },
   '/purchase/dashboard': { title: '采购看板', apiBase: '/purchase', table: 'purchase_plan' },
   '/purchase/trace': { title: '业务追溯', apiBase: '/purchase', table: 'purchase_plan' },
+  '/purchase/front-stage': {
+    title: '招标前阶段',
+    apiBase: '/purchase',
+    table: 'purchase_front_stage',
+    listPageUrl: '/purchase/front-stage/page'
+  },
   '/asset/query': { title: '资产综合查询', apiBase: '/asset', table: 'medical_device' },
   '/asset/dynamic-stats': { title: '资产动态统计', apiBase: '/asset', table: 'medical_device' },
   '/asset/dept-inventory-apply': {
@@ -370,6 +378,31 @@ export const pageRegistry: Record<string, PageConfig> = {
     importable: true,
     importUrl: '/asset/medical_device/import',
     importTemplateUrl: '/asset/medical_device/import/template'
+  },
+  '/asset/finance-sync': {
+    title: '财务同步建档',
+    apiBase: '/asset',
+    table: 'finance_asset_sync_batch',
+    listPageUrl: '/asset/finance-sync/page'
+  },
+  '/asset/external-disposition': {
+    title: '财务处置登记',
+    apiBase: '/asset',
+    table: 'external_asset_disposition',
+    listPageUrl: '/asset/external-disposition/page',
+    saveUrl: '/asset/external-disposition',
+    deleteUrl: '/asset/external-disposition',
+    enableView: true,
+    showRowIndex: true,
+    formTitles: {
+      create: '登记财务处置',
+      edit: '编辑财务处置',
+      view: '查看财务处置'
+    },
+    listFilters: [
+      { key: 'disposition_type', label: '处置类型', dictType: 'external_disposition_type' },
+      { key: 'sync_status', label: '同步状态', dictType: 'sync_status' }
+    ]
   },
   '/asset/device': {
     title: '资产登记',
@@ -555,6 +588,7 @@ export const pageRegistry: Record<string, PageConfig> = {
     foreignKey: 'check_id',
     listPageUrl: '/asset/inventory/page',
     saveUrl: '/asset/inventory',
+    deleteUrl: '/asset/inventory',
     listFilters: [
       { key: 'audit_status', label: '审核状态', dictType: 'audit_status', multiple: true },
       { key: 'dept_id', label: '科室', linkTable: 'department', multiple: true }
@@ -566,6 +600,7 @@ export const pageRegistry: Record<string, PageConfig> = {
     table: 'device_scrap',
     listPageUrl: '/asset/scrap/page',
     saveUrl: '/asset/scrap',
+    deleteUrl: '/asset/scrap',
     listFilters: [
       { key: 'status', label: '状态', dictType: 'scrap_status', multiple: true },
       { key: 'scrap_type', label: '报废类型', dictType: 'scrap_type', multiple: true }
@@ -708,6 +743,7 @@ export const pageRegistry: Record<string, PageConfig> = {
     foreignKey: 'check_id',
     listPageUrl: '/asset/inventory/page',
     saveUrl: '/asset/inventory',
+    deleteUrl: '/asset/inventory',
     listFilters: [
       { key: 'audit_status', label: '审核状态', dictType: 'audit_status', multiple: true },
       { key: 'dept_id', label: '科室', linkTable: 'department', multiple: true }
@@ -719,6 +755,7 @@ export const pageRegistry: Record<string, PageConfig> = {
     table: 'device_scrap',
     listPageUrl: '/asset/scrap/page',
     saveUrl: '/asset/scrap',
+    deleteUrl: '/asset/scrap',
     listFilters: [
       { key: 'status', label: '状态', dictType: 'scrap_status', multiple: true },
       { key: 'scrap_type', label: '报废类型', dictType: 'scrap_type', multiple: true }
@@ -753,7 +790,7 @@ export const pageRegistry: Record<string, PageConfig> = {
       { key: 'device_name', label: '设备名称' }
     ]
   },
-  '/asset/inspection': { title: '设备巡检', apiBase: '/asset', table: 'inspection_plan' },
+  // AST-INSP-DUAL-01：旧 /asset/inspection 已废弃，统一 /inspect/*
   '/repair/apply': {
     title: '报修申请',
     apiBase: '/repair',
@@ -989,6 +1026,7 @@ export const pageRegistry: Record<string, PageConfig> = {
     table: 'device_license',
     listPageUrl: '/asset/device-license/page',
     saveUrl: '/asset/device-license',
+    deleteUrl: '/asset/device-license',
     enableView: true,
     showRowIndex: true,
     listFilters: [
@@ -1001,8 +1039,12 @@ export const pageRegistry: Record<string, PageConfig> = {
     table: 'device_training_auth',
     listPageUrl: '/asset/device-training-auth/page',
     saveUrl: '/asset/device-training-auth',
+    deleteUrl: '/asset/device-training-auth',
     enableView: true,
-    showRowIndex: true
+    showRowIndex: true,
+    listFilters: [
+      { key: 'auth_scope', label: '授权范围', dictType: 'auth_scope', actionBar: true }
+    ]
   },
   '/maintenance-contract/list': { title: '维保合同', apiBase: '/maintenance-contract', table: 'maintenance_contract' },
   '/maintenance-contract/fulfillment': { title: '履约记录', apiBase: '/maintenance-contract', table: 'maintenance_contract_fulfillment' },
@@ -1043,6 +1085,22 @@ export const pageRegistry: Record<string, PageConfig> = {
     table: 'shared_device',
     listPageUrl: '/shared/device/page',
     saveUrl: '/shared/device'
+  },
+  '/shared/lock': {
+    title: '智能锁对',
+    apiBase: '/shared',
+    table: 'device_lock_pair',
+    listPageUrl: '/shared/lock/page',
+    saveUrl: '/shared/lock',
+    listFilters: [
+      { key: 'unboundOnly', label: '仅未绑定', type: 'boolean' },
+      { key: 'activeOnly', label: '仅启用', type: 'boolean' }
+    ]
+  },
+  '/shared/unmanned': {
+    title: '无人值守开锁',
+    apiBase: '/shared',
+    table: 'device_lock_session'
   },
   '/shared/loan': {
     title: '借调申请',

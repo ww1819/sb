@@ -15,7 +15,29 @@ const ZH: Record<string, Record<string, string>> = {
     pending_verify: '已维修待验收',
     returned: '已退货',
     idle: '闲置',
-    borrowed: '借出中'
+    borrowed: '借出中',
+    inventory_loss: '盘亏已核销'
+  },
+  disposition_type: {
+    entry: '入库',
+    outbound: '出库',
+    return: '退库',
+    transfer: '调拨/转仓',
+    goods_return: '退货',
+    scrap: '报废',
+    inventory_loss: '盘亏',
+    ownership_transfer: '手工归属变更'
+  },
+  external_disposition_type: {
+    inventory_loss: '盘亏核销',
+    scrap: '报废处置',
+    transfer_out: '调出/转让',
+    other: '其他财务处置'
+  },
+  disposition_source: {
+    manual: '手工登记',
+    kingdee: '金蝶',
+    other: '其他系统'
   },
   wo_status: {
     draft: '未提交',
@@ -113,7 +135,8 @@ const ZH: Record<string, Record<string, string>> = {
   },
   auth_scope: {
     operate: '操作授权',
-    maintain: '维保授权'
+    maintain: '维保授权',
+    operate_maintain: '操作+维护'
   },
   udi_change_reason: {
     update: '更新',
@@ -159,6 +182,89 @@ const ZH: Record<string, Record<string, string>> = {
     web: 'Web',
     app: 'App',
     mp: '小程序'
+  },
+  ops_execution_status: {
+    draft: '草稿',
+    pending: '待执行',
+    in_progress: '执行中',
+    submitted: '已提交',
+    audited: '已审核',
+    completed: '已完成',
+    cancelled: '已取消'
+  },
+  metrology_result: {
+    pass: '合格',
+    fail: '不合格',
+    na: '不适用',
+    pending: '待检'
+  },
+  inventory_check_status: {
+    planning: '计划中',
+    in_progress: '盘点中',
+    completed: '已完成',
+    cancelled: '已取消'
+  },
+  inventory_item_result: {
+    matched: '账实相符',
+    mismatch: '不符',
+    missing: '未找到',
+    surplus: '盘盈',
+    pending: '待盘'
+  },
+  lifecycle_stage: {
+    apply: '申请',
+    apply_approve: '批复',
+    meeting: '上会',
+    demand_research: '需求调研',
+    engineer_review: '工程师审核',
+    argumentation: '论证',
+    demand_submit: '需求提报',
+    bidding: '招标',
+    repack: '重新组包',
+    contract: '合同',
+    acceptance: '验收',
+    entry: '入库',
+    issue: '出库',
+    in_use: '使用期事件',
+    scrap: '报废',
+    link: '关联采购链'
+  },
+  lifecycle_result: {
+    draft: '草稿',
+    in_progress: '进行中',
+    passed: '通过',
+    rejected: '未通过',
+    failed_bid: '流标',
+    cancelled: '已取消',
+    repacked: '已重新组包',
+    completed: '已完成'
+  },
+  lifecycle_link_type: {
+    formal: '入库正式关联',
+    backfill: '事后补关联'
+  },
+  fin_sync_status: {
+    draft: '草稿',
+    running: '执行中',
+    completed: '已完成',
+    failed: '失败'
+  },
+  fin_sync_action: {
+    pending: '待处理',
+    create: '新建台账',
+    skip: '跳过',
+    update: '更新',
+    conflict: '冲突'
+  },
+  fin_sync_conflict_policy: {
+    skip_existing: '已有编码跳过',
+    overwrite: '覆盖更新（待确认）',
+    manual: '人工确认（待确认）'
+  },
+  bidding_review_result: {
+    passed: '招标通过',
+    rejected: '招标未通过',
+    failed_bid: '流标'
   }
 }
 

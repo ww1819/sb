@@ -1113,6 +1113,8 @@ COMMENT ON COLUMN medical_device.energy_class IS '能效等级';
 CREATE TABLE device_accessory (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     device_id UUID REFERENCES medical_device(id) ON DELETE CASCADE,
+    device_code VARCHAR(50),
+    device_name VARCHAR(200),
     accessory_name VARCHAR(200) NOT NULL,
     accessory_code VARCHAR(50),
     quantity INTEGER DEFAULT 1,
@@ -1124,10 +1126,12 @@ CREATE TABLE device_accessory (
 COMMENT ON TABLE device_accessory IS '设备附属低值品表';
 COMMENT ON COLUMN device_accessory.id IS '主键';
 COMMENT ON COLUMN device_accessory.device_id IS '关联设备';
-COMMENT ON COLUMN device_accessory.accessory_name IS 'accessory名称';
-COMMENT ON COLUMN device_accessory.accessory_code IS 'accessory编码';
+COMMENT ON COLUMN device_accessory.device_code IS '设备编码快照（W.6）';
+COMMENT ON COLUMN device_accessory.device_name IS '设备名称快照（W.6）';
+COMMENT ON COLUMN device_accessory.accessory_name IS '附属品名称';
+COMMENT ON COLUMN device_accessory.accessory_code IS '附属品编码';
 COMMENT ON COLUMN device_accessory.quantity IS '数量';
-COMMENT ON COLUMN device_accessory.unit_price IS 'unit price';
+COMMENT ON COLUMN device_accessory.unit_price IS '单价';
 COMMENT ON COLUMN device_accessory.purchase_date IS '采购日期';
 COMMENT ON COLUMN device_accessory.remark IS '备注';
 COMMENT ON COLUMN device_accessory.created_at IS '创建时间';
@@ -3028,6 +3032,423 @@ COMMENT ON COLUMN device_location_period.deleted_at IS '删除时间';
 COMMENT ON COLUMN device_location_period.deleted_by IS '删除人';
 COMMENT ON COLUMN device_location_period.deleted_by_name IS '删除人姓名快照';
 
+-- SHR-SHARED-HIST-01：公用设备标志区间
+CREATE TABLE device_shared_period (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    device_id UUID NOT NULL REFERENCES medical_device(id),
+    device_code VARCHAR(50),
+    device_name VARCHAR(200),
+    effective_from TIMESTAMPTZ NOT NULL,
+    effective_to TIMESTAMPTZ,
+    shared_fee_mode VARCHAR(20),
+    shared_fee_time_unit VARCHAR(10),
+    shared_fee_unit_price DECIMAL(12,2),
+    source_mode VARCHAR(40),
+    remark TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_by UUID,
+    created_by_name VARCHAR(100),
+    updated_by_name VARCHAR(100),
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    deleted_by UUID,
+    deleted_by_name VARCHAR(100),
+    create_channel VARCHAR(20),
+    update_channel VARCHAR(20),
+    delete_channel VARCHAR(20)
+);
+COMMENT ON TABLE device_shared_period IS '设备公用标志区间（SHR-SHARED-HIST-01）';
+COMMENT ON COLUMN device_shared_period.device_id IS '设备';
+COMMENT ON COLUMN device_shared_period.device_code IS '设备编码冗余';
+COMMENT ON COLUMN device_shared_period.device_name IS '设备名称冗余';
+COMMENT ON COLUMN device_shared_period.effective_from IS '设为公用起';
+COMMENT ON COLUMN device_shared_period.effective_to IS '取消公用止（空=当前仍为公用）';
+COMMENT ON COLUMN device_shared_period.shared_fee_mode IS '设为公用时计费方式快照';
+COMMENT ON COLUMN device_shared_period.shared_fee_time_unit IS '计时单位快照';
+COMMENT ON COLUMN device_shared_period.shared_fee_unit_price IS '单价快照';
+COMMENT ON COLUMN device_shared_period.source_mode IS '生成方式 register|cancel|backfill|ledger';
+COMMENT ON COLUMN device_shared_period.remark IS '备注';
+COMMENT ON COLUMN device_shared_period.created_at IS '创建时间';
+COMMENT ON COLUMN device_shared_period.updated_at IS '更新时间';
+COMMENT ON COLUMN device_shared_period.created_by IS '创建人';
+COMMENT ON COLUMN device_shared_period.updated_by IS '更新人';
+COMMENT ON COLUMN device_shared_period.created_by_name IS '创建人姓名快照';
+COMMENT ON COLUMN device_shared_period.updated_by_name IS '更新人姓名快照';
+COMMENT ON COLUMN device_shared_period.is_deleted IS '软删标志';
+COMMENT ON COLUMN device_shared_period.deleted_at IS '删除时间';
+COMMENT ON COLUMN device_shared_period.deleted_by IS '删除人';
+COMMENT ON COLUMN device_shared_period.deleted_by_name IS '删除人姓名快照';
+COMMENT ON COLUMN device_shared_period.create_channel IS '制单途径 web/app/mp';
+COMMENT ON COLUMN device_shared_period.update_channel IS '修改途径 web/app/mp';
+COMMENT ON COLUMN device_shared_period.delete_channel IS '删除途径 web/app/mp';
+CREATE INDEX IF NOT EXISTS idx_device_shared_period_device ON device_shared_period(device_id) WHERE is_deleted = 0;
+
+
+-- PUR-CHAIN-01 / AST-LC-01：采购业务链 / 尝试 / 设备生命周期关联
+CREATE TABLE purchase_biz_chain (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    chain_no VARCHAR(40) NOT NULL,
+    title VARCHAR(200),
+    plan_id UUID,
+    dept_id UUID,
+    status VARCHAR(20) NOT NULL DEFAULT 'open',
+    origin_chain_id UUID,
+    remark TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_by UUID,
+    created_by_name VARCHAR(100),
+    updated_by_name VARCHAR(100),
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    deleted_by UUID,
+    deleted_by_name VARCHAR(100),
+    create_channel VARCHAR(20),
+    update_channel VARCHAR(20),
+    delete_channel VARCHAR(20)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_purchase_biz_chain_no ON purchase_biz_chain(chain_no) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_purchase_biz_chain_plan ON purchase_biz_chain(plan_id) WHERE is_deleted = 0;
+COMMENT ON TABLE purchase_biz_chain IS '采购业务链（PUR-CHAIN-01）';
+COMMENT ON COLUMN purchase_biz_chain.chain_no IS '业务链编号（对齐 business_chain_no）';
+COMMENT ON COLUMN purchase_biz_chain.title IS '链标题';
+COMMENT ON COLUMN purchase_biz_chain.plan_id IS '来源采购计划';
+COMMENT ON COLUMN purchase_biz_chain.dept_id IS '科室';
+COMMENT ON COLUMN purchase_biz_chain.status IS 'open/closed/cancelled';
+COMMENT ON COLUMN purchase_biz_chain.origin_chain_id IS '重新组包时指向原链';
+
+CREATE TABLE purchase_biz_attempt (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    chain_id UUID NOT NULL,
+    parent_attempt_id UUID,
+    attempt_no INT NOT NULL,
+    fork_reason VARCHAR(40),
+    status VARCHAR(20) NOT NULL DEFAULT 'open',
+    result VARCHAR(30) NOT NULL DEFAULT 'in_progress',
+    remark TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_by UUID,
+    created_by_name VARCHAR(100),
+    updated_by_name VARCHAR(100),
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    deleted_by UUID,
+    deleted_by_name VARCHAR(100),
+    create_channel VARCHAR(20),
+    update_channel VARCHAR(20),
+    delete_channel VARCHAR(20)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_purchase_biz_attempt_no ON purchase_biz_attempt(chain_id, attempt_no) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_purchase_biz_attempt_chain ON purchase_biz_attempt(chain_id) WHERE is_deleted = 0;
+COMMENT ON TABLE purchase_biz_attempt IS '采购业务链尝试（流标再招等同链新 Attempt）';
+COMMENT ON COLUMN purchase_biz_attempt.chain_id IS '所属业务链';
+COMMENT ON COLUMN purchase_biz_attempt.parent_attempt_id IS '父尝试';
+COMMENT ON COLUMN purchase_biz_attempt.attempt_no IS '尝试序号（从 1 起）';
+COMMENT ON COLUMN purchase_biz_attempt.fork_reason IS 'initial/rebidding/rejected_retry/repack';
+COMMENT ON COLUMN purchase_biz_attempt.status IS 'open/closed';
+COMMENT ON COLUMN purchase_biz_attempt.result IS 'in_progress/passed/rejected/failed_bid/cancelled/repacked';
+
+CREATE TABLE device_lifecycle_link (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    device_id UUID NOT NULL REFERENCES medical_device(id),
+    device_code VARCHAR(50),
+    device_name VARCHAR(200),
+    chain_id UUID NOT NULL,
+    attempt_id UUID,
+    link_type VARCHAR(20) NOT NULL,
+    linked_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    remark TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_by UUID,
+    created_by_name VARCHAR(100),
+    updated_by_name VARCHAR(100),
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    deleted_by UUID,
+    deleted_by_name VARCHAR(100),
+    create_channel VARCHAR(20),
+    update_channel VARCHAR(20),
+    delete_channel VARCHAR(20)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_device_lifecycle_link_dev_chain ON device_lifecycle_link(device_id, chain_id) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_device_lifecycle_link_device ON device_lifecycle_link(device_id) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_device_lifecycle_link_chain ON device_lifecycle_link(chain_id) WHERE is_deleted = 0;
+COMMENT ON TABLE device_lifecycle_link IS '设备与采购业务链关联（formal/backfill，AST-LC-01）';
+COMMENT ON COLUMN device_lifecycle_link.link_type IS 'formal=入库自动 / backfill=事后补关联';
+COMMENT ON COLUMN device_lifecycle_link.attempt_id IS '可选：关联到具体 Attempt';
+
+
+-- SHR-LOCK-01：智能锁对主数据 + 设备绑锁区间（软件壳；硬件选配）
+CREATE TABLE device_lock_pair (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    lock_pair_no VARCHAR(40) NOT NULL,
+    host_code VARCHAR(80) NOT NULL,
+    tag_code VARCHAR(80),
+    lock_name VARCHAR(200),
+    location_detail VARCHAR(500),
+    device_id UUID REFERENCES medical_device(id),
+    device_code VARCHAR(50),
+    device_name VARCHAR(200),
+    lock_status VARCHAR(20) NOT NULL DEFAULT 'closed',
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    vendor_code VARCHAR(40),
+    hardware_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+    remark TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_by UUID,
+    created_by_name VARCHAR(100),
+    updated_by_name VARCHAR(100),
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    deleted_by UUID,
+    deleted_by_name VARCHAR(100),
+    create_channel VARCHAR(20),
+    update_channel VARCHAR(20),
+    delete_channel VARCHAR(20)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_device_lock_pair_no ON device_lock_pair(lock_pair_no) WHERE is_deleted = 0;
+CREATE UNIQUE INDEX IF NOT EXISTS uk_device_lock_host_code ON device_lock_pair(host_code) WHERE is_deleted = 0;
+CREATE UNIQUE INDEX IF NOT EXISTS uk_device_lock_device_open ON device_lock_pair(device_id) WHERE is_deleted = 0 AND device_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_device_lock_pair_device ON device_lock_pair(device_id) WHERE is_deleted = 0;
+COMMENT ON TABLE device_lock_pair IS '设备智能锁对（SHR-LOCK-01；子母端一对一）';
+COMMENT ON COLUMN device_lock_pair.lock_pair_no IS '锁对编号';
+COMMENT ON COLUMN device_lock_pair.host_code IS '母端业务码（开锁/归还必扫）';
+COMMENT ON COLUMN device_lock_pair.tag_code IS '子端运维码（可选）';
+COMMENT ON COLUMN device_lock_pair.lock_name IS '锁对名称';
+COMMENT ON COLUMN device_lock_pair.location_detail IS '存放点/挂座位置';
+COMMENT ON COLUMN device_lock_pair.device_id IS '当前绑定设备';
+COMMENT ON COLUMN device_lock_pair.lock_status IS 'closed/open/offline/unknown（软件态；硬件回写可覆盖）';
+COMMENT ON COLUMN device_lock_pair.hardware_enabled IS '是否启用真实硬件（选配；否=仅主数据+Mock）';
+COMMENT ON COLUMN device_lock_pair.vendor_code IS '厂商适配码预留';
+
+CREATE TABLE device_lock_bind_period (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    lock_pair_id UUID NOT NULL,
+    lock_pair_no VARCHAR(40),
+    host_code VARCHAR(80),
+    device_id UUID NOT NULL REFERENCES medical_device(id),
+    device_code VARCHAR(50),
+    device_name VARCHAR(200),
+    effective_from TIMESTAMPTZ NOT NULL,
+    effective_to TIMESTAMPTZ,
+    source_mode VARCHAR(40),
+    remark TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_by UUID,
+    created_by_name VARCHAR(100),
+    updated_by_name VARCHAR(100),
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    deleted_by UUID,
+    deleted_by_name VARCHAR(100),
+    create_channel VARCHAR(20),
+    update_channel VARCHAR(20),
+    delete_channel VARCHAR(20)
+);
+CREATE INDEX IF NOT EXISTS idx_device_lock_bind_lock ON device_lock_bind_period(lock_pair_id) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_device_lock_bind_device ON device_lock_bind_period(device_id) WHERE is_deleted = 0;
+CREATE UNIQUE INDEX IF NOT EXISTS uk_device_lock_bind_open_lock ON device_lock_bind_period(lock_pair_id) WHERE is_deleted = 0 AND effective_to IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uk_device_lock_bind_open_device ON device_lock_bind_period(device_id) WHERE is_deleted = 0 AND effective_to IS NULL;
+COMMENT ON TABLE device_lock_bind_period IS '锁-设备绑定区间（锁侧与台账侧同源，SHR-LOCK-01）';
+COMMENT ON COLUMN device_lock_bind_period.effective_from IS '绑锁起';
+COMMENT ON COLUMN device_lock_bind_period.effective_to IS '解绑止（空=当前仍绑定）';
+COMMENT ON COLUMN device_lock_bind_period.source_mode IS 'bind/unbind/ledger/backfill';
+
+
+
+-- AST-FIN-SYNC-01：财务台账同步入（软件壳；真接口待院方）
+CREATE TABLE finance_asset_sync_batch (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    batch_no VARCHAR(40) NOT NULL,
+    source_system VARCHAR(40) NOT NULL DEFAULT 'mock',
+    sync_mode VARCHAR(20) NOT NULL DEFAULT 'pull',
+    status VARCHAR(20) NOT NULL DEFAULT 'draft',
+    conflict_policy VARCHAR(40) NOT NULL DEFAULT 'skip_existing',
+    total_count INT NOT NULL DEFAULT 0,
+    created_count INT NOT NULL DEFAULT 0,
+    skipped_count INT NOT NULL DEFAULT 0,
+    conflict_count INT NOT NULL DEFAULT 0,
+    started_at TIMESTAMPTZ,
+    finished_at TIMESTAMPTZ,
+    remark TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_by UUID,
+    created_by_name VARCHAR(100),
+    updated_by_name VARCHAR(100),
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    deleted_by UUID,
+    deleted_by_name VARCHAR(100),
+    create_channel VARCHAR(20),
+    update_channel VARCHAR(20),
+    delete_channel VARCHAR(20)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_finance_asset_sync_batch_no ON finance_asset_sync_batch(batch_no) WHERE is_deleted = 0;
+COMMENT ON TABLE finance_asset_sync_batch IS '财务台账同步批次（AST-FIN-SYNC-01）';
+COMMENT ON COLUMN finance_asset_sync_batch.conflict_policy IS 'skip_existing=已有编码跳过（一期默认）；overwrite/manual 待院方确认';
+COMMENT ON COLUMN finance_asset_sync_batch.source_system IS 'mock/finance/kd/...';
+
+CREATE TABLE finance_asset_sync_item (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    batch_id UUID NOT NULL,
+    batch_no VARCHAR(40),
+    external_ref VARCHAR(100),
+    device_code VARCHAR(50),
+    device_name VARCHAR(200),
+    brand VARCHAR(100),
+    model VARCHAR(100),
+    serial_number VARCHAR(100),
+    match_device_id UUID,
+    action VARCHAR(20) NOT NULL DEFAULT 'pending',
+    conflict_reason VARCHAR(200),
+    payload_json TEXT,
+    status VARCHAR(20) NOT NULL DEFAULT 'pending',
+    remark TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_by UUID,
+    created_by_name VARCHAR(100),
+    updated_by_name VARCHAR(100),
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    deleted_by UUID,
+    deleted_by_name VARCHAR(100),
+    create_channel VARCHAR(20),
+    update_channel VARCHAR(20),
+    delete_channel VARCHAR(20)
+);
+CREATE INDEX IF NOT EXISTS idx_finance_asset_sync_item_batch ON finance_asset_sync_item(batch_id) WHERE is_deleted = 0;
+COMMENT ON TABLE finance_asset_sync_item IS '财务台账同步明细（AST-FIN-SYNC-01）';
+COMMENT ON COLUMN finance_asset_sync_item.action IS 'create/skip/update/conflict/pending';
+
+-- SHR-UNMANNED-01：开锁/归还扫母端会话（审计；防重放）
+CREATE TABLE device_lock_session (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    lock_pair_id UUID NOT NULL,
+    lock_pair_no VARCHAR(40),
+    host_code VARCHAR(80) NOT NULL,
+    device_id UUID,
+    device_code VARCHAR(50),
+    device_name VARCHAR(200),
+    loan_id UUID,
+    loan_no VARCHAR(40),
+    session_type VARCHAR(20) NOT NULL,
+    operator_id UUID,
+    operator_name VARCHAR(100),
+    result_status VARCHAR(20) NOT NULL DEFAULT 'success',
+    result_message VARCHAR(500),
+    occurred_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    client VARCHAR(20),
+    remark TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_by UUID,
+    created_by_name VARCHAR(100),
+    updated_by_name VARCHAR(100),
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    deleted_by UUID,
+    deleted_by_name VARCHAR(100),
+    create_channel VARCHAR(20),
+    update_channel VARCHAR(20),
+    delete_channel VARCHAR(20)
+);
+CREATE INDEX IF NOT EXISTS idx_device_lock_session_lock ON device_lock_session(lock_pair_id) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_device_lock_session_device ON device_lock_session(device_id) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_device_lock_session_loan ON device_lock_session(loan_id) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_device_lock_session_host_time ON device_lock_session(host_code, occurred_at DESC) WHERE is_deleted = 0;
+COMMENT ON TABLE device_lock_session IS '锁开/关扫母端会话（SHR-UNMANNED-01）';
+COMMENT ON COLUMN device_lock_session.session_type IS 'unlock=开锁借出 / return=合扣归还';
+COMMENT ON COLUMN device_lock_session.result_status IS 'success/rejected';
+COMMENT ON COLUMN device_lock_session.operator_id IS '扫码操作人（借出人或归还人）';
+
+-- SHR-UNMANNED-01 二期：授权名单（开关开启后可免借出审批直接开锁）
+CREATE TABLE shared_unmanned_auth (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    user_id UUID NOT NULL,
+    user_name VARCHAR(100),
+    device_id UUID,
+    device_code VARCHAR(50),
+    device_name VARCHAR(200),
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    remark TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_by UUID,
+    created_by_name VARCHAR(100),
+    updated_by_name VARCHAR(100),
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    deleted_by UUID,
+    deleted_by_name VARCHAR(100),
+    create_channel VARCHAR(20),
+    update_channel VARCHAR(20),
+    delete_channel VARCHAR(20)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_shared_unmanned_auth_user_device
+    ON shared_unmanned_auth(user_id, COALESCE(device_id, '00000000-0000-0000-0000-000000000000'::uuid))
+    WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_shared_unmanned_auth_user ON shared_unmanned_auth(user_id) WHERE is_deleted = 0;
+COMMENT ON TABLE shared_unmanned_auth IS '无人值守免审授权名单（SHR-UNMANNED 二期）';
+COMMENT ON COLUMN shared_unmanned_auth.device_id IS '空=该用户对所有绑锁公用设备可免审开锁；非空=仅该设备';
+
+-- PUR-FRONT-01：招标前阶段单据（调研/工程师审核/论证/提报/上会）
+CREATE TABLE purchase_front_stage (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    stage_no VARCHAR(40) NOT NULL,
+    stage VARCHAR(40) NOT NULL,
+    chain_id UUID,
+    chain_no VARCHAR(40),
+    plan_id UUID,
+    plan_code VARCHAR(40),
+    title VARCHAR(200),
+    summary TEXT,
+    result VARCHAR(20) NOT NULL DEFAULT 'draft',
+    occurred_at TIMESTAMPTZ,
+    attachment_url VARCHAR(500),
+    attachment_name VARCHAR(200),
+    dept_id UUID,
+    dept_name VARCHAR(100),
+    applicant_id UUID,
+    applicant_name VARCHAR(100),
+    remark TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_by UUID,
+    created_by_name VARCHAR(100),
+    updated_by_name VARCHAR(100),
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    deleted_by UUID,
+    deleted_by_name VARCHAR(100),
+    create_channel VARCHAR(20),
+    update_channel VARCHAR(20),
+    delete_channel VARCHAR(20)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_purchase_front_stage_no ON purchase_front_stage(stage_no) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_purchase_front_stage_chain ON purchase_front_stage(chain_id) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_purchase_front_stage_plan ON purchase_front_stage(plan_id) WHERE is_deleted = 0;
+COMMENT ON TABLE purchase_front_stage IS '采购招标前阶段单据（PUR-FRONT-01）';
+COMMENT ON COLUMN purchase_front_stage.stage IS 'demand_research/engineer_review/argumentation/demand_submit/meeting';
+COMMENT ON COLUMN purchase_front_stage.result IS 'draft/in_progress/passed/rejected/cancelled/completed';
+
 -- AST-GAP-REVIEW-01 / O-02：设备证照
 CREATE TABLE device_license (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
@@ -3111,7 +3532,7 @@ COMMENT ON COLUMN device_training_auth.cert_name IS '证书名称';
 COMMENT ON COLUMN device_training_auth.cert_no IS '证书编号';
 COMMENT ON COLUMN device_training_auth.trained_at IS '培训/取证日期';
 COMMENT ON COLUMN device_training_auth.expiry_date IS '授权有效期至';
-COMMENT ON COLUMN device_training_auth.auth_scope IS '授权范围 operate|maintain';
+COMMENT ON COLUMN device_training_auth.auth_scope IS '授权范围 operate|maintain|operate_maintain';
 COMMENT ON COLUMN device_training_auth.remark IS '备注';
 COMMENT ON COLUMN device_training_auth.created_at IS '创建时间';
 COMMENT ON COLUMN device_training_auth.updated_at IS '更新时间';
@@ -3238,6 +3659,9 @@ CREATE TABLE external_asset_disposition (
     sync_message TEXT,
     payload JSONB,
     remark TEXT,
+    create_channel VARCHAR(20),
+    update_channel VARCHAR(20),
+    delete_channel VARCHAR(20),
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     created_by UUID,
@@ -3254,6 +3678,9 @@ COMMENT ON COLUMN external_asset_disposition.source_system IS '来源系统：ma
 COMMENT ON COLUMN external_asset_disposition.external_ref IS '外部单号/凭证号';
 COMMENT ON COLUMN external_asset_disposition.sync_status IS '同步状态 pending/synced/failed/ignored';
 COMMENT ON COLUMN external_asset_disposition.payload IS '原始报文或扩展字段';
+COMMENT ON COLUMN external_asset_disposition.create_channel IS '登记途径 web/app/mp（MOB-CHANNEL）';
+COMMENT ON COLUMN external_asset_disposition.update_channel IS '修改途径 web/app/mp';
+COMMENT ON COLUMN external_asset_disposition.delete_channel IS '删除途径 web/app/mp';
 
 -- 8.1 维保合同表
 CREATE TABLE maintenance_contract (
@@ -4172,6 +4599,7 @@ CREATE TABLE sys_notification (
     priority VARCHAR(20) DEFAULT 'normal',
     is_read BOOLEAN DEFAULT FALSE,
     read_at TIMESTAMP WITH TIME ZONE,
+    read_channel VARCHAR(20),
     related_entity_type VARCHAR(50),
     related_entity_id UUID,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
@@ -4187,6 +4615,7 @@ COMMENT ON COLUMN sys_notification.target_depts IS '通知目标科室列表';
 COMMENT ON COLUMN sys_notification.priority IS '优先级';
 COMMENT ON COLUMN sys_notification.is_read IS '是否已读';
 COMMENT ON COLUMN sys_notification.read_at IS '已读时间';
+COMMENT ON COLUMN sys_notification.read_channel IS '已读途径 web/app/mp';
 COMMENT ON COLUMN sys_notification.related_entity_type IS '关联业务类型';
 COMMENT ON COLUMN sys_notification.related_entity_id IS '关联业务主键';
 COMMENT ON COLUMN sys_notification.created_at IS '创建时间';

@@ -1,0 +1,572 @@
+package com.meis.saas.asset.service;
+
+import com.meis.saas.common.audit.EntityChangeLogService;
+import com.meis.saas.common.exception.BizException;
+import com.meis.saas.common.persistence.SoftDeleteSupport;
+import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+
+import java.util.*;
+import java.util.stream.Collectors;
+
+/**
+ * AST-LC-01：设备生命周期只读投影 + formal/backfill 关联。
+ */
+@Service
+@RequiredArgsConstructor
+public class DeviceLifecycleService {
+    private static final String LINK = "device_lifecycle_link";
+    private static final String CHAIN = "purchase_biz_chain";
+    private static final String ATTEMPT = "purchase_biz_attempt";
+
+    private static final Map<String, String> STAGE_LABEL = Map.ofEntries(
+            Map.entry("apply", "申请"),
+            Map.entry("apply_approve", "批复"),
+            Map.entry("meeting", "上会"),
+            Map.entry("demand_research", "需求调研"),
+            Map.entry("engineer_review", "工程师审核"),
+            Map.entry("argumentation", "论证"),
+            Map.entry("demand_submit", "需求提报"),
+            Map.entry("bidding", "招标"),
+            Map.entry("contract", "合同"),
+            Map.entry("acceptance", "验收"),
+            Map.entry("entry", "入库"),
+            Map.entry("issue", "出库"),
+            Map.entry("in_use", "使用期事件"),
+            Map.entry("scrap", "报废"),
+            Map.entry("link", "关联采购链")
+    );
+    private static final Map<String, String> RESULT_LABEL = Map.ofEntries(
+            Map.entry("in_progress", "进行中"),
+            Map.entry("passed", "通过"),
+            Map.entry("rejected", "未通过"),
+            Map.entry("failed_bid", "流标"),
+            Map.entry("cancelled", "已取消"),
+            Map.entry("completed", "已完成"),
+            Map.entry("repacked", "已重新组包")
+    );
+
+    private final JdbcTemplate jdbc;
+    private final EntityChangeLogService changeLog;
+
+    public Map<String, Object> lifecycle(UUID deviceId) {
+        Map<String, Object> device = requireDevice(deviceId);
+        List<Map<String, Object>> links = listLinks(deviceId);
+        ensureAutoDiscover(device, links);
+
+        List<Map<String, Object>> nodes = new ArrayList<>();
+        Set<UUID> chainIds = new LinkedHashSet<>();
+        Map<UUID, String> linkTypeByChain = new HashMap<>();
+        for (Map<String, Object> link : links) {
+            UUID chainId = UUID.fromString(link.get("chain_id").toString());
+            chainIds.add(chainId);
+            linkTypeByChain.put(chainId, String.valueOf(link.get("link_type")));
+            nodes.add(node(
+                    "link",
+                    String.valueOf(link.get("link_type")),
+                    "关联采购链 " + nz(link.get("chain_no"), ""),
+                    null,
+                    LINK,
+                    link.get("id"),
+                    link.get("linked_at"),
+                    link.get("attempt_no"),
+                    String.valueOf(link.get("link_type")),
+                    link.get("chain_no") == null ? null : String.valueOf(link.get("chain_no"))
+            ));
+        }
+        for (UUID chainId : chainIds) {
+            nodes.addAll(projectPurchaseNodes(chainId, linkTypeByChain.get(chainId)));
+        }
+        nodes.addAll(projectUsageNodes(deviceId));
+        nodes.sort(Comparator.comparing(n -> String.valueOf(n.getOrDefault("occurred_at", "")),
+                Comparator.nullsLast(String::compareTo)));
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("device_id", deviceId);
+        out.put("device_code", device.get("device_code"));
+        out.put("device_name", device.get("device_name"));
+        out.put("links", links);
+        out.put("nodes", nodes);
+        return out;
+    }
+
+    public List<Map<String, Object>> listLinks(UUID deviceId) {
+        return jdbc.queryForList("""
+                SELECT l.*, c.chain_no, c.title AS chain_title, a.attempt_no
+                FROM device_lifecycle_link l
+                LEFT JOIN purchase_biz_chain c ON c.id = l.chain_id
+                LEFT JOIN purchase_biz_attempt a ON a.id = l.attempt_id
+                WHERE l.device_id = ?::uuid
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, LINK, "l") + """
+                ORDER BY l.linked_at DESC NULLS LAST, l.created_at DESC NULLS LAST
+                """, deviceId);
+    }
+
+    public Map<String, Object> linkBackfill(UUID deviceId, UUID chainId, UUID attemptId, String remark, String client) {
+        Map<String, Object> device = requireDevice(deviceId);
+        requireChain(chainId);
+        if (attemptId == null) {
+            attemptId = findOpenAttemptId(chainId);
+        }
+        var exists = jdbc.queryForList("""
+                SELECT id FROM device_lifecycle_link
+                WHERE device_id = ?::uuid AND chain_id = ?::uuid
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, LINK, null) + " LIMIT 1",
+                deviceId, chainId);
+        if (!exists.isEmpty()) {
+            throw new BizException(400, "该设备已关联此业务链");
+        }
+        return insertLink(device, chainId, attemptId, "backfill", remark, client);
+    }
+
+    public Map<String, Object> linkFormal(UUID deviceId, String chainNo, String client) {
+        if (chainNo == null || chainNo.isBlank()) return null;
+        Map<String, Object> device = requireDevice(deviceId);
+        Map<String, Object> chain = ensureChainRow(chainNo.trim(), device, client);
+        UUID chainId = UUID.fromString(chain.get("id").toString());
+        var exists = jdbc.queryForList("""
+                SELECT id FROM device_lifecycle_link
+                WHERE device_id = ?::uuid AND chain_id = ?::uuid
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, LINK, null) + " LIMIT 1",
+                deviceId, chainId);
+        if (!exists.isEmpty()) {
+            return loadLink(UUID.fromString(exists.get(0).get("id").toString()));
+        }
+        UUID attemptId = findOpenAttemptId(chainId);
+        return insertLink(device, chainId, attemptId, "formal", null, client);
+    }
+
+    public void unlinkBackfill(UUID deviceId, UUID linkId, String client) {
+        var rows = jdbc.queryForList("""
+                SELECT * FROM device_lifecycle_link WHERE id = ?::uuid AND device_id = ?::uuid
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, LINK, null), linkId, deviceId);
+        if (rows.isEmpty()) throw new BizException(404, "关联不存在");
+        if (!"backfill".equals(String.valueOf(rows.get(0).get("link_type")))) {
+            throw new BizException(400, "入库正式关联不可解除");
+        }
+        Map<String, Object> before = changeLog.loadRow(LINK, linkId);
+        SoftDeleteSupport.softDelete(jdbc, LINK, linkId.toString(), client);
+        changeLog.recordDelete(LINK, linkId, before, client);
+    }
+
+    private Map<String, Object> insertLink(Map<String, Object> device, UUID chainId, UUID attemptId,
+                                           String linkType, String remark, String client) {
+        UUID id = UUID.randomUUID();
+        Map<String, Object> row = new LinkedHashMap<>();
+        SoftDeleteSupport.applyInsertAudit(jdbc, LINK, row);
+        jdbc.update("""
+                INSERT INTO device_lifecycle_link (
+                  id, device_id, device_code, device_name, chain_id, attempt_id,
+                  link_type, linked_at, remark, created_by, created_by_name, is_deleted, create_channel
+                ) VALUES (
+                  ?::uuid, ?::uuid, ?, ?, ?::uuid, ?::uuid,
+                  ?, NOW(), ?, ?::uuid, ?, 0, ?
+                )
+                """,
+                id, device.get("id"), device.get("device_code"), device.get("device_name"),
+                chainId, attemptId, linkType, remark,
+                row.get("created_by"), row.get("created_by_name"),
+                client == null ? "web" : client);
+        Map<String, Object> after = loadLink(id);
+        changeLog.recordCreate(LINK, id, after, client);
+        return after;
+    }
+
+    private void ensureAutoDiscover(Map<String, Object> device, List<Map<String, Object>> links) {
+        Set<String> linkedNos = links.stream()
+                .map(l -> l.get("chain_no") == null ? null : l.get("chain_no").toString())
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Object contractId = device.get("contract_id");
+        if (contractId == null) return;
+        var pcs = jdbc.queryForList("""
+                SELECT business_chain_no FROM purchase_contract WHERE id = ?::uuid
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_contract", null), contractId);
+        if (pcs.isEmpty()) return;
+        Object no = pcs.get(0).get("business_chain_no");
+        if (no == null || no.toString().isBlank() || linkedNos.contains(no.toString())) return;
+        // 只读投影：自动 formal 落库，避免查看时缺口
+        linkFormal(UUID.fromString(device.get("id").toString()), no.toString(), "web");
+        links.clear();
+        links.addAll(listLinks(UUID.fromString(device.get("id").toString())));
+    }
+
+    private List<Map<String, Object>> projectPurchaseNodes(UUID chainId, String linkType) {
+        List<Map<String, Object>> nodes = new ArrayList<>();
+        var chains = jdbc.queryForList("""
+                SELECT * FROM purchase_biz_chain WHERE id = ?::uuid
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, CHAIN, null), chainId);
+        if (chains.isEmpty()) return nodes;
+        Map<String, Object> chain = chains.get(0);
+        String chainNo = String.valueOf(chain.get("chain_no"));
+        var attempts = jdbc.queryForList("""
+                SELECT * FROM purchase_biz_attempt WHERE chain_id = ?::uuid
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, ATTEMPT, null) + " ORDER BY attempt_no", chainId);
+
+        Object planId = chain.get("plan_id");
+        if (planId != null) {
+            var plans = jdbc.queryForList("""
+                    SELECT id, plan_code, approval_status, created_at, approved_at
+                    FROM purchase_plan WHERE id = ?::uuid
+                    """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", null), planId);
+            if (!plans.isEmpty()) {
+                Map<String, Object> p = plans.get(0);
+                nodes.add(node("apply", mapApproval(p.get("approval_status")),
+                        "采购计划 " + nz(p.get("plan_code"), ""),
+                        p.get("plan_code"), "purchase_plan", p.get("id"),
+                        firstNonNull(p.get("created_at"), p.get("approved_at")),
+                        null, linkType, chainNo));
+                if (p.get("approved_at") != null || "approved".equals(String.valueOf(p.get("approval_status")))) {
+                    nodes.add(node("apply_approve", "passed",
+                            "计划批复 " + nz(p.get("plan_code"), ""),
+                            p.get("plan_code"), "purchase_plan", p.get("id"),
+                            firstNonNull(p.get("approved_at"), p.get("created_at")),
+                            null, linkType, chainNo));
+                }
+                // PUR-FRONT-01：招标前阶段
+                var fronts = jdbc.queryForList("""
+                        SELECT id, stage_no, stage, title, result, occurred_at, created_at
+                        FROM purchase_front_stage
+                        WHERE chain_id = ?::uuid OR plan_id = ?::uuid
+                        """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_front_stage", null) + """
+                        ORDER BY COALESCE(occurred_at, created_at)
+                        """, chainId, planId);
+                for (Map<String, Object> f : fronts) {
+                    String st = String.valueOf(f.get("stage"));
+                    nodes.add(node(st, mapFrontResult(f.get("result")),
+                            nz(f.get("title"), STAGE_LABEL.getOrDefault(st, st)) + " " + nz(f.get("stage_no"), ""),
+                            f.get("stage_no"), "purchase_front_stage", f.get("id"),
+                            firstNonNull(f.get("occurred_at"), f.get("created_at")),
+                            null, linkType, chainNo));
+                }
+                var items = jdbc.queryForList("""
+                        SELECT id, order_no, bidding_no, bidding_review_result, bidding_review_comment,
+                               bidding_reviewed_at, created_at
+                        FROM purchase_plan_item WHERE plan_id = ?::uuid
+                          AND bidding_reviewed_at IS NOT NULL
+                        """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan_item", null) + """
+                        ORDER BY bidding_reviewed_at
+                        """, planId);
+                for (Map<String, Object> it : items) {
+                    String result = String.valueOf(it.get("bidding_review_result"));
+                    Integer attemptNo = resolveAttemptNo(attempts, it.get("bidding_reviewed_at"));
+                    nodes.add(node("bidding", result,
+                            "招标 " + nz(it.get("bidding_no"), it.get("order_no")),
+                            it.get("bidding_no"), "purchase_plan_item", it.get("id"),
+                            it.get("bidding_reviewed_at"), attemptNo, linkType, chainNo));
+                }
+            }
+        }
+
+        var contracts = jdbc.queryForList("""
+                SELECT id, contract_code, approval_status, status, created_at, sign_date
+                FROM purchase_contract WHERE business_chain_no = ?
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_contract", null) + """
+                ORDER BY created_at
+                """, chainNo);
+        for (Map<String, Object> c : contracts) {
+            nodes.add(node("contract", mapApproval(c.get("approval_status")),
+                    "合同 " + nz(c.get("contract_code"), ""),
+                    c.get("contract_code"), "purchase_contract", c.get("id"),
+                    firstNonNull(c.get("sign_date"), c.get("created_at")),
+                    null, linkType, chainNo));
+            var accs = jdbc.queryForList("""
+                    SELECT id, acceptance_no, acceptance_status, approval_status, created_at
+                    FROM purchase_acceptance WHERE contract_id = ?::uuid
+                    """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_acceptance", null), c.get("id"));
+            for (Map<String, Object> a : accs) {
+                nodes.add(node("acceptance", mapApproval(a.get("approval_status")),
+                        "验收 " + nz(a.get("acceptance_no"), ""),
+                        a.get("acceptance_no"), "purchase_acceptance", a.get("id"),
+                        a.get("created_at"),
+                        null, linkType, chainNo));
+            }
+            var entries = jdbc.queryForList("""
+                    SELECT id, entry_no, status, created_at, entry_date
+                    FROM device_entry WHERE contract_id = ?::uuid
+                    """ + SoftDeleteSupport.notDeletedClause(jdbc, "device_entry", null), c.get("id"));
+            for (Map<String, Object> e : entries) {
+                String result = "completed".equals(String.valueOf(e.get("status"))) ? "completed" : "in_progress";
+                nodes.add(node("entry", result,
+                        "入库 " + nz(e.get("entry_no"), ""),
+                        e.get("entry_no"), "device_entry", e.get("id"),
+                        firstNonNull(e.get("entry_date"), e.get("created_at")),
+                        null, linkType, chainNo));
+            }
+        }
+
+        for (Map<String, Object> a : attempts) {
+            if ("open".equals(String.valueOf(a.get("status"))) && "in_progress".equals(String.valueOf(a.get("result")))) {
+                continue;
+            }
+            if (a.get("updated_at") == null && a.get("created_at") == null) continue;
+            // Attempt 关闭事件已由招标结果表达时可不重复；仍保留 fork 标记行
+            if (a.get("parent_attempt_id") != null) {
+                nodes.add(node("bidding", String.valueOf(a.get("result")),
+                        "第 " + a.get("attempt_no") + " 次尝试（" + nz(a.get("fork_reason"), "rebidding") + "）",
+                        chainNo, ATTEMPT, a.get("id"),
+                        firstNonNull(a.get("created_at"), a.get("updated_at")),
+                        a.get("attempt_no"), linkType, chainNo));
+            }
+        }
+        return nodes;
+    }
+
+    private List<Map<String, Object>> projectUsageNodes(UUID deviceId) {
+        List<Map<String, Object>> nodes = new ArrayList<>();
+        var outs = jdbc.queryForList("""
+                SELECT o.id, o.outbound_no, o.approval_status, o.created_at, o.outbound_date
+                FROM device_outbound o
+                INNER JOIN device_outbound_item i ON i.outbound_id = o.id
+                WHERE i.device_id = ?::uuid
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "device_outbound", "o")
+                + SoftDeleteSupport.notDeletedClause(jdbc, "device_outbound_item", "i") + """
+                ORDER BY o.created_at
+                """, deviceId);
+        for (Map<String, Object> o : outs) {
+            nodes.add(node("issue", mapApproval(o.get("approval_status")),
+                    "出库 " + nz(o.get("outbound_no"), ""),
+                    o.get("outbound_no"), "device_outbound", o.get("id"),
+                    firstNonNull(o.get("outbound_date"), o.get("created_at")),
+                    null, null, null));
+        }
+        var wos = jdbc.queryForList("""
+                SELECT id, wo_no, status, report_time, created_at, fault_description
+                FROM repair_workorder WHERE device_id = ?::uuid
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "repair_workorder", null) + """
+                ORDER BY COALESCE(report_time, created_at)
+                """, deviceId);
+        for (Map<String, Object> w : wos) {
+            nodes.add(node("in_use", String.valueOf(w.get("status")),
+                    "维修 " + nz(w.get("wo_no"), ""),
+                    w.get("wo_no"), "repair_workorder", w.get("id"),
+                    firstNonNull(w.get("report_time"), w.get("created_at")),
+                    null, null, null));
+        }
+        var scraps = jdbc.queryForList("""
+                SELECT id, scrap_no, status, approval_status, created_at, scrap_date
+                FROM device_scrap WHERE device_id = ?::uuid
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "device_scrap", null) + """
+                ORDER BY created_at
+                """, deviceId);
+        for (Map<String, Object> s : scraps) {
+            nodes.add(node("scrap", mapApproval(s.get("approval_status")),
+                    "报废 " + nz(s.get("scrap_no"), ""),
+                    s.get("scrap_no"), "device_scrap", s.get("id"),
+                    firstNonNull(s.get("scrap_date"), s.get("created_at")),
+                    null, null, null));
+        }
+        // 使用期扩展：保养 / 巡检 / PM / 借调 / 盘点 / 不良事件（批量 IN，禁止行级 N+1）
+        appendExecNodes(nodes, deviceId, "maintenance_execution", "maintenance_execution_item", "保养");
+        appendExecNodes(nodes, deviceId, "inspection_execution", "inspection_execution_item", "巡检");
+        appendExecNodes(nodes, deviceId, "pm_execution", "pm_execution_item", "PM");
+        var loans = jdbc.queryForList("""
+                SELECT id, loan_no, status, created_at, loan_start
+                FROM shared_device_loan WHERE device_id = ?::uuid
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "shared_device_loan", null) + """
+                ORDER BY created_at
+                """, deviceId);
+        for (Map<String, Object> l : loans) {
+            nodes.add(node("in_use", String.valueOf(l.get("status")),
+                    "借调 " + nz(l.get("loan_no"), ""),
+                    l.get("loan_no"), "shared_device_loan", l.get("id"),
+                    firstNonNull(l.get("loan_start"), l.get("created_at")),
+                    null, null, null));
+        }
+        var inv = jdbc.queryForList("""
+                SELECT c.id, c.check_no, c.status, i.check_date, c.created_at
+                FROM inventory_check_item i
+                INNER JOIN inventory_check c ON c.id = i.check_id
+                WHERE i.device_id = ?::uuid
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "inventory_check_item", "i")
+                + SoftDeleteSupport.notDeletedClause(jdbc, "inventory_check", "c") + """
+                ORDER BY COALESCE(i.check_date, c.created_at)
+                """, deviceId);
+        for (Map<String, Object> r : inv) {
+            nodes.add(node("in_use", String.valueOf(r.get("status")),
+                    "盘点 " + nz(r.get("check_no"), ""),
+                    r.get("check_no"), "inventory_check", r.get("id"),
+                    firstNonNull(r.get("check_date"), r.get("created_at")),
+                    null, null, null));
+        }
+        var adverse = jdbc.queryForList("""
+                SELECT id, event_no, status, created_at, report_time
+                FROM adverse_event WHERE device_id = ?::uuid
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "adverse_event", null) + """
+                ORDER BY created_at
+                """, deviceId);
+        for (Map<String, Object> a : adverse) {
+            nodes.add(node("in_use", String.valueOf(a.get("status")),
+                    "不良事件 " + nz(a.get("event_no"), ""),
+                    a.get("event_no"), "adverse_event", a.get("id"),
+                    firstNonNull(a.get("report_time"), a.get("created_at")),
+                    null, null, null));
+        }
+        return nodes;
+    }
+
+    private void appendExecNodes(List<Map<String, Object>> nodes, UUID deviceId,
+                                 String headTable, String itemTable, String label) {
+        try {
+            var rows = jdbc.queryForList("""
+                    SELECT DISTINCT h.id, h.execution_no, h.status, h.created_at, h.started_at
+                    FROM %s h
+                    INNER JOIN %s i ON i.execution_id = h.id
+                    WHERE i.device_id = ?::uuid
+                    """.formatted(headTable, itemTable)
+                    + SoftDeleteSupport.notDeletedClause(jdbc, headTable, "h")
+                    + SoftDeleteSupport.notDeletedClause(jdbc, itemTable, "i") + """
+                    ORDER BY COALESCE(h.started_at, h.created_at)
+                    """, deviceId);
+            for (Map<String, Object> r : rows) {
+                nodes.add(node("in_use", String.valueOf(r.get("status")),
+                        label + " " + nz(r.get("execution_no"), ""),
+                        r.get("execution_no"), headTable, r.get("id"),
+                        firstNonNull(r.get("started_at"), r.get("created_at")),
+                        null, null, null));
+            }
+        } catch (Exception ignored) {
+            // 表结构差异时跳过，避免整段生命周期失败
+        }
+    }
+
+    private Map<String, Object> node(String stage, String result, String title, Object bizNo,
+                                     String refTable, Object refId, Object occurredAt,
+                                     Object attemptNo, String linkType, String chainNo) {
+        Map<String, Object> n = new LinkedHashMap<>();
+        n.put("stage", stage);
+        n.put("stageLabel", STAGE_LABEL.getOrDefault(stage, stage));
+        n.put("result", result);
+        n.put("resultLabel", RESULT_LABEL.getOrDefault(result, result == null ? "—" : String.valueOf(result)));
+        n.put("title", title);
+        n.put("bizNo", bizNo);
+        n.put("refTable", refTable);
+        n.put("refId", refId);
+        n.put("occurred_at", occurredAt);
+        n.put("attemptNo", attemptNo);
+        n.put("linkType", linkType);
+        n.put("chainNo", chainNo);
+        return n;
+    }
+
+    private Integer resolveAttemptNo(List<Map<String, Object>> attempts, Object occurredAt) {
+        if (attempts == null || attempts.isEmpty() || occurredAt == null) {
+            return attempts == null || attempts.isEmpty() ? null : ((Number) attempts.get(0).get("attempt_no")).intValue();
+        }
+        String ts = String.valueOf(occurredAt);
+        Integer hit = null;
+        for (Map<String, Object> a : attempts) {
+            Object created = a.get("created_at");
+            if (created != null && String.valueOf(created).compareTo(ts) <= 0) {
+                hit = ((Number) a.get("attempt_no")).intValue();
+            }
+        }
+        return hit != null ? hit : ((Number) attempts.get(0).get("attempt_no")).intValue();
+    }
+
+    private Map<String, Object> ensureChainRow(String chainNo, Map<String, Object> device, String client) {
+        var existing = jdbc.queryForList("""
+                SELECT * FROM purchase_biz_chain WHERE chain_no = ?
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, CHAIN, null) + " LIMIT 1", chainNo);
+        if (!existing.isEmpty()) {
+            ensureInitialAttempt(UUID.fromString(existing.get(0).get("id").toString()), client);
+            return existing.get(0);
+        }
+        UUID id = UUID.randomUUID();
+        Map<String, Object> row = new LinkedHashMap<>();
+        SoftDeleteSupport.applyInsertAudit(jdbc, CHAIN, row);
+        jdbc.update("""
+                INSERT INTO purchase_biz_chain (
+                  id, chain_no, title, status, created_by, created_by_name, is_deleted, create_channel
+                ) VALUES (?::uuid, ?, ?, 'open', ?::uuid, ?, 0, ?)
+                """,
+                id, chainNo, chainNo, row.get("created_by"), row.get("created_by_name"),
+                client == null ? "web" : client);
+        ensureInitialAttempt(id, client);
+        return jdbc.queryForList("SELECT * FROM purchase_biz_chain WHERE id = ?::uuid", id).get(0);
+    }
+
+    private void ensureInitialAttempt(UUID chainId, String client) {
+        var exists = jdbc.queryForList("""
+                SELECT 1 FROM purchase_biz_attempt WHERE chain_id = ?::uuid
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, ATTEMPT, null) + " LIMIT 1", chainId);
+        if (!exists.isEmpty()) return;
+        UUID id = UUID.randomUUID();
+        Map<String, Object> row = new LinkedHashMap<>();
+        SoftDeleteSupport.applyInsertAudit(jdbc, ATTEMPT, row);
+        jdbc.update("""
+                INSERT INTO purchase_biz_attempt (
+                  id, chain_id, attempt_no, fork_reason, status, result,
+                  created_by, created_by_name, is_deleted, create_channel
+                ) VALUES (?::uuid, ?::uuid, 1, 'initial', 'open', 'in_progress', ?::uuid, ?, 0, ?)
+                """,
+                id, chainId, row.get("created_by"), row.get("created_by_name"),
+                client == null ? "web" : client);
+    }
+
+    private UUID findOpenAttemptId(UUID chainId) {
+        var rows = jdbc.queryForList("""
+                SELECT id FROM purchase_biz_attempt
+                WHERE chain_id = ?::uuid AND status = 'open'
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, ATTEMPT, null) + """
+                ORDER BY attempt_no DESC LIMIT 1
+                """, chainId);
+        if (rows.isEmpty()) return null;
+        return UUID.fromString(rows.get(0).get("id").toString());
+    }
+
+    private Map<String, Object> requireDevice(UUID deviceId) {
+        var rows = jdbc.queryForList("""
+                SELECT id, device_code, device_name, contract_id FROM medical_device
+                WHERE id = ?::uuid
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "medical_device", null), deviceId);
+        if (rows.isEmpty()) throw new BizException(404, "设备不存在");
+        return rows.get(0);
+    }
+
+    private void requireChain(UUID chainId) {
+        var rows = jdbc.queryForList("""
+                SELECT 1 FROM purchase_biz_chain WHERE id = ?::uuid
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, CHAIN, null), chainId);
+        if (rows.isEmpty()) throw new BizException(404, "业务链不存在");
+    }
+
+    private Map<String, Object> loadLink(UUID id) {
+        var rows = jdbc.queryForList("""
+                SELECT l.*, c.chain_no, c.title AS chain_title, a.attempt_no
+                FROM device_lifecycle_link l
+                LEFT JOIN purchase_biz_chain c ON c.id = l.chain_id
+                LEFT JOIN purchase_biz_attempt a ON a.id = l.attempt_id
+                WHERE l.id = ?::uuid
+                """, id);
+        if (rows.isEmpty()) throw new BizException(404, "关联不存在");
+        return rows.get(0);
+    }
+
+    private static String mapFrontResult(Object result) {
+        if (result == null) return "in_progress";
+        String s = result.toString();
+        if ("passed".equals(s) || "completed".equals(s)) return s;
+        if ("rejected".equals(s) || "cancelled".equals(s)) return s;
+        if ("draft".equals(s) || "in_progress".equals(s)) return "in_progress";
+        return s;
+    }
+
+    private static String mapApproval(Object status) {
+        if (status == null) return "in_progress";
+        String s = status.toString();
+        if ("approved".equals(s) || "passed".equals(s) || "completed".equals(s)) return "passed";
+        if ("rejected".equals(s)) return "rejected";
+        if ("cancelled".equals(s)) return "cancelled";
+        return "in_progress";
+    }
+
+    private static Object firstNonNull(Object a, Object b) {
+        return a != null ? a : b;
+    }
+
+    private static String nz(Object v, Object fallback) {
+        if (v != null && !v.toString().isBlank()) return v.toString();
+        return fallback == null ? "" : fallback.toString();
+    }
+}

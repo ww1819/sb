@@ -310,6 +310,8 @@ class _DeviceLookupDetailPageState extends ConsumerState<_DeviceLookupDetailPage
   List<Map<String, dynamic>> udiHist = [];
   List<Map<String, dynamic>> ownerships = [];
   List<Map<String, dynamic>> locations = [];
+  List<Map<String, dynamic>> accessories = [];
+  List<Map<String, dynamic>> spareReplacements = [];
   List<Map<String, dynamic>> changes = [];
   var loading = true;
   String? error;
@@ -335,6 +337,8 @@ class _DeviceLookupDetailPageState extends ConsumerState<_DeviceLookupDetailPage
       final udi = await api.getData('/asset/device-udi-history/by-device/$id');
       final own = await api.getData('/asset/ownership-period/by-device/$id');
       final loc = await api.getData('/asset/ownership-period/location/by-device/$id');
+      final acc = await api.getData('/asset/device-accessory/by-device/$id');
+      final spare = await api.getData('/asset/device/$id/spare-replacements');
       final ch = await api.getData('/system/entity-change-log', query: {
         'entityType': 'medical_device',
         'entityId': id,
@@ -364,6 +368,12 @@ class _DeviceLookupDetailPageState extends ConsumerState<_DeviceLookupDetailPage
             : <Map<String, dynamic>>[];
         locations = loc is List
             ? loc.map((e) => Map<String, dynamic>.from(e as Map)).toList()
+            : <Map<String, dynamic>>[];
+        accessories = acc is List
+            ? acc.map((e) => Map<String, dynamic>.from(e as Map)).toList()
+            : <Map<String, dynamic>>[];
+        spareReplacements = spare is List
+            ? spare.map((e) => Map<String, dynamic>.from(e as Map)).toList()
             : <Map<String, dynamic>>[];
         if (ch is Map && ch['records'] is List) {
           changes = (ch['records'] as List)
@@ -432,8 +442,36 @@ class _DeviceLookupDetailPageState extends ConsumerState<_DeviceLookupDetailPage
                         _row('规格', _text(device!['specification'])),
                         _row('序列号', _text(device!['serial_number'])),
                         _row('使用科室', _text(device!['dept_name'])),
+                        _row('管理科室', _text(device!['manage_dept_name'])),
+                        _row('设备分类', _text(device!['category_name'])),
+                        _row('资产分类', _text(device!['asset_category_name'])),
                         _row('设备状态', resolveStatusLabel('device_status', device!['device_status'])),
-                        _row('位置', _text(device!['location'])),
+                        _row('风险等级', resolveStatusLabel('risk_level', device!['risk_level'])),
+                        _row('仓库', _text(device!['warehouse_name'])),
+                        _row('院区', _text(device!['campus_name'])),
+                        _row('位置', _deviceLocation(device!)),
+                        _row('启用日期', _text(device!['enable_date'])),
+                        _row('生产日期', _text(device!['production_date'])),
+                        _row('验收日期', _text(device!['acceptance_date'])),
+                        const SizedBox(height: AppSpacing.md),
+                        const MeisSectionLabel('厂商与财务'),
+                        _row(
+                          '生产厂家',
+                          [
+                            if (_text(device!['manufacturer_code']) != '—')
+                              _text(device!['manufacturer_code']),
+                            _text(device!['manufacturer_name']),
+                          ].where((e) => e != '—').join(' '),
+                        ),
+                        _row(
+                          '供应商',
+                          [
+                            if (_text(device!['supplier_code']) != '—') _text(device!['supplier_code']),
+                            _text(device!['supplier_name']),
+                          ].where((e) => e != '—').join(' '),
+                        ),
+                        _row('注册证号', _text(device!['registration_no'])),
+                        _row('原值', _text(device!['original_value'])),
                         const SizedBox(height: AppSpacing.md),
                         const MeisSectionLabel('标识与责任'),
                         _row('UDI-DI', _text(device!['udi_di'])),
@@ -445,8 +483,38 @@ class _DeviceLookupDetailPageState extends ConsumerState<_DeviceLookupDetailPage
                         _row('关键等级', resolveStatusLabel('device_criticality', device!['criticality'])),
                         _row('购置方式', resolveStatusLabel('acquisition_mode', device!['acquisition_mode'])),
                         _row('折旧方法', resolveStatusLabel('depreciation_method', device!['depreciation_method'])),
+                        _row('制单途径', resolveStatusLabel('execution_channel', device!['create_channel'])),
+                        _row('修改途径', resolveStatusLabel('execution_channel', device!['update_channel'])),
                         _row('IP', _text(device!['ip_address'])),
                         _row('MAC', _text(device!['mac_address'])),
+                        const SizedBox(height: AppSpacing.md),
+                        const MeisSectionLabel('附属低值品（只读）'),
+                        if (accessories.isEmpty)
+                          const Text('暂无附属低值品', style: TextStyle(color: AppColors.textMuted))
+                        else
+                          ...accessories.map(
+                            (r) => Padding(
+                              padding: const EdgeInsets.only(bottom: 10),
+                              child: Text(
+                                '${_text(r['accessory_name'])} · ${_text(r['accessory_code'])}\n数量 ${_text(r['quantity'])} · 单价 ${_text(r['unit_price'])}',
+                                style: const TextStyle(fontSize: 13, height: 1.4),
+                              ),
+                            ),
+                          ),
+                        const SizedBox(height: AppSpacing.md),
+                        const MeisSectionLabel('换件履历（只读）'),
+                        if (spareReplacements.isEmpty)
+                          const Text('暂无换件记录', style: TextStyle(color: AppColors.textMuted))
+                        else
+                          ...spareReplacements.map(
+                            (r) => Padding(
+                              padding: const EdgeInsets.only(bottom: 10),
+                              child: Text(
+                                '${_text(r['part_name'] ?? r['spare_part_name'])} · ${_text(r['part_code'] ?? r['spare_part_code'])}\n${_text(r['replaced_at'] ?? r['created_at'])} · ${_text(r['source_mode'] ?? r['row_kind'])}',
+                                style: const TextStyle(fontSize: 13, height: 1.4),
+                              ),
+                            ),
+                          ),
                         const SizedBox(height: AppSpacing.md),
                         const MeisSectionLabel('证照（只读）'),
                         if (licenses.isEmpty)
@@ -548,6 +616,17 @@ class _DeviceLookupDetailPageState extends ConsumerState<_DeviceLookupDetailPage
                       ],
                     ),
     );
+  }
+
+  String _deviceLocation(Map<String, dynamic> d) {
+    final parts = [
+      d['building_name'],
+      d['location_floor'],
+      d['room_number'],
+      d['location_detail'],
+      d['install_location'],
+    ].map(_text).where((s) => s != '—').toList();
+    return parts.isEmpty ? '—' : parts.join(' / ');
   }
 
   String _fmtRange(Object? from, Object? to) {

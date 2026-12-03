@@ -3,9 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
+import '../../../shared/services/feature_capability_service.dart';
 import '../../../shared/utils/permission_util.dart';
 import '../../../shared/widgets/meis_nav_tile.dart';
 import '../../auth/providers/auth_provider.dart';
+import 'adverse_event_page.dart';
 import 'device_lookup_page.dart';
 import 'engineer_hub_page.dart';
 import 'inspection_page.dart';
@@ -17,6 +19,7 @@ import 'my_repairs_page.dart';
 import 'pm_page.dart';
 import 'power_station_hub_page.dart';
 import 'power_tag_hub_page.dart';
+import 'purchase_front_list_page.dart';
 import 'repair_page.dart';
 import 'shared_hub_page.dart';
 
@@ -39,6 +42,7 @@ class HomePage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(authProvider).user;
+    final features = ref.watch(featureCapabilityProvider).valueOrNull ?? const FeatureCapability();
 
     final common = <_NavItem>[
       _NavItem(icon: Icons.search, title: '台账查询', builder: () => const DeviceLookupPage()),
@@ -52,11 +56,18 @@ class HomePage extends ConsumerWidget {
       _NavItem(icon: Icons.handyman_outlined, title: '工程师维修', builder: () => const EngineerHubPage()),
       _NavItem(icon: Icons.inventory_2_outlined, title: '移动盘点', builder: () => const InventoryPage()),
       _NavItem(icon: Icons.print_outlined, title: '标签补打', builder: () => const LabelReprintPage()),
+      _NavItem(icon: Icons.report_problem_outlined, title: '不良事件', builder: () => const AdverseEventPage()),
       if (hasAnyMenu(user, SharedHubPage.menuCodes))
         _NavItem(icon: Icons.devices_other_outlined, title: '设备调配', builder: () => const SharedHubPage()),
-      if (hasMenu(user, 'power_tag'))
+      if (hasMenu(user, 'purchase_front'))
+        _NavItem(
+          icon: Icons.fact_check_outlined,
+          title: '招标前阶段',
+          builder: () => const PurchaseFrontListPage(),
+        ),
+      if (features.power && hasMenu(user, 'power_tag'))
         _NavItem(icon: Icons.electrical_services_outlined, title: '电流标签', builder: () => const PowerTagHubPage()),
-      if (hasMenu(user, 'power_station'))
+      if (features.power && hasMenu(user, 'power_station'))
         _NavItem(icon: Icons.router_outlined, title: '电流基站', builder: () => const PowerStationHubPage()),
     ];
 

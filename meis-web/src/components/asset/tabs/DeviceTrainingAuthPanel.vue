@@ -16,7 +16,11 @@
         <el-table-column prop="user_name" label="人员" min-width="100" show-overflow-tooltip />
         <el-table-column prop="cert_name" label="证书名称" min-width="140" show-overflow-tooltip />
         <el-table-column prop="cert_no" label="证书编号" min-width="120" show-overflow-tooltip />
-        <el-table-column prop="auth_scope" label="授权范围" width="110" />
+        <el-table-column label="授权范围" width="120">
+          <template #default="{ row }">
+            <StatusTag :value="row.auth_scope" dict-type="auth_scope" />
+          </template>
+        </el-table-column>
         <el-table-column prop="trained_at" label="培训日期" width="120" />
         <el-table-column prop="expiry_date" label="有效期至" width="120" />
         <el-table-column prop="remark" label="备注" min-width="120" show-overflow-tooltip />
@@ -85,6 +89,7 @@ import http from '@/api/http'
 import AppModal from '@/components/AppModal.vue'
 import RefSelect from '@/components/form/RefSelect.vue'
 import PageEmpty from '@/components/table/PageEmpty.vue'
+import StatusTag from '@/components/table/StatusTag.vue'
 import EntityChangeHistoryDrawer from '@/components/EntityChangeHistoryDrawer.vue'
 
 const props = defineProps<{ deviceId?: string; readonly?: boolean }>()

@@ -9,6 +9,7 @@
       :can-delete="canDelete"
       :hide-operation-column="hideOperationColumn"
       :enable-view="forceViewMode || !!config.enableView"
+      :delete-url="mergedConfig.deleteUrl"
       @detail="openDetail"
       @view="openView"
       @add="openCreate"

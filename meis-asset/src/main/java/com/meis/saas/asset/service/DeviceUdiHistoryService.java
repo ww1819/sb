@@ -2,6 +2,7 @@ package com.meis.saas.asset.service;
 
 import com.meis.saas.common.audit.EntityChangeLogService;
 import com.meis.saas.common.exception.BizException;
+import com.meis.saas.common.ops.OpsClientChannel;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
 import com.meis.saas.common.persistence.TableColumnCache;
 import lombok.RequiredArgsConstructor;
@@ -80,8 +81,9 @@ public class DeviceUdiHistoryService {
                 row.get("effective_to") == null ? null : String.valueOf(row.get("effective_to")),
                 row.get("change_reason"), row.get("remark"),
                 row.get("created_by"), row.get("created_by_name"));
+        SoftDeleteSupport.applyChannels(jdbc, TABLE, id, row, "create_channel");
         Map<String, Object> after = get(id);
-        changeLog.recordCreate(TABLE, id, after);
+        changeLog.recordCreate(TABLE, id, after, OpsClientChannel.of(row));
         return after;
     }
 
@@ -89,8 +91,8 @@ public class DeviceUdiHistoryService {
     public void softDelete(UUID id) {
         Map<String, Object> before = changeLog.loadRow(TABLE, id);
         if (before == null || before.isEmpty()) throw new BizException(404, "UDI 历史不存在");
-        SoftDeleteSupport.softDelete(jdbc, TABLE, id.toString());
-        changeLog.recordDelete(TABLE, id, before);
+        SoftDeleteSupport.softDelete(jdbc, TABLE, id.toString(), "web");
+        changeLog.recordDelete(TABLE, id, before, "web");
     }
 
     /**
@@ -126,7 +128,8 @@ public class DeviceUdiHistoryService {
                 """,
                 id, deviceId, device.get("device_code"), device.get("device_name"), aDi, aPi,
                 row.get("created_by"), row.get("created_by_name"));
-        changeLog.recordCreate(TABLE, id, changeLog.loadRow(TABLE, id));
+        SoftDeleteSupport.applyChannels(jdbc, TABLE, id, row, "create_channel");
+        changeLog.recordCreate(TABLE, id, changeLog.loadRow(TABLE, id), OpsClientChannel.of(row));
     }
 
     private void closeOpenPeriod(UUID deviceId) {

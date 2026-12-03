@@ -8,9 +8,11 @@ import com.meis.saas.common.page.FilterCsvSupport;
 import com.meis.saas.common.page.PageQuery;
 import com.meis.saas.common.page.PageResult;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
+import com.meis.saas.common.rbac.DataScopeHelper;
 import com.meis.saas.common.result.Result;
 import com.meis.saas.common.tenant.TenantContext;
 import com.meis.saas.common.workflow.ApprovalInstanceService;
+import com.meis.saas.special.service.SharedUnmannedLockService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,6 +27,7 @@ public class SharedLoanController {
     private final JdbcTemplate jdbc;
     private final ApprovalInstanceService approvalService;
     private final DocChangeLogService docLog;
+    private final SharedUnmannedLockService unmannedLockService;
 
     @GetMapping("/page")
     public Result<PageResult<Map<String, Object>>> page(
@@ -108,17 +111,30 @@ public class SharedLoanController {
     @OperationLog(module = "shared", description = "审批借调")
     public Result<Map<String, Object>> approve(@PathVariable UUID id,
             @RequestBody(required = false) Map<String, Object> body) {
+        var loan = loadLoan(id);
         String userId = TenantContext.getUserId();
         UUID approver = userId != null ? UUID.fromString(userId) : null;
         String approverName = SoftDeleteSupport.resolveUserDisplayName(jdbc, approver);
-        jdbc.update("""
-            UPDATE shared_device_loan SET status='approved', approval_status='approved',
-            approved_by=?::uuid, approved_by_name=?, approved_at=NOW(), billing_start_at=NOW(), updated_at=NOW()
-            WHERE id=?::uuid
-            """, approver, approverName, id);
+        // SHR-UNMANNED：已绑锁设备计费起止按开/关锁，批准时不写 billing_start_at
+        boolean locked = loan.get("device_id") != null
+                && unmannedLockService.deviceHasActiveLock(UUID.fromString(loan.get("device_id").toString()));
+        if (locked) {
+            jdbc.update("""
+                UPDATE shared_device_loan SET status='approved', approval_status='approved',
+                approved_by=?::uuid, approved_by_name=?, approved_at=NOW(),
+                billing_start_at=NULL, updated_at=NOW()
+                WHERE id=?::uuid
+                """, approver, approverName, id);
+        } else {
+            jdbc.update("""
+                UPDATE shared_device_loan SET status='approved', approval_status='approved',
+                approved_by=?::uuid, approved_by_name=?, approved_at=NOW(), billing_start_at=NOW(), updated_at=NOW()
+                WHERE id=?::uuid
+                """, approver, approverName, id);
+        }
         SoftDeleteSupport.applyChannels(jdbc, "shared_device_loan", id, body,
                 "confirm_channel", "update_channel");
-        logLoan(id, "approve", body, null);
+        logLoan(id, "approve", body, locked ? "绑锁设备：计费待开锁" : null);
         return get(id);
     }
 
@@ -144,6 +160,10 @@ public class SharedLoanController {
         var loan = loadLoan(id);
         if (!"approved".equals(String.valueOf(loan.get("status")))) {
             throw new BizException(400, "仅已审批单据可借出");
+        }
+        if (loan.get("device_id") != null
+                && unmannedLockService.deviceHasActiveLock(UUID.fromString(loan.get("device_id").toString()))) {
+            throw new BizException(400, "该设备已绑锁，请扫母端开锁借出");
         }
         jdbc.update("""
             UPDATE shared_device_loan SET status='on_loan', loan_time=NOW(), updated_at=NOW() WHERE id=?::uuid
@@ -184,6 +204,8 @@ public class SharedLoanController {
             where.append(" AND l.device_id = ?::uuid ");
             args.add(deviceId);
         }
+        // SYS-B-02：self=申请人；dept/custom=借出科室
+        DataScopeHelper.append(where, args, jdbc, "l.applicant_id", "l.from_dept_id");
         String from = """
             FROM shared_device_loan l
             LEFT JOIN department fd ON fd.id = l.from_dept_id

@@ -18,13 +18,15 @@ public class DomainController extends GenericTableController {
     private final JdbcTemplate jdbcTemplate;
     private final DeviceUdiHistoryService udiHistoryService;
 
+    /**
+     * AST-INSP-DUAL-01：inspection_* 仅走 /api/inspect（meis-qc），不在此注册。
+     * 基线复核：证照/培训/附属/盘点/报废已有专用 Controller（含状态校验/软删），勿再挂通用 CRUD 旁路。
+     */
     private static final Set<String> TABLES = Set.of(
-            "medical_device", "device_accessory", "device_entry", "device_entry_item",
+            "medical_device", "device_entry", "device_entry_item",
             "device_outbound", "device_outbound_item", "device_return", "device_return_item",
             "device_goods_return", "device_goods_return_item", "asset_transfer",
-            "inventory_check", "inventory_check_item", "device_scrap",
-            "inspection_plan", "inspection_record", "inspection_record_item",
-            "device_license", "device_training_auth", "device_archive_file", "device_udi_history");
+            "device_archive_file", "device_udi_history");
 
     @Override
     protected JdbcTemplate jdbc() {

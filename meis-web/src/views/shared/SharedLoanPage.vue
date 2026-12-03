@@ -72,8 +72,13 @@ async function submit(row: Record<string, unknown>) {
 }
 
 async function lend(row: Record<string, unknown>) {
-  await http.post(`/shared/loan/${row.id}/lend`)
-  ElMessage.success('已借出')
-  crudRef.value?.load()
+  try {
+    await http.post(`/shared/loan/${row.id}/lend`, { client: 'web' })
+    ElMessage.success('已借出')
+    crudRef.value?.load()
+  } catch (e: unknown) {
+    const err = e as { response?: { data?: { message?: string } } }
+    ElMessage.error(err?.response?.data?.message || '借出失败（绑锁设备请走「无人值守开锁」）')
+  }
 }
 </script>

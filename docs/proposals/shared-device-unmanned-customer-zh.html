@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>公用设备无人值守取还方案 · 客户交流稿</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Noto+Serif+SC:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --ink: #1a2433;
+      --muted: #5c6b7a;
+      --brand: #0e5c5c;
+      --brand-deep: #0a3f3f;
+      --warm: #b85a2a;
+      --paper: #f4f6f5;
+      --panel: #fff;
+      --line: rgba(26, 36, 51, 0.1);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: Manrope, "PingFang SC", "Microsoft YaHei", sans-serif;
+      color: var(--ink);
+      background: var(--paper);
+      line-height: 1.65;
+      font-size: 15px;
+    }
+    h1, h2, h3 { font-family: "Noto Serif SC", "Songti SC", serif; font-weight: 700; line-height: 1.3; }
+    .wrap { max-width: 880px; margin: 0 auto; padding: 24px 18px 56px; }
+    .cover {
+      padding: 52px 40px 40px;
+      border-radius: 6px;
+      color: #f6fbfb;
+      margin-bottom: 22px;
+      background:
+        radial-gradient(600px 280px at 100% 0%, rgba(184,90,42,0.22), transparent 50%),
+        linear-gradient(150deg, #0a3f3f 0%, #0e5c5c 55%, #1a4555 100%);
+    }
+    .cover .label {
+      font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase;
+      opacity: 0.8; margin-bottom: 14px;
+    }
+    .cover h1 { font-size: clamp(26px, 4vw, 36px); margin-bottom: 14px; max-width: 14em; }
+    .cover .sub { font-size: 16px; opacity: 0.92; max-width: 34em; }
+    .cover .meta { margin-top: 22px; font-size: 13px; opacity: 0.78; }
+    .bar {
+      display: flex; gap: 10px; flex-wrap: wrap; margin: 0 0 20px;
+    }
+    .bar a, .bar button {
+      appearance: none; border: 0; cursor: pointer;
+      padding: 8px 14px; border-radius: 4px; font-size: 13px; font-weight: 600;
+      background: var(--brand); color: #fff; text-decoration: none; font-family: inherit;
+    }
+    .bar a.ghost {
+      background: transparent; color: var(--brand-deep);
+      border: 1px solid rgba(14,92,92,0.35);
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 26px 28px 22px;
+      margin-bottom: 16px;
+    }
+    .card h2 {
+      font-size: 20px;
+      margin-bottom: 12px;
+      padding-bottom: 8px;
+      border-bottom: 2px solid rgba(14,92,92,0.2);
+    }
+    .card h3 { font-size: 15px; color: var(--brand-deep); margin: 16px 0 8px; }
+    p { margin: 0 0 10px; }
+    .muted { color: var(--muted); font-size: 14px; }
+    ul, ol { margin: 0 0 10px 1.15em; }
+    li { margin: 5px 0; }
+    .pain {
+      display: grid; gap: 10px;
+      grid-template-columns: repeat(3, 1fr);
+    }
+    .pain div {
+      background: rgba(14,92,92,0.05);
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      padding: 14px 12px;
+      font-size: 14px;
+    }
+    .pain strong { display: block; margin-bottom: 6px; color: var(--brand-deep); }
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin: 12px 0 6px;
+    }
+    .steps .s {
+      text-align: center;
+      padding: 14px 8px;
+      border-radius: 4px;
+      background: rgba(14,92,92,0.06);
+      border: 1px solid var(--line);
+      font-size: 13px;
+    }
+    .steps .s b { display: block; font-size: 18px; color: var(--warm); margin-bottom: 4px; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 10px 0 4px; }
+    th, td { border: 1px solid var(--line); padding: 10px 12px; text-align: left; vertical-align: top; }
+    th { background: rgba(14,92,92,0.07); }
+    .quote {
+      margin: 12px 0;
+      padding: 12px 14px;
+      border-left: 3px solid var(--brand);
+      background: rgba(14,92,92,0.04);
+      font-size: 14px;
+    }
+    .footer {
+      margin-top: 24px; padding-top: 14px; border-top: 1px solid var(--line);
+      font-size: 12px; color: var(--muted);
+    }
+    @media (max-width: 720px) {
+      .cover { padding: 36px 22px; }
+      .card { padding: 20px 16px; }
+      .pain, .steps { grid-template-columns: 1fr 1fr; }
+    }
+    @media print {
+      body { background: #fff; }
+      .bar { display: none; }
+      .card, .cover { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="cover">
+      <div class="label">客户交流方案</div>
+      <h1>公用设备无人值守取还</h1>
+      <p class="sub">用「门禁 + 智能锁扣 + 手机扫码」，让授权人员随时自助取还设备，并把每一次借用、归还清楚记到个人。</p>
+      <div class="meta">2026年11月 · 可与贵院现有设备管理系统对接 · 建议先试点后推广</div>
+    </header>
+
+    <div class="bar">
+      <button type="button" onclick="window.print()">打印 / 另存为 PDF</button>
+    </div>
+
+    <section class="card">
+      <h2>一、我们希望帮您解决什么</h2>
+      <div class="pain">
+        <div>
+          <strong>取用不方便</strong>
+          非上班时段、值班窗口无人时，临床急用设备仍要找人开门、办手续。
+        </div>
+        <div>
+          <strong>责任说不清</strong>
+          设备常记在「科室」名下，真出了损坏、超时、去向不明，很难追到具体个人。
+        </div>
+        <div>
+          <strong>占用对不上</strong>
+          纸质或事后补录的借还时间，和真实拿走、送回时间往往不一致，影响收费与分析。
+        </div>
+      </div>
+      <p style="margin-top:14px">本方案目标很明确：<strong>授权的人能自己取、自己还；系统自动记下是谁取的、谁还的。</strong></p>
+    </section>
+
+    <section class="card">
+      <h2>二、整体怎么做（一句话）</h2>
+      <div class="quote">
+        公用设备存放间装上门禁；每台设备配一套「子母锁扣」（子端跟设备走，母端留在存放点）。
+        取还时，用手机扫一下<strong>存放点上的母端码</strong>即可完成开锁或归还登记。
+      </div>
+      <table>
+        <thead><tr><th>部分</th><th>做什么</th></tr></thead>
+        <tbody>
+          <tr><td>门禁</td><td>确认「谁进了设备间」</td></tr>
+          <tr><td>智能锁扣</td><td>控制「能不能把设备从存放点拿走 / 有没有合扣归位」</td></tr>
+          <tr><td>手机扫码</td><td>确认「这一次是谁在办理取用或归还」</td></tr>
+          <tr><td>管理系统</td><td>自动记借用、归还、费用，并支持查询与催还</td></tr>
+        </tbody>
+      </table>
+      <p class="muted">锁扣做成子端、母端一一对应：别人的子端插不进您的母端，或插进去也合不上锁，从物理上减少「错还」。</p>
+    </section>
+
+    <section class="card">
+      <h2>三、现场怎么用</h2>
+      <h3>取用设备</h3>
+      <div class="steps">
+        <div class="s"><b>1</b>刷卡/人脸进门</div>
+        <div class="s"><b>2</b>手机扫母端码</div>
+        <div class="s"><b>3</b>系统开锁</div>
+        <div class="s"><b>4</b>取走设备</div>
+      </div>
+      <p class="muted">系统自动记录：借出人、时间、哪一台设备。</p>
+
+      <h3>归还设备</h3>
+      <div class="steps">
+        <div class="s"><b>1</b>进门进入存放间</div>
+        <div class="s"><b>2</b>设备归位合扣</div>
+        <div class="s"><b>3</b>再扫母端码</div>
+        <div class="s"><b>4</b>完成归还</div>
+      </div>
+      <p class="muted">系统自动记录：归还人、时间，并按贵院规则计算费用（如需）。允许「甲借乙还」，借出人与归还人都会留下记录。</p>
+    </section>
+
+    <section class="card">
+      <h2>四、责任如何落到个人</h2>
+      <table>
+        <thead><tr><th>环节</th><th>记谁</th></tr></thead>
+        <tbody>
+          <tr><td>进入设备间</td><td>门禁记录进门人员</td></tr>
+          <tr><td>开锁取走</td><td><strong>借出人</strong> = 扫母端码开锁的人</td></tr>
+          <tr><td>使用期间</td><td>默认向借出人催还、问责</td></tr>
+          <tr><td>合扣后扫码</td><td><strong>归还人</strong> = 扫母端码确认归还的人</td></tr>
+        </tbody>
+      </table>
+      <p>事后若有争议，可按「进门 → 开锁 → 归还」时间线核对，不再只靠口头说明。</p>
+    </section>
+
+    <section class="card">
+      <h2>五、和现有工作方式的关系</h2>
+      <ul>
+        <li><strong>不是推倒重来</strong>：可在贵院现有公用设备借还、计费管理基础上扩展。</li>
+        <li><strong>可以并存</strong>：已改造的存放间走无人自助；特殊设备、故障时仍可走人工办理。</li>
+        <li><strong>逐步推进</strong>：建议先选一个设备间、一批常用设备试点，跑通后再扩大。</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>六、建议怎么分步建设</h2>
+      <table>
+        <thead><tr><th>阶段</th><th>做什么</th><th>贵院能看到什么</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><strong>第一步 · 试点</strong></td>
+            <td>1 个存放间，约 10～30 台设备装锁；门禁与扫码开锁/归还打通</td>
+            <td>真正做到「自己取、自己还」，且能查出是谁借、谁还</td>
+          </tr>
+          <tr>
+            <td><strong>第二步 · 推广</strong></td>
+            <td>增加存放点；按岗位/科室授权；完善超时催还与统计看板</td>
+            <td>多点稳定使用，管理报表可用</td>
+          </tr>
+          <tr>
+            <td><strong>第三步 · 可选增强</strong></td>
+            <td>柜屏提示、影像辅助核对归位、与一卡通更深度联动等</td>
+            <td>体验更好、管理更省心</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>七、需要贵院配合的事项</h2>
+      <ol>
+        <li>确定试点存放间位置，以及第一批设备清单</li>
+        <li>现有门禁品牌及是否允许对接「谁进了门」的记录</li>
+        <li>锁具供电与施工条件（弱电、网络）</li>
+        <li>人员身份用什么：工卡、人脸，还是手机账号</li>
+        <li>是否允许他人代还；费用是否按「开锁开始、归还扫码结束」计算</li>
+        <li>门禁与锁具由院方指定厂家，或由我们协助推荐合作厂商</li>
+      </ol>
+      <p class="muted">门禁安装、锁具选型与质保一般由硬件集成方负责；我们侧重取还业务规则、责任记录与系统对接。</p>
+    </section>
+
+    <section class="card">
+      <h2>八、建议同步明确的管理约定</h2>
+      <p>技术能把过程记下来，制度能让大家按同一套规矩用：</p>
+      <ol>
+        <li>开锁取走即视为借用确认</li>
+        <li>超时未还、私自转借如何处理（含是否暂停取用权限）</li>
+        <li>损坏、遗失的责任划分</li>
+        <li>门禁与监控记录保存多久</li>
+        <li>门锁或网络故障时，人工窗口如何临时办理</li>
+      </ol>
+    </section>
+
+    <section class="card">
+      <h2>九、贵院可以期待的变化</h2>
+      <table>
+        <thead><tr><th>方面</th><th>变化</th></tr></thead>
+        <tbody>
+          <tr><td>服务</td><td>授权人员可在非窗口时段自助取还</td></tr>
+          <tr><td>责任</td><td>借出、归还都能对应到具体人</td></tr>
+          <tr><td>安全</td><td>未授权难进门、难开锁；错配锁扣合不上</td></tr>
+          <tr><td>管理</td><td>占用时间更真实，便于催还、收费与配置优化</td></tr>
+          <tr><td>过渡</td><td>可与现有人工办理并存，按存放点逐步改造</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>十、建议的下一步</h2>
+      <ol>
+        <li>一起到现场看试点存放间与设备情况</li>
+        <li>选定门禁、锁扣样机做小范围联调</li>
+        <li>确认试点范围后，启动一期实施</li>
+      </ol>
+      <p class="muted">具体工期与投资，以双方确认的试点范围及硬件集成为准。本页为业务交流稿，便于会商与汇报。</p>
+    </section>
+
+    <footer class="footer">
+      公用设备无人值守取还 · 客户交流稿 · 仅供方案沟通使用
+    </footer>
+  </div>
+</body>
+</html>

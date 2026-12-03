@@ -7,6 +7,7 @@ import com.meis.saas.common.page.PageQuery;
 import com.meis.saas.common.page.PageResult;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
 import com.meis.saas.common.persistence.TableColumnCache;
+import com.meis.saas.common.rbac.DataScopeHelper;
 import com.meis.saas.common.result.Result;
 import com.meis.saas.common.tenant.TenantContext;
 import com.meis.saas.common.workflow.ApprovalInstanceService;
@@ -57,6 +58,9 @@ public class DeviceScrapController {
         FilterCsvSupport.appendStrIn(where, args, "approval_status", approval_status);
         FilterCsvSupport.appendStrIn(where, args, "scrap_type", scrap_type);
         where.append(SoftDeleteSupport.notDeletedClause(jdbc, "device_scrap", null));
+        // SYS-B-02：self=申请人；dept/custom=设备使用科室
+        DataScopeHelper.append(where, args, jdbc, "applicant_id",
+                "(SELECT d.dept_id FROM medical_device d WHERE d.id = device_scrap.device_id)");
         Long total = jdbc.queryForObject("SELECT COUNT(*) FROM device_scrap" + where, Long.class, args.toArray());
         List<Object> pageArgs = new ArrayList<>(args);
         pageArgs.add(query.limit());
@@ -217,7 +221,8 @@ public class DeviceScrapController {
             throw new BizException(400, "请填写处置方式");
         }
         if (row.get("device_id") != null) {
-            jdbc.update("UPDATE medical_device SET device_status = 'scrap', updated_at = NOW() WHERE id = ?::uuid",
+            jdbc.update("UPDATE medical_device SET device_status = 'scrap', updated_at = NOW() WHERE id = ?::uuid"
+                            + SoftDeleteSupport.notDeletedClause(jdbc, "medical_device", null),
                     row.get("device_id"));
         }
         jdbc.update("""

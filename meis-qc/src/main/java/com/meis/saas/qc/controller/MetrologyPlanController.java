@@ -143,15 +143,18 @@ public class MetrologyPlanController {
 
     @GetMapping("/due")
     public Result<List<Map<String, Object>>> due() {
+        StringBuilder where = new StringBuilder("""
+                WHERE p.status = 'active' AND p.approval_status = 'approved'
+                  AND p.next_due_date <= CURRENT_DATE + 30
+                """);
+        where.append(SoftDeleteSupport.notDeletedClause(jdbc, "metrology_plan", "p"));
+        List<Object> args = new ArrayList<>();
+        com.meis.saas.common.rbac.DataScopeHelper.append(where, args, jdbc, "p.assigned_inspector_id", "d.dept_id");
         return Result.ok(jdbc.queryForList("""
                 SELECT p.*, d.device_name, d.device_code, o.org_name
                 FROM metrology_plan p
                 LEFT JOIN medical_device d ON d.id = p.device_id
                 LEFT JOIN metrology_org o ON o.id = p.org_id
-                WHERE p.status = 'active' AND p.approval_status = 'approved'
-                  AND p.next_due_date <= CURRENT_DATE + 30
-                """ + SoftDeleteSupport.notDeletedClause(jdbc, "metrology_plan", "p") + """
-                ORDER BY p.next_due_date
-                """));
+                """ + where + " ORDER BY p.next_due_date", args.toArray()));
     }
 }

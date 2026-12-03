@@ -9,6 +9,7 @@ import com.meis.saas.common.page.PageResult;
 import com.meis.saas.common.persistence.DetailLineUpsertSupport;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
 import com.meis.saas.common.persistence.TableColumnCache;
+import com.meis.saas.common.rbac.DataScopeHelper;
 import com.meis.saas.common.result.Result;
 import com.meis.saas.common.workflow.ApprovalInstanceService;
 import lombok.RequiredArgsConstructor;
@@ -57,6 +58,9 @@ public class DeviceGoodsReturnController {
         } else if (doc_status != null && !doc_status.isBlank()) {
             FilterCsvSupport.appendStrIn(where, args, "r.doc_status", doc_status);
         }
+        // SYS-B-02：self=创建人；dept/custom=创建人所属科室
+        DataScopeHelper.append(where, args, jdbc, "r.created_by",
+                "(SELECT dept_id FROM sys_user u WHERE u.id = r.created_by)");
         String from = " FROM device_goods_return r "
                 + " LEFT JOIN supplier s ON s.id = r.supplier_id"
                 + SoftDeleteSupport.notDeletedClause(jdbc, "supplier", "s")
@@ -333,7 +337,8 @@ public class DeviceGoodsReturnController {
                     UPDATE medical_device
                     SET device_status = 'returned', warehouse_id = NULL, updated_at = NOW()
                     WHERE id = ?
-                    """, item.get("device_id"));
+                    """ + SoftDeleteSupport.notDeletedClause(jdbc, "medical_device", null),
+                        item.get("device_id"));
             }
         }
         return get(id);

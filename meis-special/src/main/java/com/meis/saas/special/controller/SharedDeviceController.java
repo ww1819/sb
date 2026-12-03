@@ -2,10 +2,13 @@ package com.meis.saas.special.controller;
 
 import com.meis.saas.common.audit.OperationLog;
 import com.meis.saas.common.exception.BizException;
+import com.meis.saas.common.ops.OpsClientChannel;
 import com.meis.saas.common.page.PageQuery;
 import com.meis.saas.common.page.PageResult;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
+import com.meis.saas.common.rbac.DataScopeHelper;
 import com.meis.saas.common.result.Result;
+import com.meis.saas.special.service.DeviceSharedPeriodService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,6 +21,7 @@ import java.util.*;
 @RequiredArgsConstructor
 public class SharedDeviceController {
     private final JdbcTemplate jdbc;
+    private final DeviceSharedPeriodService sharedPeriodService;
 
     private static final String LOAN_STATUS_EXPR = """
             CASE
@@ -90,13 +94,21 @@ public class SharedDeviceController {
             """, id));
     }
 
+    /** SHR-SHARED-HIST-01：公用标志区间历史（设备已取消公用仍可查）。 */
+    @GetMapping("/{id}/shared-history")
+    public Result<List<Map<String, Object>>> sharedHistory(@PathVariable UUID id) {
+        return Result.ok(sharedPeriodService.listByDevice(id));
+    }
+
     @PostMapping("/register")
     @Transactional
     @OperationLog(module = "shared", description = "登记公用设备")
     public Result<Map<String, Object>> register(@RequestBody Map<String, Object> body) {
         UUID deviceId = UUID.fromString(body.get("device_id").toString());
         assertNotInActiveLoan(deviceId);
-        jdbc.update("""
+        String client = OpsClientChannel.of(body);
+        String sourceMode = body.get("source_mode") != null ? body.get("source_mode").toString() : "register";
+        int n = jdbc.update("""
             UPDATE medical_device SET is_shared_device = TRUE,
             shared_fee_mode = ?, shared_fee_time_unit = ?, shared_fee_unit_price = ?,
             updated_at = NOW(), updated_by = ?::uuid
@@ -107,6 +119,12 @@ public class SharedDeviceController {
                 body.getOrDefault("shared_fee_unit_price", 0),
                 SoftDeleteSupport.currentUserId(),
                 deviceId);
+        if (n == 0) throw new BizException(400, "设备已是公用设备或不存在");
+        Map<String, Object> fee = new LinkedHashMap<>();
+        fee.put("shared_fee_mode", body.get("shared_fee_mode"));
+        fee.put("shared_fee_time_unit", body.get("shared_fee_time_unit"));
+        fee.put("shared_fee_unit_price", body.getOrDefault("shared_fee_unit_price", 0));
+        sharedPeriodService.openPeriod(deviceId, fee, sourceMode, client);
         return get(deviceId);
     }
 
@@ -133,8 +151,12 @@ public class SharedDeviceController {
     @PostMapping("/{id}/cancel")
     @Transactional
     @OperationLog(module = "shared", description = "取消公用设备")
-    public Result<Void> cancel(@PathVariable UUID id) {
+    public Result<Void> cancel(@PathVariable UUID id, @RequestBody(required = false) Map<String, Object> body) {
         assertNotInActiveLoan(id);
+        String client = OpsClientChannel.of(body);
+        String sourceMode = body != null && body.get("source_mode") != null
+                ? body.get("source_mode").toString() : "cancel";
+        sharedPeriodService.closeOpenPeriods(id, sourceMode, client, null);
         jdbc.update("""
             UPDATE medical_device SET is_shared_device = FALSE,
             shared_fee_mode = NULL, shared_fee_time_unit = NULL, shared_fee_unit_price = NULL,
@@ -163,6 +185,8 @@ public class SharedDeviceController {
             args.add(kw);
             args.add(kw);
         }
+        // SYS-B-02：按设备使用科室收窄（self 无本人列时回落本科室）
+        DataScopeHelper.append(where, args, jdbc, null, "d.dept_id");
         String from = """
             FROM medical_device d
             LEFT JOIN department dept ON dept.id = d.dept_id

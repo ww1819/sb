@@ -15,17 +15,21 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
+import { useRoute } from 'vue-router'
 import http from '@/api/http'
 import WorkflowCrudPage from '@/components/WorkflowCrudPage.vue'
-import type { PageConfig } from '@/config/pageRegistry'
+import { getPageConfig } from '@/config/pageRegistry'
 
-const config: PageConfig = { title: '设备报废', apiBase: '/asset', table: 'device_scrap' }
+const route = useRoute()
+const config = computed(() => getPageConfig(route.path) ?? getPageConfig('/asset/scrap')!)
 
 async function evaluate(form: Record<string, unknown>, reload?: () => void) {
   await http.post(`/asset/scrap/${form.id}/evaluate`, {
     evaluator_id: form.evaluator_id,
     evaluation_result: form.evaluation_result,
-    residual_value: form.residual_value
+    residual_value: form.residual_value,
+    client: 'web'
   })
   reload?.()
 }
@@ -35,7 +39,8 @@ async function dispose(form: Record<string, unknown>, reload?: () => void) {
     disposal_method: form.disposal_method,
     disposal_destination: form.disposal_destination,
     disposal_proof_url: form.disposal_proof_url,
-    disposal_date: form.disposal_date
+    disposal_date: form.disposal_date,
+    client: 'web'
   })
   reload?.()
 }

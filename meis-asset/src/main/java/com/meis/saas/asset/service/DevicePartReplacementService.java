@@ -2,6 +2,7 @@ package com.meis.saas.asset.service;
 
 import com.meis.saas.common.audit.EntityChangeLogService;
 import com.meis.saas.common.exception.BizException;
+import com.meis.saas.common.ops.OpsClientChannel;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
 import com.meis.saas.common.persistence.TableColumnCache;
 import com.meis.saas.common.tenant.TenantContext;
@@ -74,8 +75,9 @@ public class DevicePartReplacementService {
         if (body.get("created_by_name") != null) row.put("created_by_name", body.get("created_by_name"));
         SoftDeleteSupport.applyInsertAudit(jdbc, TABLE, row);
         insert(row);
+        SoftDeleteSupport.applyChannels(jdbc, TABLE, id, body, "create_channel");
         Map<String, Object> created = load(id);
-        changeLog.recordCreate(TABLE, id, created);
+        changeLog.recordCreate(TABLE, id, created, OpsClientChannel.of(body));
         return created;
     }
 
@@ -146,13 +148,14 @@ public class DevicePartReplacementService {
         if (sets.isEmpty()) {
             return existing;
         }
+        SoftDeleteSupport.appendUpdateChannelFromBody(jdbc, TABLE, sets, args, body);
         SoftDeleteSupport.appendUpdateAuditSets(jdbc, TableColumnCache.columns(jdbc, TABLE), sets, args);
         args.add(id);
         jdbc.update("UPDATE device_part_replacement SET " + String.join(", ", sets)
                 + " WHERE id = ?::uuid"
                 + SoftDeleteSupport.notDeletedClause(jdbc, TABLE, null), args.toArray());
         Map<String, Object> after = load(id);
-        changeLog.recordUpdate(TABLE, id, before, after);
+        changeLog.recordUpdate(TABLE, id, before, after, OpsClientChannel.of(body));
         return after;
     }
 
@@ -163,8 +166,8 @@ public class DevicePartReplacementService {
             throw new BizException(400, "仅待确认草稿可删除");
         }
         Map<String, Object> before = changeLog.loadRow(TABLE, id);
-        SoftDeleteSupport.softDelete(jdbc, TABLE, id.toString());
-        changeLog.recordDelete(TABLE, id, before);
+        SoftDeleteSupport.softDelete(jdbc, TABLE, id.toString(), "web");
+        changeLog.recordDelete(TABLE, id, before, "web");
     }
 
     @Transactional
@@ -189,7 +192,9 @@ public class DevicePartReplacementService {
                 + " WHERE id = ?::uuid"
                 + SoftDeleteSupport.notDeletedClause(jdbc, TABLE, null), args.toArray());
         Map<String, Object> after = load(id);
-        changeLog.recordAction(TABLE, id, "confirm", before, after, null);
+        SoftDeleteSupport.applyChannels(jdbc, TABLE, id, null, "confirm_channel", "update_channel");
+        after = load(id);
+        changeLog.recordAction(TABLE, id, "confirm", before, after, "web");
         return after;
     }
 

@@ -113,7 +113,8 @@ public class DeviceDispositionQueryService {
                   JOIN inventory_check h ON h.id = i.check_id
                   WHERE i.device_id = ?::uuid
                   """ + chkiNotDel + chkNotDel + """
-                    AND (i.is_found = FALSE OR i.is_matched = FALSE)
+                    AND h.status = 'completed'
+                    AND (i.is_found = FALSE OR i.is_found IS NULL)
 
                   UNION ALL
                   SELECT p.id, p.id, 'ownership_transfer', '手工归属变更', p.source_biz_no,

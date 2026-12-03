@@ -11,7 +11,27 @@
       </el-form>
     </el-card>
 
-    <el-empty v-if="searched && !chains.length" description="未找到匹配业务链" />
+    <el-empty v-if="searched && !chains.length && !dagChains.length" description="未找到匹配业务链" />
+
+    <el-card v-if="dagChains.length" shadow="never" class="dag-card">
+      <template #header>
+        <span>采购链 DAG（Attempt / 重新组包）</span>
+      </template>
+      <el-tabs v-model="activeDagId">
+        <el-tab-pane
+          v-for="c in dagChains"
+          :key="String(c.id)"
+          :label="String(c.chain_no || c.id)"
+          :name="String(c.id)"
+        >
+          <PurchaseChainDagPanel
+            :chain-id="String(c.id)"
+            @open-chain="onOpenChain"
+            @updated="reloadDagList"
+          />
+        </el-tab-pane>
+      </el-tabs>
+    </el-card>
 
     <div v-for="(chain, idx) in chains" :key="idx" class="chain-block">
       <el-card shadow="never">
@@ -92,6 +112,7 @@
 import { ref } from 'vue'
 import http from '@/api/http'
 import { resolveCodedLabel } from '@/i18n/resolveCodedLabel'
+import PurchaseChainDagPanel from '@/components/purchase/PurchaseChainDagPanel.vue'
 
 function label(dictType: string, value: unknown) {
   return resolveCodedLabel({ dictType, value })
@@ -116,18 +137,42 @@ interface PurchaseChain {
 
 const keyword = ref('')
 const chains = ref<PurchaseChain[]>([])
+const dagChains = ref<Record<string, unknown>[]>([])
+const activeDagId = ref('')
 const searched = ref(false)
 
 async function search() {
   if (!keyword.value.trim()) return
-  const { data } = await http.get('/purchase/trace', { params: { keyword: keyword.value.trim() } })
   searched.value = true
-  chains.value = data.code === 0 ? (data.data?.chains ?? []) : []
+  const kw = keyword.value.trim()
+  const [traceRes, chainRes] = await Promise.all([
+    http.get('/purchase/trace', { params: { keyword: kw } }),
+    http.get('/purchase/biz-chain/page', { params: { page: 1, size: 20, keyword: kw } })
+  ])
+  chains.value = traceRes.data.code === 0 ? (traceRes.data.data?.chains ?? []) : []
+  dagChains.value = chainRes.data.data?.records ?? []
+  activeDagId.value = dagChains.value[0] ? String(dagChains.value[0].id) : ''
+}
+
+async function reloadDagList() {
+  if (!keyword.value.trim()) return
+  const { data } = await http.get('/purchase/biz-chain/page', {
+    params: { page: 1, size: 20, keyword: keyword.value.trim() }
+  })
+  dagChains.value = data.data?.records ?? []
+}
+
+function onOpenChain(id: string) {
+  if (!dagChains.value.some((c) => String(c.id) === id)) {
+    dagChains.value = [...dagChains.value, { id, chain_no: id }]
+  }
+  activeDagId.value = id
 }
 </script>
 
 <style scoped>
 .purchase-trace { padding: 8px; }
 .chain-block { margin-top: 16px; }
+.dag-card { margin-top: 16px; }
 .section-title { margin: 16px 0 8px; font-size: 14px; color: var(--el-text-color-secondary); }
 </style>

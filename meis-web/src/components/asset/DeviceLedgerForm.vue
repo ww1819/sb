@@ -11,7 +11,19 @@
         <div v-if="!isCreate && !isView" class="device-ledger-form__own-actions">
           <el-button type="primary" plain @click="openChangeDept">变更所属科室</el-button>
           <el-button type="primary" plain @click="openChangeLocation">变更安装/存放位置</el-button>
-          <span class="device-ledger-form__own-hint">科室与楼层/房间请用按钮变更；勿在表单中静默修改。</span>
+          <el-button
+            v-if="!model.is_shared_device"
+            type="primary"
+            plain
+            @click="openMarkShared"
+          >设为公用设备</el-button>
+          <el-button
+            v-else
+            type="danger"
+            plain
+            @click="cancelShared"
+          >取消公用设备</el-button>
+          <span class="device-ledger-form__own-hint">科室、位置与公用标志请用按钮变更；勿在表单中静默修改。</span>
         </div>
         <GroupedFormFields
           table="medical_device"
@@ -69,6 +81,11 @@
 
       <DeviceLicensePanel
         v-show="activeTab === 'license'"
+        :device-id="deviceId"
+        :readonly="isView"
+      />
+      <DeviceAccessoryPanel
+        v-show="activeTab === 'accessory'"
         :device-id="deviceId"
         :readonly="isView"
       />
@@ -176,6 +193,22 @@
         :drill="pmPlanDrill"
       />
       <DeviceRecordTablePanel
+        v-show="activeTab === 'shared_hist'"
+        :columns="sharedHistColumns"
+        empty-text="暂无公用标志历史"
+        filter-placeholder="备注"
+        load-url="/shared/device/{deviceId}/shared-history"
+        :device-id="deviceId"
+      />
+      <DeviceRecordTablePanel
+        v-show="activeTab === 'lock_bind'"
+        :columns="lockBindColumns"
+        empty-text="暂无绑锁历史"
+        filter-placeholder="母端码 / 锁对编号"
+        load-url="/shared/lock/by-device/{deviceId}/bind-history"
+        :device-id="deviceId"
+      />
+      <DeviceRecordTablePanel
         v-show="activeTab === 'shared_loan'"
         :columns="sharedLoanColumns"
         empty-text="暂无借调记录"
@@ -225,6 +258,11 @@
         filter-placeholder="单号 / 类型"
         load-url="/asset/device/{deviceId}/dispositions"
         :device-id="deviceId"
+      />
+      <DeviceLifecyclePanel
+        v-show="activeTab === 'lifecycle'"
+        :device-id="deviceId"
+        :readonly="isView"
       />
       <DeviceRecordTablePanel
         v-show="activeTab === 'adverse'"
@@ -277,6 +315,31 @@
         <el-button type="primary" :loading="ownSaving" @click="submitChangeLocation">确定</el-button>
       </template>
     </AppModal>
+
+    <AppModal v-model="sharedDialogVisible" title="设为公用设备" size="sm">
+      <el-form label-width="96px">
+        <el-form-item label="计费方式" required>
+          <el-select v-model="sharedForm.shared_fee_mode" style="width: 100%">
+            <el-option label="按次" value="per_use" />
+            <el-option label="计时" value="time" />
+          </el-select>
+        </el-form-item>
+        <el-form-item v-if="sharedForm.shared_fee_mode === 'time'" label="计时单位">
+          <el-select v-model="sharedForm.shared_fee_time_unit" style="width: 100%">
+            <el-option label="月" value="month" />
+            <el-option label="日" value="day" />
+            <el-option label="小时" value="hour" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="单价(元)" required>
+          <el-input-number v-model="sharedForm.shared_fee_unit_price" :min="0" :precision="2" style="width: 100%" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="sharedDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="ownSaving" @click="submitMarkShared">确定</el-button>
+      </template>
+    </AppModal>
   </el-form>
 </template>
 
@@ -294,8 +357,10 @@ import DeviceImagePanel from '@/components/asset/tabs/DeviceImagePanel.vue'
 import DevicePowerMonitorPanel from '@/components/asset/tabs/DevicePowerMonitorPanel.vue'
 import DeviceWarrantyPanel from '@/components/asset/tabs/DeviceWarrantyPanel.vue'
 import DeviceOwnershipBackfillPanel from '@/components/asset/tabs/DeviceOwnershipBackfillPanel.vue'
+import DeviceLifecyclePanel from '@/components/asset/tabs/DeviceLifecyclePanel.vue'
 import DeviceLocationBackfillPanel from '@/components/asset/tabs/DeviceLocationBackfillPanel.vue'
 import DeviceLicensePanel from '@/components/asset/tabs/DeviceLicensePanel.vue'
+import DeviceAccessoryPanel from '@/components/asset/tabs/DeviceAccessoryPanel.vue'
 import DeviceTrainingAuthPanel from '@/components/asset/tabs/DeviceTrainingAuthPanel.vue'
 import DevicePartReplacementPanel from '@/components/asset/tabs/DevicePartReplacementPanel.vue'
 import DeviceRecordTablePanel from '@/components/asset/tabs/DeviceRecordTablePanel.vue'
@@ -337,6 +402,7 @@ const editTabs = [
   { key: 'power_monitor', label: '电流监测' },
   { key: 'warranty', label: '维保信息' },
   { key: 'license', label: '设备证照' },
+  { key: 'accessory', label: '附属低值品' },
   { key: 'training_auth', label: '培训授权' },
   { key: 'ownership_backfill', label: '补录归属历史' },
   { key: 'location_backfill', label: '补录位置历史' },
@@ -349,6 +415,7 @@ const viewTabs = [
   { key: 'card', label: '资产卡片' },
   { key: 'license', label: '设备证照' },
   { key: 'training_auth', label: '培训授权' },
+  { key: 'accessory', label: '附属低值品' },
   { key: 'udi_hist', label: 'UDI历史' },
   { key: 'archive', label: '设备档案' },
   { key: 'images', label: '设备图片' },
@@ -368,6 +435,9 @@ const viewTabs = [
   { key: 'ownership', label: '归属历史' },
   { key: 'location_hist', label: '位置历史' },
   { key: 'disposition', label: '处置记录' },
+  { key: 'lifecycle', label: '生命周期' },
+  { key: 'shared_hist', label: '公用标志历史' },
+  { key: 'lock_bind', label: '绑锁历史' },
   { key: 'shared_loan', label: '借调记录' },
   { key: 'shared_fee', label: '借调费用' },
   { key: 'adverse', label: '不良事件' },
@@ -774,6 +844,25 @@ const dispositionColumns: RecordColumn[] = [
   { prop: 'source_mode', label: '生成方式', minWidth: 110, dictType: 'source_mode' }
 ]
 
+const sharedHistColumns: RecordColumn[] = [
+  { prop: 'effective_from', label: '设为公用', minWidth: 160 },
+  { prop: 'effective_to', label: '取消公用', minWidth: 160 },
+  { prop: 'shared_fee_mode', label: '计费方式', minWidth: 100, dictType: 'shared_fee_mode' },
+  { prop: 'shared_fee_time_unit', label: '计时单位', minWidth: 90, dictType: 'shared_fee_time_unit' },
+  { prop: 'shared_fee_unit_price', label: '单价', minWidth: 90 },
+  { prop: 'source_mode', label: '生成方式', minWidth: 110, dictType: 'shared_period_source' },
+  { prop: 'remark', label: '备注', minWidth: 120 }
+]
+
+const lockBindColumns: RecordColumn[] = [
+  { prop: 'lock_pair_no', label: '锁对编号', minWidth: 120 },
+  { prop: 'host_code', label: '母端码', minWidth: 120 },
+  { prop: 'effective_from', label: '绑锁起', minWidth: 160 },
+  { prop: 'effective_to', label: '解绑止', minWidth: 160 },
+  { prop: 'source_mode', label: '方式', minWidth: 100, dictType: 'lock_bind_source' },
+  { prop: 'remark', label: '备注', minWidth: 120 }
+]
+
 const currentBindColumns: RecordColumn[] = [
   { prop: 'tag_code', label: '标签编码', minWidth: 120 },
   { prop: 'tag_name', label: '标签名称', minWidth: 140 },
@@ -784,9 +873,15 @@ const currentBindColumns: RecordColumn[] = [
 
 const deptDialogVisible = ref(false)
 const locDialogVisible = ref(false)
+const sharedDialogVisible = ref(false)
 const ownSaving = ref(false)
 const deptForm = reactive({ dept_id: '' })
 const locForm = reactive({ location_floor: '', room_number: '', location_detail: '' })
+const sharedForm = reactive({
+  shared_fee_mode: 'time',
+  shared_fee_time_unit: 'day',
+  shared_fee_unit_price: 0 as number
+})
 
 function openChangeDept() {
   deptForm.dept_id = props.model.dept_id ? String(props.model.dept_id) : ''
@@ -858,6 +953,54 @@ async function submitChangeLocation() {
     props.model.location_detail = locForm.location_detail
     ElMessage.success(mode === 'transfer' ? '已真变更位置' : '已纠错位置')
     locDialogVisible.value = false
+  } finally {
+    ownSaving.value = false
+  }
+}
+
+function openMarkShared() {
+  sharedForm.shared_fee_mode = String(props.model.shared_fee_mode ?? 'time')
+  sharedForm.shared_fee_time_unit = String(props.model.shared_fee_time_unit ?? 'day')
+  sharedForm.shared_fee_unit_price = Number(props.model.shared_fee_unit_price ?? 0)
+  sharedDialogVisible.value = true
+}
+
+async function submitMarkShared() {
+  if (!deviceId.value || !sharedForm.shared_fee_mode) {
+    ElMessage.warning('请选择计费方式')
+    return
+  }
+  ownSaving.value = true
+  try {
+    await http.post('/shared/device/register', {
+      device_id: deviceId.value,
+      shared_fee_mode: sharedForm.shared_fee_mode,
+      shared_fee_time_unit: sharedForm.shared_fee_time_unit,
+      shared_fee_unit_price: sharedForm.shared_fee_unit_price,
+      source_mode: 'ledger'
+    })
+    props.model.is_shared_device = true
+    props.model.shared_fee_mode = sharedForm.shared_fee_mode
+    props.model.shared_fee_time_unit = sharedForm.shared_fee_time_unit
+    props.model.shared_fee_unit_price = sharedForm.shared_fee_unit_price
+    ElMessage.success('已设为公用设备')
+    sharedDialogVisible.value = false
+  } finally {
+    ownSaving.value = false
+  }
+}
+
+async function cancelShared() {
+  if (!deviceId.value) return
+  await ElMessageBox.confirm('确定取消公用设备资格？将闭合当前公用区间。', '取消公用', { type: 'warning' })
+  ownSaving.value = true
+  try {
+    await http.post(`/shared/device/${deviceId.value}/cancel`, { source_mode: 'ledger' })
+    props.model.is_shared_device = false
+    props.model.shared_fee_mode = null
+    props.model.shared_fee_time_unit = null
+    props.model.shared_fee_unit_price = null
+    ElMessage.success('已取消公用设备')
   } finally {
     ownSaving.value = false
   }

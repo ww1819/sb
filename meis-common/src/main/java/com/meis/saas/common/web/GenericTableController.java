@@ -87,9 +87,14 @@ public abstract class GenericTableController {
     public Result<List<Map<String, Object>>> list(@PathVariable String table,
                                                    @RequestParam(defaultValue = "50") int limit) {
         check(table);
-        String where = " WHERE 1=1 " + SoftDeleteSupport.notDeletedClause(jdbc(), table, null);
+        StringBuilder where = new StringBuilder(" WHERE 1=1 ");
+        where.append(SoftDeleteSupport.notDeletedClause(jdbc(), table, null));
+        List<Object> args = new ArrayList<>();
+        com.meis.saas.common.rbac.DataScopeHelper.appendForTable(jdbc(), table, where, args);
         int lim = Math.min(Math.max(limit, 1), 5000);
-        return Result.ok(jdbc().queryForList("SELECT * FROM " + table + where + " LIMIT " + lim));
+        args.add(lim);
+        return Result.ok(jdbc().queryForList(
+                "SELECT * FROM " + table + where + " LIMIT ?", args.toArray()));
     }
 
     @GetMapping("/{table}/lookup")
