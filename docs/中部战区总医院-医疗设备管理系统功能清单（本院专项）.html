@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>中国人民解放军中部战区总医院 · 医疗设备管理系统功能清单</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: #c8c8c8;
+    color: #000;
+    font-family: "SimSun", "宋体", "NSimSun", "Times New Roman", serif;
+    font-size: 12pt;
+    line-height: 1.75;
+  }
+  .toolbar {
+    position: sticky; top: 0; z-index: 20;
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    padding: 8px 16px;
+    background: #f3f3f3;
+    border-bottom: 1px solid #999;
+    font-family: "Microsoft YaHei", "SimSun", sans-serif;
+    font-size: 10.5pt;
+  }
+  .toolbar button {
+    font: inherit;
+    padding: 4px 12px;
+    cursor: pointer;
+    border: 1px solid #666;
+    background: #fff;
+  }
+  .toolbar .hint { color: #444; }
+  .sheet {
+    width: 210mm;
+    min-height: 297mm;
+    margin: 12mm auto;
+    padding: 25.4mm 31.7mm;
+    background: #fff;
+    box-shadow: 0 0 6px rgba(0,0,0,.25);
+  }
+  .cover { text-align: center; margin-bottom: 24pt; }
+  .cover .org {
+    font-family: "SimHei", "黑体", "Microsoft YaHei", sans-serif;
+    font-size: 16pt;
+    letter-spacing: 2pt;
+    margin-bottom: 16pt;
+  }
+  .cover h1 {
+    font-family: "SimHei", "黑体", "Microsoft YaHei", sans-serif;
+    font-size: 20pt;
+    font-weight: bold;
+    line-height: 1.5;
+    margin: 0 0 12pt;
+    letter-spacing: 1pt;
+  }
+  .cover .sub { font-size: 14pt; margin: 8pt 0; }
+  .cover .meta { margin-top: 20pt; font-size: 12pt; }
+  .cover .meta p { margin: 4pt 0; text-indent: 0; }
+  h2 {
+    font-family: "SimHei", "黑体", "Microsoft YaHei", sans-serif;
+    font-size: 14pt;
+    font-weight: bold;
+    margin: 18pt 0 10pt;
+    page-break-after: avoid;
+  }
+  h3 {
+    font-family: "SimHei", "黑体", "Microsoft YaHei", sans-serif;
+    font-size: 12pt;
+    font-weight: bold;
+    margin: 14pt 0 8pt;
+    page-break-after: avoid;
+  }
+  h4 {
+    font-family: "SimSun", "宋体", serif;
+    font-size: 12pt;
+    font-weight: bold;
+    margin: 10pt 0 6pt;
+  }
+  p { margin: 0 0 8pt; text-indent: 2em; text-align: justify; }
+  p.noindent { text-indent: 0; }
+  ul, ol { margin: 0 0 10pt; padding-left: 0; list-style: none; }
+  li {
+    margin: 0 0 4pt;
+    padding-left: 2em;
+    position: relative;
+    text-indent: 0;
+  }
+  ul { counter-reset: item; }
+  ul li::before {
+    content: "（" counter(item) "）";
+    counter-increment: item;
+    position: absolute;
+    left: 0;
+    width: 2em;
+  }
+  ol.cn { list-style: none; counter-reset: cn; }
+  ol.cn > li { counter-increment: cn; padding-left: 2em; position: relative; }
+  ol.cn > li::before {
+    content: counter(cn) "．";
+    position: absolute;
+    left: 0;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 8pt 0 12pt;
+    font-size: 10.5pt;
+    table-layout: fixed;
+  }
+  th, td {
+    border: 1px solid #000;
+    padding: 6pt 8pt;
+    vertical-align: top;
+    text-align: left;
+    word-wrap: break-word;
+  }
+  th {
+    font-family: "SimHei", "黑体", "Microsoft YaHei", sans-serif;
+    font-weight: bold;
+    text-align: center;
+    background: #fff;
+  }
+  td.center { text-align: center; }
+  .pagebreak { page-break-before: always; break-before: page; }
+  .footer-note {
+    margin-top: 22pt;
+    border-top: 1px solid #000;
+    padding-top: 8pt;
+    font-size: 10.5pt;
+    color: #333;
+  }
+  .footer-note p { text-indent: 0; margin: 2pt 0; }
+  @media print {
+    body { background: #fff; }
+    .toolbar { display: none !important; }
+    .sheet {
+      width: auto; min-height: auto; margin: 0; padding: 0; box-shadow: none;
+    }
+  }
+  @page { size: A4; margin: 25.4mm 31.7mm; }
+</style>
+</head>
+<body>
+
+<div class="toolbar">
+  <button type="button" onclick="window.print()">打印 / 另存为 PDF</button>
+  <span class="hint">可用 Word 打开本文件后另存为 .docx。</span>
+</div>
+
+<div class="sheet">
+
+  <header class="cover">
+    <div class="org">中国人民解放军中部战区总医院</div>
+    <h1>医疗设备全生命周期管理系统<br/>功能清单</h1>
+    <div class="sub">（功能介绍）</div>
+    <div class="meta">
+      <p>阅读对象：设备科（医学工程）及相关管理部门</p>
+      <p>文档用途：系统功能说明与建设范围参考</p>
+      <p>编制日期：2026年12月4日</p>
+    </div>
+  </header>
+
+  <h2>一、编制说明</h2>
+  <p>本功能清单介绍医疗设备全生命周期管理系统的主要业务功能，供设备科了解系统建设范围与日常可用能力。</p>
+  <p>系统覆盖医疗设备从采购论证、验收入账、在用运维、保养巡检、计量质控、调配借用，到报废处置及效益分析的全过程管理，帮助设备科做到：账目清楚、过程可查、现场能办、迎检有据。</p>
+  <p class="noindent">军队采购网对接、人工智能体接入、电子签名等事项见第九章「待定事项」；未启用前，纸质会签与人工登记等方式可正常使用。</p>
+
+  <h2>二、系统能力要点</h2>
+  <ul>
+    <li>台账信息完整，一台一档，便于日常管理与迎检查阅；</li>
+    <li>历史履历可按时间段回溯，变更与纠错可区分，过程可说明；</li>
+    <li>购置招标前、招标合同、高额维修招采等过程资料可归档；</li>
+    <li>院方申请表、参数表、议价表等可按模板套打打印，签字件可回传；</li>
+    <li>移动端支持报修、查档、盘点等现场作业，与电脑端数据一致；</li>
+    <li>流程贴合设备科与临床协作习惯，列表状态中文可读。</li>
+  </ul>
+
+  <h2 class="pagebreak">三、功能介绍</h2>
+
+  <h3>（一）设备台账与电子档案</h3>
+  <p>台账是设备科工作的基础。系统为每台设备建立统一电子档案，便于全院一本账管理。</p>
+  <h4>1．建档与基本信息</h4>
+  <ul>
+    <li>登记设备名称、型号规格、生产厂家、出厂编号、资产编号、设备分类、购置日期、启用日期、原值与资金来源等常用信息；</li>
+    <li>维护使用科室、院区及楼层、房间等存放位置，明确责任归属；</li>
+    <li>记录设备当前业务状态（如在用、维修中、闲置、待报废、已报废等），并与相关业务单据联动更新，减少手工改状态遗漏；</li>
+    <li>支持资产标签、二维码/条码关联，便于现场扫码识别（可与 RFID、扫描枪等硬件配合，见第九章）。</li>
+  </ul>
+  <h4>2．资料与附属信息</h4>
+  <ul>
+    <li>集中归档注册证、说明书、合同、验收报告、培训记录等电子资料，方便科室查阅与迎检调取；</li>
+    <li>配件、附属设备、使用授权与培训情况可挂靠主设备查看；</li>
+    <li>支持按科室、分类、状态、关键字等条件组合查询，列表可导出，便于日常核对、专项清查和向院领导报送。</li>
+  </ul>
+  <h4>3．配件更换记录</h4>
+  <ul>
+    <li>支持在设备档案中手工追加配件更换，并支持批量导入；</li>
+    <li>可登记途径（报修维修、维保等）、费用承担（医院科室、维保服务商等）及维保公司；</li>
+    <li>与维修过程中的换件记录一并查阅，便于成本与履约核对。</li>
+  </ul>
+
+  <h3>（二）历史履历与可追溯管理</h3>
+  <p>设备科经常需要说明：某台设备何时从 A 科转到 B 科、某段时间放在哪栋楼哪个房间、信息是真实变更还是当初录错。系统对此提供完整履历能力。</p>
+  <ul>
+    <li>可查看设备当前信息，并可按时间段回顾归属科室、存放位置等历史变化；</li>
+    <li>重要信息变更可保留原因与经办痕迹，便于交接签字与内部核查；</li>
+    <li>对系统上线前或漏记的区间，可按规定补录，补录确认后纳入正式履历；</li>
+    <li>录入错误的改正与实际发生的科室/位置变更分开处理，避免履历被直接改掉；</li>
+    <li>调拨、借用、报废、维修等过程与台账履历对照，形成“台账 + 单据”双证据，便于审计与纠纷处理。</li>
+  </ul>
+
+  <h3>（三）设备购置：招标前到合同验收</h3>
+  <p>从科室提出需求到设备落地建档，过程资料集中管理，减少散落在个人电脑与纸质夹中的情况。</p>
+  <h4>1．招标前环节</h4>
+  <ul>
+    <li>支持科室需求申请与论证材料归集，采购关键节点可留痕备查；</li>
+    <li>设备申请审核通过后，临床科室可按标准模板填写设备参数，支持打印与附件上传查看；</li>
+    <li>工程师审核可填写审阅意见，支持审核驳回，历史意见可回溯；</li>
+    <li>需求提报函可引用设备申请，减少重复填写；</li>
+    <li>第一次、第二次参数论证及质疑论证，均支持论证资料上传与查阅；</li>
+    <li>流废标论证支持人工登记结果并上传资料（一期不自动从外部采购网抓取结果）。</li>
+  </ul>
+  <h4>2．招标、合同、验收</h4>
+  <ul>
+    <li>招标、合同等环节支持过程文件上传、在线查看与打印，方便归档与审计调阅；</li>
+    <li>到货验收、安装调试情况可登记，验收资料可归档；</li>
+    <li>验收通过后完善设备台账，降低重复录入与信息不一致；</li>
+    <li>便于设备科掌握“待论证—采购中—待验收—已入账”的整体进度。</li>
+  </ul>
+  <h4>3．院方表格套打与会签登记</h4>
+  <ul>
+    <li>采购申请、设备参数表、议价表等可按医院提供的纸质表模板导出 Word、打印；导出后允许微调版式再印；</li>
+    <li>线下会签后的扫描件可回传挂到对应单据，便于归档；</li>
+    <li>申请单可登记实际逐级审核情况（审批级别、审核人、签字时间、添加人等）；进程确认后不可随意改删，只可追加；申请单确认后内容固化；</li>
+    <li>议价表按院方模板打印后，供应商已填内容可上传或由设备科补充录入（一期可不单独开通供应商外网填报账号）。</li>
+  </ul>
+
+  <h3>（四）库房与资产管理</h3>
+  <p>规范设备及配件在库、领用、转移与盘点环节，服务设备科与库房岗位协作。</p>
+  <ul>
+    <li>入库、出库及库存查询，与台账、科室领用衔接；</li>
+    <li>资产调拨、科室间转移可走申请与确认，过程可回查，台账归属同步更新；</li>
+    <li>盘点任务可按科室或范围下发，支持现场核对（可配合移动盘点终端、扫描枪、RFID 等，见第九章）；差异登记与结果归档，便于账实核对；</li>
+    <li>报废鉴定、处置流程与台账退出联动，避免“实物已处理、账上仍在用”。</li>
+  </ul>
+
+  <h3>（五）调配、借用与共享</h3>
+  <p>应对临床临时用机、科室间调剂及通用设备共享等场景。</p>
+  <ul>
+    <li>借用与归还登记，去向清楚；逾期可提醒催还；</li>
+    <li>跨科室调配申请与交接确认，责任交接有据；</li>
+    <li>共享使用登记，辅助统计大型或通用设备利用情况；</li>
+    <li>公用设备支持借用申请与审核、归还申请与审核、使用时段记录；具备无人值守相关软件流程能力（真门禁/监测硬件按本院选型另案，数量与型号待定）。</li>
+  </ul>
+
+  <h3>（六）维修与运维管理</h3>
+  <p>覆盖临床报修到完工回访的日常运维，方便设备科调度人员、掌握停机情况与费用线索。</p>
+  <h4>1．日常维修</h4>
+  <ul>
+    <li>临床可通过电脑或移动端报修；设备科受理、派工、过程记录、完工确认与回访；</li>
+    <li>维修经过挂靠到具体设备，形成该机维修履历，便于再次故障时参考；</li>
+    <li>外修、厂商上门服务及主要配件更换情况可摘要留存；</li>
+    <li>维保合同与服务到期可提醒，减少漏保、漏续签；全保范围内应避免重复计费，由业务提示与人工把关；</li>
+    <li>便于统计报修量、响应与完工情况，支撑科内考核与向院里汇报。</li>
+  </ul>
+  <h4>2．高额维修 / 维保费用招采衔接</h4>
+  <ul>
+    <li>维修费或维保费达到院内规定门槛时，可发起维修申请：关联设备与工单、预估费用、故障范围与维修目标、“修还是更新”等评估意见、拟采购方式；</li>
+    <li>采购方式可选院内自主、询价或竞磋、公开招标、单一来源等；单一来源须说明理由并留存依据材料；</li>
+    <li>申请通过后与立项、招标、流废标论证、合同、验收等环节衔接，过程材料归档到该设备维修履历；</li>
+    <li>维修申请支持按医院维修申请表模板导出 Word、打印及签字件回传；可登记实际会签进程并确认固化；</li>
+    <li>维修完成后，质控合格证明、配件合格与溯源材料、科室确认记录可随单留存，支撑付款核验与迎检查阅。</li>
+  </ul>
+  <p class="noindent"><strong>本院配置约定：</strong>高额门槛默认按<strong>五万元</strong>（含）掌握，维修费与维保费达限均适用；最终以本院正式制度为准，系统中可调整。</p>
+
+  <h3>（七）保养、巡检与计量质控</h3>
+  <p>将预防性维护与合规类工作从“靠记事本催”转为“有计划、有记录、有提醒”。</p>
+  <ul>
+    <li>保养、巡检计划制定与任务执行登记，执行结果可归档；</li>
+    <li>计量器具相关信息、检定（校准）周期与证书要点可维护，到期前提醒；</li>
+    <li>质控相关记录归集，便于安全检查与专项督查时调阅；</li>
+    <li>临期、超期事项集中展示，方便设备科安排周计划与催办临床配合；</li>
+    <li>计量分析及其他管理报表可按本院提供的报表模板定制输出（需医院提供样表后配置）。</li>
+  </ul>
+
+  <h3>（八）不良事件与安全管理</h3>
+  <ul>
+    <li>不良事件登记、跟踪办理与资料归档；</li>
+    <li>与设备档案关联，便于同类设备排查与安全分析；</li>
+    <li>过程留痕，便于向院内安全管理部门说明处置情况。</li>
+  </ul>
+
+  <h3>（九）生命周期时间线</h3>
+  <ul>
+    <li>在设备档案中查看从申请、批复、需求调研、工程师审核、论证、提报、招标（含多次）、取消或重新组包、合同、验收、入库、出库等节点；</li>
+    <li>流程中断、流标、取消等记录可查；</li>
+    <li>设备购置路径与高额维修服务路径区分展示，避免混读。</li>
+  </ul>
+
+  <h3>（十）统计查询与管理视图</h3>
+  <ul>
+    <li>按科室、分类、状态等查看设备分布与结构，掌握全院或本科室家底；</li>
+    <li>维修、保养、盘点等业务完成情况统计，辅助科内工作安排；</li>
+    <li>为大型设备效益分析、购置论证和调配决策提供数据基础（按权限开放）；</li>
+    <li>常用报表可导出，减少手工汇总。</li>
+  </ul>
+
+  <h3>（十一）移动端应用</h3>
+  <p>移动端面向设备科工程师巡场与临床科室快速办事，与电脑端共用同一套数据。</p>
+  <ul>
+    <li>扫码查看设备档案摘要、当前状态及近期运维情况；</li>
+    <li>临床报修字段精简、提交方便，进度可跟踪；</li>
+    <li>支持盘点、巡检、保养等现场登记，减少纸质表二次录入；</li>
+    <li>权限与岗位对应，临床与工程师所见范围可区分。</li>
+  </ul>
+
+  <h3>（十二）提醒、权限与基础管理</h3>
+  <ul>
+    <li>维保、计量、证照、合同等到期提醒，降低漏办风险；</li>
+    <li>按岗位授权：设备科管理人员、工程师、临床科室、库房、领导查阅等角色可区分；</li>
+    <li>组织机构、基础字典与常用参数维护；</li>
+    <li>关键操作留痕，满足院内审计与责任追溯需要。</li>
+  </ul>
+
+  <h2 class="pagebreak">四、推荐服务器配置</h2>
+  <p>建议采用两台服务器：一台作为业务主机（应用、数据库与文件存储同机），一台作为前置机（负责接入与安全隔离）。下列规格可供本院信息科编制项目参数时参考，最终以机房条件、等级保护与备份要求核定。</p>
+
+  <h3>（一）业务主机（应用 + 数据库 + 文件）· 1 台</h3>
+  <table>
+    <thead>
+      <tr><th style="width:22%">项目</th><th style="width:38%">推荐配置</th><th style="width:40%">说明</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>数量</td><td>1 台</td><td>应用、业务库、附件文件三合一</td></tr>
+      <tr><td>CPU</td><td>16 核及以上</td><td>满足日常使用与统计查询</td></tr>
+      <tr><td>内存</td><td>64 GB 及以上</td><td>应用与数据库同机预留余量</td></tr>
+      <tr><td>系统盘</td><td>固态硬盘 480 GB 及以上</td><td>操作系统与程序</td></tr>
+      <tr><td>数据盘</td><td>固态硬盘 1 TB 起，可扩展</td><td>业务数据；纳入医院备份体系</td></tr>
+      <tr><td>文件盘</td><td>2 TB 起，可扩展</td><td>说明书、证书、现场照片等</td></tr>
+      <tr><td>网络</td><td>千兆网卡，建议双网口</td><td>业务网与管理网可分离</td></tr>
+      <tr><td>操作系统</td><td>主流服务器操作系统（可选国产）</td><td>按医院信创与等级保护要求确定</td></tr>
+    </tbody>
+  </table>
+
+  <h3>（二）前置机 · 1 台</h3>
+  <table>
+    <thead>
+      <tr><th style="width:22%">项目</th><th style="width:38%">推荐配置</th><th style="width:40%">说明</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>数量</td><td>1 台</td><td>访问接入、证书与访问控制、网络隔离</td></tr>
+      <tr><td>CPU</td><td>8 核及以上</td><td>—</td></tr>
+      <tr><td>内存</td><td>16 GB～32 GB</td><td>—</td></tr>
+      <tr><td>磁盘</td><td>固态硬盘 240 GB 及以上</td><td>—</td></tr>
+      <tr><td>网络</td><td>千兆，双网口</td><td>一侧接用户访问区，一侧接业务区</td></tr>
+    </tbody>
+  </table>
+  <p>设备数量很大、附件很多或需要高可用时，可由信息科与建设方另行评估扩容或双机方案。</p>
+
+  <h2>五、配套硬件建议（数量待定）</h2>
+  <p>下列硬件用于现场标识、盘点与扫码作业，与系统台账、盘点、查档等功能配合。具体品牌、型号与数量由本院按院区范围、设备体量与采购预算确定，本表仅作需求参数列举。</p>
+  <table>
+    <thead>
+      <tr>
+        <th style="width:8%">序号</th>
+        <th style="width:28%">硬件名称</th>
+        <th style="width:12%">数量</th>
+        <th style="width:52%">用途说明</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="center">1</td>
+        <td>RFID 标签打印机</td>
+        <td class="center">待定</td>
+        <td>打印/写入设备 RFID 标签，用于资产标识与现场识别</td>
+      </tr>
+      <tr>
+        <td class="center">2</td>
+        <td>RFID 标签</td>
+        <td class="center">待定</td>
+        <td>粘贴或固定于设备，与台账一物一码关联；按设备台套数估算</td>
+      </tr>
+      <tr>
+        <td class="center">3</td>
+        <td>移动盘点终端</td>
+        <td class="center">待定</td>
+        <td>现场盘点、扫码查档；可支持条码/二维码，按需选型支持 RFID 读取</td>
+      </tr>
+      <tr>
+        <td class="center">4</td>
+        <td>扫描枪（条码/二维码）</td>
+        <td class="center">待定</td>
+        <td>库房、科室或办公场景快速扫码查询、出入库辅助</td>
+      </tr>
+      <tr>
+        <td class="center">5</td>
+        <td>桌面条码/标签打印机（可选）</td>
+        <td class="center">待定</td>
+        <td>打印资产二维码/条码标签，与 RFID 方案可组合使用</td>
+      </tr>
+      <tr>
+        <td class="center">6</td>
+        <td>手持 PDA / 工业手机（可选）</td>
+        <td class="center">待定</td>
+        <td>安装移动端应用，用于报修、巡检、保养、盘点等现场作业</td>
+      </tr>
+    </tbody>
+  </table>
+  <p class="noindent">说明：硬件选型需与院内现有标识体系、网络环境及等保要求一致；RFID 与条码方案可并存。数量待本院盘点覆盖范围与并发作业人数确定后填入项目参数表。</p>
+
+  <h2 class="pagebreak">六、与院内其他系统的接口（概览）</h2>
+  <p>下列为常见对接方向，供设备科与信息科共同评估。具体对接内容与联调安排在实施阶段确定，本文不列技术报文。</p>
+  <table>
+    <thead>
+      <tr>
+        <th style="width:18%">类别</th>
+        <th style="width:32%">对接对象（常见）</th>
+        <th style="width:50%">主要内容</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td class="center">身份与组织</td><td>统一身份认证、人事组织</td><td>登录认证；科室与人员信息同步（可选）</td></tr>
+      <tr><td class="center">临床业务</td><td>医院信息系统（HIS）</td><td>科室字典等基础信息协同（按需）</td></tr>
+      <tr><td class="center">医技系统</td><td>PACS、LIS 等</td><td>大型设备工作量类数据对接（按需）</td></tr>
+      <tr><td class="center">财务资产</td><td>财务或固定资产系统</td><td>资产价值、折旧等口径协同（按需）</td></tr>
+      <tr><td class="center">消息通知</td><td>短信、企业微信、钉钉、院内消息</td><td>报修、到期、待办提醒（按需）</td></tr>
+      <tr><td class="center">门户集成</td><td>医院 App、统一门户</td><td>单点登录、待办入口（按需）</td></tr>
+      <tr><td class="center">开放查询</td><td>院内其他业务系统</td><td>在授权范围内提供设备档案、报修进度等查询</td></tr>
+    </tbody>
+  </table>
+  <p class="noindent">军队采购网、人工智能体等外联能力是否建设及对接深度，见第九章待定项。</p>
+
+  <h2>七、主要使用人员及作用</h2>
+  <table>
+    <thead>
+      <tr><th style="width:28%">使用人员</th><th style="width:72%">主要作用</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>设备科管理人员</td><td>全院台账与履历管理，运维调度，盘点报废，迎检材料调阅，统计分析，高额维修与购置过程管理</td></tr>
+      <tr><td>医学工程 / 维修人员</td><td>接单维修、现场查档、保养巡检执行、移动端作业</td></tr>
+      <tr><td>临床科室设备管理员</td><td>本科设备查询、报修、参数填报、配合盘点与借用归还</td></tr>
+      <tr><td>库房 / 资产相关岗位</td><td>出入库、调拨、盘点差异处理</td></tr>
+      <tr><td>计量 / 质控相关岗位</td><td>周期计划、证书与记录维护、超期催办</td></tr>
+      <tr><td>院领导及职能科室</td><td>按权限查阅家底、风险与效益相关汇总</td></tr>
+    </tbody>
+  </table>
+
+  <h2>八、待本院提供后配置的事项</h2>
+  <ul>
+    <li>维修申请表、采购申请表及其他需套打的申请单样张；</li>
+    <li>设备参数标准模板、议价表模板；</li>
+    <li>计量分析报表及其他管理报表样表（如本期需要）；</li>
+    <li>高额维修/维保招采门槛若不以默认五万元执行，请提供本院正式分档文件；</li>
+    <li>配套硬件的数量、院区投放点与是否启用 RFID。</li>
+  </ul>
+
+  <h2>九、待定事项</h2>
+  <p>下列能力是否启用、对接深度如何，须结合政策许可、信息安全要求及本院决策另行确定。未启用前，均有可落地的常规做法，不影响主体功能使用。</p>
+  <table>
+    <thead>
+      <tr><th style="width:8%">序号</th><th style="width:28%">事项</th><th style="width:64%">说明</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="center">1</td>
+        <td>军队采购网对接</td>
+        <td>目前尚不确定设备管理系统是否允许接入军队采购网。若政策与院方允许接入，则安排对接；对接范围与深度（如采购结果回写、流废标同步等）暂未确定。未对接前：招标、流废标等结果由设备科人工登记并上传资料。</td>
+      </tr>
+      <tr>
+        <td class="center">2</td>
+        <td>人工智能体接入（如合同信息识别拆分等）</td>
+        <td>是否允许设备系统接入人工智能体、以及接入后做到何种程度，暂未确定。若允许并决定启用，再明确应用场景与对接范围。未启用前：合同等关键信息手工录入，扫描件作为附件归档。</td>
+      </tr>
+      <tr>
+        <td class="center">3</td>
+        <td>电子签名</td>
+        <td>系统可提供电子签名能力，由本院自行决定是否选用。选用后，可在申请、审批等环节使用电子签；不选用时，继续采用 Word 导出 → 纸质签字 → 扫描回传 → 登记审核进程。</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2>十、其他说明</h2>
+  <ol class="cn">
+    <li>本清单用于功能介绍与建设范围参考，具体实施安排以双方确认的实施方案为准。</li>
+    <li>模块启用顺序、历史数据迁移、接口联调及硬件数量，在项目启动后由设备科、信息科与建设方共同确认。</li>
+    <li>服务器与前置机可由医院提供；配套硬件数量按实际覆盖范围确定。</li>
+  </ol>
+
+  <div class="footer-note">
+    <p>文档名称：中国人民解放军中部战区总医院 · 医疗设备全生命周期管理系统功能清单</p>
+    <p>保存建议：浏览器打印为 PDF，或用 Word 打开本 HTML 后另存为 .docx</p>
+  </div>
+
+</div>
+</body>
+</html>
