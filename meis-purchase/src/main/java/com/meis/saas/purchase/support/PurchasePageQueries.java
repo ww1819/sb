@@ -16,16 +16,29 @@ public final class PurchasePageQueries {
 
     public static PageResult<Map<String, Object>> planPage(JdbcTemplate jdbc, PageQuery q,
             String approvalStatus, Integer planYear, String planType) {
-        return planPage(jdbc, q, approvalStatus, planYear, planType, null);
+        return planPage(jdbc, q, approvalStatus, null, planYear, planType, null, null);
     }
 
     public static PageResult<Map<String, Object>> planPage(JdbcTemplate jdbc, PageQuery q,
             String approvalStatus, Integer planYear, String planType, String deptId) {
+        return planPage(jdbc, q, approvalStatus, null, planYear, planType, deptId, null);
+    }
+
+    public static PageResult<Map<String, Object>> planPage(JdbcTemplate jdbc, PageQuery q,
+            String approvalStatus, String applyConfirmStatus, Integer planYear, String planType, String deptId) {
+        return planPage(jdbc, q, approvalStatus, applyConfirmStatus, planYear, planType, deptId, null);
+    }
+
+    public static PageResult<Map<String, Object>> planPage(JdbcTemplate jdbc, PageQuery q,
+            String approvalStatus, String applyConfirmStatus, Integer planYear, String planType, String deptId,
+            String voidStatus) {
         StringBuilder where = new StringBuilder(" WHERE p.is_active IS NOT FALSE ");
         where.append(SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", "p"));
         List<Object> args = new ArrayList<>();
         appendKeyword(where, args, q.getKeyword(), "p.plan_code", "d.dept_name", "u.real_name");
         FilterCsvSupport.appendStrIn(where, args, "p.approval_status", approvalStatus);
+        FilterCsvSupport.appendStrIn(where, args, "p.apply_confirm_status", applyConfirmStatus);
+        FilterCsvSupport.appendStrIn(where, args, "p.void_status", voidStatus);
         if (planYear != null) {
             where.append(" AND p.plan_year = ? ");
             args.add(planYear);
@@ -48,7 +61,52 @@ public final class PurchasePageQueries {
         for (Map<String, Object> row : result.getRecords()) {
             fillDateFallback(row);
         }
+        enrichManualAuditFlags(jdbc, result.getRecords());
         return result;
+    }
+
+    /** PLT-APPLY-UI-07：批量填充手工审核进程计数，供确认/撤回显隐（禁止行级 N+1） */
+    public static void enrichManualAuditFlags(JdbcTemplate jdbc, List<Map<String, Object>> rows) {
+        if (rows == null || rows.isEmpty()) return;
+        List<String> ids = new ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            Object id = row.get("id");
+            if (id != null) ids.add(id.toString());
+            row.put("audit_process_count", 0);
+            row.put("audit_confirmed_count", 0);
+            row.put("audit_complete", false);
+        }
+        if (ids.isEmpty()) return;
+        StringBuilder in = new StringBuilder();
+        List<Object> args = new ArrayList<>();
+        for (int i = 0; i < ids.size(); i++) {
+            if (i > 0) in.append(',');
+            in.append("?::uuid");
+            args.add(ids.get(i));
+        }
+        String soft = SoftDeleteSupport.notDeletedClause(jdbc, "biz_manual_audit_process", "m");
+        List<Map<String, Object>> counts = jdbc.queryForList("""
+                SELECT m.entity_id::text AS entity_id,
+                       COUNT(*)::int AS process_count,
+                       COUNT(*) FILTER (WHERE m.confirm_status = 'confirmed')::int AS confirmed_count
+                FROM biz_manual_audit_process m
+                WHERE m.entity_type = 'purchase_plan' AND m.entity_id IN (""" + in + ")"
+                + soft + """
+                 GROUP BY m.entity_id
+                """, args.toArray());
+        java.util.Map<String, Map<String, Object>> byId = new java.util.HashMap<>();
+        for (Map<String, Object> c : counts) {
+            byId.put(String.valueOf(c.get("entity_id")), c);
+        }
+        for (Map<String, Object> row : rows) {
+            Map<String, Object> c = byId.get(String.valueOf(row.get("id")));
+            if (c == null) continue;
+            int process = c.get("process_count") instanceof Number n ? n.intValue() : 0;
+            int confirmed = c.get("confirmed_count") instanceof Number n ? n.intValue() : 0;
+            row.put("audit_process_count", process);
+            row.put("audit_confirmed_count", confirmed);
+            row.put("audit_complete", process > 0 && process == confirmed);
+        }
     }
 
     /** 申报日期为空时回退创建日期，避免列表空白 */

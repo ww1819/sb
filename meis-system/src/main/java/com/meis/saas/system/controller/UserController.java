@@ -60,6 +60,41 @@ public class UserController {
         return Result.ok(users);
     }
 
+    /**
+     * 表单外键选择器用：租户内启用用户精简列表，不套 DataScope（会签/申报人需跨科室选人）。
+     * PLT-APPLY-UI-04
+     */
+    @GetMapping("/options")
+    public Result<List<Map<String, Object>>> options(
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false, defaultValue = "500") Integer limit) {
+        int lim = limit == null || limit < 1 ? 500 : Math.min(limit, 1000);
+        StringBuilder where = new StringBuilder(" WHERE COALESCE(u.is_active, true) = true ");
+        where.append(SoftDeleteSupport.notDeletedClause(jdbc, "sys_user", "u"));
+        List<Object> args = new ArrayList<>();
+        if (keyword != null && !keyword.isBlank()) {
+            where.append(" AND (u.username ILIKE ? OR u.real_name ILIKE ? OR u.employee_no ILIKE ?) ");
+            String kw = "%" + keyword.trim() + "%";
+            args.add(kw);
+            args.add(kw);
+            args.add(kw);
+        }
+        args.add(lim);
+        List<Map<String, Object>> users = jdbc.queryForList("""
+                SELECT u.id, u.username, u.real_name, u.employee_no, u.dept_id, d.dept_name
+                FROM sys_user u
+                LEFT JOIN department d ON u.dept_id = d.id
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "department", "d")
+                + where
+                + " ORDER BY u.real_name ASC NULLS LAST, u.username ASC LIMIT ?",
+                args.toArray());
+        for (Map<String, Object> u : users) {
+            if (u.get("id") instanceof UUID id) u.put("id", id.toString());
+            if (u.get("dept_id") instanceof UUID deptId) u.put("dept_id", deptId.toString());
+        }
+        return Result.ok(users);
+    }
+
     @GetMapping("/page")
     public Result<PageResult<Map<String, Object>>> page(
             PageQuery query,

@@ -121,6 +121,7 @@
       :business-type="progressBusinessType"
       :business-id="progressBusinessId"
       :title="progressTitle"
+      :document-status="progressDocumentStatus"
     />
 
     <AppModal v-model="actVisible" :title="actMode === 'approve' ? '审核' : '驳回'" size="sm">
@@ -256,6 +257,7 @@ const progressVisible = ref(false)
 const progressBusinessType = ref('purchase_plan')
 const progressBusinessId = ref('')
 const progressTitle = ref('审批进度')
+const progressDocumentStatus = ref('')
 
 const actVisible = ref(false)
 const actMode = ref<'approve' | 'reject'>('approve')
@@ -521,6 +523,7 @@ async function openDetail(row: Record<string, unknown>) {
 function openProgress(row: Record<string, unknown>) {
   progressBusinessType.value = String(row.business_type ?? 'purchase_plan')
   progressBusinessId.value = String(row.business_id ?? '')
+  progressDocumentStatus.value = String(row.approval_status ?? row.status ?? '')
   const code = row.plan_code != null ? String(row.plan_code) : String(row.business_no ?? '')
   progressTitle.value = code ? `审批进度 · ${code}` : '审批进度'
   progressVisible.value = true

@@ -75,6 +75,10 @@ const Map<String, Map<String, String>> _zhCatalog = {
     'approved': '已审核',
     'rejected': '已驳回',
   },
+  'apply_confirm_status': {
+    'draft': '未确认',
+    'confirmed': '已确认',
+  },
   'check_type': {
     'annual': '年度盘点',
     'spot': '抽盘',

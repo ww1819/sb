@@ -7,10 +7,13 @@ import com.meis.saas.common.ops.OpsClientChannel;
 import com.meis.saas.common.page.PageQuery;
 import com.meis.saas.common.page.PageResult;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
+import com.meis.saas.common.persistence.TableColumnCache;
 import com.meis.saas.common.result.Result;
+import com.meis.saas.common.tenant.TenantContext;
 import com.meis.saas.common.workflow.ApprovalInstanceService;
 import com.meis.saas.purchase.support.PurchaseBizChainService;
 import com.meis.saas.purchase.support.PurchaseChainService;
+import com.meis.saas.purchase.support.PurchaseDocItemDeviceService;
 import com.meis.saas.purchase.support.PurchasePageQueries;
 import com.meis.saas.purchase.support.PurchaseValidators;
 import lombok.RequiredArgsConstructor;
@@ -32,14 +35,18 @@ public class PurchasePlanController {
     private final JdbcTemplate jdbc;
     private final ApprovalInstanceService approvalService;
     private final PurchaseBizChainService bizChainService;
+    private final PurchaseDocItemDeviceService itemDeviceService;
 
     @GetMapping("/page")
     public Result<PageResult<Map<String, Object>>> page(PageQuery query,
             @RequestParam(required = false) String approval_status,
+            @RequestParam(required = false) String apply_confirm_status,
+            @RequestParam(required = false) String void_status,
             @RequestParam(required = false) Integer plan_year,
             @RequestParam(required = false) String plan_type,
             @RequestParam(required = false) String dept_id) {
-        return Result.ok(PurchasePageQueries.planPage(jdbc, query, approval_status, plan_year, plan_type, dept_id));
+        return Result.ok(PurchasePageQueries.planPage(jdbc, query, approval_status, apply_confirm_status,
+                plan_year, plan_type, dept_id, void_status));
     }
 
     @GetMapping("/{id}")
@@ -63,7 +70,40 @@ public class PurchasePlanController {
                 plan.put("fill_date", ldt.toLocalDate().toString());
             }
         }
+        // 批量填充每行关联台账数（禁止 N+1）
+        if (!items.isEmpty()) {
+            List<String> itemIds = new ArrayList<>();
+            for (Map<String, Object> it : items) {
+                if (it.get("id") != null) itemIds.add(it.get("id").toString());
+                it.put("linked_device_count", 0);
+            }
+            if (!itemIds.isEmpty()) {
+                StringBuilder in = new StringBuilder();
+                List<Object> args = new ArrayList<>();
+                for (int i = 0; i < itemIds.size(); i++) {
+                    if (i > 0) in.append(',');
+                    in.append("?::uuid");
+                    args.add(itemIds.get(i));
+                }
+                List<Map<String, Object>> counts = jdbc.queryForList("""
+                        SELECT item_id::text AS item_id, COUNT(*)::int AS cnt
+                        FROM purchase_doc_item_device
+                        WHERE item_entity_type = 'purchase_plan_item' AND item_id IN (""" + in + ")"
+                        + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_doc_item_device", null)
+                        + " GROUP BY item_id", args.toArray());
+                Map<String, Integer> byId = new HashMap<>();
+                for (Map<String, Object> c : counts) {
+                    byId.put(String.valueOf(c.get("item_id")),
+                            c.get("cnt") instanceof Number n ? n.intValue() : 0);
+                }
+                for (Map<String, Object> it : items) {
+                    Integer cnt = byId.get(String.valueOf(it.get("id")));
+                    if (cnt != null) it.put("linked_device_count", cnt);
+                }
+            }
+        }
         plan.put("items", items);
+        PurchasePageQueries.enrichManualAuditFlags(jdbc, List.of(plan));
         return Result.ok(plan);
     }
 
@@ -135,6 +175,9 @@ public class PurchasePlanController {
                         + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", null), id).isEmpty();
         String planCode;
         if (exists) {
+            Map<String, Object> existingRow = loadPlanRow(id);
+            assertNotVoided(existingRow);
+            assertNotApplyConfirmed(existingRow);
             // 编辑保留原编号
             Object existingCode = jdbc.queryForList(
                     "SELECT plan_code FROM purchase_plan WHERE id = ?::uuid", id).stream()
@@ -220,37 +263,84 @@ public class PurchasePlanController {
                 (List<Map<String, Object>>) body.getOrDefault("items", List.of()));
         validateAndNormalizeItems(items);
         double totalBudget = resolveTotalBudget(body, items);
-        jdbc.update("DELETE FROM purchase_plan_item WHERE plan_id = ?::uuid", id);
+        // 保留明细 id，避免破坏台账关联（PLT-PUR-DEV-LINK-01）
+        List<UUID> oldItemIds = jdbc.queryForList(
+                "SELECT id FROM purchase_plan_item WHERE plan_id = ?::uuid", UUID.class, id);
+        Set<UUID> keepIds = new HashSet<>();
         for (Map<String, Object> item : items) {
             if (isBlank(item.get("device_name"))) continue;
+            UUID itemId = parseUuidOrNew(item.get("id"));
+            keepIds.add(itemId);
+            item.put("id", itemId.toString());
             double qty = toDouble(item.get("quantity"), 0);
             double price = toDouble(item.get("estimated_price"), 0);
             double lineTotal = Math.round(qty * price * 100.0) / 100.0;
             item.put("total_price", lineTotal);
-            jdbc.update("""
-                INSERT INTO purchase_plan_item (id, plan_id, device_name, category_id, quantity, estimated_price,
-                total_price, specification, priority, justification, use_dept_id, is_imported, registration_no,
-                unit, brand_intent, is_metrology, udi_code,
-                similar_device_count, demand_level, product_attribute_req, fund_source, demand_nature,
-                existing_device_status, existing_device_usage_freq, other_condition_confirm,
-                is_large_equipment, large_equipment_class)
-                VALUES (?::uuid,?::uuid,?,?::uuid,?,?,?,?,?,?,?::uuid,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-                """,
-                    UUID.randomUUID(), id, item.get("device_name"), uuidOrNull(item.get("category_id")),
-                    qty, price, lineTotal, blankToNull(item.get("specification")),
-                    intOrDefault(item.get("priority"), 1), blankToNull(item.get("justification")),
-                    uuidOrNull(item.get("use_dept_id")),
-                    boolOrDefault(item.get("is_imported"), false), blankToNull(item.get("registration_no")),
-                    blankToNull(item.get("unit")), blankToNull(item.get("brand_intent")),
-                    boolOrDefault(item.get("is_metrology"), false),
-                    blankToNull(item.get("udi_code")),
-                    intOrNull(item.get("similar_device_count")), blankToNull(item.get("demand_level")),
-                    blankToNull(item.get("product_attribute_req")),
-                    blankToNull(item.get("fund_source")), blankToNull(item.get("demand_nature")),
-                    blankToNull(item.get("existing_device_status")), blankToNull(item.get("existing_device_usage_freq")),
-                    blankToNull(item.get("other_condition_confirm")),
-                    boolOrDefault(item.get("is_large_equipment"), false),
-                    blankToNull(item.get("large_equipment_class")));
+            boolean itemExists = !jdbc.queryForList(
+                    "SELECT 1 FROM purchase_plan_item WHERE id = ?::uuid", itemId).isEmpty();
+            if (itemExists) {
+                jdbc.update("""
+                    UPDATE purchase_plan_item SET device_name=?, category_id=?::uuid, quantity=?, estimated_price=?,
+                      total_price=?, specification=?, priority=?, justification=?, use_dept_id=?::uuid,
+                      is_imported=?, registration_no=?, unit=?, brand_intent=?, is_metrology=?, udi_code=?,
+                      similar_device_count=?, demand_level=?, product_attribute_req=?, fund_source=?, demand_nature=?,
+                      existing_device_status=?, existing_device_usage_freq=?, other_condition_confirm=?,
+                      is_large_equipment=?, large_equipment_class=?
+                    WHERE id=?::uuid
+                    """,
+                        item.get("device_name"), uuidOrNull(item.get("category_id")),
+                        qty, price, lineTotal, blankToNull(item.get("specification")),
+                        intOrDefault(item.get("priority"), 1), blankToNull(item.get("justification")),
+                        uuidOrNull(item.get("use_dept_id")),
+                        boolOrDefault(item.get("is_imported"), false), blankToNull(item.get("registration_no")),
+                        blankToNull(item.get("unit")), blankToNull(item.get("brand_intent")),
+                        boolOrDefault(item.get("is_metrology"), false),
+                        blankToNull(item.get("udi_code")),
+                        intOrNull(item.get("similar_device_count")), blankToNull(item.get("demand_level")),
+                        blankToNull(item.get("product_attribute_req")),
+                        blankToNull(item.get("fund_source")), blankToNull(item.get("demand_nature")),
+                        blankToNull(item.get("existing_device_status")), blankToNull(item.get("existing_device_usage_freq")),
+                        blankToNull(item.get("other_condition_confirm")),
+                        boolOrDefault(item.get("is_large_equipment"), false),
+                        blankToNull(item.get("large_equipment_class")),
+                        itemId);
+            } else {
+                jdbc.update("""
+                    INSERT INTO purchase_plan_item (id, plan_id, device_name, category_id, quantity, estimated_price,
+                    total_price, specification, priority, justification, use_dept_id, is_imported, registration_no,
+                    unit, brand_intent, is_metrology, udi_code,
+                    similar_device_count, demand_level, product_attribute_req, fund_source, demand_nature,
+                    existing_device_status, existing_device_usage_freq, other_condition_confirm,
+                    is_large_equipment, large_equipment_class)
+                    VALUES (?::uuid,?::uuid,?,?::uuid,?,?,?,?,?,?,?::uuid,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    """,
+                        itemId, id,
+                        item.get("device_name"), uuidOrNull(item.get("category_id")),
+                        qty, price, lineTotal, blankToNull(item.get("specification")),
+                        intOrDefault(item.get("priority"), 1), blankToNull(item.get("justification")),
+                        uuidOrNull(item.get("use_dept_id")),
+                        boolOrDefault(item.get("is_imported"), false), blankToNull(item.get("registration_no")),
+                        blankToNull(item.get("unit")), blankToNull(item.get("brand_intent")),
+                        boolOrDefault(item.get("is_metrology"), false),
+                        blankToNull(item.get("udi_code")),
+                        intOrNull(item.get("similar_device_count")), blankToNull(item.get("demand_level")),
+                        blankToNull(item.get("product_attribute_req")),
+                        blankToNull(item.get("fund_source")), blankToNull(item.get("demand_nature")),
+                        blankToNull(item.get("existing_device_status")), blankToNull(item.get("existing_device_usage_freq")),
+                        blankToNull(item.get("other_condition_confirm")),
+                        boolOrDefault(item.get("is_large_equipment"), false),
+                        blankToNull(item.get("large_equipment_class")));
+            }
+        }
+        List<UUID> removed = new ArrayList<>();
+        for (UUID oldId : oldItemIds) {
+            if (!keepIds.contains(oldId)) removed.add(oldId);
+        }
+        if (!removed.isEmpty()) {
+            itemDeviceService.softDeleteLinksForItems("purchase_plan_item", removed);
+            for (UUID rid : removed) {
+                jdbc.update("DELETE FROM purchase_plan_item WHERE id = ?::uuid", rid);
+            }
         }
         jdbc.update("UPDATE purchase_plan SET total_budget = ?, updated_at = NOW() WHERE id = ?::uuid", totalBudget, id);
         if (!exists) {
@@ -271,13 +361,69 @@ public class PurchasePlanController {
         if (!Set.of("benefit_analysis_url", "dept_argument_url").contains(field)) {
             throw new BizException(400, "不支持的附件字段");
         }
-        boolean exists = !jdbc.queryForList(
-                "SELECT 1 FROM purchase_plan WHERE id = ?::uuid"
-                        + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", null), id).isEmpty();
-        if (!exists) throw new BizException(404, "plan not found");
+        Map<String, Object> existing = loadPlanRow(id);
+        assertNotVoided(existing);
+        assertNotApplyConfirmed(existing);
         Object url = body.get("url");
         String urlVal = url == null || url.toString().isBlank() ? null : url.toString();
         jdbc.update("UPDATE purchase_plan SET " + field + " = ?, updated_at = NOW() WHERE id = ?::uuid", urlVal, id);
+        return get(id);
+    }
+
+    /** PLT-APPLY-UI-07：审核完成后确认（会签齐套终锁） */
+    @PostMapping("/{id}/confirm")
+    @Transactional
+    @OperationLog(module = "purchase", description = "确认采购申请")
+    public Result<Map<String, Object>> confirmApply(@PathVariable UUID id,
+                                                    @RequestBody(required = false) Map<String, Object> body) {
+        Map<String, Object> existing = loadPlanRow(id);
+        assertNotVoided(existing);
+        assertNotApplyConfirmed(existing);
+        assertAuditComplete(id);
+        UUID userId = currentUserUuid();
+        List<String> sets = new ArrayList<>();
+        List<Object> args = new ArrayList<>();
+        sets.add("apply_confirm_status = 'confirmed'");
+        sets.add("confirmed_at = NOW()");
+        sets.add("confirmed_by = ?::uuid");
+        args.add(userId);
+        sets.add("confirmed_by_name = ?");
+        args.add(SoftDeleteSupport.resolveUserDisplayName(jdbc, userId));
+        SoftDeleteSupport.appendUpdateAuditSets(jdbc, TableColumnCache.columns(jdbc, "purchase_plan"), sets, args);
+        args.add(id);
+        jdbc.update("UPDATE purchase_plan SET " + String.join(", ", sets)
+                + " WHERE id = ?::uuid"
+                + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", null), args.toArray());
+        SoftDeleteSupport.applyChannels(jdbc, "purchase_plan", id, body, "confirm_channel", "update_channel");
+        return get(id);
+    }
+
+    /** PLT-APPLY-UI-07：下游前作废 */
+    @PostMapping("/{id}/void")
+    @Transactional
+    @OperationLog(module = "purchase", description = "作废采购申请")
+    public Result<Map<String, Object>> voidApply(@PathVariable UUID id,
+                                                 @RequestBody(required = false) Map<String, Object> body) {
+        Map<String, Object> existing = loadPlanRow(id);
+        assertNotVoided(existing);
+        if (hasDownstream(id)) {
+            throw new BizException(400, "已进入下游采购流程，不可作废");
+        }
+        UUID userId = currentUserUuid();
+        List<String> sets = new ArrayList<>();
+        List<Object> args = new ArrayList<>();
+        sets.add("void_status = 'voided'");
+        sets.add("voided_at = NOW()");
+        sets.add("voided_by = ?::uuid");
+        args.add(userId);
+        sets.add("voided_by_name = ?");
+        args.add(SoftDeleteSupport.resolveUserDisplayName(jdbc, userId));
+        SoftDeleteSupport.appendUpdateAuditSets(jdbc, TableColumnCache.columns(jdbc, "purchase_plan"), sets, args);
+        args.add(id);
+        jdbc.update("UPDATE purchase_plan SET " + String.join(", ", sets)
+                + " WHERE id = ?::uuid"
+                + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", null), args.toArray());
+        SoftDeleteSupport.applyChannels(jdbc, "purchase_plan", id, body, "void_channel", "update_channel");
         return get(id);
     }
 
@@ -285,6 +431,8 @@ public class PurchasePlanController {
     @OperationLog(module = "purchase", description = "提交采购计划审批")
     public Result<Map<String, Object>> submit(@PathVariable UUID id, @RequestBody Map<String, Object> body) {
         Map<String, Object> plan = get(id).getData();
+        assertNotVoided(plan);
+        assertNotApplyConfirmed(plan);
         approvalService.submit("purchase_plan", id,
                 plan.get("plan_code") != null ? plan.get("plan_code").toString() : id.toString(),
                 "采购计划 " + plan.get("plan_code"),
@@ -296,6 +444,12 @@ public class PurchasePlanController {
     @PostMapping("/{id}/withdraw")
     @OperationLog(module = "purchase", description = "撤回采购计划审批")
     public Result<Map<String, Object>> withdraw(@PathVariable UUID id, @RequestBody Map<String, Object> body) {
+        Map<String, Object> existing = loadPlanRow(id);
+        assertNotVoided(existing);
+        assertNotApplyConfirmed(existing);
+        if (manualAuditProcessCount(id) > 0) {
+            throw new BizException(400, "已添加审核进程，不可撤回审批");
+        }
         var inst = approvalService.getByBusiness("purchase_plan", id);
         if (inst != null) {
             approvalService.withdraw(UUID.fromString(inst.get("id").toString()),
@@ -558,8 +712,87 @@ public class PurchasePlanController {
         return value.toString();
     }
 
+    private static UUID parseUuidOrNew(Object value) {
+        if (value != null && !value.toString().isBlank()) {
+            try {
+                return UUID.fromString(value.toString().trim());
+            } catch (Exception ignored) {
+                // fall through
+            }
+        }
+        return UUID.randomUUID();
+    }
+
     private static int parseInt(Object value) {
         if (value instanceof Number n) return n.intValue();
         return Integer.parseInt(value.toString().trim());
+    }
+
+    private Map<String, Object> loadPlanRow(UUID id) {
+        List<Map<String, Object>> plans = jdbc.queryForList(
+                "SELECT * FROM purchase_plan WHERE id = ?::uuid"
+                        + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", null), id);
+        if (plans.isEmpty()) throw new BizException(404, "plan not found");
+        return plans.get(0);
+    }
+
+    private static void assertNotApplyConfirmed(Map<String, Object> row) {
+        if (row == null) return;
+        if ("confirmed".equals(String.valueOf(row.get("apply_confirm_status")))) {
+            throw new BizException(400, "申请单已确认，不可再修改");
+        }
+    }
+
+    private static void assertNotVoided(Map<String, Object> row) {
+        if (row == null) return;
+        if ("voided".equals(String.valueOf(row.get("void_status")))) {
+            throw new BizException(400, "申请单已作废，不可再操作");
+        }
+    }
+
+    /** ≥1 条手工进程且全部条级已确认（PLT-APPLY-UI-07） */
+    private void assertAuditComplete(UUID planId) {
+        int total = manualAuditProcessCount(planId);
+        if (total < 1) {
+            throw new BizException(400, "请先添加并完成审核进程后再确认");
+        }
+        Integer confirmed = jdbc.queryForObject("""
+                SELECT COUNT(*)::int FROM biz_manual_audit_process m
+                WHERE m.entity_type = 'purchase_plan' AND m.entity_id = ?::uuid
+                  AND m.confirm_status = 'confirmed'
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "biz_manual_audit_process", "m"),
+                Integer.class, planId);
+        if (confirmed == null || confirmed < total) {
+            throw new BizException(400, "审核进程未全部确认，不可确认申请单");
+        }
+    }
+
+    private int manualAuditProcessCount(UUID planId) {
+        Integer n = jdbc.queryForObject("""
+                SELECT COUNT(*)::int FROM biz_manual_audit_process m
+                WHERE m.entity_type = 'purchase_plan' AND m.entity_id = ?::uuid
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "biz_manual_audit_process", "m"),
+                Integer.class, planId);
+        return n == null ? 0 : n;
+    }
+
+    /** 已进入下游：存在关联采购项目（plan_id） */
+    private boolean hasDownstream(UUID planId) {
+        Integer n = jdbc.queryForObject("""
+                SELECT COUNT(*)::int FROM purchase_project pj
+                WHERE pj.plan_id = ?::uuid
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_project", "pj"),
+                Integer.class, planId);
+        return n != null && n > 0;
+    }
+
+    private static UUID currentUserUuid() {
+        String uid = TenantContext.getUserId();
+        if (uid == null || uid.isBlank()) return null;
+        try {
+            return UUID.fromString(uid);
+        } catch (Exception e) {
+            return null;
+        }
     }
 }

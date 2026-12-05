@@ -3,12 +3,15 @@
     v-model="model"
     filterable
     clearable
+    teleported
     :multiple="multiple"
     :collapse-tags="multiple"
     :collapse-tags-tooltip="multiple"
     :disabled="disabled"
     :placeholder="placeholder"
     :loading="loading"
+    :no-data-text="loading ? '加载中…' : '暂无用户'"
+    popper-class="meis-ref-select-popper"
     style="width: 100%"
     @visible-change="onOpen"
   >
@@ -73,7 +76,7 @@ async function load() {
   if (!meta) return
   loading.value = true
   try {
-    const { data } = await http.get(meta.url, { params: { limit: 500 } })
+    const { data } = await http.get(meta.url, { params: { limit: 500, size: 500, page: 1 } })
     const raw = data.data?.records ?? data.data ?? []
     const rows = Array.isArray(raw) ? raw : []
     const vk = props.valueKey || meta.valueKey || 'id'
@@ -85,6 +88,9 @@ async function load() {
         value: String(r[vk])
       }))
     loaded.value = true
+  } catch {
+    allOptions.value = []
+    loaded.value = false
   } finally {
     loading.value = false
   }

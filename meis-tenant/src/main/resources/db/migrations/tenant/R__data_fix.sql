@@ -13,6 +13,18 @@
 UPDATE sys_dict SET dict_label = '未提交'
 WHERE dict_type = 'approval_status' AND dict_code = 'draft' AND dict_label IS DISTINCT FROM '未提交';
 
+-- 采购申请确认状态（PLT-APPLY-UI-02/03；界面不用「固化」）
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('apply_confirm_status', 'draft', '未确认', 'draft', 1),
+('apply_confirm_status', 'confirmed', '已确认', 'confirmed', 2)
+ON CONFLICT (dict_type, dict_code) DO UPDATE SET dict_label = EXCLUDED.dict_label, dict_value = EXCLUDED.dict_value, sort_order = EXCLUDED.sort_order;
+
+-- 采购申请作废状态（PLT-APPLY-UI-07）
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('void_status', 'normal', '正常', 'normal', 1),
+('void_status', 'voided', '已作废', 'voided', 2)
+ON CONFLICT (dict_type, dict_code) DO UPDATE SET dict_label = EXCLUDED.dict_label, dict_value = EXCLUDED.dict_value, sort_order = EXCLUDED.sort_order;
+
 -- 设备合同简化审批状态（PUR-UI-27）
 INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
 ('contract_approval_status', 'draft', '未审批', 'draft', 1),

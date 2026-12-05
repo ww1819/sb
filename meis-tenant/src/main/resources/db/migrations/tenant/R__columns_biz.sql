@@ -2237,6 +2237,10 @@ COMMENT ON COLUMN biz_manual_audit_process.signed_at IS '签字时间';
 COMMENT ON COLUMN biz_manual_audit_process.confirm_status IS '确认状态 draft|confirmed';
 COMMENT ON COLUMN biz_manual_audit_process.signature_file_url IS '签字件附件地址';
 
+-- PLT-APPLY-UI-03：手工审核进程审核人 FK
+ALTER TABLE biz_manual_audit_process ADD COLUMN IF NOT EXISTS auditor_id UUID;
+COMMENT ON COLUMN biz_manual_audit_process.auditor_id IS '审核人用户ID（选择，姓名冗余 auditor_name）';
+
 CREATE TABLE IF NOT EXISTS repair_high_apply (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     apply_no VARCHAR(30) NOT NULL,
@@ -2425,4 +2429,79 @@ COMMENT ON COLUMN repair_high_apply.purchase_plan_id IS '关联采购计划/申�
 COMMENT ON COLUMN repair_high_apply.plan_code IS '采购计划单号冗余';
 COMMENT ON COLUMN repair_high_apply.chain_id IS '采购业务链快照';
 COMMENT ON COLUMN repair_high_apply.chain_no IS '业务链号冗余';
+
+-- ---------- purchase_plan 申请单确认固化 PLT-APPLY-UI-02 / PLT-APPLY-01 ----------
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS apply_confirm_status VARCHAR(20) NOT NULL DEFAULT 'draft';
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS confirmed_at TIMESTAMPTZ;
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS confirmed_by UUID;
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS confirmed_by_name VARCHAR(100);
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS confirm_channel VARCHAR(20);
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS update_channel VARCHAR(20);
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS create_channel VARCHAR(20);
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS delete_channel VARCHAR(20);
+COMMENT ON COLUMN purchase_plan.apply_confirm_status IS '申请单确认状态 draft|confirmed（PLT-APPLY-01/03；界面称确认状态）';
+COMMENT ON COLUMN purchase_plan.confirmed_at IS '确认时间';
+COMMENT ON COLUMN purchase_plan.confirmed_by IS '确认人';
+COMMENT ON COLUMN purchase_plan.confirmed_by_name IS '确认人姓名快照';
+COMMENT ON COLUMN purchase_plan.confirm_channel IS '确认途径 web/app/mp';
+COMMENT ON COLUMN purchase_plan.update_channel IS '修改途径 web/app/mp';
+COMMENT ON COLUMN purchase_plan.create_channel IS '制单途径 web/app/mp';
+COMMENT ON COLUMN purchase_plan.delete_channel IS '删除途径 web/app/mp';
+UPDATE purchase_plan SET apply_confirm_status = 'draft' WHERE apply_confirm_status IS NULL OR TRIM(apply_confirm_status) = '';
+
+-- ---------- purchase_plan 作废 + 明细挂台账 PLT-APPLY-UI-07/08 ----------
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS void_status VARCHAR(20) NOT NULL DEFAULT 'normal';
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS voided_at TIMESTAMPTZ;
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS voided_by UUID;
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS voided_by_name VARCHAR(100);
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS void_channel VARCHAR(20);
+COMMENT ON COLUMN purchase_plan.void_status IS '作废状态 normal|voided（PLT-APPLY-UI-07）';
+COMMENT ON COLUMN purchase_plan.voided_at IS '作废时间';
+COMMENT ON COLUMN purchase_plan.voided_by IS '作废人';
+COMMENT ON COLUMN purchase_plan.voided_by_name IS '作废人姓名快照';
+COMMENT ON COLUMN purchase_plan.void_channel IS '作废途径 web/app/mp';
+UPDATE purchase_plan SET void_status = 'normal' WHERE void_status IS NULL OR TRIM(void_status) = '';
+
+ALTER TABLE purchase_plan_item ADD COLUMN IF NOT EXISTS device_id UUID;
+ALTER TABLE purchase_plan_item ADD COLUMN IF NOT EXISTS device_code VARCHAR(50);
+COMMENT ON COLUMN purchase_plan_item.device_id IS '【已废止关联用途】PLT-PUR-DEV-LINK-01 改走 purchase_doc_item_device';
+COMMENT ON COLUMN purchase_plan_item.device_code IS '【已废止关联用途】设备编码冗余留存列';
+
+-- ---------- 采购单据明细↔台账关联 PLT-PUR-DEV-LINK-01 ----------
+CREATE TABLE IF NOT EXISTS purchase_doc_item_device (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    item_entity_type VARCHAR(64) NOT NULL,
+    item_id UUID NOT NULL,
+    doc_entity_type VARCHAR(64) NOT NULL,
+    doc_id UUID NOT NULL,
+    biz_no VARCHAR(50),
+    device_id UUID NOT NULL,
+    device_code VARCHAR(50),
+    device_name VARCHAR(200),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_by UUID,
+    created_by_name VARCHAR(100),
+    updated_by_name VARCHAR(100),
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    deleted_by UUID,
+    deleted_by_name VARCHAR(100),
+    create_channel VARCHAR(20),
+    update_channel VARCHAR(20),
+    delete_channel VARCHAR(20)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_purchase_doc_item_device_active
+    ON purchase_doc_item_device(item_entity_type, item_id, device_id) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_purchase_doc_item_device_doc
+    ON purchase_doc_item_device(doc_entity_type, doc_id) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_purchase_doc_item_device_device
+    ON purchase_doc_item_device(device_id) WHERE is_deleted = 0;
+COMMENT ON TABLE purchase_doc_item_device IS '采购单据明细与台账关联（一行一台账；PLT-PUR-DEV-LINK-01）';
+COMMENT ON COLUMN purchase_doc_item_device.item_entity_type IS '明细表名，如 purchase_plan_item';
+COMMENT ON COLUMN purchase_doc_item_device.item_id IS '明细行ID';
+COMMENT ON COLUMN purchase_doc_item_device.doc_entity_type IS '单据表名，如 purchase_plan';
+COMMENT ON COLUMN purchase_doc_item_device.doc_id IS '单据头ID';
+COMMENT ON COLUMN purchase_doc_item_device.device_id IS '台账设备ID';
 

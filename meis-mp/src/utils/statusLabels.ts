@@ -53,6 +53,14 @@ const ZH: Record<string, Record<string, string>> = {
     cancelled: '已取消',
     suspended: '已挂起'
   },
+  apply_confirm_status: {
+    draft: '未确认',
+    confirmed: '已确认'
+  },
+  void_status: {
+    normal: '正常',
+    voided: '已作废'
+  },
   loan_status: {
     draft: '草稿',
     pending: '待审批',

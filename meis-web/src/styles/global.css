@@ -667,3 +667,8 @@ body {
     transform: translateY(0);
   }
 }
+
+/* RefSelect 下拉挂到 body 后仍需压过抽屉/对话框（PLT-APPLY-UI-04） */
+.meis-ref-select-popper {
+  z-index: 5200 !important;
+}

@@ -1,15 +1,60 @@
 <template>
   <div class="biz-manual-audit">
     <div class="biz-manual-audit__toolbar">
-      <el-button type="primary" size="small" :disabled="readonly || !entityId" @click="openAdd">
+      <el-button type="primary" size="small" :disabled="readonly || !entityId || adding" @click="openAdd">
         添加审核进程
       </el-button>
       <el-button size="small" :disabled="!entityId" @click="load">刷新</el-button>
     </div>
+    <el-alert
+      type="info"
+      :closable="false"
+      show-icon
+      class="hint"
+      title="审批级别不限层数，可按实际会签多次添加（如科室主任 → 设备科 → 分管院长）。审核人须从用户列表选择。"
+    />
+
+    <div v-if="adding" class="add-form">
+      <div class="add-form__title">添加审核进程</div>
+      <el-form label-width="96px" @submit.prevent>
+        <el-form-item label="审批级别" required>
+          <el-input v-model="form.audit_level" placeholder="如：科室主任 / 设备科长 / 分管院长" />
+        </el-form-item>
+        <el-form-item label="审核人" required>
+          <RefSelect
+            v-model="form.auditor_id"
+            link-table="sys_user"
+            hide-code
+            placeholder="请选择系统用户（可搜索姓名）"
+            :fallback-label="form.auditor_name"
+          />
+          <div class="field-tip">点击下方箭头打开用户列表后点选；可输入姓名过滤。不可手输非系统用户。</div>
+        </el-form-item>
+        <el-form-item label="签字时间">
+          <el-date-picker
+            v-model="form.signed_at"
+            type="datetime"
+            value-format="YYYY-MM-DDTHH:mm:ss"
+            style="width: 100%"
+          />
+        </el-form-item>
+        <el-form-item label="意见">
+          <el-input v-model="form.opinion" type="textarea" :rows="2" />
+        </el-form-item>
+        <el-form-item label="签字件">
+          <FileUploadField v-model="form.signature_file_url" />
+        </el-form-item>
+        <el-form-item>
+          <el-button @click="cancelAdd">取消</el-button>
+          <el-button type="primary" :loading="saving" @click="save">保存</el-button>
+        </el-form-item>
+      </el-form>
+    </div>
+
     <el-table :data="rows" size="small" border stripe v-loading="loading" empty-text="暂无审核进程">
       <el-table-column type="index" width="50" label="#" />
       <el-table-column prop="audit_level" label="审批级别" min-width="100" />
-      <el-table-column prop="auditor_name" label="审核人" width="100" />
+      <el-table-column prop="auditor_name" label="审核人" width="110" />
       <el-table-column prop="signed_at" label="签字时间" width="160" />
       <el-table-column prop="opinion" label="意见" min-width="120" show-overflow-tooltip />
       <el-table-column label="状态" width="90">
@@ -17,7 +62,7 @@
           {{ row.confirm_status === 'confirmed' ? '已确认' : '草稿' }}
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="200" fixed="right">
+      <el-table-column label="操作" width="160" fixed="right">
         <template #default="{ row }">
           <el-button
             v-if="!readonly && row.confirm_status !== 'confirmed'"
@@ -39,35 +84,6 @@
         </template>
       </el-table-column>
     </el-table>
-
-    <el-dialog v-model="dlg" title="添加审核进程" width="480px" destroy-on-close>
-      <el-form label-width="96px">
-        <el-form-item label="审批级别" required>
-          <el-input v-model="form.audit_level" placeholder="如：科室主任 / 设备科长" />
-        </el-form-item>
-        <el-form-item label="审核人" required>
-          <el-input v-model="form.auditor_name" />
-        </el-form-item>
-        <el-form-item label="签字时间">
-          <el-date-picker
-            v-model="form.signed_at"
-            type="datetime"
-            value-format="YYYY-MM-DDTHH:mm:ss"
-            style="width: 100%"
-          />
-        </el-form-item>
-        <el-form-item label="意见">
-          <el-input v-model="form.opinion" type="textarea" :rows="2" />
-        </el-form-item>
-        <el-form-item label="签字件">
-          <FileUploadField v-model="form.signature_file_url" />
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="dlg = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="save">保存</el-button>
-      </template>
-    </el-dialog>
   </div>
 </template>
 
@@ -76,6 +92,9 @@ import { reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import http from '@/api/http'
 import FileUploadField from '@/components/form/FileUploadField.vue'
+import RefSelect from '@/components/form/RefSelect.vue'
+import { refSelectConfig } from '@/config/refSelectConfig'
+import { formatRefRowLabel } from '@/utils/refLabel'
 
 const props = defineProps<{
   entityType: string
@@ -89,9 +108,10 @@ type Row = Record<string, unknown> & { id?: string; confirm_status?: string }
 const rows = ref<Row[]>([])
 const loading = ref(false)
 const saving = ref(false)
-const dlg = ref(false)
+const adding = ref(false)
 const form = reactive({
   audit_level: '',
+  auditor_id: null as string | null,
   auditor_name: '',
   signed_at: '',
   opinion: '',
@@ -116,19 +136,64 @@ async function load() {
   }
 }
 
-function openAdd() {
+function resetForm() {
   form.audit_level = ''
+  form.auditor_id = null
   form.auditor_name = ''
   form.signed_at = ''
   form.opinion = ''
   form.signature_file_url = ''
-  dlg.value = true
 }
+
+function openAdd() {
+  resetForm()
+  adding.value = true
+}
+
+function cancelAdd() {
+  adding.value = false
+  resetForm()
+}
+
+async function resolveAuditorName(userId: string | null | undefined): Promise<string> {
+  if (!userId) return ''
+  const meta = refSelectConfig.sys_user
+  if (!meta) return ''
+  try {
+    const { data } = await http.get(meta.url, { params: { limit: 500 } })
+    const raw = data.data?.records ?? data.data ?? []
+    const list = Array.isArray(raw) ? raw : []
+    const vk = meta.valueKey || 'id'
+    const hit = list.find((r: Record<string, unknown>) => String(r[vk]) === String(userId))
+    if (!hit) return ''
+    return formatRefRowLabel(hit, meta, true)
+  } catch {
+    return ''
+  }
+}
+
+watch(
+  () => form.auditor_id,
+  async (id) => {
+    form.auditor_name = id ? await resolveAuditorName(id) : ''
+  }
+)
 
 async function save() {
   if (!props.entityId) return
-  if (!form.audit_level.trim() || !form.auditor_name.trim()) {
-    ElMessage.warning('请填写审批级别与审核人')
+  if (!form.audit_level.trim()) {
+    ElMessage.warning('请填写审批级别')
+    return
+  }
+  if (!form.auditor_id) {
+    ElMessage.warning('请从用户列表选择审核人')
+    return
+  }
+  if (!form.auditor_name) {
+    form.auditor_name = await resolveAuditorName(form.auditor_id)
+  }
+  if (!form.auditor_name) {
+    ElMessage.warning('无法解析审核人姓名，请重新选择')
     return
   }
   saving.value = true
@@ -138,6 +203,7 @@ async function save() {
       entity_id: props.entityId,
       biz_no: props.bizNo,
       audit_level: form.audit_level.trim(),
+      auditor_id: form.auditor_id,
       auditor_name: form.auditor_name.trim(),
       signed_at: form.signed_at || null,
       opinion: form.opinion,
@@ -146,7 +212,7 @@ async function save() {
     })
     if (data.code === 0) {
       ElMessage.success('已添加')
-      dlg.value = false
+      cancelAdd()
       await load()
     } else {
       ElMessage.error(data.message || '保存失败')
@@ -182,7 +248,10 @@ async function remove(row: Row) {
 
 watch(
   () => [props.entityType, props.entityId],
-  () => load(),
+  () => {
+    cancelAdd()
+    load()
+  },
   { immediate: true }
 )
 </script>
@@ -192,6 +261,26 @@ watch(
   display: flex;
   gap: 8px;
   margin-bottom: 8px;
+}
+.hint {
+  margin-bottom: 8px;
+}
+.add-form {
+  margin-bottom: 12px;
+  padding: 12px;
+  border: 1px solid var(--el-border-color-lighter);
+  background: var(--el-fill-color-blank, #fff);
+}
+.add-form__title {
+  margin-bottom: 8px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.field-tip {
+  margin-top: 4px;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  line-height: 1.4;
 }
 .muted {
   color: var(--el-text-color-secondary);

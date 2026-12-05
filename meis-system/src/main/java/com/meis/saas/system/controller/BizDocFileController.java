@@ -46,6 +46,7 @@ public class BizDocFileController {
     public Result<Map<String, Object>> create(@RequestBody Map<String, Object> body) {
         String entityType = requireText(body.get("entity_type"), "entity_type");
         UUID entityId = requireUuid(body.get("entity_id"), "entity_id");
+        assertParentWritable(entityType, entityId);
         String fileUrl = requireText(body.get("file_url"), "file_url");
         UUID id = UUID.randomUUID();
         Map<String, Object> row = new LinkedHashMap<>();
@@ -79,7 +80,8 @@ public class BizDocFileController {
     @Transactional
     @OperationLog(module = "system", description = "修改业务附件")
     public Result<Map<String, Object>> update(@PathVariable UUID id, @RequestBody Map<String, Object> body) {
-        load(id);
+        Map<String, Object> existing = load(id);
+        assertParentWritable(String.valueOf(existing.get("entity_type")), parseUuid(existing.get("entity_id")));
         SoftDeleteSupport.stripClientUpdateFields(body);
         List<String> sets = new ArrayList<>();
         List<Object> args = new ArrayList<>();
@@ -124,6 +126,7 @@ public class BizDocFileController {
     public Result<Map<String, Object>> rotate(@PathVariable UUID id,
                                               @RequestBody(required = false) Map<String, Object> body) {
         Map<String, Object> before = load(id);
+        assertParentWritable(String.valueOf(before.get("entity_type")), parseUuid(before.get("entity_id")));
         int next;
         if (body != null && body.containsKey("rotate_angle")) {
             next = normalizeRotate(body.get("rotate_angle"));
@@ -148,9 +151,33 @@ public class BizDocFileController {
     @OperationLog(module = "system", description = "删除业务附件")
     public Result<Void> delete(@PathVariable UUID id,
                                @RequestBody(required = false) Map<String, Object> body) {
-        load(id);
+        Map<String, Object> existing = load(id);
+        assertParentWritable(String.valueOf(existing.get("entity_type")), parseUuid(existing.get("entity_id")));
         SoftDeleteSupport.softDelete(jdbc, TABLE, id.toString(), OpsClientChannel.of(body));
         return Result.ok();
+    }
+
+    private void assertParentWritable(String entityType, UUID entityId) {
+        if (entityId == null || entityType == null || entityType.isBlank()) return;
+        if ("purchase_plan".equals(entityType)) {
+            var rows = jdbc.queryForList(
+                    "SELECT apply_confirm_status FROM purchase_plan WHERE id = ?::uuid"
+                            + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", null),
+                    entityId);
+            if (!rows.isEmpty() && "confirmed".equals(String.valueOf(rows.get(0).get("apply_confirm_status")))) {
+                throw new BizException(400, "申请单已确认，不可再改附件");
+            }
+            return;
+        }
+        if ("repair_high_apply".equals(entityType)) {
+            var rows = jdbc.queryForList(
+                    "SELECT status FROM repair_high_apply WHERE id = ?::uuid"
+                            + SoftDeleteSupport.notDeletedClause(jdbc, "repair_high_apply", null),
+                    entityId);
+            if (!rows.isEmpty() && "confirmed".equals(String.valueOf(rows.get(0).get("status")))) {
+                throw new BizException(400, "申请单已确认，不可再改附件");
+            }
+        }
     }
 
     private int nextSortOrder(String entityType, UUID entityId) {

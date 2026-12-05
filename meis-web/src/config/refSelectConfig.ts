@@ -63,7 +63,8 @@ export const refSelectConfig: Record<string, RefSelectMeta> = {
     showCode: true
   },
   // —— 人员/单位：只显示名称 ——
-  sys_user: { url: '/system/users', labelKey: 'real_name', codeKey: 'username', showCode: false },
+  // options：跨科室选人，无 DataScope（PLT-APPLY-UI-04）；管理列表仍用 /users/page
+  sys_user: { url: '/system/users/options', labelKey: 'real_name', codeKey: 'username', showCode: false },
   unit_dict: { url: '/system/unit_dict/list', labelKey: 'unit_name', codeKey: 'unit_code', showCode: false },
   repair_engineer: {
     url: '/repair/engineer/options',

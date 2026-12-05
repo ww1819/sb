@@ -18,9 +18,24 @@
             <template #default="{ $index }">{{ $index + 1 }}</template>
           </el-table-column>
           <slot name="detail-columns" />
-          <el-table-column v-if="showOperations" label="操作" width="88" align="center" fixed="right">
-            <template #default="{ $index }">
-              <el-button link type="danger" :disabled="!allowDelete" @click="items.splice($index, 1)">删除</el-button>
+          <el-table-column
+            v-if="showOperations || $slots['row-actions']"
+            label="操作"
+            :width="$slots['row-actions'] ? 150 : 88"
+            align="center"
+            fixed="right"
+          >
+            <template #default="{ row, $index }">
+              <slot name="row-actions" :row="row" :index="$index" />
+              <el-button
+                v-if="showOperations"
+                link
+                type="danger"
+                :disabled="!allowDelete"
+                @click="items.splice($index, 1)"
+              >
+                删除
+              </el-button>
             </template>
           </el-table-column>
         </el-table>

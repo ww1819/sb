@@ -161,11 +161,15 @@ export const pageRegistry: Record<string, PageConfig> = {
       'approved_by_name',
       'approved_at',
       'approval_status',
+      'apply_confirm_status',
+      'void_status',
       'benefit_analysis_url',
       'dept_argument_url'
     ],
     listFilters: [
       { key: 'approval_status', label: '审批状态', dictType: 'approval_status', multiple: true },
+      { key: 'apply_confirm_status', label: '确认状态', dictType: 'apply_confirm_status', multiple: true },
+      { key: 'void_status', label: '作废状态', dictType: 'void_status', multiple: true },
       { key: 'plan_type', label: '计划类型', dictType: 'plan_type', multiple: true },
       { key: 'dept_id', label: '科室', linkTable: 'department', multiple: true }
     ],

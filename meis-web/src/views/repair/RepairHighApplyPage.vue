@@ -9,7 +9,6 @@
       <el-button type="primary" @click="load">查询</el-button>
       <el-button type="primary" @click="openCreate">新增</el-button>
       <el-button :disabled="!current?.id" @click="exportWord">导出 Word</el-button>
-      <el-button :disabled="!current?.id" @click="extrasVisible = true">签字件 / 审核进程</el-button>
     </div>
     <el-table
       v-loading="loading"
@@ -31,8 +30,9 @@
       <el-table-column prop="plan_code" label="采购计划" width="150" show-overflow-tooltip>
         <template #default="{ row }">{{ row.plan_code || '—' }}</template>
       </el-table-column>
-      <el-table-column label="操作" width="300" fixed="right">
+      <el-table-column label="操作" width="360" fixed="right">
         <template #default="{ row }">
+          <el-button link type="primary" @click="openExtras(row)">审核进程</el-button>
           <el-button link type="primary" @click="openView(row)">查看</el-button>
           <el-button
             v-if="row.status !== 'confirmed'"
@@ -40,7 +40,7 @@
             type="primary"
             @click="openEdit(row)"
           >
-            编辑
+            修改
           </el-button>
           <el-button
             v-if="row.status !== 'confirmed'"
@@ -116,21 +116,21 @@
       </template>
     </el-drawer>
 
-    <el-drawer v-model="extrasVisible" title="签字件 / 审核进程" size="520px" destroy-on-close>
-      <template v-if="current?.id">
+    <el-drawer v-model="extrasVisible" title="申请单附件与审核进程" size="520px" destroy-on-close>
+      <template v-if="extrasRow?.id">
         <h4 class="extras-title">附件</h4>
         <BizDocFilesPanel
           entity-type="repair_high_apply"
-          :entity-id="String(current.id)"
-          :biz-no="String(current.apply_no || '')"
-          :readonly="current.status === 'confirmed'"
+          :entity-id="String(extrasRow.id)"
+          :biz-no="String(extrasRow.apply_no || '')"
+          :readonly="extrasRow.status === 'confirmed'"
         />
         <h4 class="extras-title">手工审核进程</h4>
         <BizManualAuditPanel
           entity-type="repair_high_apply"
-          :entity-id="String(current.id)"
-          :biz-no="String(current.apply_no || '')"
-          :readonly="current.status === 'confirmed'"
+          :entity-id="String(extrasRow.id)"
+          :biz-no="String(extrasRow.apply_no || '')"
+          :readonly="extrasRow.status === 'confirmed'"
         />
       </template>
     </el-drawer>
@@ -164,6 +164,13 @@ const formVisible = ref(false)
 const formReadonly = ref(false)
 const formTitle = ref('新增高额维修申请')
 const extrasVisible = ref(false)
+const extrasRow = ref<Row | null>(null)
+
+function openExtras(row: Row) {
+  current.value = row
+  extrasRow.value = row
+  extrasVisible.value = true
+}
 
 const form = reactive({
   id: '',

@@ -49,23 +49,35 @@ public class BizManualAuditProcessController {
     public Result<Map<String, Object>> create(@RequestBody Map<String, Object> body) {
         String entityType = requireText(body.get("entity_type"), "entity_type");
         UUID entityId = requireUuid(body.get("entity_id"), "entity_id");
+        assertParentWritable(entityType, entityId);
         UUID id = UUID.randomUUID();
         Map<String, Object> row = new LinkedHashMap<>();
         SoftDeleteSupport.applyInsertAudit(jdbc, TABLE, row);
         Instant signedAt = parseInstant(body.get("signed_at"));
+        UUID auditorId = parseUuid(body.get("auditor_id"));
+        String auditorName = str(body.get("auditor_name"));
+        if (auditorId == null) {
+            throw new BizException(400, "请选择审核人");
+        }
+        if (auditorName == null || auditorName.isBlank()) {
+            auditorName = SoftDeleteSupport.resolveUserDisplayName(jdbc, auditorId);
+        }
+        if (auditorName == null || auditorName.isBlank()) {
+            throw new BizException(400, "审核人姓名无效");
+        }
         jdbc.update("""
                 INSERT INTO biz_manual_audit_process (
-                  id, entity_type, entity_id, biz_no, audit_level, auditor_name,
+                  id, entity_type, entity_id, biz_no, audit_level, auditor_id, auditor_name,
                   signed_at, opinion, signature_file_url, confirm_status,
                   created_by, created_by_name, is_deleted
                 ) VALUES (
-                  ?::uuid, ?, ?::uuid, ?, ?, ?,
+                  ?::uuid, ?, ?::uuid, ?, ?, ?::uuid, ?,
                   ?::timestamptz, ?, ?, 'draft',
                   ?::uuid, ?, 0
                 )
                 """,
                 id, entityType, entityId, str(body.get("biz_no")),
-                str(body.get("audit_level")), str(body.get("auditor_name")),
+                str(body.get("audit_level")), auditorId, auditorName,
                 signedAt == null ? null : Timestamp.from(signedAt),
                 body.get("opinion"), str(body.get("signature_file_url")),
                 row.get("created_by"), row.get("created_by_name"));
@@ -78,6 +90,7 @@ public class BizManualAuditProcessController {
     public Result<Map<String, Object>> update(@PathVariable UUID id, @RequestBody Map<String, Object> body) {
         Map<String, Object> existing = load(id);
         assertDraft(existing);
+        assertParentWritable(String.valueOf(existing.get("entity_type")), parseUuid(existing.get("entity_id")));
         SoftDeleteSupport.stripClientUpdateFields(body);
         List<String> sets = new ArrayList<>();
         List<Object> args = new ArrayList<>();
@@ -89,7 +102,18 @@ public class BizManualAuditProcessController {
             sets.add("audit_level = ?");
             args.add(str(body.get("audit_level")));
         }
-        if (body.containsKey("auditor_name")) {
+        if (body.containsKey("auditor_id")) {
+            UUID auditorId = parseUuid(body.get("auditor_id"));
+            if (auditorId == null) throw new BizException(400, "请选择审核人");
+            sets.add("auditor_id = ?::uuid");
+            args.add(auditorId);
+            String name = str(body.get("auditor_name"));
+            if (name == null || name.isBlank()) {
+                name = SoftDeleteSupport.resolveUserDisplayName(jdbc, auditorId);
+            }
+            sets.add("auditor_name = ?");
+            args.add(name);
+        } else if (body.containsKey("auditor_name")) {
             sets.add("auditor_name = ?");
             args.add(str(body.get("auditor_name")));
         }
@@ -121,6 +145,7 @@ public class BizManualAuditProcessController {
     public Result<Map<String, Object>> confirm(@PathVariable UUID id) {
         Map<String, Object> existing = load(id);
         assertDraft(existing);
+        assertParentWritable(String.valueOf(existing.get("entity_type")), parseUuid(existing.get("entity_id")));
         UUID userId = currentUserUuid();
         List<String> sets = new ArrayList<>();
         List<Object> args = new ArrayList<>();
@@ -145,6 +170,7 @@ public class BizManualAuditProcessController {
                                @RequestBody(required = false) Map<String, Object> body) {
         Map<String, Object> existing = load(id);
         assertDraft(existing);
+        assertParentWritable(String.valueOf(existing.get("entity_type")), parseUuid(existing.get("entity_id")));
         SoftDeleteSupport.softDelete(jdbc, TABLE, id.toString(), OpsClientChannel.of(body));
         return Result.ok();
     }
@@ -152,6 +178,35 @@ public class BizManualAuditProcessController {
     private static void assertDraft(Map<String, Object> row) {
         if (!"draft".equals(String.valueOf(row.get("confirm_status")))) {
             throw new BizException(400, "已确认的审核进程不可改删");
+        }
+    }
+
+    /** 申请单已确认固化 / 高额申请已确认后，禁止再改手工会签进程 */
+    private void assertParentWritable(String entityType, UUID entityId) {
+        if (entityId == null || entityType == null || entityType.isBlank()) return;
+        if ("purchase_plan".equals(entityType)) {
+            var rows = jdbc.queryForList(
+                    "SELECT apply_confirm_status, void_status FROM purchase_plan WHERE id = ?::uuid"
+                            + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", null),
+                    entityId);
+            if (!rows.isEmpty()) {
+                if ("voided".equals(String.valueOf(rows.get(0).get("void_status")))) {
+                    throw new BizException(400, "申请单已作废，不可再改审核进程");
+                }
+                if ("confirmed".equals(String.valueOf(rows.get(0).get("apply_confirm_status")))) {
+                    throw new BizException(400, "申请单已确认，不可再改审核进程");
+                }
+            }
+            return;
+        }
+        if ("repair_high_apply".equals(entityType)) {
+            var rows = jdbc.queryForList(
+                    "SELECT status FROM repair_high_apply WHERE id = ?::uuid"
+                            + SoftDeleteSupport.notDeletedClause(jdbc, "repair_high_apply", null),
+                    entityId);
+            if (!rows.isEmpty() && "confirmed".equals(String.valueOf(rows.get(0).get("status")))) {
+                throw new BizException(400, "申请单已确认，不可再改审核进程");
+            }
         }
     }
 

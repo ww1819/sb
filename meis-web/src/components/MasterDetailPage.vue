@@ -6,6 +6,7 @@
       detail-mode
       :can-edit="canEditRow"
       :can-delete="canDeleteRow"
+      :operation-column-width="operationColumnWidth"
       @detail="(row) => openDetail(row, 'edit')"
       @view="(row) => openDetail(row, 'view')"
       @add="openCreate"
@@ -24,15 +25,16 @@
       <template #toolbar-extra>
         <slot name="toolbar-extra" :master="master" :reload="reloadList" :get-selected-rows="getSelectedRows" />
       </template>
-      <template v-if="showApproval" #row-actions-before="{ row }">
+      <template #row-actions-before="{ row }">
         <el-button
-          v-if="showProgressAction(row)"
+          v-if="showApproval && showProgressAction(row)"
           link
           type="primary"
           @click.stop="openProgress(row)"
         >
-          进度
+          审批进度
         </el-button>
+        <slot name="row-actions-before" :row="row" />
       </template>
       <template v-if="$slots['row-actions']" #row-actions="{ row }">
         <slot name="row-actions" :row="row" />
@@ -45,6 +47,7 @@
       :business-type="props.businessType!"
       :business-id="progressBusinessId"
       :title="progressTitle"
+      :document-status="progressDocumentStatus"
     />
 
     <AppModal v-model="detailVisible" :title="detailModalTitle" size="xl">
@@ -75,6 +78,15 @@
           :show-row-selection="showDetailRowSelection && !isViewMode"
           @add-item="addItem"
         >
+          <template #row-actions="{ row }">
+            <slot
+              name="detail-row-actions"
+              :row="row"
+              :readonly="isViewMode || isApplyConfirmed(master) || isVoided(master)"
+              :reload="reloadMaster"
+              :master="master"
+            />
+          </template>
           <template #detail-columns>
             <el-table-column
               v-for="f in displayDetailFields"
@@ -113,9 +125,10 @@
                   :value="row[f.prop]"
                 />
                 <FieldRenderer
-                  v-else-if="f.linkTable || f.dictType || f.type === 'boolean' || f.type === 'date' || f.type === 'datetime' || f.type === 'file'"
+                  v-else-if="f.widget === 'devicePicker' || f.widget === 'repairDevicePicker' || f.linkTable || f.dictType || f.type === 'boolean' || f.type === 'date' || f.type === 'datetime' || f.type === 'file'"
                   v-model="row[f.prop]"
                   :field="f"
+                  :model="row"
                   @update:model-value="() => onDetailFieldChange(row, f.prop)"
                 />
                 <el-input v-else-if="f.type === 'textarea'" v-model="row[f.prop]" type="textarea" :rows="2" />
@@ -141,6 +154,14 @@
       </template>
       <template #footer>
         <el-button v-if="!isViewMode" type="primary" plain :disabled="saving" @click="addItem">添加明细</el-button>
+        <slot
+          name="detail-toolbar-extra"
+          :master="master"
+          :items="items"
+          :reload="reloadMaster"
+          :readonly="isViewMode || isApplyConfirmed(master) || isVoided(master)"
+          :saving="saving"
+        />
         <el-button :disabled="saving" @click="detailVisible = false">{{ isViewMode ? '关闭' : '取消' }}</el-button>
         <el-button v-if="!isViewMode" type="primary" :loading="saving" @click="saveMaster">保存</el-button>
         <el-button v-if="!isViewMode && canApprove" type="success" :loading="approving" :disabled="saving" @click="approvePlan">通过</el-button>
@@ -168,11 +189,16 @@ import ApprovalProgressDrawer from './ApprovalProgressDrawer.vue'
 import type { PageConfig } from '@/config/pageRegistry'
 import { getDetailFields, getSchema } from '@/config/pageSchemas'
 
-const props = defineProps<{
-  config: PageConfig
-  saveUrl: string
-  businessType?: string
-}>()
+const props = withDefaults(
+  defineProps<{
+    config: PageConfig
+    saveUrl: string
+    businessType?: string
+    /** 操作列加宽（行级多按钮时） */
+    operationColumnWidth?: number
+  }>(),
+  { operationColumnWidth: undefined }
+)
 
 const auth = useAuthStore()
 const crudRef = ref<InstanceType<typeof CrudPage> | null>(null)
@@ -196,6 +222,7 @@ const rejecting = ref(false)
 const progressVisible = ref(false)
 const progressBusinessId = ref('')
 const progressTitle = ref('审批进度')
+const progressDocumentStatus = ref('')
 const showApproval = computed(() => !!props.businessType)
 const detailFields = computed(() => getDetailFields(props.config.detailTable ?? `${props.config.table}_item`))
 const masterFormFields = computed(() =>
@@ -352,7 +379,17 @@ function approvalStatusOf(row: Record<string, unknown> | null | undefined) {
   return String(row?.approval_status ?? 'draft')
 }
 
+function isApplyConfirmed(row: Record<string, unknown> | null | undefined) {
+  return String(row?.apply_confirm_status ?? '') === 'confirmed'
+}
+
+function isVoided(row: Record<string, unknown> | null | undefined) {
+  return String(row?.void_status ?? '') === 'voided'
+}
+
 function canEditRow(row: Record<string, unknown>) {
+  if (isVoided(row)) return false
+  if (isApplyConfirmed(row)) return false
   const st = String(row.status ?? '')
   if (st === 'completed' || st === 'issued' || st === 'returned') return false
   const s = approvalStatusOf(row)
@@ -675,6 +712,7 @@ watch(
 
 function openProgress(row: Record<string, unknown>) {
   progressBusinessId.value = String(row.id ?? '')
+  progressDocumentStatus.value = String(row.approval_status ?? row.apply_confirm_status ?? '')
   const code = row.plan_code != null ? String(row.plan_code) : ''
   progressTitle.value = code ? `审批进度 · ${code}` : '审批进度'
   progressVisible.value = true
@@ -787,6 +825,10 @@ async function submitApproval() {
     ElMessage.warning('请先勾选一条单据')
     return
   }
+  if (isApplyConfirmed(row)) {
+    ElMessage.warning('申请单已确认，不可再提交')
+    return
+  }
   const status = approvalStatusOf(row)
   if (status !== 'draft' && status !== 'rejected') {
     ElMessage.warning(status === 'pending' ? '该单据已在审批中' : '该单据不可再提交')
@@ -814,6 +856,16 @@ async function withdrawApproval() {
   }
   if (approvalStatusOf(row) !== 'pending') {
     ElMessage.warning('仅审批中的单据可撤回')
+    return
+  }
+  // PLT-APPLY-UI-07：已有手工审核进程后禁止撤回
+  const processCount = Number(row.audit_process_count ?? 0)
+  if (props.businessType === 'purchase_plan' && processCount > 0) {
+    ElMessage.warning('已添加审核进程，不可撤回审批')
+    return
+  }
+  if (String(row.void_status ?? '') === 'voided') {
+    ElMessage.warning('申请单已作废，不可撤回')
     return
   }
   const id = String(row.id)
@@ -885,7 +937,7 @@ function reloadList() {
   void reloadMaster()
 }
 
-defineExpose({ selectedId, resolveTargetRow, getSelectedRows })
+defineExpose({ selectedId, resolveTargetRow, getSelectedRows, reloadList, reloadMaster, master, items })
 </script>
 
 <style scoped>

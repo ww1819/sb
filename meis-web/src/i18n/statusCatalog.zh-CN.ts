@@ -9,6 +9,8 @@ export const PROP_TO_DICT_TYPE: Record<string, string> = {
   device_status: 'device_status',
   existing_device_status: 'device_status',
   approval_status: 'approval_status',
+  apply_confirm_status: 'apply_confirm_status',
+  void_status: 'void_status',
   acceptance_status: 'acceptance_status',
   entry_status: 'entry_status',
   outbound_status: 'outbound_status',
@@ -85,6 +87,14 @@ const ZH: Record<string, Record<string, string>> = {
     approved: '已通过',
     rejected: '已驳回',
     withdrawn: '已撤回',
+  },
+  apply_confirm_status: {
+    draft: '未确认',
+    confirmed: '已确认',
+  },
+  void_status: {
+    normal: '正常',
+    voided: '已作废',
   },
   maintain_approval_status: {
     draft: '未提交',
