@@ -311,6 +311,8 @@ ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_nam
 INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('shared_fee', 'mod_shared', '借调收费', 'menu', '/shared/fee', NULL, 6, TRUE)
 ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
 INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('system_config', 'mod_system', '系统配置', 'menu', '/system/config', NULL, 6, TRUE)
+ON CONFLICT (menu_code) DO UPDATE SET parent_code = EXCLUDED.parent_code, menu_name = EXCLUDED.menu_name, menu_type = EXCLUDED.menu_type, path = EXCLUDED.path, icon = EXCLUDED.icon, sort_order = EXCLUDED.sort_order, is_active = EXCLUDED.is_active;
+INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('system_biz_word_template', 'mod_system', 'Word套打模板', 'menu', '/system/biz-word-template', NULL, 7, TRUE)
 ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
 INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('warehouse_return', 'mod_warehouse', '设备退库', 'menu', '/warehouse/return', NULL, 6, TRUE)
 ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
@@ -499,6 +501,7 @@ INSERT INTO sys_package_menu (package_code, menu_code) VALUES
 ('flagship','special_life'),
 ('flagship','special_radiation'),
 ('flagship','system_approval'),
+('flagship','system_biz_word_template'),
 ('flagship','system_camera_debug'),
 ('flagship','system_campus'),
 ('flagship','system_config'),
@@ -541,6 +544,7 @@ INSERT INTO sys_package_menu (package_code, menu_code) VALUES
 ('professional','power_tag'),
 ('professional','screen_equipment'),
 ('professional','screen_warehouse_twin'),
+('professional','system_biz_word_template'),
 ('professional','system_camera_debug'),
 ('professional','system_campus'),
 ('professional','system_config'),
@@ -693,6 +697,7 @@ INSERT INTO sys_package_menu (package_code, menu_code) VALUES
 ('standard','special_life'),
 ('standard','special_radiation'),
 ('standard','system_approval'),
+('standard','system_biz_word_template'),
 ('standard','system_camera_debug'),
 ('standard','system_campus'),
 ('standard','system_config'),

@@ -406,8 +406,8 @@
 - [ ] PUR-B-02 审批状态机与驳回重提规则
 - [ ] PUR-F-02 合同验收完成后联动设备入库 → **降为可选**（Q-01：建档以手工/导入/财务接口为主，非本系统仓单驱动；有院内仓单流程时再启用）
 - [ ] PUR-I-01 专用分页/保存 API 与通用 CRUD 分工
-- [ ] PUR-FILE-01 招标/合同等节点附件上传·预览·打印·归档通检（`BACKLOG-PUR-FILE-01`；与高额维修归档衔接）
-- [ ] PLT-APPLY-01 采购申请 Word 模板导出/打印 + 手工审核进程（与维修申请共用；见 [PLT-APPLY-01](#plt-apply-01-申请单-word-导出与手工审核进程定稿2026-12-04)）
+- [x] PUR-FILE-01 招标/合同等节点附件上传·预览·打印·归档通检（`BACKLOG-PUR-FILE-01`；DEV-BATCH-02 通检挂载；履历深度归档仍待）
+- [x] PLT-APPLY-01 采购申请 Word 模板导出/打印 + 手工审核进程（与维修申请共用；院方模板台 DEV-BATCH-02）
 - [x] PUR-UI-01 采购申请/计划列表与编辑表单改造（见下定稿）
 - [x] PUR-UI-02 菜单「采购项目」更名为「设备采购计划表」（路由/`menu_code` 不变）
 - [x] PUR-UI-03 采购申请列表：状态文案/操作列/工具栏/列序/审核人回写（见下定稿）
@@ -2726,6 +2726,8 @@ standby_current_min_ma DECIMAL(10,2)  -- 待机电流下限(mA)
 
 | 版本 | 日期 | 作者 | 变更说明 |
 |------|------|------|----------|
+| 2.279 | 2026-12-05 | — | DEV-PANEL-UX-01：开发面板顶栏分组/确认；热加载改后台不堵面板 |
+| 2.278 | 2026-12-05 | — | DEV-BATCH-02：配件导入/Word模板台/HIGH挂采购/PUR附件通检 |
 | 2.277 | 2026-12-05 | — | AST-SNJ-DEMO-UI-01：演示种子充实+多端字段补齐+布局防错乱 |
 | 2.276 | 2026-12-05 | — | AST-SNJ-FIELD-01：神农架台账字段比对+责任人区间历史定稿并开工 |
 | 2.275 | 2026-12-05 | — | DEV-BATCH-01 落地：biz_doc/手工审核/高额维修申请/Word/预览旋转/演示种子 |
@@ -3143,15 +3145,15 @@ standby_current_min_ma DECIMAL(10,2)  -- 待机电流下限(mA)
 | BACKLOG-REP-F-03 | 维修 | 外协维修独立单据 | 附录 U.7 / REP-F-03 | P2 | 待真实用户、降低交付难度 | **长期搁置** |
 | BACKLOG-REP-PERF-02 | 维修 | 工单进程段 `listSegments` 批量装载 parts/users（详情 N+1） | REP-PERF-01 扫描 | P2 | — | 已完成 |
 | BACKLOG-REP-HIGH-01 | 维修 | 维修申请单据：关联工单/设备、费用与经济性评估、采购方式（含单一来源说明） | [REP-HIGH-01](#rep-high-01-高额维修申请与招采衔接定稿2026-12-04)；Q-15 | P1 | DEV-BATCH-01：表+API+Web+Word | 部分完成 |
-| BACKLOG-REP-HIGH-02 | 维修/采购 | 维修申请与采购申请/招标/合同/验收挂接；材料归档到设备维修履历 | REP-HIGH-01 | P1 | 依赖 HIGH-01；复用现有 PUR 链路 | 可排期 |
+| BACKLOG-REP-HIGH-02 | 维修/采购 | 维修申请与采购申请/招标/合同/验收挂接；材料归档到设备维修履历 | REP-HIGH-01 | P1 | DEV-BATCH-02：一键建计划+ensureFromPlan；履历归档仍待 | 部分完成 |
 | BACKLOG-REP-HIGH-03 | 维修 | 高额维修成本回溯统计；付款材料齐套检查（可选） | REP-HIGH-01 二期 | P2 | 一期不做付款引擎 | 可排期 |
-| BACKLOG-PLT-APPLY-01 | 平台/申请 | 申请单 Word 模板配置与导出打印（先采购申请+维修申请）；签字件回传挂档 | [PLT-APPLY-01](#plt-apply-01-申请单-word-导出与手工审核进程定稿2026-12-04)；Q-16 | P1 | DEV-BATCH-01：内置套打+biz_doc_file；院方模板可后换 | 部分完成 |
+| BACKLOG-PLT-APPLY-01 | 平台/申请 | 申请单 Word 模板配置与导出打印（先采购申请+维修申请）；签字件回传挂档 | [PLT-APPLY-01](#plt-apply-01-申请单-word-导出与手工审核进程定稿2026-12-04)；Q-16 | P1 | DEV-BATCH-02：biz_word_template 配置台+导出优先院方模板 | 部分完成 |
 | BACKLOG-PLT-APPLY-02 | 平台/申请 | 手工审核进程（追加/条级确认锁定）+ 申请单确认固化；仅申请类单据 | PLT-APPLY-01；Q-16 | P1 | DEV-BATCH-01：biz_manual_audit_process+采购/高额申请挂载 | 部分完成 |
-| BACKLOG-PUR-FILE-01 | 采购 | 招标/合同等采购节点附件上传·预览·打印·归档通检与补齐 | Q-17；PUR-FILE；CUST-SITE-01 | P1 | 合同/投标已有部分能力 | 可排期 |
+| BACKLOG-PUR-FILE-01 | 采购 | 招标/合同等采购节点附件上传·预览·打印·归档通检与补齐 | Q-17；PUR-FILE；CUST-SITE-01 | P1 | DEV-BATCH-02：招标/合同/验收 BizDocFilesPanel + 前期上传控件 | 部分完成 |
 | BACKLOG-PUR-PARAM-01 | 采购 | 设备参数录入：标准模板；申请通过后临床填写；打印；附件上传查看 | CUST-SITE-01 现场笔记 | P1 | 需院方参数模板 | 可排期 |
 | BACKLOG-PUR-FRONT-AUD-01 | 采购 | 工程师审核：审阅意见、驳回、历史快照可读 | CUST-SITE-01；PUR-FRONT | P1 | FRONT 底座已有，补轨迹/快照 | 可排期 |
 | BACKLOG-PUR-BARGAIN-TPL-01 | 采购 | 院方议价表模板套打打印；供应商信息补充录入（一期可不开放供应商账号） | CUST-SITE-01 | P1 | 需院方议价表模板 | 可排期 |
-| BACKLOG-AST-PART-02 | 资产/维修 | 配件更换增强：手动追加+导入；途径（报修维修/维保）；费用承担；维保公司 | CUST-SITE-01；AST-PART-01 | P1 | DEV-BATCH-01：途径/费用承担/维保公司已落；导入待续 | 部分完成 |
+| BACKLOG-AST-PART-02 | 资产/维修 | 配件更换增强：手动追加+导入；途径（报修维修/维保）；费用承担；维保公司 | CUST-SITE-01；AST-PART-01 | P1 | DEV-BATCH-02：设备级 Excel 导入草稿已落 | 部分完成 |
 | BACKLOG-PLT-ESIGN-01 | 平台 | 电子签名（申请/审批类）；本院可选用 | CUST-SITE-01；Q-18 修订 | P2 | 纸质路径始终可用；启用与否由院方决定 | **待定/可选** |
 | BACKLOG-PUR-PLA-CRAWL-01 | 采购/集成 | 军队采购网对接（结果回写/流废标等，深度待定） | CUST-SITE-01；Q-18 修订 | P2 | 视是否允许接入；未接前人工登记 | **待定** |
 | BACKLOG-PUR-AI-CONTRACT-01 | 采购/智能 | 人工智能体接入（如合同识别拆分，程度待定） | CUST-SITE-01；Q-18 修订 | P2 | 视是否允许接入；未启用前手工+附件 | **待定** |
@@ -9125,7 +9127,7 @@ AST-SD-01 / W5-01 / W6-01 / W01 / T-OWN-01 / CH-01 / DUP-01~03。
 
 - 已落地：iz_doc_file / iz_manual_audit_process / 
 epair_high_apply；采购申请与高额维修申请 Word 导出；附件预览旋转；配件途径字段；R__demo_history_seed.sql；菜单「高额维修申请」。
-- 待续：院方 Word 模板配置台、配件导入、PUR-FILE 全节点通检、HIGH-02 深挂采购链、列表查看全量冒烟（需重启 tenant 迁库后）。
+- DEV-BATCH-02 已落：院方 Word 模板台、配件导入、PUR-FILE 节点挂载、HIGH→采购计划；待冒烟（重启 tenant 迁库+菜单）与履历归档/HIGH-03。
 
 ##### 技术约定
 
@@ -9199,3 +9201,31 @@ otate_angle 持久化（对齐 device_archive_file）。
 | 4 | 布局防错乱 | Web：变更按钮区 hint 独立成行；基本信息 `group-columns` 5→4；表单分行收紧；合规区分「标识监测 / 管理标志」。移动端：字段拆「基本 / 证照合规 / 厂商财务 / 标识责任 / 管理标志」卡片，避免单卡过长 |
 
 **状态**：同批落地；重启 meis-tenant 灌种子。
+
+### DEV-BATCH-02 建议续项批次（定稿·2026-12-05）
+
+> 来源：用户确认「按您的建议开发」——配件导入 → Word 院方模板台 → HIGH-02 挂采购 → PUR-FILE 通检。
+
+| 序号 | BACKLOG | 本批最小范围 | 明确不做 |
+|------|---------|--------------|----------|
+| 1 | AST-PART-02 | 设备级 Excel 模板下载+导入为草稿（不自动确认、不扣库存） | 批量确认、库存扣减 |
+| 2 | PLT-APPLY-01 | 表 `biz_word_template` + 系统配置页；导出优先院方 `.docx` 占位替换，无则回退内置 | 可视化模板编辑器；议价套打 |
+| 3 | REP-HIGH-02 | `repair_high_apply.purchase_plan_id`(+plan_code)；确认后一键建采购计划并 `ensureFromPlan`；页内跳转 | 材料归档履历、付款齐套（HIGH-03） |
+| 4 | PUR-FILE-01 | 招标/合同/验收挂 `BizDocFilesPanel`；前期阶段 `attachment_url` 改上传控件 | 历史 URL 迁移；履历深度归档 |
+
+**状态**：同批已落地（配件导入 / Word 模板台 / HIGH→采购计划 / PUR 附件通检）；重启 meis-tenant 迁库+菜单后冒烟。
+
+### DEV-PANEL-UX-01 开发控制面板按钮整理与异常修复（定稿·2026-12-05）
+
+> 来源：用户「检查一下开发控制面板，整理按钮逻辑，修正代码错误和异常」。
+
+| 项 | 定稿 |
+|----|------|
+| **顶栏分组** | 启停（启动/调试/停止/重启）· 构建（Clean/打包/生产构建/Install）· 面板（刷新/关闭）；组间分隔，避免一排扁平无语义 |
+| **破坏性确认** | 停止全部、重启全部、整体 Clean、生产构建：二次确认；启动类不强制确认（已运行跳过） |
+| **热加载** | 手动「热加载」与自动热加载一致：**后台 Job**，禁止同步堵死 HttpListener（否则状态刷新超时） |
+| **Job 登记** | 单服务 start/debug/restart/build/热加载均写入 `PanelBackgroundJobs`（此前仅热加载登记，Job 会孤立） |
+| **库编译** | 公共库「快速编译」纳入 busy 锁，避免与顶栏构建并发踩踏 |
+| **不做** | 重写面板架构；小程序启停；改 Maven/服务启停底层语义 |
+
+**状态**：同批落地；改 `scripts/bs/dev-panel.ps1` 后需**重启开发面板**；仅 HTML 刷新即可。

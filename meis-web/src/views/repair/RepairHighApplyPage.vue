@@ -28,7 +28,10 @@
       <el-table-column prop="status" label="状态" width="90">
         <template #default="{ row }">{{ row.status === 'confirmed' ? '已确认' : '草稿' }}</template>
       </el-table-column>
-      <el-table-column label="操作" width="220" fixed="right">
+      <el-table-column prop="plan_code" label="采购计划" width="150" show-overflow-tooltip>
+        <template #default="{ row }">{{ row.plan_code || '—' }}</template>
+      </el-table-column>
+      <el-table-column label="操作" width="300" fixed="right">
         <template #default="{ row }">
           <el-button link type="primary" @click="openView(row)">查看</el-button>
           <el-button
@@ -46,6 +49,14 @@
             @click="confirmRow(row)"
           >
             确认
+          </el-button>
+          <el-button
+            v-if="row.status === 'confirmed'"
+            link
+            type="primary"
+            @click="createPurchasePlan(row)"
+          >
+            {{ row.purchase_plan_id ? '打开采购计划' : '转采购计划' }}
           </el-button>
         </template>
       </el-table-column>
@@ -128,12 +139,15 @@
 
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import http from '@/api/http'
 import RefSelect from '@/components/form/RefSelect.vue'
 import BizDocFilesPanel from '@/components/biz/BizDocFilesPanel.vue'
 import BizManualAuditPanel from '@/components/biz/BizManualAuditPanel.vue'
 import { downloadApiFile } from '@/utils/fileDownload'
+
+const router = useRouter()
 
 type Row = Record<string, unknown>
 
@@ -283,6 +297,30 @@ async function exportWord() {
   } catch (e: unknown) {
     ElMessage.error(e instanceof Error ? e.message : '导出失败')
   }
+}
+
+async function createPurchasePlan(row: Row) {
+  if (row.purchase_plan_id) {
+    ElMessage.info(`已关联采购计划 ${row.plan_code || row.purchase_plan_id}`)
+    await router.push('/purchase/apply')
+    return
+  }
+  await ElMessageBox.confirm('将生成采购计划草稿并挂接业务链，是否继续？', '转采购计划', {
+    type: 'warning'
+  })
+  const { data } = await http.post(`/purchase/plan/from-repair-high/${row.id}`, {})
+  if (data.code !== 0) {
+    ElMessage.error(data.message || '创建失败')
+    return
+  }
+  const planCode = data.data?.plan_code
+  ElMessage.success(
+    data.data?.already_linked
+      ? `已关联采购计划 ${planCode || ''}`
+      : `已生成采购计划 ${planCode || ''}`
+  )
+  await load()
+  await router.push('/purchase/apply')
 }
 
 onMounted(load)

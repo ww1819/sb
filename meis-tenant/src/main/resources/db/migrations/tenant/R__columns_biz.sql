@@ -2387,3 +2387,42 @@ COMMENT ON COLUMN device_person_period.update_channel IS '修改途径 web/app/m
 COMMENT ON COLUMN device_person_period.confirm_channel IS '确认途径 web/app/mp';
 COMMENT ON COLUMN device_person_period.delete_channel IS '删除途径 web/app/mp';
 
+
+-- DEV-BATCH-02：院方 Word 模板 + 高额维修挂采购计划
+CREATE TABLE IF NOT EXISTS biz_word_template (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    biz_type VARCHAR(40) NOT NULL,
+    title VARCHAR(200) NOT NULL,
+    file_url TEXT NOT NULL,
+    file_name VARCHAR(200),
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    remark TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_by UUID,
+    created_by_name VARCHAR(100),
+    updated_by_name VARCHAR(100),
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    deleted_by UUID,
+    deleted_by_name VARCHAR(100),
+    create_channel VARCHAR(20),
+    update_channel VARCHAR(20),
+    delete_channel VARCHAR(20)
+);
+CREATE INDEX IF NOT EXISTS idx_biz_word_template_type ON biz_word_template(biz_type) WHERE is_deleted = 0 AND is_active = TRUE;
+COMMENT ON TABLE biz_word_template IS '院方 Word 套打模板（PLT-APPLY-01 / DEV-BATCH-02）';
+COMMENT ON COLUMN biz_word_template.biz_type IS '业务类型 purchase_plan|repair_high_apply';
+COMMENT ON COLUMN biz_word_template.file_url IS '模板文件 URL（docx）';
+COMMENT ON COLUMN biz_word_template.is_active IS '是否启用（同类型可多条，导出取最新启用）';
+
+ALTER TABLE repair_high_apply ADD COLUMN IF NOT EXISTS purchase_plan_id UUID;
+ALTER TABLE repair_high_apply ADD COLUMN IF NOT EXISTS plan_code VARCHAR(50);
+ALTER TABLE repair_high_apply ADD COLUMN IF NOT EXISTS chain_id UUID;
+ALTER TABLE repair_high_apply ADD COLUMN IF NOT EXISTS chain_no VARCHAR(50);
+COMMENT ON COLUMN repair_high_apply.purchase_plan_id IS '关联采购计划/申请（REP-HIGH-02）';
+COMMENT ON COLUMN repair_high_apply.plan_code IS '采购计划单号冗余';
+COMMENT ON COLUMN repair_high_apply.chain_id IS '采购业务链快照';
+COMMENT ON COLUMN repair_high_apply.chain_no IS '业务链号冗余';
+

@@ -274,6 +274,14 @@
           </el-table>
           <el-button class="mt-8" @click="addPayment">添加付款计划</el-button>
         </el-tab-pane>
+        <el-tab-pane label="过程附件">
+          <BizDocFilesPanel
+            v-if="contract?.id"
+            entity-type="purchase_contract"
+            :entity-id="String(contract.id)"
+            :biz-no="String(contract.contract_no || '')"
+          />
+        </el-tab-pane>
       </el-tabs>
       <ApprovalPanel
         v-if="contract?.id"
@@ -297,6 +305,7 @@ import http from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
 import CrudPage from '@/components/CrudPage.vue'
 import AppModal from '@/components/AppModal.vue'
+import BizDocFilesPanel from '@/components/biz/BizDocFilesPanel.vue'
 import FormSection from '@/components/form/FormSection.vue'
 import FieldRenderer from '@/components/FieldRenderer.vue'
 import ApprovalPanel from '@/components/ApprovalPanel.vue'

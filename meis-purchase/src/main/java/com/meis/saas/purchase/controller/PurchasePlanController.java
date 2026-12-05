@@ -1,13 +1,15 @@
 package com.meis.saas.purchase.controller;
 
 import com.meis.saas.common.audit.OperationLog;
-import com.meis.saas.common.doc.SimpleWordExport;
+import com.meis.saas.common.doc.BizWordTemplateSupport;
 import com.meis.saas.common.exception.BizException;
+import com.meis.saas.common.ops.OpsClientChannel;
 import com.meis.saas.common.page.PageQuery;
 import com.meis.saas.common.page.PageResult;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
 import com.meis.saas.common.result.Result;
 import com.meis.saas.common.workflow.ApprovalInstanceService;
+import com.meis.saas.purchase.support.PurchaseBizChainService;
 import com.meis.saas.purchase.support.PurchaseChainService;
 import com.meis.saas.purchase.support.PurchasePageQueries;
 import com.meis.saas.purchase.support.PurchaseValidators;
@@ -29,6 +31,7 @@ import java.util.*;
 public class PurchasePlanController {
     private final JdbcTemplate jdbc;
     private final ApprovalInstanceService approvalService;
+    private final PurchaseBizChainService bizChainService;
 
     @GetMapping("/page")
     public Result<PageResult<Map<String, Object>>> page(PageQuery query,
@@ -104,7 +107,7 @@ public class PurchasePlanController {
             }
             fields.add(Map.entry("明细", itemText.toString()));
         }
-        byte[] bytes = SimpleWordExport.buildKeyValueDoc("设备采购计划表", fields);
+        byte[] bytes = BizWordTemplateSupport.exportOrFallback(jdbc, "purchase_plan", "设备采购计划表", fields);
         String filename = "采购计划_" + Objects.toString(plan.get("plan_code"), id.toString()) + ".docx";
         String encoded = URLEncoder.encode(filename, StandardCharsets.UTF_8).replace("+", "%20");
         return ResponseEntity.ok()
@@ -299,6 +302,98 @@ public class PurchasePlanController {
                     UUID.fromString(body.get("applicantId").toString()));
         }
         return get(id);
+    }
+
+    /**
+     * REP-HIGH-02：由已确认高额维修申请一键生成采购计划并挂业务链。
+     */
+    @PostMapping("/from-repair-high/{applyId}")
+    @Transactional
+    @OperationLog(module = "purchase", description = "高额维修申请转采购计划")
+    public Result<Map<String, Object>> fromRepairHigh(@PathVariable UUID applyId,
+                                                      @RequestBody(required = false) Map<String, Object> body) {
+        var applies = jdbc.queryForList("""
+                SELECT * FROM repair_high_apply WHERE id = ?::uuid
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "repair_high_apply", null), applyId);
+        if (applies.isEmpty()) throw new BizException(404, "高额维修申请不存在");
+        Map<String, Object> apply = applies.get(0);
+        if (!"confirmed".equals(String.valueOf(apply.get("status")))) {
+            throw new BizException(400, "仅已确认的高额维修申请可转采购计划");
+        }
+        if (apply.get("purchase_plan_id") != null) {
+            UUID existingPlanId = UUID.fromString(apply.get("purchase_plan_id").toString());
+            Map<String, Object> existing = get(existingPlanId).getData();
+            Map<String, Object> out = new LinkedHashMap<>(existing);
+            out.put("already_linked", true);
+            return Result.ok(out);
+        }
+
+        String deviceName = firstNonBlank(str(apply.get("device_name")), "高额维修采购");
+        String planCode = nextPlanCode();
+        UUID planId = UUID.randomUUID();
+        Object campusId = apply.get("campus_id");
+        Object deptId = apply.get("dept_id");
+        Object amount = apply.get("estimated_amount");
+        String justification = "来源高额维修申请 " + Objects.toString(apply.get("apply_no"), applyId.toString());
+        String remark = firstNonBlank(str(apply.get("remark")), null);
+        String purchaseMethod = str(apply.get("purchase_method"));
+
+        jdbc.update("""
+                INSERT INTO purchase_plan (
+                  id, plan_code, plan_year, campus_id, dept_id, total_budget, justification, remark,
+                  plan_type, fund_source, approval_status, device_name, quantity, unit_budget_price,
+                  fill_date, business_chain_no, demand_nature
+                ) VALUES (
+                  ?::uuid, ?, ?, ?::uuid, ?::uuid, ?, ?, ?,
+                  'repair_high', ?, 'draft', ?, 1, ?,
+                  CURRENT_DATE, ?, ?
+                )
+                """,
+                planId, planCode, java.time.LocalDate.now().getYear(),
+                campusId, deptId, amount, justification, remark,
+                purchaseMethod, deviceName, amount,
+                PurchaseChainService.newChainNo(planCode),
+                "维修");
+
+        jdbc.update("""
+                INSERT INTO purchase_plan_item (
+                  id, plan_id, device_name, quantity, estimated_price, total_price, justification, use_dept_id
+                ) VALUES (?::uuid, ?::uuid, ?, 1, ?, ?, ?, ?::uuid)
+                """,
+                UUID.randomUUID(), planId, deviceName, amount, amount, justification, deptId);
+
+        Map<String, Object> chain = bizChainService.ensureFromPlan(planId, OpsClientChannel.of(body));
+        Object chainId = chain.get("id");
+        Object chainNo = chain.get("chain_no");
+
+        jdbc.update("""
+                UPDATE repair_high_apply SET
+                  purchase_plan_id = ?::uuid,
+                  plan_code = ?,
+                  chain_id = ?::uuid,
+                  chain_no = ?,
+                  updated_at = NOW()
+                WHERE id = ?::uuid
+                """,
+                planId, planCode, chainId, chainNo, applyId);
+
+        Map<String, Object> plan = get(planId).getData();
+        plan.put("already_linked", false);
+        plan.put("repair_high_apply_id", applyId);
+        plan.put("chain_id", chainId);
+        plan.put("chain_no", chainNo);
+        return Result.ok(plan);
+    }
+
+    private static String str(Object v) {
+        if (v == null) return null;
+        String s = String.valueOf(v).trim();
+        return s.isEmpty() || "null".equalsIgnoreCase(s) ? null : s;
+    }
+
+    private static String firstNonBlank(String a, String b) {
+        if (a != null && !a.isBlank()) return a;
+        return b;
     }
 
     /** 生成计划编号：CG-yyyyMMdd + 当日4位流水，如 CG-202607161234 */

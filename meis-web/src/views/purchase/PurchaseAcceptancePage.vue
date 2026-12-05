@@ -245,6 +245,14 @@
               </el-table-column>
             </el-table>
           </el-tab-pane>
+          <el-tab-pane label="过程附件">
+            <BizDocFilesPanel
+              v-if="acceptance?.id"
+              entity-type="purchase_acceptance"
+              :entity-id="String(acceptance.id)"
+              :biz-no="String(acceptance.acceptance_no || '')"
+            />
+          </el-tab-pane>
         </el-tabs>
         <ApprovalPanel
           v-if="acceptance.id"
@@ -277,6 +285,7 @@ import http from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
 import CrudPage from '@/components/CrudPage.vue'
 import AppModal from '@/components/AppModal.vue'
+import BizDocFilesPanel from '@/components/biz/BizDocFilesPanel.vue'
 import FormSection from '@/components/form/FormSection.vue'
 import GroupedFormFields from '@/components/form/GroupedFormFields.vue'
 import FieldRenderer from '@/components/FieldRenderer.vue'

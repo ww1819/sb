@@ -185,6 +185,71 @@ public class DevicePartReplacementService {
         changeLog.recordDelete(TABLE, id, before, "web");
     }
 
+    /** AST-PART-02：Excel 导入为草稿；不自动确认。 */
+    @Transactional
+    public Map<String, Object> importRows(UUID deviceId, List<Map<String, String>> rows) {
+        if (deviceId == null) throw new BizException(400, "请指定设备");
+        requireDevice(deviceId);
+        int success = 0;
+        int fail = 0;
+        List<String> errors = new ArrayList<>();
+        if (rows == null || rows.isEmpty()) throw new BizException(400, "无有效导入行");
+        int line = 1;
+        for (Map<String, String> raw : rows) {
+            line++;
+            try {
+                Map<String, Object> body = new LinkedHashMap<>();
+                body.put("device_id", deviceId);
+                body.put("part_code", firstNonBlank(raw.get("part_code"), raw.get("配件编码")));
+                body.put("part_name", firstNonBlank(raw.get("part_name"), raw.get("配件名称")));
+                body.put("quantity", firstNonBlank(raw.get("quantity"), raw.get("数量")));
+                body.put("unit_price", firstNonBlank(raw.get("unit_price"), raw.get("单价")));
+                body.put("replaced_at", firstNonBlank(raw.get("replaced_at"), raw.get("更换时间")));
+                body.put("supplier_name", firstNonBlank(raw.get("supplier_name"), raw.get("供应商")));
+                body.put("part_channel", normalizeChannel(firstNonBlank(raw.get("part_channel"), raw.get("途径"))));
+                body.put("cost_bearer", normalizeBearer(firstNonBlank(raw.get("cost_bearer"), raw.get("费用承担"))));
+                body.put("vendor_company_name", firstNonBlank(raw.get("vendor_company_name"), raw.get("维保公司")));
+                body.put("remark", firstNonBlank(raw.get("remark"), raw.get("备注")));
+                body.put("source_mode", "excel_import");
+                if (str(body.get("part_name")) == null && str(body.get("part_code")) == null) {
+                    throw new BizException(400, "配件编码或名称至少填一项");
+                }
+                if (str(body.get("replaced_at")) == null) {
+                    body.put("replaced_at", java.time.LocalDateTime.now().toString());
+                }
+                if (str(body.get("quantity")) == null) body.put("quantity", "1");
+                create(body);
+                success++;
+            } catch (Exception e) {
+                fail++;
+                errors.add("第" + line + "行: " + e.getMessage());
+            }
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("successCount", success);
+        result.put("failCount", fail);
+        result.put("errors", errors);
+        return result;
+    }
+
+    private static String normalizeChannel(String v) {
+        if (v == null || v.isBlank()) return null;
+        String s = v.trim();
+        if ("报修维修".equals(s) || "repair".equalsIgnoreCase(s)) return "repair";
+        if ("维保".equals(s) || "warranty".equalsIgnoreCase(s)) return "warranty";
+        if ("手工补录".equals(s) || "manual".equalsIgnoreCase(s)) return "manual";
+        return s;
+    }
+
+    private static String normalizeBearer(String v) {
+        if (v == null || v.isBlank()) return null;
+        String s = v.trim();
+        if ("医院科室".equals(s) || "hospital_dept".equalsIgnoreCase(s) || "dept".equalsIgnoreCase(s)) return "hospital_dept";
+        if ("维保服务商".equals(s) || "vendor".equalsIgnoreCase(s)) return "vendor";
+        if ("hospital".equalsIgnoreCase(s)) return "hospital";
+        return s;
+    }
+
     @Transactional
     public Map<String, Object> confirm(UUID id) {
         Map<String, Object> existing = load(id);
@@ -215,6 +280,24 @@ public class DevicePartReplacementService {
 
     private void fillPartSnapshot(Map<String, Object> row, Map<String, Object> body) {
         UUID partId = parseUuid(body.get("spare_part_id"));
+        if (partId == null) {
+            String code = str(body.get("part_code"));
+            String name = str(body.get("part_name"));
+            if (code != null) {
+                var byCode = jdbc.queryForList(
+                        "SELECT id FROM spare_part WHERE part_code = ?"
+                                + SoftDeleteSupport.notDeletedClause(jdbc, "spare_part", null)
+                                + " LIMIT 1", code);
+                if (!byCode.isEmpty()) partId = parseUuid(byCode.get(0).get("id"));
+            }
+            if (partId == null && name != null) {
+                var byName = jdbc.queryForList(
+                        "SELECT id FROM spare_part WHERE part_name = ?"
+                                + SoftDeleteSupport.notDeletedClause(jdbc, "spare_part", null)
+                                + " LIMIT 1", name);
+                if (!byName.isEmpty()) partId = parseUuid(byName.get(0).get("id"));
+            }
+        }
         row.put("spare_part_id", partId);
         if (partId != null) {
             var parts = jdbc.queryForList(

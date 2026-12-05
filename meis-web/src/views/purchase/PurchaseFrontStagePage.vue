@@ -95,8 +95,8 @@
         <el-form-item label="预算金额">
           <el-input-number v-model="form.estimated_amount" :min="0" :precision="2" controls-position="right" style="width: 100%" />
         </el-form-item>
-        <el-form-item label="附件 URL">
-          <el-input v-model="form.attachment_url" placeholder="可选" />
+        <el-form-item label="附件">
+          <FileUploadField v-model="form.attachment_url" placeholder="上传论证/调研附件" />
         </el-form-item>
         <el-form-item label="备注">
           <el-input v-model="form.remark" type="textarea" :rows="2" />
@@ -117,6 +117,7 @@ import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import http from '@/api/http'
 import AppModal from '@/components/AppModal.vue'
+import FileUploadField from '@/components/form/FileUploadField.vue'
 import PurchasePlanPicker from '@/components/purchase/PurchasePlanPicker.vue'
 import { resolveCodedLabel } from '@/i18n/resolveCodedLabel'
 

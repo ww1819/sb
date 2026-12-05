@@ -193,6 +193,15 @@
           </div>
         </div>
       </div>
+      <div v-if="bidRow?.id" class="bid-files">
+        <div class="bid-panel-title">过程附件</div>
+        <BizDocFilesPanel
+          entity-type="purchase_bidding"
+          :entity-id="String(bidRow.id)"
+          :biz-no="String(bidRow.bidding_no || '')"
+          :readonly="bidReadonly"
+        />
+      </div>
       <template #footer>
         <el-button @click="bidVisible = false">{{ bidReadonly ? '关闭' : '取消' }}</el-button>
         <el-button v-if="!bidReadonly" type="primary" :loading="bidSubmitting" @click="submitBid">
@@ -246,6 +255,7 @@ import SystemPageCard from '@/components/system/SystemPageCard.vue'
 import PageFilterBar from '@/components/system/PageFilterBar.vue'
 import TableCellValue from '@/components/table/TableCellValue.vue'
 import AppModal from '@/components/AppModal.vue'
+import BizDocFilesPanel from '@/components/biz/BizDocFilesPanel.vue'
 import type { FieldSchema } from '@/config/pageSchemas'
 import { useCrossPageSelection } from '@/composables/useCrossPageSelection'
 import { promptListActionScope } from '@/composables/useListActionScope'
@@ -707,6 +717,9 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.bid-files {
+  margin-top: 12px;
+}
 .bid-split {
   display: grid;
   grid-template-columns: minmax(280px, 38%) minmax(420px, 1fr);

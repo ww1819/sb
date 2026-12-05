@@ -1,7 +1,7 @@
 package com.meis.saas.repair.controller;
 
 import com.meis.saas.common.audit.OperationLog;
-import com.meis.saas.common.doc.SimpleWordExport;
+import com.meis.saas.common.doc.BizWordTemplateSupport;
 import com.meis.saas.common.exception.BizException;
 import com.meis.saas.common.ops.OpsClientChannel;
 import com.meis.saas.common.page.PageQuery;
@@ -248,7 +248,8 @@ public class RepairHighApplyController {
         fields.add(entry("科室", str(row.get("dept_name"))));
         fields.add(entry("状态", str(row.get("status"))));
         fields.add(entry("备注", str(row.get("remark"))));
-        byte[] bytes = SimpleWordExport.buildKeyValueDoc("高额维修申请单", fields);
+        fields.add(entry("采购计划单号", str(row.get("plan_code"))));
+        byte[] bytes = BizWordTemplateSupport.exportOrFallback(jdbc, "repair_high_apply", "高额维修申请单", fields);
         String filename = "高额维修申请_" + Objects.toString(row.get("apply_no"), id.toString()) + ".docx";
         String encoded = URLEncoder.encode(filename, StandardCharsets.UTF_8).replace("+", "%20");
         return ResponseEntity.ok()

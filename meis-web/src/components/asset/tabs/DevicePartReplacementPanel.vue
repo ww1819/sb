@@ -11,8 +11,9 @@
     <template v-else>
       <div class="part-replace-panel__toolbar">
         <el-button type="primary" @click="openCreate">新增更换</el-button>
+        <el-button @click="importVisible = true">Excel 导入</el-button>
         <el-button :icon="Refresh" @click="load">刷新</el-button>
-        <span class="part-replace-panel__hint">保存为待确认；确认后进入「配件更换记录」且不可改删。</span>
+        <span class="part-replace-panel__hint">保存为待确认；确认后进入「配件更换记录」且不可改删。导入仅生成草稿，不自动确认。</span>
       </div>
       <el-table v-loading="loading" :data="rows" border stripe class="system-table">
         <el-table-column prop="replaced_at" label="更换时间" width="170">
@@ -67,6 +68,15 @@
         </template>
       </el-table>
     </template>
+
+    <ImportDialog
+      v-model="importVisible"
+      title="配件更换导入"
+      :import-url="`/asset/part-replacement/import?device_id=${deviceId}`"
+      template-url="/asset/part-replacement/import/template"
+      template-filename="配件更换导入模板.xlsx"
+      @success="load"
+    />
 
     <AppModal v-model="formVisible" :title="form.id ? '编辑配件更换' : '新增配件更换'" size="md">
       <el-form label-width="110px">
@@ -123,6 +133,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
 import http from '@/api/http'
 import AppModal from '@/components/AppModal.vue'
+import ImportDialog from '@/components/ImportDialog.vue'
 import RefSelect from '@/components/form/RefSelect.vue'
 import PageEmpty from '@/components/table/PageEmpty.vue'
 import StatusTag from '@/components/table/StatusTag.vue'
@@ -136,6 +147,7 @@ const loading = ref(false)
 const saving = ref(false)
 const rows = ref<Record<string, unknown>[]>([])
 const formVisible = ref(false)
+const importVisible = ref(false)
 const form = reactive<{
   id: string
   spare_part_id: string

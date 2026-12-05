@@ -352,9 +352,15 @@ function Sync-PanelBackgroundJobs {
                 }
             } elseif ($state -eq 'Failed') {
                 Add-MeisPanelEvent ($label + ' FAILED (background job)')
+                if ($label -match '^(.+) build$') {
+                    $script:PanelBuildPending.Remove($Matches[1]) | Out-Null
+                }
             } else {
                 Add-MeisPanelEvent ($label + ' -> done')
-                if ($label -match '^(.+)\s+restarting$') {
+                if ($label -match '^(.+) build$') {
+                    $script:PanelBuildPending.Remove($Matches[1]) | Out-Null
+                }
+                if ($label -match '^(.+) restart$') {
                     $svcName = $Matches[1]
                     if ($script:PanelHotReloadResults.ContainsKey($svcName)) {
                         $prev = $script:PanelHotReloadResults[$svcName]
@@ -507,9 +513,13 @@ function Start-PanelServiceBackgroundJob {
             throw
         }
     } -ArgumentList $Action, $ServiceName, $scriptsDir, $root, $BuildMode, [bool]$DoEnableJdwp
-    if ($Action -eq 'reload-classes') {
-        $script:PanelBackgroundJobs["hotreload-$ServiceName"] = $job
+    # 必须登记：否则 Job 孤立、状态栏看不到、热加载/构建无法结算
+    $jobLabel = if ($Action -eq 'reload-classes') {
+        "hotreload-$ServiceName"
+    } else {
+        "$ServiceName $Action"
     }
+    $script:PanelBackgroundJobs[$jobLabel] = $job
     $verb = switch ($Action) {
         'start' { 'starting' }
         'start-debug' { 'starting (debug)' }
@@ -785,6 +795,14 @@ function Handle-PanelRequest {
         return
     }
 
+    if ($method -eq 'GET' -and $path -eq '/api/panel/auto-hot-reload') {
+        Write-JsonResponse -Response $res -Data @{
+            ok = $true
+            enabled = [bool]$script:PanelAutoHotReloadEnabled
+        }
+        return
+    }
+
     if ($method -eq 'GET' -and $path -eq '/api/logs/stream') {
         $service = $req.QueryString['service']
         if (-not $service) { $service = 'all' }
@@ -937,25 +955,19 @@ function Handle-PanelRequest {
             return
         }
         if ($path -eq '/api/panel/auto-hot-reload') {
-            if ($method -eq 'GET') {
-                Write-JsonResponse -Response $res -Data @{ enabled = [bool]$script:PanelAutoHotReloadEnabled }
-                return
-            }
-            if ($method -eq 'POST') {
-                $enabled = [string]$req.QueryString.Get('enabled')
-                $script:PanelAutoHotReloadEnabled = ($enabled -eq '1' -or $enabled -eq 'true' -or $enabled -eq 'on')
-                Add-MeisPanelEvent ('AUTO HOT-RELOAD ' + $(if ($script:PanelAutoHotReloadEnabled) { 'ON' } else { 'OFF' }))
-                Write-JsonResponse -Response $res -Data @{
-                    ok = $true
-                    enabled = [bool]$script:PanelAutoHotReloadEnabled
-                    message = if ($script:PanelAutoHotReloadEnabled) {
-                        '已开启：保存源码后自动热加载（仅调试中服务）'
-                    } else {
-                        '已关闭自动热加载'
-                    }
+            $enabled = [string]$req.QueryString.Get('enabled')
+            $script:PanelAutoHotReloadEnabled = ($enabled -eq '1' -or $enabled -eq 'true' -or $enabled -eq 'on')
+            Add-MeisPanelEvent ('AUTO HOT-RELOAD ' + $(if ($script:PanelAutoHotReloadEnabled) { 'ON' } else { 'OFF' }))
+            Write-JsonResponse -Response $res -Data @{
+                ok = $true
+                enabled = [bool]$script:PanelAutoHotReloadEnabled
+                message = if ($script:PanelAutoHotReloadEnabled) {
+                    '已开启：保存源码后自动热加载（仅调试中服务）'
+                } else {
+                    '已关闭自动热加载'
                 }
-                return
             }
+            return
         }
         if ($path -eq '/api/panel/shutdown') {
             Add-MeisPanelEvent 'SHUTDOWN panel'
@@ -1030,11 +1042,9 @@ function Handle-PanelRequest {
                     Start-PanelServiceBackgroundJob -ServiceName $name -Action 'build' -BuildMode $modeLabel
                 }
                 'reload-classes' {
-                    Invoke-PanelAction {
-                        $r = Invoke-MeisServiceHotReload -ServiceName $name
-                        Set-PanelHotReloadResult -ServiceName $name -Result $r
-                        $r
-                    } -EventMessage $eventLabel
+                    # 与自动热加载一致：后台执行，避免同步堵死 HttpListener（状态轮询超时）
+                    Add-MeisPanelEvent ($eventLabel + ' (background)')
+                    Start-PanelServiceBackgroundJob -ServiceName $name -Action 'reload-classes'
                 }
             }
             Write-JsonResponse -Response $res -Data $r

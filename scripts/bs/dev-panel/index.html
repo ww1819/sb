@@ -38,7 +38,25 @@
     }
     h1 { margin: 0; font-size: 1.35rem; font-weight: 600; }
     .sub { color: var(--muted); font-size: 0.85rem; margin-top: 4px; }
-    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-start; }
+    .toolbar-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      padding: 6px 8px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: rgba(26, 35, 50, 0.55);
+    }
+    .toolbar-group-label {
+      font-size: 0.68rem;
+      color: var(--muted);
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      margin-right: 2px;
+      white-space: nowrap;
+    }
     button {
       border: 1px solid var(--border);
       background: var(--card);
@@ -611,21 +629,30 @@
   <header>
     <div>
       <h1>MEIS 开发控制面板</h1>
-      <div class="sub">构建与启停分离 · 前端 Vite 开发服自带热更新 · 后端热加载：同步编译并重启，结果逐步反馈</div>
+      <div class="sub">构建与启停分离 · 前端 Vite HMR · 后端热加载后台编译写 JAR 并重启（不堵面板）</div>
     </div>
     <div class="toolbar">
-      <button class="primary" onclick="act('backend/start-all')" title="启动全部 15 个微服务，已运行的自动跳过">启动全部后端</button>
-      <button class="primary" onclick="act('backend/start-core')" title="仅启动核心：租户/认证/系统/文件/网关，已运行的自动跳过">启动核心后端</button>
-      <button class="warn" onclick="act('backend/start-debug-all')" title="全部后端以 JDWP 调试模式启动，已运行的自动跳过">调试全部后端</button>
-      <button class="warn" onclick="act('backend/start-debug-core')" title="核心后端以 JDWP 调试模式启动，已运行的自动跳过">调试核心后端</button>
-      <button class="danger" onclick="act('backend/stop-all')">停止全部后端</button>
-      <button class="warn" onclick="act('backend/restart-all')">重启全部后端</button>
-      <button class="danger" onclick="confirmClean()" title="mvn clean，清除全部模块 target（classes/JAR），之后需重新打包">整体 Clean</button>
-      <button class="primary" onclick="act('build/backend')" title="mvn package -DskipTests，打包全部微服务 JAR">打包后端</button>
-      <button class="primary" onclick="actFieldPack()" title="等同 package\打包.bat：JAR→jars\ + meis-web→www\（配置见 services-meta.json）">生产构建</button>
-      <button onclick="act('build/install')" title="mvn install -DskipTests，安装到本地仓库">Maven Install</button>
-      <button onclick="refresh()">刷新状态</button>
-      <button class="danger" onclick="shutdownPanel()" title="关闭面板进程并释放 5099 端口，不影响已启动的前后端服务">关闭面板</button>
+      <div class="toolbar-group" title="启停：已运行的服务会自动跳过">
+        <span class="toolbar-group-label">启停</span>
+        <button class="primary" onclick="actConfirm('backend/start-all')" title="启动全部 15 个微服务，已运行的自动跳过">启动全部后端</button>
+        <button class="primary" onclick="actConfirm('backend/start-core')" title="仅启动核心：租户/认证/系统/文件/网关">启动核心后端</button>
+        <button class="warn" onclick="actConfirm('backend/start-debug-all')" title="全部后端以 JDWP 调试模式启动">调试全部后端</button>
+        <button class="warn" onclick="actConfirm('backend/start-debug-core')" title="核心后端以 JDWP 调试模式启动">调试核心后端</button>
+        <button class="danger" onclick="actConfirm('backend/stop-all')" title="停止全部后端微服务">停止全部后端</button>
+        <button class="warn" onclick="actConfirm('backend/restart-all')" title="先停再启全部后端">重启全部后端</button>
+      </div>
+      <div class="toolbar-group" title="构建：不启停进程；产物写入 target / package">
+        <span class="toolbar-group-label">构建</span>
+        <button class="danger" onclick="confirmClean()" title="mvn clean，清除全部模块 target（classes/JAR），之后需重新打包">整体 Clean</button>
+        <button class="primary" onclick="actConfirm('build/backend')" title="mvn package -DskipTests，打包全部微服务 JAR">打包后端</button>
+        <button class="primary" onclick="actFieldPack()" title="等同 package\打包.bat：JAR→jars\ + meis-web→www\">生产构建</button>
+        <button onclick="actConfirm('build/install')" title="mvn install -DskipTests，安装到本地仓库">Maven Install</button>
+      </div>
+      <div class="toolbar-group" title="面板自身">
+        <span class="toolbar-group-label">面板</span>
+        <button onclick="refresh()">刷新状态</button>
+        <button class="danger" onclick="shutdownPanel()" title="关闭面板进程并释放 5099 端口，不影响已启动的前后端服务">关闭面板</button>
+      </div>
     </div>
   </header>
 
@@ -1014,19 +1041,24 @@
     }
 
     async function libraryCompile(name) {
+      if (!tryAcquireBusy()) return
       try {
         markBuildPending(name, 180)
         showToast(name + ': 编译中…', true)
-        const resp = await api('/api/library/' + name + '/compile', 'POST')
-        showToast(resp.message || (name + ': 编译已提交'), true)
+        const resp = await api('/api/library/' + name + '/compile', 'POST', 180000)
+        showToast(resp.message || (name + ': 编译完成'), resp.ok !== false)
         pollServiceStatus()
       } catch (e) {
         showToast(name + ': 编译失败 — ' + e.message, false)
+        delete buildPendingUntil[name]
+      } finally {
+        releaseBusy()
       }
     }
 
     async function libraryReloadDependents(name) {
       if (libraryReloadPending[name]) return
+      if (!tryAcquireBusy()) return
       libraryReloadPending[name] = true
       refresh()
       try {
@@ -1043,6 +1075,7 @@
         showToast(name + ': 热加载失败 — ' + e.message, false)
       } finally {
         delete libraryReloadPending[name]
+        releaseBusy()
         refresh()
       }
     }
@@ -1646,6 +1679,19 @@
       }
     }
 
+    const ACT_CONFIRMS = {
+      'backend/stop-all': '确定停止全部后端微服务？\n（前端 / App 不受影响）',
+      'backend/restart-all': '确定重启全部后端？\n将先停止再启动，耗时较长。',
+      'build/backend': '开始打包全部后端 JAR（mvn package -DskipTests）？\n可能耗时数分钟。',
+      'build/install': '执行 Maven Install（安装到本地仓库）？\n可能耗时数分钟。'
+    }
+
+    async function actConfirm(path, buildQuery = '') {
+      const tip = ACT_CONFIRMS[path]
+      if (tip && !confirm(tip)) return
+      await act(path, buildQuery)
+    }
+
     async function confirmClean() {
       if (!confirm('整体 Clean 将删除全部模块的 target 目录（含 classes 与 JAR）。\n\n已启动的服务不会自动停止，但 JAR 将变为缺失，需再点「打包后端」。\n\n确认继续？')) return
       await act('build/clean')
@@ -1658,9 +1704,12 @@
         showToast(data.message || (data.ok ? '完成' : '失败'), data.ok !== false)
         await refresh()
         await refreshLogs()
-        if (path === 'backend/stop-all') {
+        if (path === 'backend/stop-all' || path === 'backend/restart-all') {
           setTimeout(refresh, 3000)
           setTimeout(refresh, 8000)
+        }
+        if (path === 'build/clean' || path === 'build/backend' || path === 'build/install') {
+          pollServiceStatus()
         }
       } catch (e) {
         showToast(e.message, false)
@@ -1802,41 +1851,66 @@
       }
     }
 
+    const hotReloadWatchSince = {}
+
+    function settleHotReloadPending(services) {
+      const list = asArray(services)
+      for (const name of Object.keys(hotReloadPending)) {
+        const since = hotReloadWatchSince[name] || 0
+        if (Date.now() - since < 2500) continue
+        const s = list.find(x => x.name === name)
+        if (!s) continue
+        if (s.hotReloadInProgress) continue
+        delete hotReloadPending[name]
+        delete hotReloadWatchSince[name]
+        const hr = s.hotReload
+        if (hr) {
+          const recovered = !!hr.recovered
+          const ok = hr.ok !== false && !recovered
+          const stepText = formatHotReloadSteps(hr.steps)
+          const summary = hr.message || (ok ? '热加载成功' : (recovered ? '热加载曾失败，服务已恢复' : '热加载失败'))
+          showToast(name + ': ' + summary + (stepText ? ' [' + stepText + ']' : ''), ok || recovered)
+          hotReloadFlash[name] = (ok || recovered) ? 'ok' : 'fail'
+          setTimeout(() => { delete hotReloadFlash[name]; renderServices(lastServiceList) }, 8000)
+          if (!ok && !recovered) showLog(name, true)
+        } else {
+          showToast(name + ': 热加载已结束', true)
+        }
+      }
+    }
+
     async function serviceReloadClasses(name) {
-      const svc = lastServiceList.find(s => s.name === name)
+      const svc = lastServiceList.find(s => s.name === name) || lastServiceListRaw.find(s => s.name === name)
       if (!isDebugRunning(svc)) {
         showToast('热加载仅适用于调试运行中的服务（HTTP + JDWP 均就绪）', false)
         return
       }
+      if (hotReloadPending[name] || svc.hotReloadInProgress) {
+        showToast(name + ': 热加载已在进行中', false)
+        return
+      }
       if (!tryAcquireBusy()) return
       hotReloadPending[name] = true
+      hotReloadWatchSince[name] = Date.now()
       delete hotReloadFlash[name]
       renderServices(lastServiceList)
       selectOnlyLogFilter(name)
       try {
-        showToast(name + ': 热加载中（编译 → 写 JAR → 重启，约 1–2 分钟）…', true)
-        const resp = await api('/api/service/' + name + '/reload-classes', 'POST', 180000)
-        const result = resp.data || resp
-        const ok = resp.ok !== false && result.ok !== false
-        const stepText = formatHotReloadSteps(result.steps)
-        const summary = (resp.message || result.message || (ok ? '热加载成功' : '热加载失败'))
-        showToast(name + ': ' + summary + (stepText ? ' [' + stepText + ']' : ''), ok)
-        hotReloadFlash[name] = ok ? 'ok' : 'fail'
-        setTimeout(() => { delete hotReloadFlash[name]; renderServices(lastServiceList) }, 8000)
-        await refresh()
-        await refreshLogs()
-        if (!ok) {
-          showLog(name, true)
-        }
+        showToast(name + ': 热加载已提交后台（编译 → 写 JAR → 重启）…', true)
+        const resp = await api('/api/service/' + name + '/reload-classes', 'POST', 30000)
+        showToast(name + ': ' + (resp.message || '热加载进行中，请稍候看状态列'), resp.ok !== false)
+        pollServiceStatus()
+        refreshLogs()
       } catch (e) {
+        delete hotReloadPending[name]
+        delete hotReloadWatchSince[name]
         hotReloadFlash[name] = 'fail'
         setTimeout(() => { delete hotReloadFlash[name]; renderServices(lastServiceList) }, 8000)
-        showToast(name + ': 热加载失败 — ' + e.message, false)
+        showToast(name + ': 热加载提交失败 — ' + e.message, false)
         showLog(name, true)
       } finally {
-        delete hotReloadPending[name]
-        renderServices(lastServiceList)
         releaseBusy()
+        renderServices(lastServiceList)
       }
     }
 
@@ -2328,6 +2402,7 @@
         autoHotReloadEnabled = data.autoHotReload === true
         syncAutoHotReloadCheckbox()
         updateDebugPendingFromStatus(data.services)
+        settleHotReloadPending(data.services)
         statusRefreshFailed = false
         lastStatusAt = new Date().toLocaleTimeString()
         for (const s of (data.services || [])) {
