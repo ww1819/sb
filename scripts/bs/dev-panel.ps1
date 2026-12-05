@@ -163,6 +163,56 @@ function Clear-PanelAllHotReloadResults {
     $script:PanelHotReloadResults = @{}
 }
 
+function Get-PanelJobLabelZh {
+    param([Parameter(Mandatory = $true)][string]$Label)
+    switch ($Label) {
+        'reactor-clean' { return '整体 Clean' }
+        'build-backend' { return '打包后端' }
+        'maven-install' { return 'Maven Install' }
+        'field-pack' { return '生产构建' }
+        'schema-ensure' { return '结构补全' }
+        'start-all-backend' { return '启动全部后端' }
+        'start-core-backend' { return '启动核心后端' }
+        'start-debug-all-backend' { return '调试全部后端' }
+        'start-debug-core-backend' { return '调试核心后端' }
+        'restart-all-backend' { return '重启全部后端' }
+        'stop-all-backend' { return '停止全部后端' }
+        default {
+            if ($Label -like 'hotreload-*') { return ('热加载 ' + $Label.Substring(10)) }
+            if ($Label -like 'frontend-build-*') { return ('前端构建 ' + $Label.Substring(15)) }
+            if ($Label -match '^(.+) build$') { return ($Matches[1] + ' 构建') }
+            return $Label
+        }
+    }
+}
+
+function Test-PanelReactorBuildRunning {
+    foreach ($label in @('reactor-clean', 'build-backend', 'maven-install', 'field-pack')) {
+        if (Test-PanelJobLabelRunning -Label $label) { return $true }
+    }
+    return $false
+}
+
+function Complete-PanelReactorBuildSuccess {
+    param(
+        [Parameter(Mandatory = $true)][string]$Label
+    )
+    Clear-MeisModuleMtimeCache
+    Clear-PanelBuildPending
+    if ($Label -eq 'reactor-clean') {
+        $Global:MeisPanelSourceDirty = @{}
+        Clear-PanelAllHotReloadResults
+        return
+    }
+    # package / install / field-pack：产物已刷新；非调试服务清 dirty
+    if ($null -eq $Global:MeisPanelSourceDirty) { return }
+    foreach ($name in @($Global:MeisPanelSourceDirty.Keys)) {
+        if (-not (Test-PanelServiceDebugRunning -ServiceName $name)) {
+            $Global:MeisPanelSourceDirty.Remove($name) | Out-Null
+        }
+    }
+}
+
 function Convert-PanelDateTime {
     param([string]$Text)
     if ([string]::IsNullOrWhiteSpace($Text)) { return $null }
@@ -459,8 +509,14 @@ function Get-PanelBackgroundJobHints {
             } else {
                 $hints[$label] = '正在拉起服务'
             }
+        } elseif ($label -eq 'reactor-clean') {
+            $hints[$label] = '正在清除全部 target（完成后 classes/JAR 显示缺失属正常）'
+        } elseif ($label -eq 'build-backend') {
+            $hints[$label] = 'Maven package 打包本地 JAR/classes 中'
+        } elseif ($label -eq 'maven-install') {
+            $hints[$label] = 'Maven install 进行中'
         } elseif ($label -eq 'field-pack') {
-            $hints[$label] = '生产构建进行中'
+            $hints[$label] = '现场包：JAR→jars\\ + 前端→www\\'
         } elseif ($label -eq 'schema-ensure') {
             if ($schemaAlive) {
                 $hints[$label] = '强制结构补全中（远程库可达数分钟）'
@@ -639,20 +695,48 @@ function Sync-PanelBackgroundJobs {
                     if ($output) {
                         Set-PanelHotReloadResult -ServiceName $svcName -Result $output
                     }
-                    Set-PanelLastJobResult -Label $label -Ok $true -Message ($label + ' 完成')
+                    if ($Global:MeisPanelSourceDirty.ContainsKey($svcName)) {
+                        $Global:MeisPanelSourceDirty.Remove($svcName) | Out-Null
+                    }
+                    Set-PanelLastJobResult -Label $label -Ok $true -Message ((Get-PanelJobLabelZh $label) + ' 完成')
                 }
             } elseif ($state -eq 'Failed') {
                 $msg = if ($errText) { $errText } else { 'background job failed' }
+                $zh = Get-PanelJobLabelZh $label
                 Add-MeisPanelEvent ($label + ' FAILED: ' + $msg)
-                Set-PanelLastJobResult -Label $label -Ok $false -Message ($label + ' 失败: ' + $msg)
+                Set-PanelLastJobResult -Label $label -Ok $false -Message ($zh + ' 失败: ' + $msg)
                 if ($label -match '^(.+) build$') {
                     $script:PanelBuildPending.Remove($Matches[1]) | Out-Null
                 }
+                if ($label -in @('reactor-clean', 'build-backend', 'maven-install', 'field-pack')) {
+                    Clear-PanelBuildPending
+                }
             } else {
+                $zh = Get-PanelJobLabelZh $label
                 Add-MeisPanelEvent ($label + ' -> done')
-                Set-PanelLastJobResult -Label $label -Ok $true -Message ($label + ' 完成')
+                if ($label -in @('reactor-clean', 'build-backend', 'maven-install', 'field-pack')) {
+                    Complete-PanelReactorBuildSuccess -Label $label
+                    $doneTip = switch ($label) {
+                        'reactor-clean' { '整体 Clean 完成：产物已清除，请再点「打包后端」' }
+                        'build-backend' { '打包后端完成：本地 target JAR/classes 已更新' }
+                        'maven-install' { 'Maven Install 完成' }
+                        'field-pack' { '生产构建完成：请查看 package\jars 与 package\www' }
+                        default { ($zh + ' 完成') }
+                    }
+                    Set-PanelLastJobResult -Label $label -Ok $true -Message $doneTip
+                } else {
+                    Set-PanelLastJobResult -Label $label -Ok $true -Message ($zh + ' 完成')
+                }
                 if ($label -match '^(.+) build$') {
-                    $script:PanelBuildPending.Remove($Matches[1]) | Out-Null
+                    $builtName = $Matches[1]
+                    $script:PanelBuildPending.Remove($builtName) | Out-Null
+                    Clear-MeisModuleMtimeCache -ModuleName $builtName
+                    # 非调试运行：产物已重建，清陈旧 dirty。调试中保留 dirty，便于自动/手动热加载入进程
+                    if (-not (Test-PanelServiceDebugRunning -ServiceName $builtName)) {
+                        if ($Global:MeisPanelSourceDirty.ContainsKey($builtName)) {
+                            $Global:MeisPanelSourceDirty.Remove($builtName) | Out-Null
+                        }
+                    }
                 }
                 if ($label -match '^(.+) restart$') {
                     $svcName = $Matches[1]
@@ -773,7 +857,8 @@ function Start-PanelBackgroundJob {
         }
     } -ArgumentList $Action, $scriptsDir, $root
     $script:PanelBackgroundJobs[$Label] = $job
-    return @{ ok = $true; message = ($Label + ' started in background') }
+    $zh = Get-PanelJobLabelZh -Label $Label
+    return @{ ok = $true; message = ($zh + ' 已提交后台，请查看顶部「后台任务」进度') }
 }
 
 function Start-PanelServiceBackgroundJob {
@@ -1045,6 +1130,7 @@ function Get-PanelServiceSourceSortKey {
 function Get-PanelServiceStatusList {
     $list = @(Get-MeisServiceStatusList)
     $now = Get-Date
+    $reactorBuilding = Test-PanelReactorBuildRunning
     foreach ($item in $list) {
         $name = [string]$item.name
         $building = $false
@@ -1059,7 +1145,7 @@ function Get-PanelServiceStatusList {
                 $script:PanelBuildPending.Remove($name) | Out-Null
             }
         }
-        $item.buildInProgress = $building
+        $item.buildInProgress = $building -or $reactorBuilding
         $item.hotReloadInProgress = $false
         $hrLabel = "hotreload-$name"
         if ($script:PanelBackgroundJobs.ContainsKey($hrLabel)) {
@@ -1071,8 +1157,15 @@ function Get-PanelServiceStatusList {
         if ($script:PanelHotReloadResults.ContainsKey($name)) {
             $item.hotReload = Resolve-PanelHotReloadDisplay -ServiceName $name -ServiceItem $item
         }
-        $item.sourceDirtyPending = $Global:MeisPanelSourceDirty.ContainsKey($name)
         $item.autoReloadEligible = Test-PanelServiceDebugRunning -ServiceName $name
+        $artifactsMissing = -not [bool]$item.classesExists -and -not [bool]$item.jarExists
+        # 丢弃陈旧 dirty：①产物已追上；②Clean 后双缺失（缺口由「缺失」表达，勿再黄字热加载）（HINT-01 / CLEAN-01）
+        if ($Global:MeisPanelSourceDirty.ContainsKey($name) -and -not [bool]$item.autoReloadEligible) {
+            if ((-not [bool]$item.needsCompile) -or $artifactsMissing) {
+                $Global:MeisPanelSourceDirty.Remove($name) | Out-Null
+            }
+        }
+        $item.sourceDirtyPending = $Global:MeisPanelSourceDirty.ContainsKey($name)
     }
     return @($list | Sort-Object { Get-PanelServiceSourceSortKey $_ } -Descending)
 }
@@ -1080,6 +1173,7 @@ function Get-PanelServiceStatusList {
 function Get-PanelLibraryStatusList {
     $list = @(Get-MeisLibraryModuleStatusList)
     $now = Get-Date
+    $reactorBuilding = Test-PanelReactorBuildRunning
     foreach ($item in $list) {
         $name = [string]$item.name
         $building = $false
@@ -1092,7 +1186,7 @@ function Get-PanelLibraryStatusList {
                 $building = $true
             }
         }
-        $item.buildInProgress = $building
+        $item.buildInProgress = $building -or $reactorBuilding
         if ($script:PanelLibraryReloadResults.ContainsKey($name)) {
             $item.hotReload = $script:PanelLibraryReloadResults[$name]
         }

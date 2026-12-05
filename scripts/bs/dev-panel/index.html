@@ -27,26 +27,26 @@
       min-height: 100vh;
     }
     header {
-      padding: 20px 24px;
+      padding: 12px 20px;
       border-bottom: 1px solid var(--border);
       display: flex;
       flex-wrap: wrap;
-      gap: 16px;
+      gap: 12px 16px;
       align-items: center;
       justify-content: space-between;
       background: linear-gradient(180deg, #151d2b, var(--bg));
     }
-    h1 { margin: 0; font-size: 1.35rem; font-weight: 600; }
-    .sub { color: var(--muted); font-size: 0.85rem; margin-top: 4px; }
-    .toolbar { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-start; }
+    h1 { margin: 0; font-size: 1.2rem; font-weight: 600; }
+    .sub { color: var(--muted); font-size: 0.78rem; margin-top: 2px; max-width: 520px; line-height: 1.35; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: flex-start; }
     .toolbar-group {
       display: flex;
       flex-wrap: wrap;
-      gap: 8px;
+      gap: 6px;
       align-items: center;
-      padding: 6px 8px;
+      padding: 5px 7px;
       border: 1px solid var(--border);
-      border-radius: 10px;
+      border-radius: 8px;
       background: rgba(26, 35, 50, 0.55);
     }
     .toolbar-group-label {
@@ -61,10 +61,10 @@
       border: 1px solid var(--border);
       background: var(--card);
       color: var(--text);
-      padding: 8px 14px;
-      border-radius: 8px;
+      padding: 6px 11px;
+      border-radius: 7px;
       cursor: pointer;
-      font-size: 0.85rem;
+      font-size: 0.8rem;
       transition: background 0.15s, border-color 0.15s;
     }
     button:hover:not(:disabled) { background: #243044; border-color: #4a5f7a; }
@@ -73,27 +73,40 @@
     button.primary:hover:not(:disabled) { background: var(--accent-hover); }
     button.danger { border-color: #7a3048; color: #ffb4c8; }
     button.warn { border-color: #6b5520; color: #ffd88a; }
-    main { padding: 20px 24px 40px; max-width: 1680px; margin: 0 auto; }
+    main { padding: 14px 18px 28px; max-width: 1760px; margin: 0 auto; }
     .stats {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-      gap: 12px;
-      margin-bottom: 20px;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 8px;
+      margin-bottom: 12px;
     }
     .stat {
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 14px 16px;
+      border-radius: 8px;
+      padding: 10px 12px;
     }
-    .stat .label { color: var(--muted); font-size: 0.78rem; }
-    .stat .value { font-size: 1.4rem; font-weight: 600; margin-top: 4px; }
+    .stat .label { color: var(--muted); font-size: 0.72rem; }
+    .stat .value { font-size: 1.2rem; font-weight: 600; margin-top: 2px; }
+    .panel-block {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px 12px;
+      margin-bottom: 12px;
+    }
+    .panel-block > table {
+      border: none;
+      border-radius: 0;
+      background: transparent;
+    }
+    .panel-block > .section-title { margin: 0 0 8px; padding: 0; }
     .section-title {
-      font-size: 0.95rem;
+      font-size: 0.82rem;
       color: var(--muted);
-      margin: 24px 0 10px;
+      margin: 14px 0 8px;
       text-transform: uppercase;
-      letter-spacing: 0.06em;
+      letter-spacing: 0.05em;
     }
     .section-hint {
       font-size: 0.72rem;
@@ -118,13 +131,14 @@
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 12px 16px;
-      margin: 0 0 10px;
-      padding: 10px 12px;
+      gap: 8px 12px;
+      margin: 0;
+      padding: 8px 10px;
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 10px;
-      font-size: 0.82rem;
+      border-bottom: none;
+      border-radius: 10px 10px 0 0;
+      font-size: 0.8rem;
     }
     .service-filter-bar label {
       display: inline-flex;
@@ -139,50 +153,47 @@
       color: inherit;
       border-radius: 6px;
       padding: 4px 8px;
-      font-size: 0.82rem;
-      min-width: 120px;
+      font-size: 0.8rem;
+      min-width: 110px;
     }
-    .service-filter-bar input[type="search"] { min-width: 200px; }
+    .service-filter-bar input[type="search"] { min-width: 180px; }
     .service-filter-count { margin-left: auto; }
-    .service-section { margin-bottom: 28px; }
+    .service-section {
+      margin-bottom: 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--card);
+      /* 勿 overflow:hidden：会破坏 sticky 相对视口（DEV-PANEL-LAYOUT-02） */
+      overflow: visible;
+    }
     .service-sticky-cluster {
       position: sticky;
       top: 0;
       z-index: 45;
-      background: var(--bg);
-      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
-    }
-    .service-sticky-cluster .section-title { margin-top: 12px; margin-bottom: 8px; padding: 0 4px; }
-    .service-sticky-cluster .service-filter-bar {
-      margin-bottom: 8px;
-      border-radius: 10px 10px 0 0;
-      border-bottom: none;
-    }
-    .service-col-bar {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      padding: 0 12px 8px;
       background: var(--card);
-      border: 1px solid var(--border);
-      border-top: none;
-      border-bottom: none;
-      font-size: 0.82rem;
+      box-shadow: 0 6px 14px rgba(0, 0, 0, 0.4);
+      border-radius: 10px 10px 0 0;
     }
-    .service-col-bar button {
+    .service-sticky-cluster .section-title {
+      margin: 0;
+      padding: 8px 10px 4px;
+      border: none;
+    }
+    .service-col-menu-wrap { position: relative; margin-left: 4px; }
+    .service-col-menu-wrap > button {
       padding: 4px 10px;
-      font-size: 0.78rem;
+      font-size: 0.76rem;
       border-radius: 6px;
     }
-    .service-col-menu-wrap { position: relative; }
     .service-col-menu {
       display: none;
       position: absolute;
-      left: 0;
+      right: 0;
+      left: auto;
       top: calc(100% + 4px);
       min-width: 160px;
       padding: 8px 10px;
-      background: var(--card);
+      background: #1a2332;
       border: 1px solid var(--border);
       border-radius: 8px;
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
@@ -204,28 +215,30 @@
       overflow-y: hidden;
       max-width: 100%;
       background: var(--card);
-      border-left: 1px solid var(--border);
-      border-right: 1px solid var(--border);
     }
-    .service-hscroll-top,
-    .service-hscroll-bottom {
-      height: 14px;
-      border-top: none;
-    }
-    .service-hscroll-top { border-bottom: none; }
-    .service-hscroll-bottom {
-      border-top: none;
-      border-bottom: 1px solid var(--border);
+    /* 表体隐藏原生横条；唯一横条在列名下方（LAYOUT-01/02） */
+    .service-hscroll-main {
+      scrollbar-width: none;
+      -ms-overflow-style: none;
       border-radius: 0 0 10px 10px;
     }
-    .service-hscroll-main {
-      border-top: none;
-      border-bottom: none;
+    .service-hscroll-main::-webkit-scrollbar { width: 0; height: 0; display: none; }
+    .service-hscroll-bar {
+      height: 14px;
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      background: #151d2b;
+      scrollbar-color: #4a5f7a #151d2b;
     }
+    .service-hscroll-bar::-webkit-scrollbar { height: 10px; }
+    .service-hscroll-bar::-webkit-scrollbar-thumb {
+      background: #4a5f7a;
+      border-radius: 6px;
+    }
+    .service-hscroll-bar::-webkit-scrollbar-track { background: #151d2b; }
     .service-hscroll-head {
-      border-top: none;
-      border-bottom: none;
       overflow-x: hidden;
+      border-top: 1px solid var(--border);
     }
     .service-hscroll-inner { height: 1px; pointer-events: none; }
     #service-table-head,
@@ -233,16 +246,13 @@
       min-width: max-content;
       width: 100%;
       border-radius: 0;
-      border-left: none;
-      border-right: none;
+      border: none;
+      background: transparent;
     }
     #service-table-head {
-      border-top: none;
-      border-bottom: none;
       table-layout: fixed;
     }
     #service-table {
-      border-top: none;
       table-layout: fixed;
     }
     #service-table-head th {
@@ -260,10 +270,10 @@
       overflow: hidden;
     }
     th, td {
-      padding: 10px 12px;
+      padding: 8px 10px;
       text-align: left;
       border-bottom: 1px solid var(--border);
-      font-size: 0.88rem;
+      font-size: 0.84rem;
     }
     th { background: #1f2a3d; color: var(--muted); font-weight: 500; }
     tr:last-child td { border-bottom: none; }
@@ -326,6 +336,8 @@
     .svc-id { color: var(--muted); font-size: 0.76rem; margin-top: 2px; }
     .svc-desc { color: var(--muted); font-size: 0.8rem; line-height: 1.4; max-width: 220px; }
     .jar-meta { font-size: 0.74rem; color: var(--muted); margin-top: 2px; }
+    .mtime-main { font-size: 0.82rem; color: var(--text); font-variant-numeric: tabular-nums; }
+    .mtime-sub { font-size: 0.74rem; color: var(--text); margin-top: 2px; font-variant-numeric: tabular-nums; opacity: 0.92; }
     .build-opts {
       display: flex;
       flex-direction: column;
@@ -401,13 +413,13 @@
     .toast.err { border-color: var(--err); color: #ffb4c8; }
     .toast.ok { border-color: var(--ok); }
     .log-panel {
-      margin-top: 20px;
+      margin-top: 12px;
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 12px;
+      padding: 10px 12px;
     }
-    .log-panel h3 { margin: 0 0 8px; font-size: 0.9rem; color: var(--muted); }
+    .log-panel h3 { margin: 0 0 6px; font-size: 0.82rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
     .log-toolbar {
       display: flex;
       flex-wrap: wrap;
@@ -560,6 +572,85 @@
       color: var(--muted);
       padding: 0 0 8px;
     }
+    .svc-log-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.55);
+      z-index: 220;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .svc-log-modal-backdrop.open { display: flex; }
+    .svc-log-modal {
+      width: min(960px, 96vw);
+      height: min(78vh, 820px);
+      background: #121a28;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .svc-log-modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      background: #1a2332;
+    }
+    .svc-log-modal-title {
+      font-size: 0.95rem;
+      font-weight: 600;
+      min-width: 0;
+    }
+    .svc-log-modal-title .mono { color: var(--accent); }
+    .svc-log-modal-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      background: #151e2c;
+    }
+    .svc-log-modal-toolbar label {
+      font-size: 0.8rem;
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .svc-log-modal-meta {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-left: auto;
+    }
+    .svc-log-modal-console {
+      flex: 1;
+      margin: 0;
+      overflow: auto;
+      font-size: 0.78rem;
+      line-height: 1.5;
+      background: #0b1018;
+      font-family: Consolas, "Cascadia Mono", monospace;
+    }
+    .svc-log-modal-console .log-line {
+      grid-template-columns: 148px 56px 1fr;
+    }
+    .svc-log-modal-footer {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      padding: 10px 14px;
+      border-top: 1px solid var(--border);
+      background: #1a2332;
+    }
     .log-svc-filter-wrap { position: relative; }
     .log-svc-filter-wrap > button {
       min-width: 148px;
@@ -643,9 +734,9 @@
       </div>
       <div class="toolbar-group" title="构建：不启停进程；产物写入 target / package">
         <span class="toolbar-group-label">构建</span>
-        <button class="danger" onclick="confirmClean()" title="mvn clean，清除全部模块 target（classes/JAR），之后需重新打包">整体 Clean</button>
-        <button class="primary" onclick="actConfirm('build/backend')" title="mvn package -DskipTests，打包全部微服务 JAR">打包后端</button>
-        <button class="primary" onclick="actFieldPack()" title="等同 package\打包.bat：JAR→jars\ + meis-web→www\">生产构建</button>
+        <button class="danger" onclick="confirmClean()" title="mvn clean：清除全部模块 target（classes/JAR）。完成后显示「缺失」属正常，需再点「打包后端」">整体 Clean</button>
+        <button class="primary" onclick="actConfirm('build/backend')" title="mvn package -DskipTests：更新各模块本地 target 下 JAR/classes。不会生成 package\jars 与 www">打包后端</button>
+        <button class="primary" onclick="actFieldPack()" title="等同 package\打包.bat：后端 JAR→package\jars\ + 前端→package\www\（现场包）">生产构建</button>
         <button onclick="actConfirm('build/install')" title="mvn install -DskipTests，安装到本地仓库">Maven Install</button>
       </div>
       <div class="toolbar-group" title="面板自身">
@@ -661,39 +752,45 @@
   <main>
     <div class="stats" id="stats"></div>
 
-    <div class="section-title">前端</div>
-    <table>
-      <thead>
-        <tr>
-          <th>服务</th><th>说明</th><th>端口</th><th>状态</th><th>链接</th><th>构建</th><th>操作</th><th>汇入日志</th>
-        </tr>
-      </thead>
-      <tbody id="frontend-row"></tbody>
-    </table>
+    <div class="panel-block">
+      <div class="section-title">前端</div>
+      <table>
+        <thead>
+          <tr>
+            <th>服务</th><th>说明</th><th>端口</th><th>状态</th><th>链接</th><th>构建</th><th>操作</th><th>汇入日志</th>
+          </tr>
+        </thead>
+        <tbody id="frontend-row"></tbody>
+      </table>
+    </div>
 
-    <div class="section-title">移动端 App <span class="section-hint">Flutter Windows · flutter run -d windows · 小程序本期不接入</span></div>
-    <table>
-      <thead>
-        <tr>
-          <th>服务</th><th>说明</th><th>平台</th><th>状态</th><th>PID</th><th>操作</th><th>汇入日志</th>
-        </tr>
-      </thead>
-      <tbody id="mobile-row"></tbody>
-    </table>
+    <div class="panel-block">
+      <div class="section-title">移动端 App <span class="section-hint">Flutter Windows · 小程序本期不接入</span></div>
+      <table>
+        <thead>
+          <tr>
+            <th>服务</th><th>说明</th><th>平台</th><th>状态</th><th>PID</th><th>操作</th><th>汇入日志</th>
+          </tr>
+        </thead>
+        <tbody id="mobile-row"></tbody>
+      </table>
+    </div>
 
-    <div class="section-title">公共库模块</div>
-    <table>
-      <thead>
-        <tr>
-          <th>模块</th><th>说明</th><th>产物</th><th>依赖</th><th>构建</th><th>操作</th>
-        </tr>
-      </thead>
-      <tbody id="library-rows"></tbody>
-    </table>
+    <div class="panel-block">
+      <div class="section-title">公共库模块</div>
+      <table>
+        <thead>
+          <tr>
+            <th>模块</th><th>说明</th><th>产物</th><th>依赖</th><th>构建</th><th>操作</th>
+          </tr>
+        </thead>
+        <tbody id="library-rows"></tbody>
+      </table>
+    </div>
 
     <div class="service-section" id="service-section">
       <div class="service-sticky-cluster" id="service-sticky-cluster">
-        <div class="section-title">后端微服务 <span class="section-hint">默认按源码变更倒序 · 点击表头可切换排序 · 编译状态每 5s 自动刷新</span></div>
+        <div class="section-title">后端微服务 <span class="section-hint">源码倒序 · 表头可排序 · 状态约 5s 刷新</span></div>
         <div class="service-filter-bar">
           <label>服务类型
             <select id="svc-filter-type" onchange="applyServiceFilter()">
@@ -709,13 +806,11 @@
             <input type="checkbox" id="svc-auto-hot-reload" checked onchange="toggleAutoHotReload(this.checked)" />
             保存即热加载（仅调试中）
           </label>
-          <span id="svc-filter-count" class="section-hint service-filter-count"></span>
-        </div>
-        <div class="service-col-bar">
           <div class="service-col-menu-wrap">
             <button type="button" id="svc-col-menu-btn" onclick="toggleServiceColMenu(event)">列显示 ▾</button>
             <div id="service-col-menu" class="service-col-menu"></div>
           </div>
+          <span id="svc-filter-count" class="section-hint service-filter-count"></span>
         </div>
         <div class="service-hscroll-sync service-hscroll-head" id="svc-hscroll-head" aria-hidden="true">
           <table id="service-table-head">
@@ -724,17 +819,14 @@
             </thead>
           </table>
         </div>
-        <div class="service-hscroll-sync service-hscroll-top" id="svc-hscroll-top" aria-label="横向滚动（上）">
-          <div class="service-hscroll-inner" id="svc-hscroll-top-inner"></div>
+        <div class="service-hscroll-sync service-hscroll-bar" id="svc-hscroll-bar" aria-label="横向滚动（列名下方）" title="左右拖动查看更多列">
+          <div class="service-hscroll-inner" id="svc-hscroll-bar-inner"></div>
         </div>
       </div>
       <div class="service-hscroll-sync service-hscroll-main" id="svc-hscroll-main">
         <table id="service-table">
           <tbody id="service-rows"></tbody>
         </table>
-      </div>
-      <div class="service-hscroll-sync service-hscroll-bottom" id="svc-hscroll-bottom" aria-label="横向滚动（下）">
-        <div class="service-hscroll-inner" id="svc-hscroll-bottom-inner"></div>
       </div>
     </div>
 
@@ -787,6 +879,31 @@
     </div>
   </aside>
 
+  <div id="svc-log-modal-backdrop" class="svc-log-modal-backdrop" onclick="if(event.target===this)closeSvcLogModal()">
+    <div class="svc-log-modal" role="dialog" aria-modal="true" aria-labelledby="svc-log-modal-title">
+      <div class="svc-log-modal-header">
+        <div class="svc-log-modal-title" id="svc-log-modal-title">服务日志</div>
+        <button type="button" onclick="closeSvcLogModal()">关闭</button>
+      </div>
+      <div class="svc-log-modal-toolbar">
+        <label><input type="checkbox" id="svc-log-debug" onchange="refreshSvcLogModal()" /> 调试日志</label>
+        <label><input type="checkbox" id="svc-log-errors" onchange="refreshSvcLogModal()" /> 仅错误/警告</label>
+        <label><input type="checkbox" id="svc-log-auto" checked onchange="toggleSvcLogAuto()" /> 自动刷新</label>
+        <button type="button" onclick="refreshSvcLogModal()">刷新</button>
+        <span class="svc-log-modal-meta" id="svc-log-meta">—</span>
+      </div>
+      <div class="svc-log-modal-console" id="svc-log-console">
+        <div class="log-empty">加载中…</div>
+      </div>
+      <div class="svc-log-modal-footer">
+        <button type="button" onclick="scrollSvcLogBottom()">滚到底部</button>
+        <button type="button" onclick="copySvcLogModal()">复制全部</button>
+        <button type="button" onclick="openSvcLogInPanel()">在综合日志打开</button>
+        <button type="button" onclick="closeSvcLogModal()">关闭</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     const LOG_WATCH_KEY = 'meis-dev-panel-log-watch'
     const LOG_FILTER_KEY = 'meis-dev-panel-log-filter'
@@ -794,14 +911,16 @@
     const SERVICE_SORT_KEY = 'meis-dev-panel-service-sort'
     const SERVICE_FILTER_KEY = 'meis-dev-panel-service-filter'
     const SERVICE_COLUMNS_KEY = 'meis-dev-panel-service-columns'
+    // 时间列顺序：源码 → classes → JAR → 热加载（构建链路从左到右，见 DEV-PANEL-COL-01）
     const SERVICE_COLUMN_DEFS = [
       { id: 'name', label: '服务', sort: 'name', default: true },
       { id: 'desc', label: '说明', default: true },
       { id: 'http', label: 'HTTP', default: true },
       { id: 'jdwp', label: 'JDWP', default: true },
       { id: 'source', label: '源码变更', sort: 'sourceMtime', default: true },
-      { id: 'hotreload', label: '热加载', default: true },
+      { id: 'classes', label: 'classes', sort: 'classesMtime', default: true },
       { id: 'jar', label: 'JAR', sort: 'jarMtime', default: true },
+      { id: 'hotreload', label: '热加载', default: true },
       { id: 'build', label: '构建', default: false },
       { id: 'actions', label: '操作', default: true },
       { id: 'logs', label: '汇入日志', default: true }
@@ -932,13 +1051,14 @@
         return '<span class="jar-meta" title="尚未执行过热加载">—</span>'
       }
       const hints = []
-      if (isSourceNewerThanHotReload(s)) {
+      const artifactsMissing = !s.classesExists && !s.jarExists
+      if (isSourceNewerThanHotReload(s) && !artifactsMissing) {
         if (s.sourceDirtyPending && s.autoReloadEligible) {
           hints.push('<span class="hot-reload-status running" title="源码已变更，等待自动热加载（约 2s 防抖）">排队热加载</span>')
-        } else if (s.sourceDirtyPending && !s.autoReloadEligible) {
-          hints.push('<span class="hot-reload-status running" title="已记录源码变更，但服务未处于调试模式（HTTP+JDWP），不会自动热加载">待调试热加载</span>')
-        } else {
-          hints.push('<span class="hot-reload-status running" title="源码变更晚于上次热加载，可能待自动/手动同步">待同步</span>')
+        } else if (s.sourceDirtyPending && !s.autoReloadEligible && s.needsCompile) {
+          hints.push('<span class="hot-reload-status running" title="源码仍晚于产物且未调试运行，不会自动热加载">待调试热加载</span>')
+        } else if (s.needsCompile || s.needsJarSync) {
+          hints.push('<span class="hot-reload-status running" title="源码/产物变更晚于上次热加载，可能待自动/手动同步">待同步</span>')
         }
       }
       const stepTip = formatHotReloadSteps(hr.steps)
@@ -1106,8 +1226,7 @@
       }
       html += `<button onclick="serviceAct('${name}','restart')">重启</button>`
       html += `<button onclick="serviceAct('${name}','stop')">停止</button>`
-      html += `<button onclick="showLog('${name}')">日志</button>`
-      html += `<button onclick="showLog('${name}',true)">调试日志</button>`
+      html += `<button onclick="showLog('${name}')" title="弹窗查看本服务日志">日志</button>`
       return html
     }
 
@@ -1207,17 +1326,34 @@
       }
       if (s.jarExists) {
         const size = s.jarHealthy
-          ? (s.jarSizeKb + ' KB')
+          ? ('<span class="mtime-main">' + s.jarSizeKb + ' KB</span>')
           : ('<span style="color:var(--err)" title="JAR 异常，请点完整打包">' + s.jarSizeKb + ' KB 异常</span>')
-        return size + (s.jarMtime ? '<div class="jar-meta">JAR ' + escapeHtml(s.jarMtime) + '</div>' : '')
-          + (s.classesMtime ? '<div class="jar-meta">classes ' + escapeHtml(s.classesMtime) + '</div>' : '')
+        const lag = s.needsJarSync
+          ? '<div class="jar-meta" style="color:var(--warn)" title="classes 晚于 JAR">落后 classes</div>'
+          : ''
+        return size
+          + (s.jarMtime ? '<div class="mtime-sub">' + escapeHtml(s.jarMtime) + '</div>' : '')
+          + lag
       }
       if (s.classesExists) {
-        return '<span style="color:var(--ok)">classes 就绪</span>'
-          + '<div class="jar-meta" style="color:var(--warn)">JAR 缺失 · 需「完整打包」或「打包后端」</div>'
-          + (s.classesMtime ? '<div class="jar-meta">classes ' + escapeHtml(s.classesMtime) + '</div>' : '')
+        return '<span style="color:var(--warn)" title="需完整打包或打包后端">缺失</span>'
       }
-      return '<span style="color:var(--err)">缺失</span><div class="jar-meta">请先「打包后端」或单服务「完整打包」</div>'
+      return '<span style="color:var(--err)">缺失</span>'
+    }
+
+    function renderClassesCell(s) {
+      if (s.buildInProgress || isBuildPending(s.name)) {
+        return '<span style="color:var(--warn)">构建中…</span>'
+      }
+      if (!s.classesExists) {
+        return '<span style="color:var(--err)" title="请先快速更新或完整打包">缺失</span>'
+      }
+      const stale = s.needsCompile
+        ? '<div class="jar-meta" style="color:var(--warn)" title="源码晚于 classes/JAR">待编译</div>'
+        : ''
+      return (s.classesMtime
+        ? '<span class="mtime-main">' + escapeHtml(s.classesMtime) + '</span>'
+        : '<span class="mtime-main">就绪</span>') + stale
     }
 
     function renderSourceMtimeCell(s) {
@@ -1225,22 +1361,20 @@
         return '<span class="jar-meta" title="未找到 src 目录">—</span>'
       }
       if (hotReloadPending[s.name] || s.hotReloadInProgress) {
-        return escapeHtml(s.sourceMtime)
+        return '<span class="mtime-main">' + escapeHtml(s.sourceMtime) + '</span>'
           + '<div class="jar-meta"><span class="hot-reload-status running">同步中…</span></div>'
       }
+      // Clean 后双缺失：只在 classes/JAR 列标「缺失」，源码列不再黄字（DEV-PANEL-CLEAN-01）
+      const artifactsMissing = !s.classesExists && !s.jarExists
       const hints = []
-      if (s.needsCompile) {
-        hints.push('<span style="color:var(--warn)" title="源码晚于 classes，需快速编译或热加载">待编译</span>')
+      if (!artifactsMissing) {
+        if (s.sourceDirtyPending && s.autoReloadEligible) {
+          hints.push('<span class="hot-reload-status running" title="等待自动热加载">排队热加载</span>')
+        } else if (s.sourceDirtyPending && !s.autoReloadEligible && s.needsCompile) {
+          hints.push('<span class="hot-reload-status running" title="源码仍落后于产物且非调试模式，不会自动热加载">待调试热加载</span>')
+        }
       }
-      if (s.needsJarSync) {
-        hints.push('<span style="color:var(--warn)" title="classes 晚于 JAR，热加载前需写 JAR 或完整打包">JAR 落后</span>')
-      }
-      if (s.sourceDirtyPending && s.autoReloadEligible) {
-        hints.push('<span class="hot-reload-status running" title="等待自动热加载">排队热加载</span>')
-      } else if (s.sourceDirtyPending && !s.autoReloadEligible) {
-        hints.push('<span class="hot-reload-status running" title="非调试模式不会自动热加载">待调试热加载</span>')
-      }
-      return escapeHtml(s.sourceMtime)
+      return '<span class="mtime-main">' + escapeHtml(s.sourceMtime) + '</span>'
         + (hints.length ? '<div class="jar-meta">' + hints.join(' · ') + '</div>' : '')
     }
 
@@ -1623,6 +1757,12 @@
       if (m.includes('JAR too small')) return 'JAR 异常偏小，快速更新可能已损坏产物，请改选「完整打包」后编译再启动'
       if (m.includes('Missing JAR')) return '缺少 JAR，请先选「完整打包」并编译'
       if (m.includes('Run full package')) return 'JAR 需要完整打包，请将构建模式改为「完整打包」后点编译'
+      if (/started in background|已提交后台/.test(m)) {
+        if (/reactor-clean|整体 Clean/i.test(m)) return '整体 Clean 已提交后台：完成后产物将显示「缺失」，请再打包后端'
+        if (/build-backend|打包后端/i.test(m)) return '打包后端已提交后台：本地 JAR/classes 更新中'
+        if (/field-pack|生产构建/i.test(m)) return '生产构建已提交后台：完成后查看 package\\jars 与 www'
+        return m.includes('已提交后台') ? m : '已提交后台，请查看顶部「后台任务」'
+      }
       if (m.includes('in background')) return m.replace(/.* in background/i, '已提交后台，请稍候刷新状态')
       if (m.includes('Select at least one build step')) return '未指定构建步骤，请重新点击构建按钮'
       if (m.includes('FlywayValidateException') || m.includes('checksum mismatch') || m.includes('Validate failed')) {
@@ -1697,7 +1837,7 @@
     const ACT_CONFIRMS = {
       'backend/stop-all': '确定停止全部后端微服务？\n（前端 / App 不受影响）',
       'backend/restart-all': '确定重启全部后端？\n将先停止再启动，耗时较长。',
-      'build/backend': '开始打包全部后端 JAR（mvn package -DskipTests）？\n可能耗时数分钟。',
+      'build/backend': '开始「打包后端」？\n\n· 执行 mvn package -DskipTests\n· 更新各模块本地 target 下的 JAR/classes（开发调试用）\n· 不会生成 package\\jars 与 www（那是「生产构建」）\n\n进行中列表会显示「构建中…」，可能耗时数分钟。',
       'build/install': '执行 Maven Install（安装到本地仓库）？\n可能耗时数分钟。'
     }
 
@@ -1708,7 +1848,7 @@
     }
 
     async function confirmClean() {
-      if (!confirm('整体 Clean 将删除全部模块的 target 目录（含 classes 与 JAR）。\n\n已启动的服务不会自动停止，但 JAR 将变为缺失，需再点「打包后端」。\n\n确认继续？')) return
+      if (!confirm('整体 Clean 将删除全部模块的 target（含 classes 与 JAR）。\n\n· 已启动服务不会自动停止\n· 完成后 classes/JAR 显示「缺失」是正常结果，不是故障\n· 源码列不会再黄字催热加载\n· 下一步请点「打包后端」恢复本地产物\n\n确认继续？')) return
       await act('build/clean')
     }
 
@@ -1822,16 +1962,16 @@
     async function actFieldPack() {
       if (!tryAcquireBusy()) return
       try {
-        if (!confirm('生产构建将执行与 package\\打包.bat 相同流程：\n· Maven 打包全部 JAR → package\\jars\\\n· meis-web 生产构建 → package\\www\\\n\n可能耗时数分钟，确认继续？')) {
+        if (!confirm('开始「生产构建」（现场包）？\n\n· 等同 package\\打包.bat\n· 后端 JAR → package\\jars\\\n· 前端 → package\\www\\\n· 与「打包后端」不同：本按钮产出可交付目录，不只更新本地 target\n\n可能耗时数分钟，确认继续？')) {
           return
         }
         showToast('正在提交生产构建（现场包）…', true)
         const data = await api('/api/build/field-pack', 'POST', 30000)
-        showToast('生产构建已提交后台，完成后请查看 package\\jars 与 package\\www', data.ok !== false)
+        showToast(localizePanelMessage(data.message || '生产构建已提交后台'), data.ok !== false)
         markBuildPending('meis-web', 600)
         pollServiceStatus()
       } catch (e) {
-        showToast(e.message, false)
+        showToast(localizePanelMessage(e.message), false)
       } finally {
         releaseBusy()
       }
@@ -2047,11 +2187,135 @@
       }
     }
 
-    function showLog(name, debug = false) {
-      selectOnlyLogFilter(name)
-      document.getElementById('log-debug').checked = !!debug
+    let svcLogModalName = ''
+    let svcLogModalEntries = []
+    let svcLogModalTimer = null
+    let svcLogModalFollowBottom = true
+    let svcLogModalInFlight = false
+
+    function preferDebugForService(name) {
+      const s = lastServiceListRaw.find(x => x.name === name) || lastServiceList.find(x => x.name === name)
+      return !!(s && s.debugUp)
+    }
+
+    function showLog(name, debug = null) {
+      openSvcLogModal(name, debug)
+    }
+
+    function openSvcLogModal(name, debug = null) {
+      svcLogModalName = name
+      const useDebug = debug == null ? preferDebugForService(name) : !!debug
+      document.getElementById('svc-log-debug').checked = useDebug
+      document.getElementById('svc-log-errors').checked = false
+      document.getElementById('svc-log-auto').checked = true
+      document.getElementById('svc-log-modal-title').innerHTML =
+        '日志 · <span class="mono">' + escapeHtml(name) + '</span>'
+      document.getElementById('svc-log-modal-backdrop').classList.add('open')
+      svcLogModalFollowBottom = true
+      refreshSvcLogModal()
+      toggleSvcLogAuto()
+    }
+
+    function closeSvcLogModal() {
+      document.getElementById('svc-log-modal-backdrop').classList.remove('open')
+      svcLogModalName = ''
+      if (svcLogModalTimer) {
+        clearInterval(svcLogModalTimer)
+        svcLogModalTimer = null
+      }
+    }
+
+    document.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape' && document.getElementById('svc-log-modal-backdrop').classList.contains('open')) {
+        closeSvcLogModal()
+      }
+    })
+
+    function toggleSvcLogAuto() {
+      const on = document.getElementById('svc-log-auto').checked
+        && document.getElementById('svc-log-modal-backdrop').classList.contains('open')
+      if (svcLogModalTimer) {
+        clearInterval(svcLogModalTimer)
+        svcLogModalTimer = null
+      }
+      if (on) svcLogModalTimer = setInterval(refreshSvcLogModal, 3000)
+    }
+
+    function scrollSvcLogBottom() {
+      const el = document.getElementById('svc-log-console')
+      if (!el) return
+      svcLogModalFollowBottom = true
+      el.scrollTop = el.scrollHeight
+    }
+
+    async function copySvcLogModal() {
+      const text = svcLogModalEntries.map(formatLogEntryLine).join('\n')
+      try {
+        await navigator.clipboard.writeText(text || '')
+        showToast('已复制本服务日志', true)
+      } catch {
+        showToast('复制失败', false)
+      }
+    }
+
+    function openSvcLogInPanel() {
+      if (!svcLogModalName) return
+      const debug = document.getElementById('svc-log-debug').checked
+      selectOnlyLogFilter(svcLogModalName)
+      document.getElementById('log-debug').checked = debug
+      closeSvcLogModal()
       refreshLogs()
       document.querySelector('.log-panel').scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
+
+    async function refreshSvcLogModal() {
+      if (!svcLogModalName || svcLogModalInFlight) return
+      if (!document.getElementById('svc-log-modal-backdrop').classList.contains('open')) return
+      svcLogModalInFlight = true
+      const el = document.getElementById('svc-log-console')
+      const meta = document.getElementById('svc-log-meta')
+      const name = svcLogModalName
+      const debug = document.getElementById('svc-log-debug').checked ? '1' : '0'
+      const errorsOnly = document.getElementById('svc-log-errors').checked
+      try {
+        const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 48
+        if (nearBottom) svcLogModalFollowBottom = true
+        const data = await api(
+          '/api/logs/' + encodeURIComponent(name) + '?lines=200&debug=' + debug,
+          'GET',
+          25000
+        )
+        let entries = ensureLogEntriesArray(data.entries).map(normalizeLogEntry)
+        if (errorsOnly) {
+          entries = entries.filter(e =>
+            e.level === 'ERROR' || e.level === 'WARN' ||
+            /exception|error|failed|failure|caused by:/i.test(e.text || '')
+          )
+        }
+        // API 默认新→旧；弹窗按时间正序便于阅读
+        entries = entries.slice().sort((a, b) => String(a.ts || '').localeCompare(String(b.ts || '')))
+        svcLogModalEntries = entries
+        meta.textContent = (data.fetchedAt || '') + ' · ' + entries.length + ' 条' +
+          (debug === '1' ? ' · 调试日志' : '')
+        if (!entries.length) {
+          el.innerHTML = '<div class="log-empty">暂无日志（服务未启动或 logs 目录无输出）</div>'
+        } else {
+          el.innerHTML = '<div class="log-line log-header"><span>时间</span><span>级别</span><span>内容</span></div>' +
+            entries.map(e => {
+              const cls = 'log-line lvl-' + (e.level || 'INFO')
+              return '<div class="' + cls + '">' +
+                '<span class="ts">' + escapeHtml(e.ts || '—') + '</span>' +
+                '<span class="lvl">' + escapeHtml(e.level || 'INFO') + '</span>' +
+                '<span class="msg">' + escapeHtml(e.text || '') + '</span></div>'
+            }).join('')
+          if (svcLogModalFollowBottom) el.scrollTop = el.scrollHeight
+        }
+      } catch (e) {
+        meta.textContent = '加载失败'
+        el.innerHTML = '<div class="log-empty">日志加载失败: ' + escapeHtml(e.message) + '</div>'
+      } finally {
+        svcLogModalInFlight = false
+      }
     }
 
     function statusDot(up) {
@@ -2235,6 +2499,7 @@
         source: `<td data-col="source">${renderSourceMtimeCell(s)}</td>`,
         hotreload: `<td data-col="hotreload">${renderHotReloadTimeCell(s)}</td>`,
         jar: `<td data-col="jar">${renderJarCell(s)}</td>`,
+        classes: `<td data-col="classes">${renderClassesCell(s)}</td>`,
         build: `<td data-col="build">${renderBackendBuildOpts(s)}</td>`,
         actions: `<td class="actions" data-col="actions">${renderServiceActions(s)}</td>`,
         logs: `<td data-col="logs">
@@ -2250,11 +2515,9 @@
     function bindServiceHScrollSync() {
       const main = document.getElementById('svc-hscroll-main')
       const head = document.getElementById('svc-hscroll-head')
-      const top = document.getElementById('svc-hscroll-top')
-      const bottom = document.getElementById('svc-hscroll-bottom')
-      const topInner = document.getElementById('svc-hscroll-top-inner')
-      const bottomInner = document.getElementById('svc-hscroll-bottom-inner')
-      if (!main || !head || !top || !bottom || !topInner || !bottomInner) return () => {}
+      const bar = document.getElementById('svc-hscroll-bar')
+      const barInner = document.getElementById('svc-hscroll-bar-inner')
+      if (!main || !head || !bar || !barInner) return () => {}
 
       const syncWidth = () => {
         const bodyTable = document.getElementById('service-table')
@@ -2263,11 +2526,11 @@
           bodyTable ? bodyTable.scrollWidth : 0,
           headTable ? headTable.scrollWidth : 0
         )
-        topInner.style.width = w + 'px'
-        bottomInner.style.width = w + 'px'
+        barInner.style.width = w + 'px'
       }
 
-      const all = [main, head, top, bottom]
+      // 列名下方唯一横条 ↔ 表头/表体联动；sticky 簇含筛选+表头+横条（LAYOUT-02）
+      const all = [main, head, bar]
       const link = (src) => {
         src.addEventListener('scroll', () => {
           if (svcHScrollSyncing) return
@@ -2410,7 +2673,7 @@
     }
 
     function updateServiceSortIndicators() {
-      for (const f of ['name', 'sourceMtime', 'jarMtime']) {
+      for (const f of ['name', 'sourceMtime', 'jarMtime', 'classesMtime']) {
         const el = document.getElementById('sort-ind-' + f)
         if (!el) continue
         el.textContent = serviceSort.field === f ? (serviceSort.dir === 'desc' ? ' ↓' : ' ↑') : ''
@@ -2427,6 +2690,9 @@
         } else if (field === 'jarMtime') {
           cmp = Number(a.jarMtimeSort || 0) - Number(b.jarMtimeSort || 0)
           if (cmp === 0) cmp = String(a.jarMtime || '').localeCompare(String(b.jarMtime || ''))
+        } else if (field === 'classesMtime') {
+          cmp = Number(a.classesMtimeSort || 0) - Number(b.classesMtimeSort || 0)
+          if (cmp === 0) cmp = String(a.classesMtime || '').localeCompare(String(b.classesMtime || ''))
         } else {
           cmp = Number(a.sourceMtimeSort || 0) - Number(b.sourceMtimeSort || 0)
           if (cmp === 0) cmp = String(a.sourceMtime || '').localeCompare(String(b.sourceMtime || ''))

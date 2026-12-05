@@ -932,6 +932,38 @@ CROSS JOIN (VALUES
 WHERE p.plan_code = 'PP-DEMO-APPROVED' AND COALESCE(p.is_deleted, 0) = 0
   AND NOT EXISTS (SELECT 1 FROM biz_manual_audit_process WHERE id = v.id);
 
+-- 演示计划补明细（头表+进程齐全；PLT-PUR-CLEAN-01）
+INSERT INTO purchase_plan_item (
+    id, plan_id, device_name, quantity, estimated_price, total_price,
+    specification, brand_intent, priority
+)
+SELECT 'a1000016-0000-4000-8000-000000000001'::uuid, p.id,
+       '监护仪', 2, 134000.00, 268000.00, 'DH-200', 'DemoBrand', 1
+FROM purchase_plan p
+WHERE p.plan_code = 'PP-DEMO-PENDING' AND COALESCE(p.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM purchase_plan_item WHERE id = 'a1000016-0000-4000-8000-000000000001'::uuid)
+  AND NOT EXISTS (SELECT 1 FROM purchase_plan_item i WHERE i.plan_id = p.id);
+
+INSERT INTO purchase_plan_item (
+    id, plan_id, device_name, quantity, estimated_price, total_price,
+    specification, brand_intent, priority
+)
+SELECT 'a1000016-0000-4000-8000-000000000002'::uuid, p.id,
+       '呼吸机', 1, 520000.00, 520000.00, 'DV-300', 'DemoVent', 1
+FROM purchase_plan p
+WHERE p.plan_code = 'PP-DEMO-APPROVED' AND COALESCE(p.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM purchase_plan_item WHERE id = 'a1000016-0000-4000-8000-000000000002'::uuid)
+  AND NOT EXISTS (SELECT 1 FROM purchase_plan_item i WHERE i.plan_id = p.id);
+
+-- 全确认演示单同步申请确认状态
+UPDATE purchase_plan p
+SET apply_confirm_status = 'confirmed',
+    confirmed_at = COALESCE(p.confirmed_at, NOW()),
+    confirmed_by_name = COALESCE(NULLIF(TRIM(p.confirmed_by_name), ''), '演示种子')
+WHERE p.plan_code = 'PP-DEMO-APPROVED'
+  AND COALESCE(p.is_deleted, 0) = 0
+  AND COALESCE(p.apply_confirm_status, 'draft') <> 'confirmed';
+
 -- F9) 已确认高额申请挂演示采购计划（REP-HIGH-02 样例关联）
 UPDATE repair_high_apply ha
 SET purchase_plan_id = p.id,

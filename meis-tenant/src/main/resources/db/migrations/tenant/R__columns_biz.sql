@@ -2462,14 +2462,13 @@ COMMENT ON COLUMN purchase_plan.voided_by_name IS '作废人姓名快照';
 COMMENT ON COLUMN purchase_plan.void_channel IS '作废途径 web/app/mp';
 UPDATE purchase_plan SET void_status = 'normal' WHERE void_status IS NULL OR TRIM(void_status) = '';
 
-ALTER TABLE purchase_plan_item ADD COLUMN IF NOT EXISTS device_id UUID;
-ALTER TABLE purchase_plan_item ADD COLUMN IF NOT EXISTS device_code VARCHAR(50);
-COMMENT ON COLUMN purchase_plan_item.device_id IS '【已废止关联用途】PLT-PUR-DEV-LINK-01 改走 purchase_doc_item_device';
-COMMENT ON COLUMN purchase_plan_item.device_code IS '【已废止关联用途】设备编码冗余留存列';
+-- PLT-PUR-CLEAN-01：废止明细直挂 device_id（改走 purchase_doc_item_device）
+ALTER TABLE purchase_plan_item DROP COLUMN IF EXISTS device_id;
+ALTER TABLE purchase_plan_item DROP COLUMN IF EXISTS device_code;
 
 -- ---------- 采购单据明细↔台账关联 PLT-PUR-DEV-LINK-01 ----------
 CREATE TABLE IF NOT EXISTS purchase_doc_item_device (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     item_entity_type VARCHAR(64) NOT NULL,
     item_id UUID NOT NULL,
     doc_entity_type VARCHAR(64) NOT NULL,

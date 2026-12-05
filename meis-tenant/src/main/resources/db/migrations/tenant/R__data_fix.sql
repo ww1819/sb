@@ -25,6 +25,28 @@ INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) 
 ('void_status', 'voided', '已作废', 'voided', 2)
 ON CONFLICT (dict_type, dict_code) DO UPDATE SET dict_label = EXCLUDED.dict_label, dict_value = EXCLUDED.dict_value, sort_order = EXCLUDED.sort_order;
 
+-- PLT-PUR-CLEAN-01：已确认但无明细 → 回退未确认（可重复）
+UPDATE purchase_plan p
+SET apply_confirm_status = 'draft',
+    confirmed_at = NULL,
+    confirmed_by = NULL,
+    confirmed_by_name = NULL,
+    updated_at = NOW()
+WHERE COALESCE(p.is_deleted, 0) = 0
+  AND COALESCE(p.apply_confirm_status, '') = 'confirmed'
+  AND NOT EXISTS (SELECT 1 FROM purchase_plan_item i WHERE i.plan_id = p.id);
+
+-- 孤儿采购审核进程软删
+UPDATE biz_manual_audit_process m
+SET is_deleted = 1,
+    deleted_at = COALESCE(deleted_at, NOW()),
+    deleted_by_name = COALESCE(deleted_by_name, 'cleanup')
+WHERE m.entity_type = 'purchase_plan'
+  AND COALESCE(m.is_deleted, 0) = 0
+  AND NOT EXISTS (
+      SELECT 1 FROM purchase_plan p WHERE p.id = m.entity_id AND COALESCE(p.is_deleted, 0) = 0
+  );
+
 -- 设备合同简化审批状态（PUR-UI-27）
 INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
 ('contract_approval_status', 'draft', '未审批', 'draft', 1),
