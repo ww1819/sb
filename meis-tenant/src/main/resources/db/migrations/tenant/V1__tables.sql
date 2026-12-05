@@ -476,6 +476,7 @@ CREATE TABLE purchase_plan (
     campus_id UUID REFERENCES campus(id),
     dept_id UUID REFERENCES department(id),
     applicant_id UUID REFERENCES sys_user(id),
+    applicant_name VARCHAR(100),
     total_budget DECIMAL(15,2),
     justification TEXT,
     approval_status VARCHAR(20) DEFAULT 'draft',
@@ -520,6 +521,7 @@ COMMENT ON COLUMN purchase_plan.plan_year IS '计划年度';
 COMMENT ON COLUMN purchase_plan.campus_id IS '所属院区';
 COMMENT ON COLUMN purchase_plan.dept_id IS '所属科室';
 COMMENT ON COLUMN purchase_plan.applicant_id IS '关联申请人';
+COMMENT ON COLUMN purchase_plan.applicant_name IS '申请人姓名快照（W.5）';
 COMMENT ON COLUMN purchase_plan.total_budget IS '总预算';
 COMMENT ON COLUMN purchase_plan.justification IS '论证/申请理由';
 COMMENT ON COLUMN purchase_plan.approval_status IS '审批状态';

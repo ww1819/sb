@@ -23,9 +23,9 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'approval_status', label: '审批状态', dictType: 'approval_status', list: true, group: 'approval', readonly: true, width: 110 },
     { prop: 'apply_confirm_status', label: '确认状态', dictType: 'apply_confirm_status', list: true, group: 'approval', readonly: true, form: false, width: 100 },
     { prop: 'void_status', label: '作废状态', dictType: 'void_status', list: true, group: 'approval', readonly: true, form: false, width: 100 },
-    { prop: 'approved_by', label: '审核人', linkTable: 'sys_user', group: 'approval', readonly: true },
-    { prop: 'approved_by_name', label: '审核人', list: true, group: 'approval', readonly: true, width: 100 },
-    { prop: 'approved_at', label: '审核日期', type: 'date', list: true, group: 'approval', readonly: true, width: 120 },
+    { prop: 'approved_by', label: '审核完成操作人', linkTable: 'sys_user', group: 'approval', readonly: true, form: false },
+    { prop: 'approved_by_name', label: '审核人', list: true, group: 'approval', readonly: true, form: false, width: 100 },
+    { prop: 'approved_at', label: '审核完成时间', type: 'datetime', list: true, group: 'approval', readonly: true, width: 170 },
   ],
   purchase_plan_item: [
     { prop: 'device_name', label: '设备名称', list: true, detail: true, required: true, detailSortable: true, width: 140 },

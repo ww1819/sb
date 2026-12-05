@@ -343,8 +343,13 @@ public class PurchasePlanController {
             }
         }
         jdbc.update("UPDATE purchase_plan SET total_budget = ?, updated_at = NOW() WHERE id = ?::uuid", totalBudget, id);
+        // PUR-PLAN-W5-01：申请人姓名快照 + 插入/更新审计与途径
+        stampPlanApplicantAndAudit(id, body, !exists);
         if (!exists) {
             PurchaseChainService.ensurePlanChain(jdbc, id, planCode);
+            SoftDeleteSupport.applyChannels(jdbc, "purchase_plan", id, body, "create_channel");
+        } else {
+            SoftDeleteSupport.applyChannels(jdbc, "purchase_plan", id, body, "update_channel");
         }
         return get(id);
     }
@@ -370,7 +375,80 @@ public class PurchasePlanController {
         return get(id);
     }
 
-    /** PLT-APPLY-UI-07：审核完成后确认（会签齐套终锁） */
+    /**
+     * PLT-APPLY-UI-09：显式「审核完成」——会签齐套后点完成，写审核完成时间并将单据置已审核。
+     */
+    @PostMapping("/{id}/complete-audit")
+    @Transactional
+    @OperationLog(module = "purchase", description = "采购申请审核完成")
+    public Result<Map<String, Object>> completeAudit(@PathVariable UUID id,
+                                                     @RequestBody(required = false) Map<String, Object> body) {
+        Map<String, Object> existing = loadPlanRow(id);
+        assertNotVoided(existing);
+        assertNotApplyConfirmed(existing);
+        if ("approved".equals(String.valueOf(existing.get("approval_status")))) {
+            return get(id);
+        }
+        if ("rejected".equals(String.valueOf(existing.get("approval_status")))) {
+            throw new BizException(400, "申请单已驳回，不可审核完成");
+        }
+        assertManualAuditProcessesReady(id);
+        UUID userId = currentUserUuid();
+        List<String> sets = new ArrayList<>();
+        List<Object> args = new ArrayList<>();
+        sets.add("approval_status = 'approved'");
+        sets.add("approved_at = NOW()");
+        if (userId != null) {
+            sets.add("approved_by = ?::uuid");
+            args.add(userId);
+            sets.add("approved_by_name = ?");
+            args.add(SoftDeleteSupport.resolveUserDisplayName(jdbc, userId));
+        }
+        SoftDeleteSupport.appendUpdateAuditSets(jdbc, TableColumnCache.columns(jdbc, "purchase_plan"), sets, args);
+        args.add(id);
+        jdbc.update("UPDATE purchase_plan SET " + String.join(", ", sets)
+                + " WHERE id = ?::uuid"
+                + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", null), args.toArray());
+        SoftDeleteSupport.applyChannels(jdbc, "purchase_plan", id, body, "update_channel");
+        return get(id);
+    }
+
+    /** PUR-APPROVAL-01：采购审批中心驳回申请类单据 */
+    @PostMapping("/{id}/reject-audit")
+    @Transactional
+    @OperationLog(module = "purchase", description = "采购申请审核驳回")
+    public Result<Map<String, Object>> rejectAudit(@PathVariable UUID id,
+                                                   @RequestBody(required = false) Map<String, Object> body) {
+        Map<String, Object> existing = loadPlanRow(id);
+        assertNotVoided(existing);
+        assertNotApplyConfirmed(existing);
+        if ("approved".equals(String.valueOf(existing.get("approval_status")))) {
+            throw new BizException(400, "申请单已审核完成，不可驳回");
+        }
+        if ("rejected".equals(String.valueOf(existing.get("approval_status")))) {
+            return get(id);
+        }
+        UUID userId = currentUserUuid();
+        List<String> sets = new ArrayList<>();
+        List<Object> args = new ArrayList<>();
+        sets.add("approval_status = 'rejected'");
+        sets.add("approved_at = NOW()");
+        if (userId != null) {
+            sets.add("approved_by = ?::uuid");
+            args.add(userId);
+            sets.add("approved_by_name = ?");
+            args.add(SoftDeleteSupport.resolveUserDisplayName(jdbc, userId));
+        }
+        SoftDeleteSupport.appendUpdateAuditSets(jdbc, TableColumnCache.columns(jdbc, "purchase_plan"), sets, args);
+        args.add(id);
+        jdbc.update("UPDATE purchase_plan SET " + String.join(", ", sets)
+                + " WHERE id = ?::uuid"
+                + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", null), args.toArray());
+        SoftDeleteSupport.applyChannels(jdbc, "purchase_plan", id, body, "update_channel");
+        return get(id);
+    }
+
+    /** PLT-APPLY-UI-07/09：须已「审核完成」(approved) 后才可单据确认 */
     @PostMapping("/{id}/confirm")
     @Transactional
     @OperationLog(module = "purchase", description = "确认采购申请")
@@ -379,7 +457,7 @@ public class PurchasePlanController {
         Map<String, Object> existing = loadPlanRow(id);
         assertNotVoided(existing);
         assertNotApplyConfirmed(existing);
-        assertAuditComplete(id);
+        assertHeadAuditCompleted(existing);
         UUID userId = currentUserUuid();
         List<String> sets = new ArrayList<>();
         List<Object> args = new ArrayList<>();
@@ -492,19 +570,25 @@ public class PurchasePlanController {
         String remark = firstNonBlank(str(apply.get("remark")), null);
         String purchaseMethod = str(apply.get("purchase_method"));
 
+        UUID applicantId = currentUserUuid();
+        String applicantName = applicantId != null
+                ? SoftDeleteSupport.resolveUserDisplayName(jdbc, applicantId) : null;
         jdbc.update("""
                 INSERT INTO purchase_plan (
-                  id, plan_code, plan_year, campus_id, dept_id, total_budget, justification, remark,
+                  id, plan_code, plan_year, campus_id, dept_id, applicant_id, applicant_name,
+                  total_budget, justification, remark,
                   plan_type, fund_source, approval_status, device_name, quantity, unit_budget_price,
                   fill_date, business_chain_no, demand_nature
                 ) VALUES (
-                  ?::uuid, ?, ?, ?::uuid, ?::uuid, ?, ?, ?,
+                  ?::uuid, ?, ?, ?::uuid, ?::uuid, ?::uuid, ?,
+                  ?, ?, ?,
                   'repair_high', ?, 'draft', ?, 1, ?,
                   CURRENT_DATE, ?, ?
                 )
                 """,
                 planId, planCode, java.time.LocalDate.now().getYear(),
-                campusId, deptId, amount, justification, remark,
+                campusId, deptId, applicantId, applicantName,
+                amount, justification, remark,
                 purchaseMethod, deviceName, amount,
                 PurchaseChainService.newChainNo(planCode),
                 "维修");
@@ -515,6 +599,13 @@ public class PurchasePlanController {
                 ) VALUES (?::uuid, ?::uuid, ?, 1, ?, ?, ?, ?::uuid)
                 """,
                 UUID.randomUUID(), planId, deviceName, amount, amount, justification, deptId);
+
+        Map<String, Object> auditBody = body != null ? new LinkedHashMap<>(body) : new LinkedHashMap<>();
+        if (applicantId != null) {
+            auditBody.put("applicant_id", applicantId.toString());
+        }
+        stampPlanApplicantAndAudit(planId, auditBody, true);
+        SoftDeleteSupport.applyChannels(jdbc, "purchase_plan", planId, auditBody, "create_channel");
 
         Map<String, Object> chain = bizChainService.ensureFromPlan(planId, OpsClientChannel.of(body));
         Object chainId = chain.get("id");
@@ -750,11 +841,18 @@ public class PurchasePlanController {
         }
     }
 
-    /** ≥1 条手工进程且全部条级已确认（PLT-APPLY-UI-07） */
-    private void assertAuditComplete(UUID planId) {
+    /** 单据头已点「审核完成」（PLT-APPLY-UI-09） */
+    private static void assertHeadAuditCompleted(Map<String, Object> row) {
+        if (!"approved".equals(String.valueOf(row.get("approval_status")))) {
+            throw new BizException(400, "请先在审核进程中点击「审核完成」后再确认申请单");
+        }
+    }
+
+    /** ≥1 条手工进程且全部条级已确认（点「审核完成」前置） */
+    private void assertManualAuditProcessesReady(UUID planId) {
         int total = manualAuditProcessCount(planId);
         if (total < 1) {
-            throw new BizException(400, "请先添加并完成审核进程后再确认");
+            throw new BizException(400, "请先添加审核进程后再审核完成");
         }
         Integer confirmed = jdbc.queryForObject("""
                 SELECT COUNT(*)::int FROM biz_manual_audit_process m
@@ -763,7 +861,7 @@ public class PurchasePlanController {
                 """ + SoftDeleteSupport.notDeletedClause(jdbc, "biz_manual_audit_process", "m"),
                 Integer.class, planId);
         if (confirmed == null || confirmed < total) {
-            throw new BizException(400, "审核进程未全部确认，不可确认申请单");
+            throw new BizException(400, "审核进程未全部条级确认，不可审核完成");
         }
     }
 
@@ -784,6 +882,54 @@ public class PurchasePlanController {
                 """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_project", "pj"),
                 Integer.class, planId);
         return n != null && n > 0;
+    }
+
+    /**
+     * PUR-PLAN-W5-01：写 applicant_name；新建补 created_by/_name；更新补 updated_by/_name。
+     */
+    private void stampPlanApplicantAndAudit(UUID id, Map<String, Object> body, boolean created) {
+        Object applicantId = body != null ? body.get("applicant_id") : null;
+        if (isBlank(applicantId)) {
+            // 新建未传申请人时回落到当前用户
+            UUID cur = currentUserUuid();
+            if (cur != null) {
+                applicantId = cur;
+                if (body != null) body.put("applicant_id", cur.toString());
+            }
+        }
+        List<String> sets = new ArrayList<>();
+        List<Object> args = new ArrayList<>();
+        Set<String> cols = TableColumnCache.columns(jdbc, "purchase_plan");
+        if (!isBlank(applicantId) && cols.contains("applicant_id")) {
+            sets.add("applicant_id = ?::uuid");
+            args.add(applicantId);
+            if (cols.contains("applicant_name")) {
+                sets.add("applicant_name = ?");
+                args.add(SoftDeleteSupport.resolveUserDisplayName(jdbc, applicantId));
+            }
+        }
+        if (created) {
+            Map<String, Object> audit = body != null ? body : new LinkedHashMap<>();
+            SoftDeleteSupport.applyInsertAudit(jdbc, "purchase_plan", audit);
+            if (cols.contains("created_by") && audit.get("created_by") != null) {
+                sets.add("created_by = ?::uuid");
+                args.add(audit.get("created_by"));
+            }
+            if (cols.contains("created_by_name") && audit.get("created_by_name") != null) {
+                sets.add("created_by_name = ?");
+                args.add(audit.get("created_by_name"));
+            }
+            if (cols.contains("is_deleted")) {
+                sets.add("is_deleted = 0");
+            }
+        } else {
+            SoftDeleteSupport.appendUpdateAuditSets(jdbc, cols, sets, args);
+        }
+        if (sets.isEmpty()) return;
+        args.add(id);
+        jdbc.update("UPDATE purchase_plan SET " + String.join(", ", sets)
+                + " WHERE id = ?::uuid"
+                + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", null), args.toArray());
     }
 
     private static UUID currentUserUuid() {

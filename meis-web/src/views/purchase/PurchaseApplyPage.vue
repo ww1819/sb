@@ -63,6 +63,11 @@
         :entity-id="activeId"
         :biz-no="activeNo"
         :readonly="extrasReadonly"
+        show-complete-audit
+        :audit-completed="activeAuditCompleted"
+        :complete-audit-url="activeId ? `/purchase/plan/${activeId}/complete-audit` : ''"
+        @completed="onAuditCompleted"
+        @changed="onAuditChanged"
       />
     </template>
     <el-empty v-else description="请先选择一条申请单" />
@@ -70,7 +75,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import MasterDetailPage from '@/components/MasterDetailPage.vue'
 import BizDocFilesPanel from '@/components/biz/BizDocFilesPanel.vue'
@@ -88,7 +93,10 @@ const extrasVisible = ref(false)
 const extrasReadonly = ref(false)
 const activeId = ref('')
 const activeNo = ref('')
+const activeApprovalStatus = ref('')
 const fromDevicesVisible = ref(false)
+
+const activeAuditCompleted = computed(() => activeApprovalStatus.value === 'approved')
 
 function openFromDevices() {
   const master = pageRef.value?.master as Record<string, unknown> | undefined
@@ -133,12 +141,9 @@ function isVoided(row: Record<string, unknown>) {
   return String(row.void_status ?? '') === 'voided'
 }
 
-/** 审核完成：≥1 条手工进程且全部条级已确认（PLT-APPLY-UI-07） */
+/** 审核完成：单据头已点「审核完成」（PLT-APPLY-UI-09） */
 function isAuditComplete(row: Record<string, unknown>) {
-  if (row.audit_complete === true || row.audit_complete === 'true') return true
-  const total = Number(row.audit_process_count ?? 0)
-  const confirmed = Number(row.audit_confirmed_count ?? 0)
-  return total > 0 && total === confirmed
+  return String(row.approval_status ?? '') === 'approved'
 }
 
 function canConfirmApply(row: Record<string, unknown>) {
@@ -171,8 +176,19 @@ function openExtras(row: Record<string, unknown>) {
   if (!row?.id) return
   activeId.value = String(row.id)
   activeNo.value = String(row.plan_no || row.plan_code || '')
-  extrasReadonly.value = isApplyConfirmed(row) || isVoided(row)
+  activeApprovalStatus.value = String(row.approval_status ?? '')
+  extrasReadonly.value = isApplyConfirmed(row) || isVoided(row) || isAuditComplete(row)
   extrasVisible.value = true
+}
+
+function onAuditCompleted() {
+  activeApprovalStatus.value = 'approved'
+  extrasReadonly.value = true
+  pageRef.value?.reloadList?.()
+}
+
+function onAuditChanged() {
+  pageRef.value?.reloadList?.()
 }
 
 async function confirmApply(row: Record<string, unknown>) {

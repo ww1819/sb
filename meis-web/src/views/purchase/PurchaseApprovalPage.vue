@@ -21,13 +21,16 @@
               class="filter-item"
               @change="onSearch"
             >
+              <el-option v-if="businessType === 'purchase_plan'" label="未提交" value="draft" />
               <el-option label="待审批" value="pending" />
               <el-option label="已通过" value="approved" />
               <el-option label="已驳回" value="rejected" />
             </el-select>
           </template>
           <template #actions>
-            <el-button type="primary" @click="openActDialog('approve')">审核</el-button>
+            <el-button type="primary" @click="openActDialog('approve')">
+              {{ businessType === 'purchase_plan' ? '审核完成' : '审核' }}
+            </el-button>
             <el-button type="danger" plain @click="openActDialog('reject')">驳回</el-button>
             <el-button @click="exportCsv">导出</el-button>
           </template>
@@ -64,16 +67,27 @@
             <TableCellValue :field="planTypeField" :value="row.plan_type" />
           </template>
         </el-table-column>
-        <el-table-column prop="approved_by_name" label="审核人" width="100" />
-        <el-table-column prop="approved_at" label="审核日期" width="130" show-overflow-tooltip>
-          <template #default="{ row }">{{ formatDay(row.approved_at) }}</template>
+        <el-table-column
+          v-if="businessType !== 'purchase_plan'"
+          prop="approved_by_name"
+          label="审核人"
+          width="100"
+        />
+        <el-table-column prop="approved_at" label="审核完成时间" width="170" show-overflow-tooltip>
+          <template #default="{ row }">{{ formatDateTime(row.approved_at) }}</template>
         </el-table-column>
         <el-table-column prop="approval_status" label="审批状态" width="110">
           <template #default="{ row }">
             <StatusTag :value="row.approval_status ?? row.status" dict-type="approval_status" />
           </template>
         </el-table-column>
-        <el-table-column prop="approval_comment" label="审核建议" min-width="140" show-overflow-tooltip>
+        <el-table-column
+          v-if="businessType !== 'purchase_plan'"
+          prop="approval_comment"
+          label="审核建议"
+          min-width="140"
+          show-overflow-tooltip
+        >
           <template #default="{ row }">{{ row.approval_comment || '-' }}</template>
         </el-table-column>
         <el-table-column prop="benefit_analysis_url" label="效益分析" width="140">
@@ -124,9 +138,13 @@
       :document-status="progressDocumentStatus"
     />
 
-    <AppModal v-model="actVisible" :title="actMode === 'approve' ? '审核' : '驳回'" size="sm">
+    <AppModal
+      v-model="actVisible"
+      :title="actMode === 'approve' ? (businessType === 'purchase_plan' ? '审核完成' : '审核') : '驳回'"
+      size="sm"
+    >
       <el-form label-width="88px">
-        <el-form-item label="审核建议" required>
+        <el-form-item v-if="businessType !== 'purchase_plan' || actMode === 'reject'" label="审核建议" required>
           <el-input
             v-model="actComment"
             type="textarea"
@@ -136,7 +154,19 @@
             placeholder="请填写审核建议"
           />
         </el-form-item>
-        <div class="act-hint">将处理已勾选且状态为「审批中」的 {{ pendingSelectedCount }} 条单据</div>
+        <el-alert
+          v-if="businessType === 'purchase_plan' && actMode === 'approve'"
+          type="info"
+          :closable="false"
+          show-icon
+          title="将对待处理单据执行「审核完成」：须已添加手工进程且全部条级确认；成功后写入审核完成时间并置已通过。"
+          class="act-alert"
+        />
+        <div class="act-hint">
+          将处理已勾选且可操作的 {{ pendingSelectedCount }} 条单据
+          <template v-if="businessType === 'purchase_plan'">（未提交/审批中）</template>
+          <template v-else>（审批中）</template>
+        </div>
       </el-form>
       <template #footer>
         <el-button @click="actVisible = false">取消</el-button>
@@ -145,7 +175,7 @@
           :loading="actSubmitting"
           @click="submitAct"
         >
-          确认{{ actMode === 'approve' ? '审核' : '驳回' }}
+          确认{{ actMode === 'approve' ? (businessType === 'purchase_plan' ? '审核完成' : '审核') : '驳回' }}
         </el-button>
       </template>
     </AppModal>
@@ -285,6 +315,17 @@ function formatDay(v: unknown) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
 
+function formatDateTime(v: unknown) {
+  if (v == null || v === '') return '-'
+  const s = String(v)
+  const m = s.match(/^(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2})?)/)
+  if (m) return m[1].replace('T', ' ')
+  const d = new Date(s)
+  if (Number.isNaN(d.getTime())) return s
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
+}
+
 function rowSerial(index: number) {
   return (page.value - 1) * size.value + index + 1
 }
@@ -298,10 +339,17 @@ function onFileUpdated(row: Record<string, unknown>, prop: string, url: string) 
   row[prop] = url
 }
 
+/** 申请类：draft/pending 待处理；其它类型：仅 pending（PUR-APPROVAL-01） */
 function isPending(row: Record<string, unknown> | undefined) {
   if (!row) return false
   const s = String(row.approval_status ?? row.status ?? '')
+  const bt = String(row.business_type ?? businessType.value ?? '')
+  if (bt === 'purchase_plan') return s === 'pending' || s === 'draft'
   return s === 'pending'
+}
+
+function planIdOf(row: Record<string, unknown>) {
+  return String(row.business_id ?? row.id ?? '')
 }
 
 function onSelectionChange(selection: Record<string, unknown>[]) {
@@ -356,7 +404,11 @@ function openActDialog(mode: 'approve' | 'reject') {
     return
   }
   if (pendingSelectedCount.value === 0) {
-    ElMessage.warning('勾选行中没有「审批中」的单据')
+    ElMessage.warning(
+      businessType.value === 'purchase_plan'
+        ? '勾选行中没有可处理单据（未提交/审批中）'
+        : '勾选行中没有「审批中」的单据'
+    )
     return
   }
   actMode.value = mode
@@ -365,8 +417,9 @@ function openActDialog(mode: 'approve' | 'reject') {
 }
 
 async function submitAct() {
+  const isPlan = businessType.value === 'purchase_plan'
   const comment = actComment.value.trim()
-  if (!comment) {
+  if ((!isPlan || actMode.value === 'reject') && !comment) {
     ElMessage.warning('请填写审核建议')
     return
   }
@@ -380,32 +433,56 @@ async function submitAct() {
     .filter((row): row is Record<string, unknown> => !!row && isPending(row) && row.id != null)
 
   if (!targets.length) {
-    ElMessage.warning('没有可处理的审批中单据')
+    ElMessage.warning('没有可处理的单据')
     return
   }
 
   actSubmitting.value = true
   let ok = 0
   let fail = 0
+  const failMsgs: string[] = []
   try {
-    const path = actMode.value === 'approve' ? 'approve' : 'reject'
     for (const row of targets) {
       try {
-        await http.post(`/system/approval/${row.id}/${path}`, {
-          approverId,
-          comment
-        })
-        ok++
-      } catch {
+        if (String(row.business_type) === 'purchase_plan' || isPlan) {
+          const planId = planIdOf(row)
+          const path = actMode.value === 'approve' ? 'complete-audit' : 'reject-audit'
+          const { data } = await http.post(`/purchase/plan/${planId}/${path}`, {
+            client: 'web',
+            comment: comment || undefined
+          })
+          if (data.code !== 0 && data.code !== 200) {
+            fail++
+            if (data.message) failMsgs.push(String(data.message))
+          } else {
+            ok++
+          }
+        } else {
+          const path = actMode.value === 'approve' ? 'approve' : 'reject'
+          await http.post(`/system/approval/${row.id}/${path}`, {
+            approverId,
+            comment
+          })
+          ok++
+        }
+      } catch (e: unknown) {
         fail++
+        const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message
+        if (msg) failMsgs.push(msg)
       }
     }
     if (ok && !fail) {
-      ElMessage.success(actMode.value === 'approve' ? `已审核通过 ${ok} 条` : `已驳回 ${ok} 条`)
+      ElMessage.success(
+        actMode.value === 'approve'
+          ? isPlan
+            ? `已审核完成 ${ok} 条`
+            : `已审核通过 ${ok} 条`
+          : `已驳回 ${ok} 条`
+      )
     } else if (ok && fail) {
-      ElMessage.warning(`成功 ${ok} 条，失败 ${fail} 条`)
+      ElMessage.warning(`成功 ${ok} 条，失败 ${fail} 条` + (failMsgs[0] ? `：${failMsgs[0]}` : ''))
     } else {
-      ElMessage.error('操作失败')
+      ElMessage.error(failMsgs[0] || '操作失败（申请类须先完成手工进程条级确认）')
     }
     actVisible.value = false
     clearAll(tableRef.value)
@@ -441,20 +518,34 @@ async function exportCsv() {
       list = list.filter((r) => r.id != null && ids.has(String(r.id)))
     }
 
-    const headers = [
-      '计划单号',
-      '院区',
-      '科室名称',
-      '提交日期',
-      '提交人',
-      '总金额(预算/元)',
-      '计划年度',
-      '计划类型',
-      '审核人',
-      '审核日期',
-      '审批状态',
-      '审核建议'
-    ]
+    const isPlan = businessType.value === 'purchase_plan'
+    const headers = isPlan
+      ? [
+          '计划单号',
+          '院区',
+          '科室名称',
+          '提交日期',
+          '提交人',
+          '总金额(预算/元)',
+          '计划年度',
+          '计划类型',
+          '审核完成时间',
+          '审批状态'
+        ]
+      : [
+          '计划单号',
+          '院区',
+          '科室名称',
+          '提交日期',
+          '提交人',
+          '总金额(预算/元)',
+          '计划年度',
+          '计划类型',
+          '审核人',
+          '审核完成时间',
+          '审批状态',
+          '审核建议'
+        ]
     const lines = [headers.join(',')]
     for (const r of list) {
       const statusLabel =
@@ -462,7 +553,7 @@ async function exportCsv() {
         String(r.approval_status ?? r.status ?? '')
       const planType =
         resolveDictLabel('plan_type', r.plan_type) || String(r.plan_type ?? '')
-      const cells = [
+      const base = [
         r.plan_code ?? r.business_no,
         r.campus_name,
         r.dept_name,
@@ -470,12 +561,13 @@ async function exportCsv() {
         r.applicant_name,
         r.total_budget,
         r.plan_year,
-        planType,
-        r.approved_by_name,
-        formatDay(r.approved_at),
-        statusLabel,
-        r.approval_comment
-      ].map((v) => {
+        planType
+      ]
+      const cells = (
+        isPlan
+          ? [...base, formatDateTime(r.approved_at), statusLabel]
+          : [...base, r.approved_by_name, formatDateTime(r.approved_at), statusLabel, r.approval_comment]
+      ).map((v) => {
         const s = v == null ? '' : String(v).replace(/"/g, '""')
         return `"${s}"`
       })
@@ -521,8 +613,8 @@ async function openDetail(row: Record<string, unknown>) {
 }
 
 function openProgress(row: Record<string, unknown>) {
-  progressBusinessType.value = String(row.business_type ?? 'purchase_plan')
-  progressBusinessId.value = String(row.business_id ?? '')
+  progressBusinessType.value = String(row.business_type ?? businessType.value ?? 'purchase_plan')
+  progressBusinessId.value = String(row.business_id ?? row.id ?? '')
   progressDocumentStatus.value = String(row.approval_status ?? row.status ?? '')
   const code = row.plan_code != null ? String(row.plan_code) : String(row.business_no ?? '')
   progressTitle.value = code ? `审批进度 · ${code}` : '审批进度'
@@ -547,8 +639,12 @@ onMounted(async () => {
 .filter-item { width: 160px; }
 .act-hint {
   margin-left: 88px;
+  margin-top: 8px;
   color: var(--el-text-color-secondary);
   font-size: 12px;
+}
+.act-alert {
+  margin-bottom: 8px;
 }
 .table-actions {
   display: inline-flex;

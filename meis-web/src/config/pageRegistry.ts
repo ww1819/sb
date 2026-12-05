@@ -158,7 +158,6 @@ export const pageRegistry: Record<string, PageConfig> = {
       'total_budget',
       'plan_year',
       'plan_type',
-      'approved_by_name',
       'approved_at',
       'approval_status',
       'apply_confirm_status',

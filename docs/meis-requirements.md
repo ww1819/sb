@@ -2731,6 +2731,10 @@ standby_current_min_ma DECIMAL(10,2)  -- 待机电流下限(mA)
 
 | 版本 | 日期 | 作者 | 变更说明 |
 |------|------|------|----------|
+| 2.301 | 2026-12-05 | — | PUR-PLAN-W5-01：purchase_plan.applicant_name + save 审计双写；结构版本 7 |
+| 2.300 | 2026-12-05 | — | PUR-APPROVAL-01 基线修补：planApprovalPage 改 JOIN sys_user（表无 applicant_name） |
+| 2.299 | 2026-12-05 | — | PUR-APPROVAL-01：采购审批对齐申请手工会签（按单据列表+审核完成/驳回） |
+| 2.298 | 2026-12-05 | — | PLT-APPLY-UI-09：审核完成显式按钮+审核完成时间；列表去审核人 |
 | 2.297 | 2026-12-05 | — | PLT-PUR-CLEAN-01：DROP 明细 device_id；补关联表；修正演示计划完整性 |
 | 2.296 | 2026-12-05 | — | PLT-PUR-DEV-LINK-01 定稿：一对多关联表+幂等从台账新增；P3 分期 |
 | 2.295 | 2026-12-05 | — | PLT-PUR-DEV-LINK-01 / Q-20：明细与台账拆关联表待确认 |
@@ -3173,6 +3177,7 @@ standby_current_min_ma DECIMAL(10,2)  -- 待机电流下限(mA)
 | BACKLOG-PLT-APPLY-01 | 平台/申请 | 申请单 Word 模板配置与导出打印（先采购申请+维修申请）；签字件回传挂档 | [PLT-APPLY-01](#plt-apply-01-申请单-word-导出与手工审核进程定稿2026-12-04)；Q-16 | P1 | DEV-BATCH-02：biz_word_template 配置台+导出优先院方模板 | 部分完成 |
 | BACKLOG-PLT-APPLY-02 | 平台/申请 | 手工审核进程（追加/条级确认锁定）+ 申请单确认固化；仅申请类单据 | PLT-APPLY-01；Q-16；[PLT-APPLY-UI-02](#plt-apply-ui-02-采购申请行级会签与确认固化定稿2026-12-05) | P1 | 采购申请确认固化+行级审核进程已落地；维修申请侧同能力随高额申请确认 | 采购侧完成 |
 | BACKLOG-PUR-DEV-LINK-01 | 采购 | 合同/验收/招标等明细页「从台账添加/关联台账」UI 全量接通（API 已按 P3 多态表就绪） | [PLT-PUR-DEV-LINK-01](#plt-pur-dev-link-01-单据明细与台账关联定稿2026-12-05)；Q-20 | P1 | 申请页本期落地 | 部分完成 |
+| BACKLOG-PUR-CH-01 | 采购 | 采购从表/单据补途径列：`purchase_plan_item` / `purchase_project` / `purchase_contract` / `purchase_acceptance` / `contract_payment` 的 create/update/delete_channel | PUR-PLAN-W5-01 基线；§5.10 | P2 | 头表 plan 已齐；有多端写时再补 | 可排期 |
 | BACKLOG-PUR-FILE-01 | 采购 | 招标/合同等采购节点附件上传·预览·打印·归档通检与补齐 | Q-17；PUR-FILE；CUST-SITE-01 | P1 | DEV-BATCH-02：招标/合同/验收 BizDocFilesPanel + 前期上传控件 | 部分完成 |
 | BACKLOG-PUR-PARAM-01 | 采购 | 设备参数录入：标准模板；申请通过后临床填写；打印；附件上传查看 | CUST-SITE-01 现场笔记 | P1 | 需院方参数模板 | 可排期 |
 | BACKLOG-PUR-FRONT-AUD-01 | 采购 | 工程师审核：审阅意见、驳回、历史快照可读 | CUST-SITE-01；PUR-FRONT | P1 | FRONT 底座已有，补轨迹/快照 | 可排期 |
@@ -9488,17 +9493,17 @@ otate_angle 持久化（对齐 device_archive_file）。
 
 ### PLT-APPLY-UI-07 审核完成门禁 + 撤回/作废规则（定稿·2026-12-05）
 
-> 来源：Q-19。修订 UI-03 确认显隐。
+> 来源：Q-19。修订 UI-03 确认显隐。**已由 [PLT-APPLY-UI-09](#plt-apply-ui-09-审核完成按钮与列表列修订定稿2026-12-05) 修订「审核完成」定义**。
 
 | 项 | 定稿 |
 |----|------|
-| **审核完成** | ≥1 条手工进程且全部条级已确认 |
+| **审核完成（原）** | ≥1 条手工进程且全部条级已确认 → **UI-09 改为显式按钮** |
 | **单据确认** | 仅审核完成后可确认；前后端双拦 |
 | **撤回** | 无手工进程可撤回；有进程后禁止 |
 | **作废** | 无下游项目可作废；已有 `purchase_project` 禁止 |
 | **下游** | 以表头确认为准 |
 
-**状态**：同批落地。
+**状态**：同批落地；审核完成语义见 UI-09。
 
 ### PLT-APPLY-UI-08 申请明细可选设备台账（**已废止**·由 PLT-PUR-DEV-LINK-01 取代）
 
@@ -9665,3 +9670,55 @@ otate_angle 持久化（对齐 device_archive_file）。
 | **联动** | 横滚条 ↔ 表头 ↔ 表体 `scrollLeft` 同步；仍仅一条可见横条 |
 
 **状态**：同批落地；硬刷新面板即可。
+
+### PLT-APPLY-UI-09 审核完成按钮与列表列修订（定稿·2026-12-05）
+
+> 来源：用户①加「审核完成」明确时间节点；②列表去掉审核人（会签非单人）；③审核日期改为审核完成时间，点完成→已审核。
+
+| 项 | 定稿 |
+|----|------|
+| **审核完成按钮** | 审核进程抽屉工具栏（添加/刷新旁）「审核完成」；前置：≥1 条手工进程且全部条级已确认；未作废、未单据确认、尚未 `approved` |
+| **落库** | `approval_status=approved`、`approved_at=NOW()`；`approved_by/_name` 记点完成操作人（不作列表审核人列） |
+| **单据确认门禁** | 须已 `approval_status=approved` 才可确认；后端双拦 |
+| **完成后** | 手工进程只读；列表审批状态为已通过 |
+| **列表列** | 去掉「审核人」；「审核日期」→「审核完成时间」（`approved_at` datetime） |
+| **范围** | 本期采购申请 |
+
+**状态**：同批落地；需重启 meis-purchase；前端刷新即可。
+
+### PUR-APPROVAL-01 采购审批对齐申请手工会签（定稿·2026-12-05）
+
+> 来源：用户「请修正采购审批功能」（紧接 UI-09）。
+
+| 项 | 定稿 |
+|----|------|
+| **根因** | 采购审批列表读 `sys_approval_instance`；申请已改手工进程+「审核完成」写 `purchase_plan.approval_status`，实例列表与申请脱节 |
+| **申请类列表** | `businessType=purchase_plan` 时改为查 **`purchase_plan` 单据**（状态/完成时间以表头为准），不再依赖系统审批实例 |
+| **其它类型** | 项目/合同/验收/付款仍走原审批实例列表 |
+| **审核** | 申请类勾选后调 `/purchase/plan/{id}/complete-audit`（同申请页「审核完成」门禁）；非申请类仍 `/system/approval/.../approve` |
+| **驳回** | 申请类新增 `/purchase/plan/{id}/reject-audit` → `approval_status=rejected`；非申请类仍系统驳回 |
+| **待处理** | 申请类：`draft`/`pending` 均可勾选审核/驳回；已 `approved`/`rejected` 不可 |
+| **进度** | 申请类继续手工链（`ApprovalProgressDrawer` auto）；列：去掉「审核人」，「审核日期」→「审核完成时间」 |
+| **不做** | 本期不废止其它单据的系统审批流 |
+| **基线扫描（2026-12-05）** | 见 [PUR-PLAN-W5-01](#pur-plan-w5-01-采购申请姓名冗余与审计写路径定稿2026-12-05) |
+
+**状态**：同批落地；需重启 meis-purchase / 结构补全后验证。
+
+### PUR-PLAN-W5-01 采购申请姓名冗余与审计写路径（定稿·2026-12-05）
+
+> 来源：用户「检查项目冗余情况，补全冗余和审计字段。然后再做基线扫描」（紧接审批 SQL 缺列报错）。
+
+| 项 | 定稿 |
+|----|------|
+| **基线范围** | `tenant_demo` / `tenant_test` / `tenant_hospdemo03` 的 `purchase_*` + `repair_high_apply` |
+| **W.5 缺口** | 仅 **`purchase_plan.applicant_name` 缺失**（有 `applicant_id`）；`approved/confirmed/voided_*_name` 已齐；其它 `purchase_*` 无「有 UUID 无姓名」缺口 |
+| **审计列** | `purchase_plan` 标准七列 + `*_by_name` + 途径列 **已齐**；`purchase_plan_item` / `purchase_project` / `purchase_contract` / `purchase_acceptance` / `contract_payment` **缺途径列**（本期不扩，见 BACKLOG-PUR-CH-01） |
+| **补列** | `R__columns_biz` + `V1`：`purchase_plan.applicant_name VARCHAR(100)`；结构版本 **7** |
+| **回填** | `R__data_fix`：按 `applicant_id` ← `sys_user.real_name` |
+| **写路径** | `save` / 高额转计划：同事务写 `applicant_name`；新建补 `created_by/_name`+`create_channel`；更新补 `updated_by/_name`+`update_channel` |
+| **读路径** | `COALESCE(快照, sys_user.real_name)`（审批列表 / 申请列表） |
+| **不做** | 本期不批量为其它采购从表补途径列；不改非采购模块 |
+
+**基线复核（已执行）**：三租户均已有 `applicant_name`；`tenant_demo` 回填 4 条、空快照 0。
+
+**状态**：同批落地；重启 meis-purchase；结构版本 7 请走面板/运维「库结构补全」或重启 meis-tenant。

@@ -2462,6 +2462,10 @@ COMMENT ON COLUMN purchase_plan.voided_by_name IS '作废人姓名快照';
 COMMENT ON COLUMN purchase_plan.void_channel IS '作废途径 web/app/mp';
 UPDATE purchase_plan SET void_status = 'normal' WHERE void_status IS NULL OR TRIM(void_status) = '';
 
+-- PUR-PLAN-W5-01：申请人姓名快照（有 applicant_id 必有 applicant_name）
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS applicant_name VARCHAR(100);
+COMMENT ON COLUMN purchase_plan.applicant_name IS '申请人姓名快照（W.5 / PUR-PLAN-W5-01）';
+
 -- PLT-PUR-CLEAN-01：废止明细直挂 device_id（改走 purchase_doc_item_device）
 ALTER TABLE purchase_plan_item DROP COLUMN IF EXISTS device_id;
 ALTER TABLE purchase_plan_item DROP COLUMN IF EXISTS device_code;

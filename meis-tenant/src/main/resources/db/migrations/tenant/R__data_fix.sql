@@ -820,6 +820,13 @@ FROM sys_user u
 WHERE t.applicant_id = u.id
   AND (t.applicant_name IS NULL OR TRIM(t.applicant_name) = '');
 
+-- PUR-PLAN-W5-01：采购申请申请人姓名快照回填
+UPDATE purchase_plan p
+SET applicant_name = COALESCE(NULLIF(TRIM(p.applicant_name), ''), u.real_name)
+FROM sys_user u
+WHERE p.applicant_id = u.id
+  AND (p.applicant_name IS NULL OR TRIM(p.applicant_name) = '');
+
 UPDATE inventory_check c
 SET checker_name = COALESCE(NULLIF(TRIM(c.checker_name), ''), u.real_name)
 FROM sys_user u
