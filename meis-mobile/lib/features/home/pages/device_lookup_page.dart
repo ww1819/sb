@@ -310,6 +310,7 @@ class _DeviceLookupDetailPageState extends ConsumerState<_DeviceLookupDetailPage
   List<Map<String, dynamic>> udiHist = [];
   List<Map<String, dynamic>> ownerships = [];
   List<Map<String, dynamic>> locations = [];
+  List<Map<String, dynamic>> persons = [];
   List<Map<String, dynamic>> accessories = [];
   List<Map<String, dynamic>> spareReplacements = [];
   List<Map<String, dynamic>> changes = [];
@@ -337,6 +338,7 @@ class _DeviceLookupDetailPageState extends ConsumerState<_DeviceLookupDetailPage
       final udi = await api.getData('/asset/device-udi-history/by-device/$id');
       final own = await api.getData('/asset/ownership-period/by-device/$id');
       final loc = await api.getData('/asset/ownership-period/location/by-device/$id');
+      final person = await api.getData('/asset/person-period/by-device/$id');
       final acc = await api.getData('/asset/device-accessory/by-device/$id');
       final spare = await api.getData('/asset/device/$id/spare-replacements');
       final ch = await api.getData('/system/entity-change-log', query: {
@@ -369,6 +371,9 @@ class _DeviceLookupDetailPageState extends ConsumerState<_DeviceLookupDetailPage
         locations = loc is List
             ? loc.map((e) => Map<String, dynamic>.from(e as Map)).toList()
             : <Map<String, dynamic>>[];
+        persons = person is List
+            ? person.map((e) => Map<String, dynamic>.from(e as Map)).toList()
+            : <Map<String, dynamic>>[];
         accessories = acc is List
             ? acc.map((e) => Map<String, dynamic>.from(e as Map)).toList()
             : <Map<String, dynamic>>[];
@@ -400,20 +405,26 @@ class _DeviceLookupDetailPageState extends ConsumerState<_DeviceLookupDetailPage
 
   Widget _row(String label, String value) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 96,
-            child: Text(label, style: const TextStyle(color: AppColors.textSecondary, fontSize: 13)),
+            width: 108,
+            child: Text(label, style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
           ),
           Expanded(
-            child: Text(value, style: const TextStyle(fontSize: 14, height: 1.35)),
+            child: Text(value, style: const TextStyle(fontSize: 13, height: 1.35)),
           ),
         ],
       ),
     );
+  }
+
+  String _boolText(Object? v) {
+    if (v == true || v?.toString() == 'true') return '是';
+    if (v == false || v?.toString() == 'false') return '否';
+    return '—';
   }
 
   @override
@@ -437,6 +448,9 @@ class _DeviceLookupDetailPageState extends ConsumerState<_DeviceLookupDetailPage
                         const MeisSectionLabel('基本信息'),
                         _row('设备编码', _text(device!['device_code'])),
                         _row('设备名称', _text(device!['device_name'])),
+                        _row('常用名', _text(device!['common_name'])),
+                        _row('设备代号', _text(device!['device_alt_code'])),
+                        _row('设备代号2', _text(device!['device_alt_code2'])),
                         _row('品牌', _text(device!['brand'])),
                         _row('型号', _text(device!['model'])),
                         _row('规格', _text(device!['specification'])),
@@ -453,6 +467,19 @@ class _DeviceLookupDetailPageState extends ConsumerState<_DeviceLookupDetailPage
                         _row('启用日期', _text(device!['enable_date'])),
                         _row('生产日期', _text(device!['production_date'])),
                         _row('验收日期', _text(device!['acceptance_date'])),
+                        _row('预计报废', _text(device!['expected_scrap_date'])),
+                        _row('计划开机(h)', _text(device!['planned_boot_hours'])),
+                        _row('计划使用(h)', _text(device!['planned_use_hours'])),
+                        const SizedBox(height: AppSpacing.md),
+                        const MeisSectionLabel('证照与合规'),
+                        _row('注册证号', _text(device!['registration_no'])),
+                        _row('注册证名称', _text(device!['registration_cert_name'])),
+                        _row('注册证有效期', _text(device!['registration_expiry'])),
+                        _row('RFID EPC', _text(device!['rfid_epc'])),
+                        _row('电子标签条码', _text(device!['electronic_tag_barcode'])),
+                        _row('凭证号', _text(device!['voucher_no'])),
+                        _row('RIS对照号', _text(device!['ris_id'])),
+                        _row('LIS对照号', _text(device!['lis_id'])),
                         const SizedBox(height: AppSpacing.md),
                         const MeisSectionLabel('厂商与财务'),
                         _row(
@@ -463,6 +490,8 @@ class _DeviceLookupDetailPageState extends ConsumerState<_DeviceLookupDetailPage
                             _text(device!['manufacturer_name']),
                           ].where((e) => e != '—').join(' '),
                         ),
+                        _row('厂家联系人', _text(device!['manufacturer_contact'])),
+                        _row('厂家电话', _text(device!['manufacturer_phone'])),
                         _row(
                           '供应商',
                           [
@@ -470,15 +499,17 @@ class _DeviceLookupDetailPageState extends ConsumerState<_DeviceLookupDetailPage
                             _text(device!['supplier_name']),
                           ].where((e) => e != '—').join(' '),
                         ),
-                        _row('注册证号', _text(device!['registration_no'])),
+                        _row('供应商联系人', _text(device!['supplier_contact'])),
+                        _row('供应商电话', _text(device!['supplier_phone'])),
                         _row('原值', _text(device!['original_value'])),
                         const SizedBox(height: AppSpacing.md),
                         const MeisSectionLabel('标识与责任'),
                         _row('UDI-DI', _text(device!['udi_di'])),
                         _row('UDI-PI', _text(device!['udi_pi'])),
                         _row('生产批号', _text(device!['lot_no'])),
-                        _row('资产责任人', _text(device!['asset_manager_name'])),
+                        _row('资产管理员', _text(device!['asset_manager_name'])),
                         _row('临床责任人', _text(device!['clinical_owner_name'])),
+                        _row('领用人', _text(device!['receiver_name'])),
                         _row('器械类别', resolveStatusLabel('eq_class', device!['eq_class'])),
                         _row('关键等级', resolveStatusLabel('device_criticality', device!['criticality'])),
                         _row('购置方式', resolveStatusLabel('acquisition_mode', device!['acquisition_mode'])),
@@ -487,6 +518,16 @@ class _DeviceLookupDetailPageState extends ConsumerState<_DeviceLookupDetailPage
                         _row('修改途径', resolveStatusLabel('execution_channel', device!['update_channel'])),
                         _row('IP', _text(device!['ip_address'])),
                         _row('MAC', _text(device!['mac_address'])),
+                        const SizedBox(height: AppSpacing.md),
+                        const MeisSectionLabel('管理标志'),
+                        _row('生命支持', _boolText(device!['is_life_support'])),
+                        _row('应急设备', _boolText(device!['is_emergency'])),
+                        _row('计量设备', _boolText(device!['is_metrology'])),
+                        _row('公用设备', _boolText(device!['is_shared_device'])),
+                        _row('特种设备', _boolText(device!['is_special_equipment'])),
+                        _row('放射设备', _boolText(device!['is_radiation_device'])),
+                        _row('灭菌设备', _boolText(device!['is_sterilization_device'])),
+                        _row('科研设备', _boolText(device!['is_research_device'])),
                         const SizedBox(height: AppSpacing.md),
                         const MeisSectionLabel('附属低值品（只读）'),
                         if (accessories.isEmpty)
@@ -595,6 +636,20 @@ class _DeviceLookupDetailPageState extends ConsumerState<_DeviceLookupDetailPage
                               padding: const EdgeInsets.only(bottom: 10),
                               child: Text(
                                 '${_locLabel(r)}\n${_fmtRange(r['effective_from'], r['effective_to'])}',
+                                style: const TextStyle(fontSize: 13, height: 1.4),
+                              ),
+                            ),
+                          ),
+                        const SizedBox(height: AppSpacing.md),
+                        const MeisSectionLabel('责任人历史（只读）'),
+                        if (persons.isEmpty)
+                          const Text('暂无责任人区间', style: TextStyle(color: AppColors.textMuted))
+                        else
+                          ...persons.map(
+                            (r) => Padding(
+                              padding: const EdgeInsets.only(bottom: 10),
+                              child: Text(
+                                '${resolveStatusLabel('device_person_role', r['person_role'])} · ${_text(r['user_name'])}\n${_fmtRange(r['effective_from'], r['effective_to'])}',
                                 style: const TextStyle(fontSize: 13, height: 1.4),
                               ),
                             ),

@@ -4,6 +4,8 @@ import { toHttpPath } from '@/utils/fileDownload'
 
 export type FilePreviewKind = 'image' | 'pdf' | 'other'
 
+export type FilePreviewRotatePersist = (angle: number) => void | Promise<void>
+
 const state = reactive({
   visible: false,
   loading: false,
@@ -12,7 +14,13 @@ const state = reactive({
   mime: '',
   kind: 'other' as FilePreviewKind,
   error: '',
-  sourceUrl: ''
+  sourceUrl: '',
+  /** 预览旋转角（度）0/90/180/270 */
+  rotateAngle: 0,
+  /** 是否允许旋转并保存 */
+  allowRotate: false,
+  persistRotate: null as null | FilePreviewRotatePersist,
+  savingRotate: false
 })
 
 function guessMime(url: string, fallback = 'application/octet-stream') {
@@ -54,26 +62,43 @@ export function closeFilePreview() {
   state.visible = false
   state.loading = false
   state.error = ''
+  state.rotateAngle = 0
+  state.allowRotate = false
+  state.persistRotate = null
+  state.savingRotate = false
   revoke()
 }
 
+export type OpenFilePreviewOptions = {
+  title?: string
+  /** 初始旋转角 */
+  rotateAngle?: number
+  /** 允许旋转；若提供 persistRotate 则保存到服务端 */
+  allowRotate?: boolean
+  persistRotate?: FilePreviewRotatePersist
+}
+
 /** 带登录态拉取附件，在页面弹窗中预览（不新开浏览器标签） */
-export async function openFilePreview(url: string, title = '附件预览') {
+export async function openFilePreview(url: string, titleOrOpts: string | OpenFilePreviewOptions = '附件预览') {
   if (!url) return
+  const opts: OpenFilePreviewOptions =
+    typeof titleOrOpts === 'string' ? { title: titleOrOpts } : titleOrOpts || {}
   revoke()
   state.visible = true
   state.loading = true
-  state.title = title
+  state.title = opts.title || '附件预览'
   state.error = ''
   state.kind = 'other'
   state.mime = ''
   state.sourceUrl = url
+  state.rotateAngle = normalizeAngle(opts.rotateAngle ?? 0)
+  state.allowRotate = !!opts.allowRotate || !!opts.persistRotate
+  state.persistRotate = opts.persistRotate ?? null
   try {
     const path = toHttpPath(url)
     const res = await http.get(path, { responseType: 'blob' })
     let blob = res.data as Blob
     const contentType = (res.headers['content-type'] as string | undefined)?.toLowerCase() ?? ''
-    // 鉴权失败等也可能返回 JSON，但 Content-Type 偶发仍是 octet-stream
     if (
       contentType.includes('application/json') ||
       contentType.includes('text/plain') ||
@@ -86,7 +111,6 @@ export async function openFilePreview(url: string, title = '附件预览') {
       headerMime && headerMime !== 'application/octet-stream'
         ? headerMime
         : guessMime(url, blob.type || 'application/octet-stream')
-    // 空文件或极小响应可能是错误体
     if (blob.size < 32 && mime === 'application/octet-stream') {
       const maybeErr = await readBlobError(blob)
       if (maybeErr && !maybeErr.startsWith('PK')) {
@@ -99,10 +123,34 @@ export async function openFilePreview(url: string, title = '附件预览') {
     state.mime = mime
     state.kind = resolveKind(mime)
     state.objectUrl = URL.createObjectURL(blob)
+    if (state.kind !== 'image') {
+      state.allowRotate = false
+      state.persistRotate = null
+    }
   } catch (e: unknown) {
     state.error = e instanceof Error && e.message ? e.message : '预览失败'
   } finally {
     state.loading = false
+  }
+}
+
+function normalizeAngle(a: number) {
+  const n = ((Number(a) || 0) % 360 + 360) % 360
+  return n === 0 || n === 90 || n === 180 || n === 270 ? n : 0
+}
+
+export function bumpPreviewRotate(delta = 90) {
+  if (!state.allowRotate || state.kind !== 'image') return
+  state.rotateAngle = normalizeAngle(state.rotateAngle + delta)
+}
+
+export async function savePreviewRotate() {
+  if (!state.persistRotate || state.kind !== 'image') return
+  state.savingRotate = true
+  try {
+    await state.persistRotate(state.rotateAngle)
+  } finally {
+    state.savingRotate = false
   }
 }
 

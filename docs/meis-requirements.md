@@ -856,6 +856,8 @@
 - [x] AST-PART-01 编辑态「非维修配件更换」Sheet + 查看「配件更换记录」聚合（含确认生效）
 - [x] AST-SRC-01 混合来源查看 Sheet「生成方式」列（配件/归属/位置/处置）
 - [x] AST-LOC-01 楼层/房间位置区间 + 按钮真变更/纠错 + 「位置历史」Sheet + 编辑「补录位置历史」
+- [x] AST-SNJ-FIELD-01 / AST-PERSON-01 神农架对照字段补齐 + 责任人区间历史（真变更/纠错/补录）
+- [x] AST-SNJ-DEMO-UI-01 演示种子充实 + App/小程序字段补齐 + 布局防错乱
 - [x] AST-DISP-01 处置记录聚合 Sheet
 - [x] AST-UI-22 资产登记业务 Sheet 状态/字典列中文
 - [x] AST-UI-23 编辑态「变更所属科室」按钮（真变更 / 纠错）
@@ -2724,6 +2726,10 @@ standby_current_min_ma DECIMAL(10,2)  -- 待机电流下限(mA)
 
 | 版本 | 日期 | 作者 | 变更说明 |
 |------|------|------|----------|
+| 2.277 | 2026-12-05 | — | AST-SNJ-DEMO-UI-01：演示种子充实+多端字段补齐+布局防错乱 |
+| 2.276 | 2026-12-05 | — | AST-SNJ-FIELD-01：神农架台账字段比对+责任人区间历史定稿并开工 |
+| 2.275 | 2026-12-05 | — | DEV-BATCH-01 落地：biz_doc/手工审核/高额维修申请/Word/预览旋转/演示种子 |
+| 2.274 | 2026-12-05 | — | DEV-BATCH-01：清单缺口开发批次定稿（Word/附件旋转/维修申请/种子自检） |
 | 2.273 | 2026-12-04 | — | 客户功能清单去掉内部思路措辞，只保留功能介绍 |
 | 2.272 | 2026-12-04 | — | 本院清单第九章改为待定项（采购网/AI/电子签口径修订） |
 | 2.271 | 2026-12-04 | — | 本院专项清单充实为完整功能介绍+服务器+硬件（数量待定） |
@@ -3136,16 +3142,16 @@ standby_current_min_ma DECIMAL(10,2)  -- 待机电流下限(mA)
 | BACKLOG-REP-F-02 | 维修 | 配件库存扣减与费用汇总 | 附录 U.7 / REP-F-02 | P2 | 待真实用户、降低交付难度 | **长期搁置** |
 | BACKLOG-REP-F-03 | 维修 | 外协维修独立单据 | 附录 U.7 / REP-F-03 | P2 | 待真实用户、降低交付难度 | **长期搁置** |
 | BACKLOG-REP-PERF-02 | 维修 | 工单进程段 `listSegments` 批量装载 parts/users（详情 N+1） | REP-PERF-01 扫描 | P2 | — | 已完成 |
-| BACKLOG-REP-HIGH-01 | 维修 | 维修申请单据：关联工单/设备、费用与经济性评估、采购方式（含单一来源说明） | [REP-HIGH-01](#rep-high-01-高额维修申请与招采衔接定稿2026-12-04)；Q-15 | P1 | 先文档定稿；开发待排期 | 可排期 |
+| BACKLOG-REP-HIGH-01 | 维修 | 维修申请单据：关联工单/设备、费用与经济性评估、采购方式（含单一来源说明） | [REP-HIGH-01](#rep-high-01-高额维修申请与招采衔接定稿2026-12-04)；Q-15 | P1 | DEV-BATCH-01：表+API+Web+Word | 部分完成 |
 | BACKLOG-REP-HIGH-02 | 维修/采购 | 维修申请与采购申请/招标/合同/验收挂接；材料归档到设备维修履历 | REP-HIGH-01 | P1 | 依赖 HIGH-01；复用现有 PUR 链路 | 可排期 |
 | BACKLOG-REP-HIGH-03 | 维修 | 高额维修成本回溯统计；付款材料齐套检查（可选） | REP-HIGH-01 二期 | P2 | 一期不做付款引擎 | 可排期 |
-| BACKLOG-PLT-APPLY-01 | 平台/申请 | 申请单 Word 模板配置与导出打印（先采购申请+维修申请）；签字件回传挂档 | [PLT-APPLY-01](#plt-apply-01-申请单-word-导出与手工审核进程定稿2026-12-04)；Q-16 | P1 | 需医院提供模板 | 可排期 |
-| BACKLOG-PLT-APPLY-02 | 平台/申请 | 手工审核进程（追加/条级确认锁定）+ 申请单确认固化；仅申请类单据 | PLT-APPLY-01；Q-16 | P1 | 与 PLT-F-01 审批流划界并存 | 可排期 |
+| BACKLOG-PLT-APPLY-01 | 平台/申请 | 申请单 Word 模板配置与导出打印（先采购申请+维修申请）；签字件回传挂档 | [PLT-APPLY-01](#plt-apply-01-申请单-word-导出与手工审核进程定稿2026-12-04)；Q-16 | P1 | DEV-BATCH-01：内置套打+biz_doc_file；院方模板可后换 | 部分完成 |
+| BACKLOG-PLT-APPLY-02 | 平台/申请 | 手工审核进程（追加/条级确认锁定）+ 申请单确认固化；仅申请类单据 | PLT-APPLY-01；Q-16 | P1 | DEV-BATCH-01：biz_manual_audit_process+采购/高额申请挂载 | 部分完成 |
 | BACKLOG-PUR-FILE-01 | 采购 | 招标/合同等采购节点附件上传·预览·打印·归档通检与补齐 | Q-17；PUR-FILE；CUST-SITE-01 | P1 | 合同/投标已有部分能力 | 可排期 |
 | BACKLOG-PUR-PARAM-01 | 采购 | 设备参数录入：标准模板；申请通过后临床填写；打印；附件上传查看 | CUST-SITE-01 现场笔记 | P1 | 需院方参数模板 | 可排期 |
 | BACKLOG-PUR-FRONT-AUD-01 | 采购 | 工程师审核：审阅意见、驳回、历史快照可读 | CUST-SITE-01；PUR-FRONT | P1 | FRONT 底座已有，补轨迹/快照 | 可排期 |
 | BACKLOG-PUR-BARGAIN-TPL-01 | 采购 | 院方议价表模板套打打印；供应商信息补充录入（一期可不开放供应商账号） | CUST-SITE-01 | P1 | 需院方议价表模板 | 可排期 |
-| BACKLOG-AST-PART-02 | 资产/维修 | 配件更换增强：手动追加+导入；途径（报修维修/维保）；费用承担；维保公司 | CUST-SITE-01；AST-PART-01 | P1 | 与维修换件聚合展示兼容 | 可排期 |
+| BACKLOG-AST-PART-02 | 资产/维修 | 配件更换增强：手动追加+导入；途径（报修维修/维保）；费用承担；维保公司 | CUST-SITE-01；AST-PART-01 | P1 | DEV-BATCH-01：途径/费用承担/维保公司已落；导入待续 | 部分完成 |
 | BACKLOG-PLT-ESIGN-01 | 平台 | 电子签名（申请/审批类）；本院可选用 | CUST-SITE-01；Q-18 修订 | P2 | 纸质路径始终可用；启用与否由院方决定 | **待定/可选** |
 | BACKLOG-PUR-PLA-CRAWL-01 | 采购/集成 | 军队采购网对接（结果回写/流废标等，深度待定） | CUST-SITE-01；Q-18 修订 | P2 | 视是否允许接入；未接前人工登记 | **待定** |
 | BACKLOG-PUR-AI-CONTRACT-01 | 采购/智能 | 人工智能体接入（如合同识别拆分，程度待定） | CUST-SITE-01；Q-18 修订 | P2 | 视是否允许接入；未启用前手工+附件 | **待定** |
@@ -3184,7 +3190,8 @@ standby_current_min_ma DECIMAL(10,2)  -- 待机电流下限(mA)
 | BACKLOG-AST-11 | 资产 | 铭牌识别：小程序腾讯 OCR 采集 → 结果落从表 → Web 确认回填台账 | [PLT-OCR-01](#plt-ocr-01-铭牌图像识别回填台账待开发2026-07-24) | P1 | 引擎倾向腾讯 API；密钥走后端；表结构/字段映射排期时定 | 可排期 |
 | BACKLOG-AST-14 | 资产 | 资产综合查询详情对齐台账查看态 | AST-UI-14 / AST-UI-24 | P2 | 抽屉挂 `DeviceLedgerForm mode=view`；Lifecycle readonly | 已完成 |
 | BACKLOG-AST-18 | 资产/跨模块 | 出入库/盘点等剩余从属设备列表对齐 PLT-DEV-LIST-01 | 出入库/盘点/报修已落地（v2.185） | P2 | — | 已完成 |
-| BACKLOG-AST-GAP-01 | 资产 | 台账主表/从表缺口按 AST-GAP-01 / 三甲复核专文分批加列与对象 | [GAP-01](meis-requirements-asset-ledger-gap.md)、[复核](meis-requirements-tertiary-gap-review.md) | P1 | G1～G4 Sheet 已齐；证照/培训套餐菜单已挂；综合查询已对齐；余 O-07 特种证照 | 部分完成 |
+| BACKLOG-AST-GAP-01 | 资产 | 台账主表/从表缺口按 AST-GAP-01 / 三甲复核专文分批加列与对象 | [GAP-01](meis-requirements-asset-ledger-gap.md)、[复核](meis-requirements-tertiary-gap-review.md)；[AST-SNJ-FIELD-01](#ast-snj-field-01-神农架台账字段比对与责任人历史定稿2026-12-05) | P1 | 2026-12-05 神农架常填字段+责任人区间已落地；余 O-07 特种证照、效益指标等 | 部分完成 |
+| BACKLOG-AST-PERSON-01 | 资产 | 临床责任人/资产管理员/领用人区间历史（真变更/纠错/补录） | [AST-SNJ-FIELD-01](#ast-snj-field-01-神农架台账字段比对与责任人历史定稿2026-12-05) | P0 | device_person_period + Sheet/按钮 | 已完成 |
 | BACKLOG-AST-OWN-01 | 资产 | 归属区间 +「归属历史」+ 改科室/补录 + **确认生效** | 已实现 | P1 | 可选：Sheet 下钻路由增强 | 已完成 |
 | BACKLOG-AST-PART-01 | 资产 | 非维修配件更换表 + 编辑 Sheet + 查看聚合/生成方式 | 已实现 | P1 | 不强制扣库存 | 已完成 |
 | BACKLOG-AST-DISP-01 | 资产 | 处置记录聚合 Sheet | 已实现 | P1 | — | 已完成 |
@@ -3199,7 +3206,7 @@ standby_current_min_ma DECIMAL(10,2)  -- 待机电流下限(mA)
 | BACKLOG-AST-FIELD-ENRICH-02 | 资产/采购/运维 | 字段充实第二波：合同付款凭证附件结构化、验收安装环境、计量温湿度、不良事件随访联系人等 | AST-FIELD-ENRICH-01 / v2.264 | P2 | 第一波 TOP12 已落地 | 未开始 |
 | BACKLOG-AST-KD-01 | 资产/集成 | 金蝶/外部资产单向抓取或回写契约 | SNJ；DISP-FIN；与 `BACKLOG-AST-FIN-SYNC-01`/Q-01 协同 | P0 | 冲突策略未定；建档同步优先于处置回写 | 可排期 |
 | BACKLOG-AST-BEN-01 | 效益 | 效益对照→审核→设备效益报表最小闭环 | [AST-SNJ-01](#ast-snj-01-神农架设备管理对照后续池定稿2026-10-15)；ANA-* | P0 | 现有多为 sync/占位 | 可排期 |
-| BACKLOG-AST-RFID-01 | 资产/电流 | RFID EPC 字段+定位大屏（与 Power 边界） | [AST-SNJ-01](#ast-snj-01-神农架设备管理对照后续池定稿2026-10-15) | P1 | 按现场是否用定位选型 | 可排期 |
+| BACKLOG-AST-RFID-01 | 资产/电流 | RFID EPC 字段+定位大屏（与 Power 边界） | [AST-SNJ-01](#ast-snj-01-神农架设备管理对照后续池定稿2026-10-15)；[AST-SNJ-FIELD-01](#ast-snj-field-01-神农架台账字段比对与责任人历史定稿2026-12-05) | P1 | EPC 字段已落台账；定位大屏仍按现场选型 | 部分完成 |
 | BACKLOG-AST-SPC-RY-01 | 特种 | 特种设备持证/作业人员主从 | [AST-SNJ-01](#ast-snj-01-神农架设备管理对照后续池定稿2026-10-15) | P1 | SPC-F-01 证照未完 | 可排期 |
 | BACKLOG-AST-AE-SYNC-01 | 质控 | 不良事件监管平台对接 | [AST-SNJ-01](#ast-snj-01-神农架设备管理对照后续池定稿2026-10-15) | P1 | CRUD 已有 | 可排期 |
 | BACKLOG-AST-JYFY-01 | 公用 | 设备借用费用结算 | [AST-SNJ-01](#ast-snj-01-神农架设备管理对照后续池定稿2026-10-15) | P1 | 借还主流程已有 | 可排期 |
@@ -4670,6 +4677,18 @@ powershell -File scripts/bs/ensure-tenant-tables.ps1
 | `asset_manager_name` | `VARCHAR(100)` | 资产管理员姓名快照 |
 | `clinical_owner_user_id` | `UUID` | 临床责任人 |
 | `clinical_owner_name` | `VARCHAR(100)` | 临床责任人姓名快照 |
+| `receiver_user_id` | `UUID` | 领用人 |
+| `receiver_name` | `VARCHAR(100)` | 领用人姓名快照 |
+| `common_name` | `VARCHAR(200)` | 常用名 |
+| `device_alt_code` / `device_alt_code2` | `VARCHAR(50)` | 设备代号 |
+| `rfid_epc` | `VARCHAR(100)` | RFID EPC |
+| `registration_cert_name` | `VARCHAR(200)` | 注册证名称 |
+| `registration_expiry` | `DATE` | 注册证有效期 |
+| `manufacturer_contact` / `manufacturer_phone` | `VARCHAR` | 厂家联系人/电话 |
+| `expected_scrap_date` | `DATE` | 预计报废日期 |
+| `planned_boot_hours` / `planned_use_hours` | `DECIMAL` | 计划开机/使用时长 |
+| `is_special_equipment` 等四标志 | `BOOLEAN` | 特种/放射/灭菌/科研 |
+| `ris_id` / `lis_id` / `voucher_no` | `VARCHAR` | 外部对照号/凭证号 |
 | `eq_class` | `VARCHAR(20)` | 医疗器械管理类别 |
 | `criticality` | `VARCHAR(20)` | 临床关键等级 |
 | `depreciation_method` | `VARCHAR(40)` | 折旧方法 |
@@ -4679,6 +4698,18 @@ powershell -File scripts/bs/ensure-tenant-tables.ps1
 | `gs1_gtin` | `VARCHAR(32)` | GS1 GTIN |
 | `lot_no` | `VARCHAR(64)` | 生产批号 |
 | `energy_class` | `VARCHAR(20)` | 能效等级 |
+
+#### `device_person_period`（责任人区间，AST-PERSON-01）
+
+| 字段名 | 类型 | 中文注释 |
+|---|---|---|
+| `device_id` | `UUID` | 设备 |
+| `device_code` / `device_name` | `VARCHAR` | 设备编码/名称冗余 |
+| `person_role` | `VARCHAR(40)` | `clinical_owner`/`asset_manager`/`receiver` |
+| `user_id` / `user_name` | `UUID`/`VARCHAR` | 人员及姓名快照 |
+| `effective_from` / `effective_to` | `TIMESTAMPTZ` | 区间起止 |
+| `change_reason` / `source_mode` | `VARCHAR(40)` | 变更原因 / 生成方式 |
+| `confirm_status` | `VARCHAR(20)` | draft/confirmed |
 
 #### `device_accessory`（设备附属低值品，AST-BASELINE-01 / AST-FIELD-ENRICH-01）
 
@@ -9063,3 +9094,108 @@ AST-SD-01 / W5-01 / W6-01 / W01 / T-OWN-01 / CH-01 / DUP-01~03。
 
 - 去掉「现场沟通确认的特别需求」「不与其他厂商对比」等**内部生成思路**表述；客户文档只做功能介绍。
 - 已改本院专项与正式客户版编制说明等段落；客户目录已同步。
+
+
+###### DEV-BATCH-01 功能清单缺口开发批次（定稿 2026-12-05）
+
+> **来源**：用户五条（清单缺口开发 / 字段补全 / Word+签字件预览旋转 / 历史种子 / 列表查看自检）。  
+> **原则**：合理可做；本批**先落地平台能力与申请类闭环**，再挂维修申请与种子自检；待定项（采购网/AI）不开发。电子签仍待定可选。  
+> **字段补全**：按设备管理与采购实务补申请/维修申请关键字段及配件途径等（AST-PART-02）；不做无边界「全库扫字段」一次加完。
+
+##### 本批范围（一期实现）
+
+| 编号 | 内容 | 对应 BACKLOG |
+|------|------|----------------|
+| A | 通用业务附件：iz_doc_file（上传/下载/预览；图片旋转角落库） | 扩 PLT-APPLY / PUR-FILE |
+| B | 申请单 Word 套打导出（内置通用模板；院方模板可后换）+ 签字件挂附件 | BACKLOG-PLT-APPLY-01 |
+| C | 手工审核进程 + 申请单确认固化（先采购申请，再维修申请） | BACKLOG-PLT-APPLY-02 |
+| D | 高额维修申请单据（关联设备/工单、费用、采购方式、经济性评估） | BACKLOG-REP-HIGH-01 |
+| E | 配件更换途径/费用承担/维保公司（及导入入口） | BACKLOG-AST-PART-02 |
+| F | 演示种子：台账归属/位置/换件/标签绑/锁绑等多段历史；申请单审核进程 | 新 R__demo_biz_seed.sql 或 V3 段 |
+| G | 列表/详情查看基线自检并修读路径异常 | 交付自检 |
+
+##### 本批暂缓（入池不挡主路径）
+
+- BACKLOG-REP-HIGH-02 与采购全链路深挂、HIGH-03 成本回溯  
+- BACKLOG-PUR-PARAM-01 / BARGAIN-TPL-01 / FRONT-AUD-01（有模板/轨迹后再加深）  
+- BACKLOG-PUR-FILE-01 全节点通检（本批用通用 iz_doc_file 挂招标/合同关键单）  
+- 电子签 / 采购网 / AI（Q-18 待定）
+
+##### 实现进度（2026-12-05）
+
+- 已落地：iz_doc_file / iz_manual_audit_process / 
+epair_high_apply；采购申请与高额维修申请 Word 导出；附件预览旋转；配件途径字段；R__demo_history_seed.sql；菜单「高额维修申请」。
+- 待续：院方 Word 模板配置台、配件导入、PUR-FILE 全节点通检、HIGH-02 深挂采购链、列表查看全量冒烟（需重启 tenant 迁库后）。
+
+##### 技术约定
+
+- 新表进固定迁库槽（R__ CREATE TABLE IF NOT EXISTS + 同步 V1 段）；姓名快照 W.5；软删；读过滤已删。  
+- 手工审核进程**不**并入 sys_approval_flow。  
+- Word：Apache POI XWPF；无院方模板时用内置占位模板。  
+- 图片旋转：预览 CSS + 
+otate_angle 持久化（对齐 device_archive_file）。
+
+### AST-SNJ-FIELD-01 神农架台账字段比对与责任人历史（定稿·2026-12-05）
+
+> 来源：对照落地产品 `cestar_shenNongJia`（`T_SB_INFO` / `Sb.hbm.xml`）用户常填字段；遵守 [AST-SNJ-01 工程约束](#工程约束实施-backlog-时强制--2026-10-15)（只借鉴业务，不抄假主键/静默改当前态）。
+> 关联：`BACKLOG-AST-GAP-01` 本批推进；RFID **字段**本批落地，定位大屏仍 `BACKLOG-AST-RFID-01`；效益指标仍 `BACKLOG-AST-BEN-01`。
+
+#### 历史能力结论（神农架多为当前态）
+
+| 神农架当前态 | MEIS 历史能力 | 本批动作 |
+|--------------|---------------|----------|
+| `KS_NO` 科室 | 已有 `device_ownership_period` + 真变更/纠错/补录 | 已齐，不重复 |
+| `ITEM_DD`/`FJH` 地点 | 已有 `device_location_period` | 已齐 |
+| `PUBLIC_FLAG` 公用 | 已有 `device_shared_period` | 已齐 |
+| `ITEM_FZR`/`ITEM_BGR`/`ITEM_LYR` 负责人/保管人/领用人 | 台账仅当前 UUID+姓名，**无区间** | **新建** `device_person_period`（AST-PERSON-01） |
+| `RFID_EPC`、注册证效期、常用名等标量 | 主表当前值即可；换标靠变更记录/UDI 史 | 补主表列；不作伪历史表 |
+| 效益率 `MFHGZL/SYL/...` | 效益模块 | 不入主表；走 BEN-01 |
+
+#### 本批补齐主表字段（`medical_device`）
+
+| MEIS 列 | 对照神农架 | 说明 |
+|---------|------------|------|
+| `common_name` | `CYM` | 常用名 |
+| `device_alt_code` / `device_alt_code2` | `SBDH` / `SBDH2` | 设备代号 |
+| `rfid_epc` | `RFID_EPC` | 与 `electronic_tag_barcode` 区分；定位大屏另排 |
+| `registration_cert_name` / `registration_expiry` | `ZCZ` / `ZCZYXQ` | 证名 + 有效期（证号已有 `registration_no`） |
+| `manufacturer_contact` / `manufacturer_phone` | `SCCJ_LXR` / `SCCJ_LXDH` | 厂家联系人/电话 |
+| `expected_scrap_date` | `YJBFRQ` | 预计报废日期 |
+| `planned_boot_hours` / `planned_use_hours` | `JH_KJ_SC` / `JH_SY_SC` | 计划开机/使用时长 |
+| `is_special_equipment` / `is_radiation_device` / `is_sterilization_device` / `is_research_device` | `tzsb_flag` / `fs_bz` / `mj_bz` / `ky_bz` | 管理标志（特种明细仍用 `special_device`） |
+| `receiver_user_id` / `receiver_name` | `ITEM_LYR` | 领用人（UUID+姓名） |
+| `ris_id` / `lis_id` | `ris_id` / `lis_id` | 外部系统对照号 |
+| `voucher_no` | `pzh` | 凭证号 |
+
+**明确本批不做**：效益率四列、物理分组 `WLFZ`、打印次数字段细化、神农架 `bz1~bz10` 扩展备注堆、金蝶同步逻辑。
+
+#### AST-PERSON-01 责任人/保管人/领用人区间
+
+| 项 | 定稿 |
+|----|------|
+| **表** | `device_person_period`（R__ + V1 同步；标准七列 + W.5 姓名 + 途径列） |
+| **角色** | `person_role`：`clinical_owner`（临床责任人≈FZR）、`asset_manager`（资产管理员≈BGR）、`receiver`（领用人≈LYR） |
+| **字段** | `device_id`+code/name；`user_id`+`user_name`；`effective_from`/`effective_to`；`change_reason`/`source_mode`；`confirm_status` 等（对齐归属/位置） |
+| **当前值 UI** | 编辑已建档设备：三人字段**只读**；按钮「变更临床责任人 / 变更资产管理员 / 变更领用人」→ 真变更/纠错（§5.17） |
+| **新建** | 登记时可直接填当前值；首次列表/变更时 `ensureInitial` 开开放段 |
+| **Sheet** | 查看「**责任人历史**」；编辑「**补录责任人历史**」（AST-BF-01 草稿→确认→不可改删；默认不改当前台账） |
+| **变更记录** | 入 `EntityChangeLog` TRACKED + 附录 T.5；台账 SNAPSHOT 扩本批新列与 `receiver_*` |
+| **字典** | `device_person_role`；生成方式复用 `source_mode` / `ownership_change_reason` |
+
+#### 实施状态
+
+- 定稿：2026-12-05。  
+- 代码：本会话同批落地（迁库须重启 meis-tenant）。
+
+### AST-SNJ-DEMO-UI-01 演示种子充实与多端字段/布局（定稿·2026-12-05）
+
+> 来源：AST-SNJ-FIELD-01 落地后补演示与多端对齐。
+
+| # | 需求 | 定稿 |
+|---|------|------|
+| 1 | 多生成测试演示数据 | 扩展 `R__demo_history_seed.sql`：至少 3 台履历演示设备（DEMO-HIST-001～003）；各含归属/位置/责任人区间；部分含换件/申请 |
+| 2 | 给之前数据空字段补填 | 同脚本幂等 `UPDATE`：对 DEMO-HIST-* 及活跃演示设备（`SD2408%` / `DEMO-%`）回填 AST-SNJ-FIELD-01 新列（仅 `IS NULL OR ''`）；按设备写开放段 `device_person_period` |
+| 3 | Web/移动端字段缺口一并补上 | **Web** schema 已有；**App/小程序**只读详情补展示新列 +「责任人历史」只读列表（`GET /asset/person-period/by-device/{id}`）；移动端本期**不做**台账编辑/真变更（仍 Web） |
+| 4 | 布局防错乱 | Web：变更按钮区 hint 独立成行；基本信息 `group-columns` 5→4；表单分行收紧；合规区分「标识监测 / 管理标志」。移动端：字段拆「基本 / 证照合规 / 厂商财务 / 标识责任 / 管理标志」卡片，避免单卡过长 |
+
+**状态**：同批落地；重启 meis-tenant 灌种子。

@@ -1143,6 +1143,12 @@ INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) 
 ('ownership_change_reason', 'manual_backfill', '手工补录', 'manual_backfill', 4),
 ('ownership_change_reason', 'import', '导入', 'import', 5);
 
+DELETE FROM sys_dict WHERE dict_type = 'device_person_role';
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('device_person_role', 'clinical_owner', '临床责任人', 'clinical_owner', 1),
+('device_person_role', 'asset_manager', '资产管理员', 'asset_manager', 2),
+('device_person_role', 'receiver', '领用人', 'receiver', 3);
+
 DELETE FROM sys_dict WHERE dict_type = 'disposition_type';
 INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
 ('disposition_type', 'entry', '入库', 'entry', 1),

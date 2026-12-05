@@ -1,0 +1,307 @@
+<template>
+  <div class="high-apply-page">
+    <div class="high-apply-page__toolbar">
+      <el-input v-model="keyword" clearable placeholder="单号/设备" style="width: 220px" @keyup.enter="load" />
+      <el-select v-model="status" clearable placeholder="状态" style="width: 140px">
+        <el-option label="草稿" value="draft" />
+        <el-option label="已确认" value="confirmed" />
+      </el-select>
+      <el-button type="primary" @click="load">查询</el-button>
+      <el-button type="primary" @click="openCreate">新增</el-button>
+      <el-button :disabled="!current?.id" @click="exportWord">导出 Word</el-button>
+      <el-button :disabled="!current?.id" @click="extrasVisible = true">签字件 / 审核进程</el-button>
+    </div>
+    <el-table
+      v-loading="loading"
+      :data="rows"
+      border
+      stripe
+      highlight-current-row
+      class="system-table"
+      @current-change="(r: Row | null) => (current = r)"
+    >
+      <el-table-column prop="apply_no" label="申请单号" width="150" />
+      <el-table-column prop="device_code" label="设备编码" width="120" />
+      <el-table-column prop="device_name" label="设备名称" min-width="140" show-overflow-tooltip />
+      <el-table-column prop="estimated_amount" label="预估费用" width="110" />
+      <el-table-column prop="purchase_method" label="采购方式" width="110" />
+      <el-table-column prop="status" label="状态" width="90">
+        <template #default="{ row }">{{ row.status === 'confirmed' ? '已确认' : '草稿' }}</template>
+      </el-table-column>
+      <el-table-column label="操作" width="220" fixed="right">
+        <template #default="{ row }">
+          <el-button link type="primary" @click="openView(row)">查看</el-button>
+          <el-button
+            v-if="row.status !== 'confirmed'"
+            link
+            type="primary"
+            @click="openEdit(row)"
+          >
+            编辑
+          </el-button>
+          <el-button
+            v-if="row.status !== 'confirmed'"
+            link
+            type="success"
+            @click="confirmRow(row)"
+          >
+            确认
+          </el-button>
+        </template>
+      </el-table-column>
+    </el-table>
+    <div class="high-apply-page__pager">
+      <el-pagination
+        v-model:current-page="page"
+        v-model:page-size="size"
+        layout="total, prev, pager, next"
+        :total="total"
+        @current-change="load"
+      />
+    </div>
+
+    <el-drawer v-model="formVisible" :title="formTitle" size="560px" destroy-on-close>
+      <el-form label-width="110px" :disabled="formReadonly">
+        <el-form-item label="设备" required>
+          <RefSelect v-model="form.device_id" link-table="medical_device" placeholder="选择设备" />
+        </el-form-item>
+        <el-form-item label="关联工单">
+          <el-input v-model="form.wo_no" placeholder="可选，工单号" />
+        </el-form-item>
+        <el-form-item label="预估费用">
+          <el-input-number v-model="form.estimated_amount" :min="0" style="width: 100%" />
+        </el-form-item>
+        <el-form-item label="故障范围">
+          <el-input v-model="form.fault_scope" type="textarea" :rows="2" />
+        </el-form-item>
+        <el-form-item label="维修目标">
+          <el-input v-model="form.repair_goal" type="textarea" :rows="2" />
+        </el-form-item>
+        <el-form-item label="经济性评估">
+          <el-select v-model="form.economy_assess" clearable style="width: 100%">
+            <el-option label="继续维修" value="repair" />
+            <el-option label="建议更新" value="replace" />
+            <el-option label="待论证" value="pending" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="采购方式">
+          <el-select v-model="form.purchase_method" clearable style="width: 100%">
+            <el-option label="院内自主" value="self" />
+            <el-option label="询价/竞磋" value="inquiry" />
+            <el-option label="公开招标" value="open_bid" />
+            <el-option label="单一来源" value="sole_source" />
+          </el-select>
+        </el-form-item>
+        <el-form-item v-if="form.purchase_method === 'sole_source'" label="唯一性说明">
+          <el-input v-model="form.sole_source_reason" type="textarea" :rows="2" />
+        </el-form-item>
+        <el-form-item label="备注">
+          <el-input v-model="form.remark" type="textarea" :rows="2" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="formVisible = false">关闭</el-button>
+        <el-button v-if="!formReadonly" type="primary" :loading="saving" @click="save">保存</el-button>
+      </template>
+    </el-drawer>
+
+    <el-drawer v-model="extrasVisible" title="签字件 / 审核进程" size="520px" destroy-on-close>
+      <template v-if="current?.id">
+        <h4 class="extras-title">附件</h4>
+        <BizDocFilesPanel
+          entity-type="repair_high_apply"
+          :entity-id="String(current.id)"
+          :biz-no="String(current.apply_no || '')"
+          :readonly="current.status === 'confirmed'"
+        />
+        <h4 class="extras-title">手工审核进程</h4>
+        <BizManualAuditPanel
+          entity-type="repair_high_apply"
+          :entity-id="String(current.id)"
+          :biz-no="String(current.apply_no || '')"
+          :readonly="current.status === 'confirmed'"
+        />
+      </template>
+    </el-drawer>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { onMounted, reactive, ref } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import http from '@/api/http'
+import RefSelect from '@/components/form/RefSelect.vue'
+import BizDocFilesPanel from '@/components/biz/BizDocFilesPanel.vue'
+import BizManualAuditPanel from '@/components/biz/BizManualAuditPanel.vue'
+import { downloadApiFile } from '@/utils/fileDownload'
+
+type Row = Record<string, unknown>
+
+const loading = ref(false)
+const saving = ref(false)
+const rows = ref<Row[]>([])
+const current = ref<Row | null>(null)
+const keyword = ref('')
+const status = ref('')
+const page = ref(1)
+const size = ref(20)
+const total = ref(0)
+const formVisible = ref(false)
+const formReadonly = ref(false)
+const formTitle = ref('新增高额维修申请')
+const extrasVisible = ref(false)
+
+const form = reactive({
+  id: '',
+  device_id: '',
+  wo_no: '',
+  estimated_amount: undefined as number | undefined,
+  fault_scope: '',
+  repair_goal: '',
+  economy_assess: '',
+  purchase_method: '',
+  sole_source_reason: '',
+  remark: ''
+})
+
+async function load() {
+  loading.value = true
+  try {
+    const { data } = await http.get('/repair/high-apply/page', {
+      params: {
+        page: page.value,
+        size: size.value,
+        keyword: keyword.value || undefined,
+        status: status.value || undefined
+      }
+    })
+    if (data.code === 0) {
+      rows.value = data.data?.records || data.data?.list || []
+      total.value = Number(data.data?.total || 0)
+    }
+  } finally {
+    loading.value = false
+  }
+}
+
+function resetForm() {
+  form.id = ''
+  form.device_id = ''
+  form.wo_no = ''
+  form.estimated_amount = undefined
+  form.fault_scope = ''
+  form.repair_goal = ''
+  form.economy_assess = ''
+  form.purchase_method = ''
+  form.sole_source_reason = ''
+  form.remark = ''
+}
+
+function openCreate() {
+  resetForm()
+  formReadonly.value = false
+  formTitle.value = '新增高额维修申请'
+  formVisible.value = true
+}
+
+function fillForm(row: Row) {
+  form.id = String(row.id || '')
+  form.device_id = row.device_id ? String(row.device_id) : ''
+  form.wo_no = String(row.wo_no || '')
+  form.estimated_amount = row.estimated_amount != null ? Number(row.estimated_amount) : undefined
+  form.fault_scope = String(row.fault_scope || '')
+  form.repair_goal = String(row.repair_goal || '')
+  form.economy_assess = String(row.economy_assess || '')
+  form.purchase_method = String(row.purchase_method || '')
+  form.sole_source_reason = String(row.sole_source_reason || '')
+  form.remark = String(row.remark || '')
+}
+
+function openEdit(row: Row) {
+  current.value = row
+  fillForm(row)
+  formReadonly.value = false
+  formTitle.value = '编辑高额维修申请'
+  formVisible.value = true
+}
+
+function openView(row: Row) {
+  current.value = row
+  fillForm(row)
+  formReadonly.value = true
+  formTitle.value = '查看高额维修申请'
+  formVisible.value = true
+}
+
+async function save() {
+  if (!form.device_id) {
+    ElMessage.warning('请选择设备')
+    return
+  }
+  saving.value = true
+  try {
+    const body = { ...form }
+    if (form.id) {
+      const { data } = await http.put(`/repair/high-apply/${form.id}`, body)
+      if (data.code !== 0) throw new Error(data.message || '保存失败')
+    } else {
+      const { data } = await http.post('/repair/high-apply', body)
+      if (data.code !== 0) throw new Error(data.message || '保存失败')
+    }
+    ElMessage.success('已保存')
+    formVisible.value = false
+    await load()
+  } catch (e: unknown) {
+    ElMessage.error(e instanceof Error ? e.message : '保存失败')
+  } finally {
+    saving.value = false
+  }
+}
+
+async function confirmRow(row: Row) {
+  await ElMessageBox.confirm('确认后申请单不可再改删，是否继续？', '确认申请单', { type: 'warning' })
+  const { data } = await http.post(`/repair/high-apply/${row.id}/confirm`, {})
+  if (data.code === 0) {
+    ElMessage.success('已确认')
+    await load()
+  } else {
+    ElMessage.error(data.message || '确认失败')
+  }
+}
+
+async function exportWord() {
+  if (!current.value?.id) {
+    ElMessage.warning('请先选中一条申请单')
+    return
+  }
+  try {
+    await downloadApiFile(
+      `/repair/high-apply/${current.value.id}/export-word`,
+      `维修申请_${current.value.apply_no || current.value.id}.docx`
+    )
+    ElMessage.success('已导出 Word')
+  } catch (e: unknown) {
+    ElMessage.error(e instanceof Error ? e.message : '导出失败')
+  }
+}
+
+onMounted(load)
+</script>
+
+<style scoped>
+.high-apply-page__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.high-apply-page__pager {
+  margin-top: 12px;
+  display: flex;
+  justify-content: flex-end;
+}
+.extras-title {
+  margin: 12px 0 8px;
+  font-size: 14px;
+}
+</style>

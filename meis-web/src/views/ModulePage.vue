@@ -52,6 +52,7 @@ const pageMap: Record<string, ReturnType<typeof defineAsyncComponent>> = {
   '/asset/transfer': defineAsyncComponent(() => import('@/views/asset/AssetTransferPage.vue')),
   '/asset/inventory': defineAsyncComponent(() => import('@/views/asset/InventoryCheckPage.vue')),
   '/asset/scrap': defineAsyncComponent(() => import('@/views/asset/DeviceScrapPage.vue')),
+  '/repair/high-apply': defineAsyncComponent(() => import('@/views/repair/RepairHighApplyPage.vue')),
   '/repair/apply': defineAsyncComponent(() => import('@/views/repair/WorkorderListPage.vue')),
   '/repair/handle': defineAsyncComponent(() => import('@/views/repair/WorkorderListPage.vue')),
   '/repair/verify': defineAsyncComponent(() => import('@/views/repair/WorkorderListPage.vue')),

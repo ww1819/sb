@@ -21,7 +21,7 @@ public class EntityChangeLogService {
             "engineer", "fault_type_dict", "repair_process_type", "finance_category", "unit_dict", "sys_role",
             "device_warranty", "device_warranty_device",
             "device_license", "device_training_auth", "device_archive_file", "device_udi_history",
-            "device_ownership_period", "device_location_period", "device_part_replacement",
+            "device_ownership_period", "device_location_period", "device_person_period", "device_part_replacement",
             "device_accessory", "external_asset_disposition", "device_shared_period",
             "device_lifecycle_link", "purchase_biz_chain", "purchase_biz_attempt",
             "device_lock_pair", "device_lock_bind_period"
@@ -30,12 +30,19 @@ public class EntityChangeLogService {
     /** 附录 T.5：delete/submit/withdraw 精简快照字段（按实体） */
     public static final Map<String, List<String>> SNAPSHOT_FIELDS = Map.ofEntries(
             Map.entry("medical_device", List.of(
-                    "device_code", "device_name", "pinyin_code", "brand", "model", "serial_number",
+                    "device_code", "device_name", "common_name", "pinyin_code", "brand", "model", "serial_number",
+                    "device_alt_code", "device_alt_code2", "rfid_epc",
                     "device_status", "risk_level", "dept_id", "campus_id",
                     "original_value", "enable_date", "is_active",
                     "udi_di", "udi_pi",
                     "asset_manager_user_id", "asset_manager_name",
                     "clinical_owner_user_id", "clinical_owner_name",
+                    "receiver_user_id", "receiver_name",
+                    "registration_no", "registration_cert_name", "registration_expiry",
+                    "manufacturer_contact", "manufacturer_phone",
+                    "expected_scrap_date", "planned_boot_hours", "planned_use_hours",
+                    "is_special_equipment", "is_radiation_device", "is_sterilization_device", "is_research_device",
+                    "ris_id", "lis_id", "voucher_no",
                     "eq_class", "criticality", "depreciation_method", "acquisition_mode",
                     "ip_address", "mac_address", "gs1_gtin", "lot_no", "energy_class")),
             Map.entry("manufacturer", List.of(
@@ -115,6 +122,12 @@ public class EntityChangeLogService {
                     "device_id", "device_code", "device_name",
                     "location_floor", "room_number", "location_detail",
                     "building_id", "building_name", "campus_id", "campus_name",
+                    "effective_from", "effective_to", "change_reason", "source_mode",
+                    "source_biz_type", "source_biz_id", "source_biz_no",
+                    "confirm_status", "remark")),
+            Map.entry("device_person_period", List.of(
+                    "device_id", "device_code", "device_name",
+                    "person_role", "user_id", "user_name",
                     "effective_from", "effective_to", "change_reason", "source_mode",
                     "source_biz_type", "source_biz_id", "source_biz_no",
                     "confirm_status", "remark")),

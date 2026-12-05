@@ -450,6 +450,11 @@ const ZH: Record<string, Record<string, string>> = {
     manual_backfill: '手工补录',
     import: '导入',
   },
+  device_person_role: {
+    clinical_owner: '临床责任人',
+    asset_manager: '资产管理员',
+    receiver: '领用人',
+  },
   disposition_biz_status: {
     draft: '草稿',
     pending: '待处理',

@@ -70,6 +70,9 @@ public class DevicePartReplacementService {
         row.put("replaced_at", Timestamp.from(replacedAt));
         row.put("source_mode", firstNonBlank(str(body.get("source_mode")), "manual_backfill"));
         row.put("confirm_status", "draft");
+        row.put("part_channel", str(body.get("part_channel")));
+        row.put("cost_bearer", str(body.get("cost_bearer")));
+        row.put("vendor_company_name", str(body.get("vendor_company_name")));
         row.put("remark", body.get("remark"));
         if (body.get("created_by") != null) row.put("created_by", body.get("created_by"));
         if (body.get("created_by_name") != null) row.put("created_by_name", body.get("created_by_name"));
@@ -144,6 +147,18 @@ public class DevicePartReplacementService {
         if (body.containsKey("remark")) {
             sets.add("remark = ?");
             args.add(body.get("remark"));
+        }
+        if (body.containsKey("part_channel")) {
+            sets.add("part_channel = ?");
+            args.add(str(body.get("part_channel")));
+        }
+        if (body.containsKey("cost_bearer")) {
+            sets.add("cost_bearer = ?");
+            args.add(str(body.get("cost_bearer")));
+        }
+        if (body.containsKey("vendor_company_name")) {
+            sets.add("vendor_company_name = ?");
+            args.add(str(body.get("vendor_company_name")));
         }
         if (sets.isEmpty()) {
             return existing;
@@ -237,6 +252,37 @@ public class DevicePartReplacementService {
     }
 
     private void insert(Map<String, Object> row) {
+        boolean hasPartChannel = TableColumnCache.hasColumn(jdbc, TABLE, "part_channel");
+        if (hasPartChannel) {
+            jdbc.update("""
+                    INSERT INTO device_part_replacement (
+                      id, device_id, device_code, device_name,
+                      spare_part_id, part_code, part_name, part_specification, part_model,
+                      quantity, unit_price, total_price, supplier_id, supplier_name,
+                      replaced_at, source_mode, confirm_status, remark,
+                      part_channel, cost_bearer, vendor_company_name,
+                      created_by, updated_by, created_by_name, updated_by_name, is_deleted
+                    ) VALUES (
+                      ?::uuid, ?::uuid, ?, ?,
+                      ?::uuid, ?, ?, ?, ?,
+                      ?, ?, ?, ?::uuid, ?,
+                      ?::timestamptz, ?, ?, ?,
+                      ?, ?, ?,
+                      ?::uuid, ?::uuid, ?, ?, COALESCE(?::smallint, 0)
+                    )
+                    """,
+                    row.get("id"), row.get("device_id"), row.get("device_code"), row.get("device_name"),
+                    row.get("spare_part_id"), row.get("part_code"), row.get("part_name"),
+                    row.get("part_specification"), row.get("part_model"),
+                    row.get("quantity"), row.get("unit_price"), row.get("total_price"),
+                    row.get("supplier_id"), row.get("supplier_name"),
+                    row.get("replaced_at"), row.get("source_mode"), row.get("confirm_status"), row.get("remark"),
+                    row.get("part_channel"), row.get("cost_bearer"), row.get("vendor_company_name"),
+                    row.get("created_by"), row.get("updated_by"),
+                    row.get("created_by_name"), row.get("updated_by_name"),
+                    row.get("is_deleted") != null ? row.get("is_deleted") : 0);
+            return;
+        }
         jdbc.update("""
                 INSERT INTO device_part_replacement (
                   id, device_id, device_code, device_name,

@@ -91,6 +91,8 @@ INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, 
 ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
 INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('repair_apply', 'ops_repair', '报修申请', 'menu', '/repair/apply', NULL, 1, TRUE)
 ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
+INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('repair_high_apply', 'ops_repair', '高额维修申请', 'menu', '/repair/high-apply', NULL, 2, TRUE)
+ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
 INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('repair_workorder', 'mod_ops', '维修工单', 'menu', '/repair/workorder', NULL, 1, FALSE)
 ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
 INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('screen_equipment', 'mod_screen', '设备运营大屏', 'menu', '/screen/equipment', NULL, 1, TRUE)
@@ -471,6 +473,7 @@ INSERT INTO sys_package_menu (package_code, menu_code) VALUES
 ('flagship','qc_pm_group'),
 ('flagship','qc_risk'),
 ('flagship','repair_apply'),
+('flagship','repair_high_apply'),
 ('flagship','repair_engineer'),
 ('flagship','repair_fault'),
 ('flagship','repair_handle'),
@@ -664,6 +667,7 @@ INSERT INTO sys_package_menu (package_code, menu_code) VALUES
 ('standard','qc_pm_group'),
 ('standard','qc_risk'),
 ('standard','repair_apply'),
+('standard','repair_high_apply'),
 ('standard','repair_engineer'),
 ('standard','repair_fault'),
 ('standard','repair_handle'),

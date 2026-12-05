@@ -50,12 +50,21 @@ export async function downloadApiFile(url: string, filename = 'download.xlsx') {
   }
 
   const head = await blob.slice(0, 4).arrayBuffer()
-  const expectXlsx = filename.toLowerCase().endsWith('.xlsx') || contentType.includes('spreadsheetml')
-  if (expectXlsx && !isZipMagic(head)) {
+  const lowerName = filename.toLowerCase()
+  const expectXlsx = lowerName.endsWith('.xlsx') || contentType.includes('spreadsheetml')
+  const expectDocx =
+    lowerName.endsWith('.docx') || contentType.includes('wordprocessingml')
+  if ((expectXlsx || expectDocx) && !isZipMagic(head)) {
     throw new Error(await readBlobError(blob))
   }
 
-  const outType = expectXlsx ? XLSX_MIME : (contentType || blob.type || 'application/octet-stream')
+  const DOCX_MIME =
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+  const outType = expectXlsx
+    ? XLSX_MIME
+    : expectDocx
+      ? DOCX_MIME
+      : contentType || blob.type || 'application/octet-stream'
   const outBlob = blob.type === outType ? blob : new Blob([blob], { type: outType })
   const link = document.createElement('a')
   link.href = URL.createObjectURL(outBlob)

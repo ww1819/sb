@@ -12,8 +12,32 @@
       </view>
 
       <view class="card">
+        <view class="section-title">证照与合规</view>
+        <view class="row" v-for="f in certFields" :key="f.key">
+          <text class="label">{{ f.label }}</text>
+          <text class="value">{{ display(f) }}</text>
+        </view>
+      </view>
+
+      <view class="card">
+        <view class="section-title">厂商与财务</view>
+        <view class="row" v-for="f in vendorFields" :key="f.key">
+          <text class="label">{{ f.label }}</text>
+          <text class="value">{{ display(f) }}</text>
+        </view>
+      </view>
+
+      <view class="card">
         <view class="section-title">标识与责任</view>
         <view class="row" v-for="f in idFields" :key="f.key">
+          <text class="label">{{ f.label }}</text>
+          <text class="value">{{ display(f) }}</text>
+        </view>
+      </view>
+
+      <view class="card">
+        <view class="section-title">管理标志</view>
+        <view class="row" v-for="f in flagFields" :key="f.key">
           <text class="label">{{ f.label }}</text>
           <text class="value">{{ display(f) }}</text>
         </view>
@@ -92,6 +116,15 @@
       </view>
 
       <view class="card">
+        <view class="section-title">责任人历史（只读）</view>
+        <view v-if="persons.length === 0" class="sub-empty">暂无责任人区间</view>
+        <view v-for="(row, i) in persons" :key="row.id || i" class="sub-row">
+          <text class="sub-main">{{ resolveStatusLabel('device_person_role', row.person_role) }} · {{ text(row.user_name) }}</text>
+          <text class="sub-meta">{{ fmtRange(row.effective_from, row.effective_to) }}</text>
+        </view>
+      </view>
+
+      <view class="card">
         <view class="section-title">变更记录（只读）</view>
         <view v-if="changes.length === 0" class="sub-empty">暂无变更记录</view>
         <view v-for="(row, i) in changes" :key="row.id || i" class="sub-row">
@@ -123,6 +156,7 @@ const archives = ref<Record<string, unknown>[]>([])
 const udiHist = ref<Record<string, unknown>[]>([])
 const ownerships = ref<Record<string, unknown>[]>([])
 const locations = ref<Record<string, unknown>[]>([])
+const persons = ref<Record<string, unknown>[]>([])
 const accessories = ref<Record<string, unknown>[]>([])
 const spareReplacements = ref<Record<string, unknown>[]>([])
 const changes = ref<Record<string, unknown>[]>([])
@@ -131,6 +165,9 @@ const loading = ref(false)
 const basicFields: Field[] = [
   { key: 'device_code', label: '设备编码' },
   { key: 'device_name', label: '设备名称' },
+  { key: 'common_name', label: '常用名' },
+  { key: 'device_alt_code', label: '设备代号' },
+  { key: 'device_alt_code2', label: '设备代号2' },
   { key: 'brand', label: '品牌' },
   { key: 'model', label: '型号' },
   { key: 'specification', label: '规格' },
@@ -147,9 +184,29 @@ const basicFields: Field[] = [
   { key: 'enable_date', label: '启用日期' },
   { key: 'production_date', label: '生产日期' },
   { key: 'acceptance_date', label: '验收日期' },
-  { key: '_manufacturer', label: '生产厂家' },
-  { key: '_supplier', label: '供应商' },
+  { key: 'expected_scrap_date', label: '预计报废' },
+  { key: 'planned_boot_hours', label: '计划开机(h)' },
+  { key: 'planned_use_hours', label: '计划使用(h)' }
+]
+
+const certFields: Field[] = [
   { key: 'registration_no', label: '注册证号' },
+  { key: 'registration_cert_name', label: '注册证名称' },
+  { key: 'registration_expiry', label: '注册证有效期' },
+  { key: 'rfid_epc', label: 'RFID EPC' },
+  { key: 'electronic_tag_barcode', label: '电子标签条码' },
+  { key: 'voucher_no', label: '凭证号' },
+  { key: 'ris_id', label: 'RIS对照号' },
+  { key: 'lis_id', label: 'LIS对照号' }
+]
+
+const vendorFields: Field[] = [
+  { key: '_manufacturer', label: '生产厂家' },
+  { key: 'manufacturer_contact', label: '厂家联系人' },
+  { key: 'manufacturer_phone', label: '厂家电话' },
+  { key: '_supplier', label: '供应商' },
+  { key: 'supplier_contact', label: '供应商联系人' },
+  { key: 'supplier_phone', label: '供应商电话' },
   { key: 'original_value', label: '原值' }
 ]
 
@@ -157,8 +214,9 @@ const idFields: Field[] = [
   { key: 'udi_di', label: 'UDI-DI' },
   { key: 'udi_pi', label: 'UDI-PI' },
   { key: 'lot_no', label: '生产批号' },
-  { key: 'asset_manager_name', label: '资产责任人' },
+  { key: 'asset_manager_name', label: '资产管理员' },
   { key: 'clinical_owner_name', label: '临床责任人' },
+  { key: 'receiver_name', label: '领用人' },
   { key: 'eq_class', label: '器械类别', dictType: 'eq_class' },
   { key: 'criticality', label: '关键等级', dictType: 'device_criticality' },
   { key: 'acquisition_mode', label: '购置方式', dictType: 'acquisition_mode' },
@@ -167,6 +225,17 @@ const idFields: Field[] = [
   { key: 'update_channel', label: '修改途径', dictType: 'execution_channel' },
   { key: 'ip_address', label: 'IP' },
   { key: 'mac_address', label: 'MAC' }
+]
+
+const flagFields: Field[] = [
+  { key: 'is_life_support', label: '生命支持' },
+  { key: 'is_emergency', label: '应急设备' },
+  { key: 'is_metrology', label: '计量设备' },
+  { key: 'is_shared_device', label: '公用设备' },
+  { key: 'is_special_equipment', label: '特种设备' },
+  { key: 'is_radiation_device', label: '放射设备' },
+  { key: 'is_sterilization_device', label: '灭菌设备' },
+  { key: 'is_research_device', label: '科研设备' }
 ]
 
 function text(v: unknown) {
@@ -198,6 +267,9 @@ function display(f: Field) {
   }
   const v = device.value[f.key]
   if (v === null || v === undefined || v === '') return '—'
+  if (typeof v === 'boolean' || v === true || v === false || v === 'true' || v === 'false') {
+    return v === true || v === 'true' ? '是' : '否'
+  }
   if (f.dictType) return resolveStatusLabel(f.dictType, v)
   return String(v)
 }
@@ -225,13 +297,14 @@ function channelLabel(v: unknown) {
 
 async function loadChildren(id: string) {
   try {
-    const [lic, tr, arch, udi, own, loc, acc, spare, ch] = await Promise.all([
+    const [lic, tr, arch, udi, own, loc, person, acc, spare, ch] = await Promise.all([
       http.get<Record<string, unknown>[]>(`/asset/device-license/by-device/${id}`),
       http.get<Record<string, unknown>[]>(`/asset/device-training-auth/by-device/${id}`),
       http.get<Record<string, unknown>[]>(`/asset/device-archive/by-device/${id}`),
       http.get<Record<string, unknown>[]>(`/asset/device-udi-history/by-device/${id}`),
       http.get<Record<string, unknown>[]>(`/asset/ownership-period/by-device/${id}`),
       http.get<Record<string, unknown>[]>(`/asset/ownership-period/location/by-device/${id}`),
+      http.get<Record<string, unknown>[]>(`/asset/person-period/by-device/${id}`),
       http.get<Record<string, unknown>[]>(`/asset/device-accessory/by-device/${id}`),
       http.get<Record<string, unknown>[]>(`/asset/device/${id}/spare-replacements`),
       http.get<{ records?: Record<string, unknown>[] }>('/system/entity-change-log', {
@@ -249,6 +322,7 @@ async function loadChildren(id: string) {
     udiHist.value = Array.isArray(udi) ? udi : []
     ownerships.value = Array.isArray(own) ? own : []
     locations.value = Array.isArray(loc) ? loc : []
+    persons.value = Array.isArray(person) ? person : []
     accessories.value = Array.isArray(acc) ? acc : []
     spareReplacements.value = Array.isArray(spare) ? spare : []
     changes.value = Array.isArray(ch?.records) ? ch.records : []
@@ -259,6 +333,7 @@ async function loadChildren(id: string) {
     udiHist.value = []
     ownerships.value = []
     locations.value = []
+    persons.value = []
     accessories.value = []
     spareReplacements.value = []
     changes.value = []
@@ -330,11 +405,16 @@ onLoad((query) => {
 .label {
   color: $meis-text-secondary;
   flex-shrink: 0;
+  max-width: 42%;
+  font-size: 26rpx;
 }
 .value {
   text-align: right;
   color: $meis-text;
   word-break: break-all;
+  flex: 1;
+  min-width: 0;
+  font-size: 26rpx;
 }
 .sub-empty {
   color: $meis-text-secondary;

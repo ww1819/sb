@@ -801,6 +801,13 @@ export const pageRegistry: Record<string, PageConfig> = {
     ]
   },
   // AST-INSP-DUAL-01：旧 /asset/inspection 已废弃，统一 /inspect/*
+  '/repair/high-apply': {
+    title: '高额维修申请',
+    apiBase: '/repair',
+    table: 'repair_high_apply',
+    listPageUrl: '/repair/high-apply/page',
+    enableView: true
+  },
   '/repair/apply': {
     title: '报修申请',
     apiBase: '/repair',

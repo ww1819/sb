@@ -1,6 +1,7 @@
 package com.meis.saas.purchase.controller;
 
 import com.meis.saas.common.audit.OperationLog;
+import com.meis.saas.common.doc.SimpleWordExport;
 import com.meis.saas.common.exception.BizException;
 import com.meis.saas.common.page.PageQuery;
 import com.meis.saas.common.page.PageResult;
@@ -11,10 +12,15 @@ import com.meis.saas.purchase.support.PurchaseChainService;
 import com.meis.saas.purchase.support.PurchasePageQueries;
 import com.meis.saas.purchase.support.PurchaseValidators;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 @RestController
@@ -56,6 +62,56 @@ public class PurchasePlanController {
         }
         plan.put("items", items);
         return Result.ok(plan);
+    }
+
+    @GetMapping("/{id}/export-word")
+    @OperationLog(module = "purchase", description = "导出采购计划 Word")
+    public ResponseEntity<byte[]> exportWord(@PathVariable UUID id) {
+        Map<String, Object> plan = get(id).getData();
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> items = plan.get("items") instanceof List<?> list
+                ? (List<Map<String, Object>>) list : List.of();
+        List<Map.Entry<String, String>> fields = new ArrayList<>();
+        fields.add(Map.entry("计划编号", Objects.toString(plan.get("plan_code"), "")));
+        fields.add(Map.entry("计划年度", Objects.toString(plan.get("plan_year"), "")));
+        fields.add(Map.entry("设备名称", Objects.toString(plan.get("device_name"), "")));
+        fields.add(Map.entry("规格型号", Objects.toString(plan.get("specification"), "")));
+        fields.add(Map.entry("品牌", Objects.toString(plan.get("brand"), "")));
+        fields.add(Map.entry("单位", Objects.toString(plan.get("unit"), "")));
+        fields.add(Map.entry("数量", Objects.toString(plan.get("quantity"), "")));
+        fields.add(Map.entry("预算单价", Objects.toString(plan.get("unit_budget_price"), "")));
+        fields.add(Map.entry("总预算", Objects.toString(plan.get("total_budget"), "")));
+        fields.add(Map.entry("资金来源", Objects.toString(plan.get("fund_source"), "")));
+        fields.add(Map.entry("需求性质", Objects.toString(plan.get("demand_nature"), "")));
+        fields.add(Map.entry("填报日期", Objects.toString(plan.get("fill_date"), "")));
+        fields.add(Map.entry("审批状态", Objects.toString(plan.get("approval_status"), "")));
+        fields.add(Map.entry("立项依据", Objects.toString(plan.get("justification"), "")));
+        fields.add(Map.entry("备注", Objects.toString(plan.get("remark"), "")));
+        if (!items.isEmpty()) {
+            StringBuilder itemText = new StringBuilder();
+            int i = 1;
+            for (Map<String, Object> item : items) {
+                if (isBlank(item.get("device_name"))) continue;
+                if (itemText.length() > 0) itemText.append("\n");
+                itemText.append(i++).append(". ")
+                        .append(Objects.toString(item.get("device_name"), ""))
+                        .append(" / ")
+                        .append(Objects.toString(item.get("specification"), ""))
+                        .append(" × ")
+                        .append(Objects.toString(item.get("quantity"), ""))
+                        .append(" @ ")
+                        .append(Objects.toString(item.get("estimated_price"), ""));
+            }
+            fields.add(Map.entry("明细", itemText.toString()));
+        }
+        byte[] bytes = SimpleWordExport.buildKeyValueDoc("设备采购计划表", fields);
+        String filename = "采购计划_" + Objects.toString(plan.get("plan_code"), id.toString()) + ".docx";
+        String encoded = URLEncoder.encode(filename, StandardCharsets.UTF_8).replace("+", "%20");
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename*=UTF-8''" + encoded)
+                .contentType(MediaType.parseMediaType(
+                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"))
+                .body(bytes);
     }
 
     @GetMapping("/next-code")

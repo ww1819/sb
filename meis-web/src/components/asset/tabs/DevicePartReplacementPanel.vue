@@ -24,6 +24,29 @@
         <el-table-column prop="unit_price" label="单价" width="90" />
         <el-table-column prop="total_price" label="金额" width="90" />
         <el-table-column prop="supplier_name" label="供应商" min-width="120" show-overflow-tooltip />
+        <el-table-column prop="part_channel" label="途径" width="100">
+          <template #default="{ row }">
+            {{
+              row.part_channel === 'repair'
+                ? '报修维修'
+                : row.part_channel === 'warranty'
+                  ? '维保'
+                  : row.part_channel || '—'
+            }}
+          </template>
+        </el-table-column>
+        <el-table-column prop="cost_bearer" label="费用承担" width="110">
+          <template #default="{ row }">
+            {{
+              row.cost_bearer === 'hospital_dept'
+                ? '医院科室'
+                : row.cost_bearer === 'vendor'
+                  ? '维保服务商'
+                  : row.cost_bearer || '—'
+            }}
+          </template>
+        </el-table-column>
+        <el-table-column prop="vendor_company_name" label="维保公司" min-width="120" show-overflow-tooltip />
         <el-table-column prop="confirm_status" label="确认状态" width="100">
           <template #default="{ row }">
             <StatusTag :value="row.confirm_status" dict-type="confirm_status" />
@@ -67,6 +90,21 @@
         <el-form-item label="供应商">
           <RefSelect v-model="form.supplier_id" link-table="supplier" placeholder="可选" />
         </el-form-item>
+        <el-form-item label="途径">
+          <el-select v-model="form.part_channel" clearable style="width: 100%">
+            <el-option label="报修维修" value="repair" />
+            <el-option label="维保" value="warranty" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="费用承担">
+          <el-select v-model="form.cost_bearer" clearable style="width: 100%">
+            <el-option label="医院科室" value="hospital_dept" />
+            <el-option label="维保服务商" value="vendor" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="维保公司">
+          <el-input v-model="form.vendor_company_name" placeholder="可选" />
+        </el-form-item>
         <el-form-item label="备注">
           <el-input v-model="form.remark" type="textarea" :rows="2" />
         </el-form-item>
@@ -105,6 +143,9 @@ const form = reactive<{
   quantity: number | undefined
   unit_price: number | undefined
   supplier_id: string
+  part_channel: string
+  cost_bearer: string
+  vendor_company_name: string
   remark: string
 }>({
   id: '',
@@ -113,6 +154,9 @@ const form = reactive<{
   quantity: 1,
   unit_price: undefined,
   supplier_id: '',
+  part_channel: '',
+  cost_bearer: '',
+  vendor_company_name: '',
   remark: ''
 })
 
@@ -136,6 +180,9 @@ function resetForm() {
   form.quantity = 1
   form.unit_price = undefined
   form.supplier_id = ''
+  form.part_channel = ''
+  form.cost_bearer = ''
+  form.vendor_company_name = ''
   form.remark = ''
 }
 
@@ -151,6 +198,9 @@ function openEdit(row: Record<string, unknown>) {
   form.quantity = row.quantity != null ? Number(row.quantity) : 1
   form.unit_price = row.unit_price != null ? Number(row.unit_price) : undefined
   form.supplier_id = row.supplier_id ? String(row.supplier_id) : ''
+  form.part_channel = String(row.part_channel ?? '')
+  form.cost_bearer = String(row.cost_bearer ?? '')
+  form.vendor_company_name = String(row.vendor_company_name ?? '')
   form.remark = String(row.remark ?? '')
   formVisible.value = true
 }
@@ -177,6 +227,9 @@ async function save() {
       quantity: form.quantity,
       unit_price: form.unit_price,
       supplier_id: form.supplier_id || null,
+      part_channel: form.part_channel || null,
+      cost_bearer: form.cost_bearer || null,
+      vendor_company_name: form.vendor_company_name || null,
       remark: form.remark
     }
     if (form.id) {

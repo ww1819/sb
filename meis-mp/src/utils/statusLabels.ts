@@ -156,6 +156,11 @@ const ZH: Record<string, Record<string, string>> = {
     correct: '纠错',
     import: '导入'
   },
+  device_person_role: {
+    clinical_owner: '临床责任人',
+    asset_manager: '资产管理员',
+    receiver: '领用人'
+  },
   service_expiry_basis: {
     enable: '启用日期+年限',
     production: '生产日期+年限',

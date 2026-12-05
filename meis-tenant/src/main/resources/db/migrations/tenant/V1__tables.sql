@@ -3032,6 +3032,53 @@ COMMENT ON COLUMN device_location_period.deleted_at IS '删除时间';
 COMMENT ON COLUMN device_location_period.deleted_by IS '删除人';
 COMMENT ON COLUMN device_location_period.deleted_by_name IS '删除人姓名快照';
 
+-- AST-PERSON-01：责任人/保管人/领用人区间
+CREATE TABLE device_person_period (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    device_id UUID NOT NULL REFERENCES medical_device(id),
+    device_code VARCHAR(50),
+    device_name VARCHAR(200),
+    person_role VARCHAR(40) NOT NULL,
+    user_id UUID,
+    user_name VARCHAR(100),
+    effective_from TIMESTAMPTZ NOT NULL,
+    effective_to TIMESTAMPTZ,
+    change_reason VARCHAR(40),
+    source_mode VARCHAR(40),
+    source_biz_type VARCHAR(40),
+    source_biz_id UUID,
+    source_biz_no VARCHAR(50),
+    confirm_status VARCHAR(20) NOT NULL DEFAULT 'confirmed',
+    confirmed_at TIMESTAMPTZ,
+    confirmed_by UUID,
+    confirmed_by_name VARCHAR(100),
+    remark TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_by UUID,
+    created_by_name VARCHAR(100),
+    updated_by_name VARCHAR(100),
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    deleted_by UUID,
+    deleted_by_name VARCHAR(100),
+    create_channel VARCHAR(20),
+    update_channel VARCHAR(20),
+    confirm_channel VARCHAR(20),
+    delete_channel VARCHAR(20)
+);
+CREATE INDEX IF NOT EXISTS idx_device_person_period_device ON device_person_period(device_id) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_device_person_period_role ON device_person_period(device_id, person_role) WHERE is_deleted = 0;
+COMMENT ON TABLE device_person_period IS '设备责任人/保管人/领用人区间（AST-PERSON-01）';
+COMMENT ON COLUMN device_person_period.person_role IS '角色 clinical_owner|asset_manager|receiver';
+COMMENT ON COLUMN device_person_period.user_id IS '人员用户';
+COMMENT ON COLUMN device_person_period.user_name IS '人员姓名快照';
+COMMENT ON COLUMN device_person_period.effective_from IS '生效起';
+COMMENT ON COLUMN device_person_period.effective_to IS '生效止（空=当前开放段）';
+COMMENT ON COLUMN device_person_period.confirm_status IS '确认状态 draft|confirmed';
+COMMENT ON COLUMN device_person_period.source_mode IS '生成方式';
+
 -- SHR-SHARED-HIST-01：公用设备标志区间
 CREATE TABLE device_shared_period (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),

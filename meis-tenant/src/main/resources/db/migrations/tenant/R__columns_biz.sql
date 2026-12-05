@@ -2165,3 +2165,225 @@ ALTER TABLE device_accessory ADD COLUMN IF NOT EXISTS updated_by_name VARCHAR(10
 COMMENT ON COLUMN device_accessory.status IS '附属品状态 in_use/missing/damaged/scrapped';
 COMMENT ON COLUMN device_accessory.specification IS '规格型号';
 COMMENT ON COLUMN device_accessory.serial_number IS '序列号';
+
+-- DEV-BATCH-01：通用业务附件 / 手工审核进程 / 高额维修申请 / 配件途径字段（2026-12-05）
+CREATE TABLE IF NOT EXISTS biz_doc_file (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    entity_type VARCHAR(64) NOT NULL,
+    entity_id UUID NOT NULL,
+    biz_no VARCHAR(50),
+    title VARCHAR(200),
+    file_url VARCHAR(500) NOT NULL,
+    file_name VARCHAR(200),
+    content_type VARCHAR(100),
+    file_size BIGINT,
+    rotate_angle INT NOT NULL DEFAULT 0,
+    sort_order INT DEFAULT 0,
+    remark TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_by UUID,
+    created_by_name VARCHAR(100),
+    updated_by_name VARCHAR(100),
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    deleted_by UUID,
+    deleted_by_name VARCHAR(100),
+    create_channel VARCHAR(20),
+    update_channel VARCHAR(20),
+    delete_channel VARCHAR(20)
+);
+CREATE INDEX IF NOT EXISTS idx_biz_doc_file_entity ON biz_doc_file(entity_type, entity_id) WHERE is_deleted = 0;
+COMMENT ON TABLE biz_doc_file IS '通用业务附件（DEV-BATCH-01 / PLT-APPLY）';
+COMMENT ON COLUMN biz_doc_file.entity_type IS '业务实体类型（如 purchase_plan / repair_high_apply）';
+COMMENT ON COLUMN biz_doc_file.entity_id IS '业务实体主键';
+COMMENT ON COLUMN biz_doc_file.biz_no IS '业务单号冗余';
+COMMENT ON COLUMN biz_doc_file.rotate_angle IS '预览旋转角 0/90/180/270';
+COMMENT ON COLUMN biz_doc_file.create_channel IS '制单途径 web/app/mp';
+COMMENT ON COLUMN biz_doc_file.update_channel IS '修改途径 web/app/mp';
+COMMENT ON COLUMN biz_doc_file.delete_channel IS '删除途径 web/app/mp';
+
+CREATE TABLE IF NOT EXISTS biz_manual_audit_process (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    entity_type VARCHAR(64) NOT NULL,
+    entity_id UUID NOT NULL,
+    biz_no VARCHAR(50),
+    audit_level VARCHAR(100),
+    auditor_name VARCHAR(100),
+    signed_at TIMESTAMPTZ,
+    opinion TEXT,
+    signature_file_url VARCHAR(500),
+    confirm_status VARCHAR(20) NOT NULL DEFAULT 'draft',
+    confirmed_at TIMESTAMPTZ,
+    confirmed_by UUID,
+    confirmed_by_name VARCHAR(100),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_by UUID,
+    created_by_name VARCHAR(100),
+    updated_by_name VARCHAR(100),
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    deleted_by UUID,
+    deleted_by_name VARCHAR(100)
+);
+CREATE INDEX IF NOT EXISTS idx_biz_manual_audit_entity ON biz_manual_audit_process(entity_type, entity_id) WHERE is_deleted = 0;
+COMMENT ON TABLE biz_manual_audit_process IS '申请单手工审核进程（PLT-APPLY-01/02）';
+COMMENT ON COLUMN biz_manual_audit_process.audit_level IS '审批级别';
+COMMENT ON COLUMN biz_manual_audit_process.auditor_name IS '审核人姓名';
+COMMENT ON COLUMN biz_manual_audit_process.signed_at IS '签字时间';
+COMMENT ON COLUMN biz_manual_audit_process.confirm_status IS '确认状态 draft|confirmed';
+COMMENT ON COLUMN biz_manual_audit_process.signature_file_url IS '签字件附件地址';
+
+CREATE TABLE IF NOT EXISTS repair_high_apply (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    apply_no VARCHAR(30) NOT NULL,
+    device_id UUID,
+    device_code VARCHAR(50),
+    device_name VARCHAR(200),
+    workorder_id UUID,
+    wo_no VARCHAR(40),
+    estimated_amount DECIMAL(15,2),
+    fault_scope TEXT,
+    repair_goal TEXT,
+    economy_assess VARCHAR(40),
+    purchase_method VARCHAR(40),
+    sole_source_reason TEXT,
+    status VARCHAR(20) NOT NULL DEFAULT 'draft',
+    confirmed_at TIMESTAMPTZ,
+    confirmed_by UUID,
+    confirmed_by_name VARCHAR(100),
+    remark TEXT,
+    campus_id UUID,
+    dept_id UUID,
+    dept_name VARCHAR(100),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_by UUID,
+    created_by_name VARCHAR(100),
+    updated_by_name VARCHAR(100),
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    deleted_by UUID,
+    deleted_by_name VARCHAR(100),
+    create_channel VARCHAR(20),
+    update_channel VARCHAR(20),
+    delete_channel VARCHAR(20),
+    confirm_channel VARCHAR(20)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_repair_high_apply_no ON repair_high_apply(apply_no) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_repair_high_apply_device ON repair_high_apply(device_id) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_repair_high_apply_wo ON repair_high_apply(workorder_id) WHERE is_deleted = 0;
+COMMENT ON TABLE repair_high_apply IS '高额维修申请（REP-HIGH-01）';
+COMMENT ON COLUMN repair_high_apply.apply_no IS '申请单号';
+COMMENT ON COLUMN repair_high_apply.economy_assess IS '经济性评估结论 repair|replace|other';
+COMMENT ON COLUMN repair_high_apply.purchase_method IS '拟采购方式';
+COMMENT ON COLUMN repair_high_apply.sole_source_reason IS '单一来源说明';
+COMMENT ON COLUMN repair_high_apply.status IS '状态 draft|confirmed|cancelled';
+COMMENT ON COLUMN repair_high_apply.create_channel IS '制单途径 web/app/mp';
+COMMENT ON COLUMN repair_high_apply.update_channel IS '修改途径 web/app/mp';
+COMMENT ON COLUMN repair_high_apply.delete_channel IS '删除途径 web/app/mp';
+COMMENT ON COLUMN repair_high_apply.confirm_channel IS '确认途径 web/app/mp';
+
+ALTER TABLE device_part_replacement ADD COLUMN IF NOT EXISTS part_channel VARCHAR(40);
+ALTER TABLE device_part_replacement ADD COLUMN IF NOT EXISTS cost_bearer VARCHAR(40);
+ALTER TABLE device_part_replacement ADD COLUMN IF NOT EXISTS vendor_company_name VARCHAR(200);
+COMMENT ON COLUMN device_part_replacement.part_channel IS '配件更换途径 repair|warranty|manual|other';
+COMMENT ON COLUMN device_part_replacement.cost_bearer IS '费用承担方 hospital|dept|vendor|warranty|other';
+COMMENT ON COLUMN device_part_replacement.vendor_company_name IS '维保/服务公司名称';
+
+-- AST-SNJ-FIELD-01 / AST-PERSON-01：神农架对照台账字段 + 责任人区间
+ALTER TABLE medical_device ADD COLUMN IF NOT EXISTS common_name VARCHAR(200);
+ALTER TABLE medical_device ADD COLUMN IF NOT EXISTS device_alt_code VARCHAR(50);
+ALTER TABLE medical_device ADD COLUMN IF NOT EXISTS device_alt_code2 VARCHAR(50);
+ALTER TABLE medical_device ADD COLUMN IF NOT EXISTS rfid_epc VARCHAR(100);
+ALTER TABLE medical_device ADD COLUMN IF NOT EXISTS registration_cert_name VARCHAR(200);
+ALTER TABLE medical_device ADD COLUMN IF NOT EXISTS registration_expiry DATE;
+ALTER TABLE medical_device ADD COLUMN IF NOT EXISTS manufacturer_contact VARCHAR(100);
+ALTER TABLE medical_device ADD COLUMN IF NOT EXISTS manufacturer_phone VARCHAR(50);
+ALTER TABLE medical_device ADD COLUMN IF NOT EXISTS expected_scrap_date DATE;
+ALTER TABLE medical_device ADD COLUMN IF NOT EXISTS planned_boot_hours DECIMAL(12,2);
+ALTER TABLE medical_device ADD COLUMN IF NOT EXISTS planned_use_hours DECIMAL(12,2);
+ALTER TABLE medical_device ADD COLUMN IF NOT EXISTS is_special_equipment BOOLEAN DEFAULT FALSE;
+ALTER TABLE medical_device ADD COLUMN IF NOT EXISTS is_radiation_device BOOLEAN DEFAULT FALSE;
+ALTER TABLE medical_device ADD COLUMN IF NOT EXISTS is_sterilization_device BOOLEAN DEFAULT FALSE;
+ALTER TABLE medical_device ADD COLUMN IF NOT EXISTS is_research_device BOOLEAN DEFAULT FALSE;
+ALTER TABLE medical_device ADD COLUMN IF NOT EXISTS receiver_user_id UUID;
+ALTER TABLE medical_device ADD COLUMN IF NOT EXISTS receiver_name VARCHAR(100);
+ALTER TABLE medical_device ADD COLUMN IF NOT EXISTS ris_id VARCHAR(50);
+ALTER TABLE medical_device ADD COLUMN IF NOT EXISTS lis_id VARCHAR(50);
+ALTER TABLE medical_device ADD COLUMN IF NOT EXISTS voucher_no VARCHAR(50);
+COMMENT ON COLUMN medical_device.common_name IS '常用名（AST-SNJ-FIELD-01 / CYM）';
+COMMENT ON COLUMN medical_device.device_alt_code IS '设备代号1（SBDH）';
+COMMENT ON COLUMN medical_device.device_alt_code2 IS '设备代号2（SBDH2）';
+COMMENT ON COLUMN medical_device.rfid_epc IS 'RFID EPC（区别于电子标签条码）';
+COMMENT ON COLUMN medical_device.registration_cert_name IS '医疗器械注册证名称';
+COMMENT ON COLUMN medical_device.registration_expiry IS '注册证有效期';
+COMMENT ON COLUMN medical_device.manufacturer_contact IS '生产厂家联系人';
+COMMENT ON COLUMN medical_device.manufacturer_phone IS '生产厂家电话';
+COMMENT ON COLUMN medical_device.expected_scrap_date IS '预计报废日期';
+COMMENT ON COLUMN medical_device.planned_boot_hours IS '计划开机时长(小时)';
+COMMENT ON COLUMN medical_device.planned_use_hours IS '计划使用时长(小时)';
+COMMENT ON COLUMN medical_device.is_special_equipment IS '特种设备标志';
+COMMENT ON COLUMN medical_device.is_radiation_device IS '放射设备标志';
+COMMENT ON COLUMN medical_device.is_sterilization_device IS '灭菌设备标志';
+COMMENT ON COLUMN medical_device.is_research_device IS '科研设备标志';
+COMMENT ON COLUMN medical_device.receiver_user_id IS '领用人';
+COMMENT ON COLUMN medical_device.receiver_name IS '领用人姓名快照';
+COMMENT ON COLUMN medical_device.ris_id IS 'RIS对照号';
+COMMENT ON COLUMN medical_device.lis_id IS 'LIS对照号';
+COMMENT ON COLUMN medical_device.voucher_no IS '凭证号';
+
+CREATE TABLE IF NOT EXISTS device_person_period (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    device_id UUID NOT NULL REFERENCES medical_device(id),
+    device_code VARCHAR(50),
+    device_name VARCHAR(200),
+    person_role VARCHAR(40) NOT NULL,
+    user_id UUID,
+    user_name VARCHAR(100),
+    effective_from TIMESTAMPTZ NOT NULL,
+    effective_to TIMESTAMPTZ,
+    change_reason VARCHAR(40),
+    source_mode VARCHAR(40),
+    source_biz_type VARCHAR(40),
+    source_biz_id UUID,
+    source_biz_no VARCHAR(50),
+    confirm_status VARCHAR(20) NOT NULL DEFAULT 'confirmed',
+    confirmed_at TIMESTAMPTZ,
+    confirmed_by UUID,
+    confirmed_by_name VARCHAR(100),
+    remark TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_by UUID,
+    created_by_name VARCHAR(100),
+    updated_by_name VARCHAR(100),
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    deleted_by UUID,
+    deleted_by_name VARCHAR(100),
+    create_channel VARCHAR(20),
+    update_channel VARCHAR(20),
+    confirm_channel VARCHAR(20),
+    delete_channel VARCHAR(20)
+);
+CREATE INDEX IF NOT EXISTS idx_device_person_period_device ON device_person_period(device_id) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_device_person_period_role ON device_person_period(device_id, person_role) WHERE is_deleted = 0;
+COMMENT ON TABLE device_person_period IS '设备责任人/保管人/领用人区间（AST-PERSON-01）';
+COMMENT ON COLUMN device_person_period.person_role IS '角色 clinical_owner|asset_manager|receiver';
+COMMENT ON COLUMN device_person_period.user_id IS '人员用户';
+COMMENT ON COLUMN device_person_period.user_name IS '人员姓名快照';
+COMMENT ON COLUMN device_person_period.effective_from IS '生效起';
+COMMENT ON COLUMN device_person_period.effective_to IS '生效止（空=当前开放段）';
+COMMENT ON COLUMN device_person_period.confirm_status IS '确认状态 draft|confirmed';
+COMMENT ON COLUMN device_person_period.source_mode IS '生成方式';
+COMMENT ON COLUMN device_person_period.create_channel IS '制单途径 web/app/mp';
+COMMENT ON COLUMN device_person_period.update_channel IS '修改途径 web/app/mp';
+COMMENT ON COLUMN device_person_period.confirm_channel IS '确认途径 web/app/mp';
+COMMENT ON COLUMN device_person_period.delete_channel IS '删除途径 web/app/mp';
+

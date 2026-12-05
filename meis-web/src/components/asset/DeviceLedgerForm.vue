@@ -11,6 +11,9 @@
         <div v-if="!isCreate && !isView" class="device-ledger-form__own-actions">
           <el-button type="primary" plain @click="openChangeDept">变更所属科室</el-button>
           <el-button type="primary" plain @click="openChangeLocation">变更安装/存放位置</el-button>
+          <el-button type="primary" plain @click="openChangePerson('clinical_owner')">变更临床责任人</el-button>
+          <el-button type="primary" plain @click="openChangePerson('asset_manager')">变更资产管理员</el-button>
+          <el-button type="primary" plain @click="openChangePerson('receiver')">变更领用人</el-button>
           <el-button
             v-if="!model.is_shared_device"
             type="primary"
@@ -23,17 +26,17 @@
             plain
             @click="cancelShared"
           >取消公用设备</el-button>
-          <span class="device-ledger-form__own-hint">科室、位置与公用标志请用按钮变更；勿在表单中静默修改。</span>
+          <p class="device-ledger-form__own-hint">科室、位置、责任人与公用标志请用上方按钮变更；勿在表单中静默修改。</p>
         </div>
         <GroupedFormFields
           table="medical_device"
           :model="model"
           :fields="basicFields"
-          :group-columns="{ basic: 5, finance: 5, location: 5, vendor: 5, time: 5, accounting: 5, status: 5, compliance: 5, other: 5 }"
-          :group-rows="{ basic: basicFormRows, vendor: vendorFormRows, accounting: accountingFormRows, location: locationFormRows }"
+          :group-columns="{ basic: 4, finance: 4, location: 4, vendor: 4, time: 4, accounting: 4, status: 4, compliance: 4, other: 4 }"
+          :group-rows="{ basic: basicFormRows, vendor: vendorFormRows, accounting: accountingFormRows, location: locationFormRows, compliance: complianceFormRows }"
           :group-panels="{ basic: basicFormPanel, status: statusFormPanel }"
           :highlight-labels="highlightLabels"
-          :group-titles="{ finance: '折旧信息', time: '合同信息', accounting: '财务信息', status: '设备属性', compliance: '动态监测' }"
+          :group-titles="{ finance: '折旧信息', time: '合同信息', accounting: '财务信息', status: '设备属性', compliance: '标识与监测' }"
         />
       </div>
 
@@ -65,6 +68,10 @@
       />
       <DeviceLocationBackfillPanel
         v-show="activeTab === 'location_backfill'"
+        :device-id="deviceId"
+      />
+      <DevicePersonBackfillPanel
+        v-show="activeTab === 'person_backfill'"
         :device-id="deviceId"
       />
       <DevicePartReplacementPanel
@@ -252,6 +259,15 @@
         :extra-params="{ include_draft: false }"
       />
       <DeviceRecordTablePanel
+        v-show="activeTab === 'person_hist'"
+        :columns="personHistColumns"
+        empty-text="暂无责任人历史"
+        filter-placeholder="姓名 / 角色"
+        load-url="/asset/person-period/by-device/{deviceId}"
+        :device-id="deviceId"
+        :extra-params="{ include_draft: false }"
+      />
+      <DeviceRecordTablePanel
         v-show="activeTab === 'disposition'"
         :columns="dispositionColumns"
         empty-text="暂无处置记录"
@@ -316,6 +332,18 @@
       </template>
     </AppModal>
 
+    <AppModal v-model="personDialogVisible" :title="personDialogTitle" size="sm">
+      <el-form label-width="96px">
+        <el-form-item label="人员">
+          <RefSelect v-model="personForm.user_id" link-table="sys_user" placeholder="选择人员（可清空）" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="personDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="ownSaving" @click="submitChangePerson">确定</el-button>
+      </template>
+    </AppModal>
+
     <AppModal v-model="sharedDialogVisible" title="设为公用设备" size="sm">
       <el-form label-width="96px">
         <el-form-item label="计费方式" required>
@@ -359,6 +387,7 @@ import DeviceWarrantyPanel from '@/components/asset/tabs/DeviceWarrantyPanel.vue
 import DeviceOwnershipBackfillPanel from '@/components/asset/tabs/DeviceOwnershipBackfillPanel.vue'
 import DeviceLifecyclePanel from '@/components/asset/tabs/DeviceLifecyclePanel.vue'
 import DeviceLocationBackfillPanel from '@/components/asset/tabs/DeviceLocationBackfillPanel.vue'
+import DevicePersonBackfillPanel from '@/components/asset/tabs/DevicePersonBackfillPanel.vue'
 import DeviceLicensePanel from '@/components/asset/tabs/DeviceLicensePanel.vue'
 import DeviceAccessoryPanel from '@/components/asset/tabs/DeviceAccessoryPanel.vue'
 import DeviceTrainingAuthPanel from '@/components/asset/tabs/DeviceTrainingAuthPanel.vue'
@@ -406,6 +435,7 @@ const editTabs = [
   { key: 'training_auth', label: '培训授权' },
   { key: 'ownership_backfill', label: '补录归属历史' },
   { key: 'location_backfill', label: '补录位置历史' },
+  { key: 'person_backfill', label: '补录责任人历史' },
   { key: 'part_replace_edit', label: '非维修配件更换' }
 ]
 
@@ -434,6 +464,7 @@ const viewTabs = [
   { key: 'inventory', label: '盘点记录' },
   { key: 'ownership', label: '归属历史' },
   { key: 'location_hist', label: '位置历史' },
+  { key: 'person_hist', label: '责任人历史' },
   { key: 'disposition', label: '处置记录' },
   { key: 'lifecycle', label: '生命周期' },
   { key: 'shared_hist', label: '公用标志历史' },
@@ -457,13 +488,22 @@ watch(
 const basicGroupKeys = new Set(['basic', 'finance', 'location', 'vendor', 'time', 'accounting', 'status', 'compliance', 'other', 'attachment'])
 
 const basicFormRows = [
-  ['device_code', 'card_code', 'device_name', 'pinyin_code', 'brand'],
-  ['specification', 'model', 'serial_number', 'unit_id', 'category_id'],
-  ['asset_category_id', 'finance_category_id', 'eq_class', 'criticality', 'acquisition_mode'],
-  ['standby_current_max_ma', 'standby_current_min_ma', 'country_of_origin'],
-  ['clinical_owner_user_id', 'use_dept_head', 'dept_id', 'asset_manager_user_id', 'manage_dept_head'],
-  ['manage_dept_id', 'registration_no', 'udi_di', 'udi_pi', 'production_date'],
-  ['gs1_gtin', 'lot_no']
+  ['device_code', 'card_code', 'device_name', 'common_name'],
+  ['pinyin_code', 'brand', 'specification', 'model'],
+  ['serial_number', 'device_alt_code', 'device_alt_code2', 'unit_id'],
+  ['category_id', 'asset_category_id', 'finance_category_id', 'eq_class'],
+  ['criticality', 'acquisition_mode', 'country_of_origin', 'production_date'],
+  ['expected_scrap_date', 'clinical_owner_user_id', 'asset_manager_user_id', 'receiver_user_id'],
+  ['use_dept_head', 'dept_id', 'manage_dept_head', 'manage_dept_id'],
+  ['registration_no', 'registration_cert_name', 'registration_expiry', 'voucher_no'],
+  ['udi_di', 'udi_pi', 'gs1_gtin', 'lot_no'],
+  ['planned_boot_hours', 'planned_use_hours', 'ris_id', 'lis_id']
+]
+
+const complianceFormRows = [
+  ['metrology_type_code', 'electronic_tag_barcode', 'rfid_epc'],
+  ['boot_current_min_ma', 'boot_current_max_ma', 'standby_current_min_ma', 'standby_current_max_ma'],
+  ['shared_fee_mode', 'shared_fee_time_unit', 'shared_fee_unit_price']
 ]
 
 const basicFormPanel = {
@@ -475,7 +515,7 @@ const highlightLabels = ['device_code', 'device_name', 'unit_id', 'dept_id']
 const vendorFormRows = [
   ['supplier_uscc', 'supplier_id', 'supplier_contact', 'supplier_phone'],
   ['maintenance_uscc', 'maintenance_company', 'maintenance_engineer', 'maintenance_phone'],
-  ['manufacturer_uscc', 'manufacturer_id']
+  ['manufacturer_uscc', 'manufacturer_id', 'manufacturer_contact', 'manufacturer_phone']
 ]
 
 const accountingFormRows = [
@@ -498,7 +538,11 @@ const statusFormPanel = {
     'is_shared_device',
     'is_maintain_device',
     'is_inspection_device',
-    'is_pm_device'
+    'is_pm_device',
+    'is_special_equipment',
+    'is_radiation_device',
+    'is_sterilization_device',
+    'is_research_device'
   ]
 }
 
@@ -610,7 +654,15 @@ if (crudBeforeSave) {
 
 defineExpose({ prepareBeforeSave })
 
-const ownershipLockedProps = new Set(['dept_id', 'location_floor', 'room_number', 'location_detail'])
+const ownershipLockedProps = new Set([
+  'dept_id',
+  'location_floor',
+  'room_number',
+  'location_detail',
+  'clinical_owner_user_id',
+  'asset_manager_user_id',
+  'receiver_user_id'
+])
 
 const basicFields = computed(() => {
   const source = props.fields?.length ? props.fields : getSchema('medical_device')
@@ -835,6 +887,16 @@ const locationHistColumns: RecordColumn[] = [
   { prop: 'source_mode', label: '生成方式', minWidth: 110, dictType: 'source_mode' }
 ]
 
+const personHistColumns: RecordColumn[] = [
+  { prop: 'person_role', label: '角色', minWidth: 120, dictType: 'device_person_role' },
+  { prop: 'user_name', label: '人员', minWidth: 120 },
+  { prop: 'effective_from', label: '开始', minWidth: 160 },
+  { prop: 'effective_to', label: '结束', minWidth: 160 },
+  { prop: 'change_reason', label: '原因', minWidth: 110, dictType: 'ownership_change_reason' },
+  { prop: 'confirm_status', label: '确认状态', minWidth: 100, dictType: 'confirm_status' },
+  { prop: 'source_mode', label: '生成方式', minWidth: 110, dictType: 'source_mode' }
+]
+
 const dispositionColumns: RecordColumn[] = [
   { prop: 'occurred_at', label: '发生时间', minWidth: 160 },
   { prop: 'disposition_type_label', label: '类型', minWidth: 100 },
@@ -873,14 +935,22 @@ const currentBindColumns: RecordColumn[] = [
 
 const deptDialogVisible = ref(false)
 const locDialogVisible = ref(false)
+const personDialogVisible = ref(false)
 const sharedDialogVisible = ref(false)
 const ownSaving = ref(false)
 const deptForm = reactive({ dept_id: '' })
 const locForm = reactive({ location_floor: '', room_number: '', location_detail: '' })
+const personForm = reactive({ person_role: 'clinical_owner', user_id: '' as string | null })
 const sharedForm = reactive({
   shared_fee_mode: 'time',
   shared_fee_time_unit: 'day',
   shared_fee_unit_price: 0 as number
+})
+
+const personDialogTitle = computed(() => {
+  if (personForm.person_role === 'asset_manager') return '变更资产管理员'
+  if (personForm.person_role === 'receiver') return '变更领用人'
+  return '变更临床责任人'
 })
 
 function openChangeDept() {
@@ -893,6 +963,18 @@ function openChangeLocation() {
   locForm.room_number = String(props.model.room_number ?? '')
   locForm.location_detail = String(props.model.location_detail ?? '')
   locDialogVisible.value = true
+}
+
+function openChangePerson(role: 'clinical_owner' | 'asset_manager' | 'receiver') {
+  personForm.person_role = role
+  const key =
+    role === 'clinical_owner'
+      ? 'clinical_owner_user_id'
+      : role === 'asset_manager'
+        ? 'asset_manager_user_id'
+        : 'receiver_user_id'
+  personForm.user_id = props.model[key] ? String(props.model[key]) : ''
+  personDialogVisible.value = true
 }
 
 async function pickChangeMode(): Promise<'transfer' | 'correct' | null> {
@@ -953,6 +1035,39 @@ async function submitChangeLocation() {
     props.model.location_detail = locForm.location_detail
     ElMessage.success(mode === 'transfer' ? '已真变更位置' : '已纠错位置')
     locDialogVisible.value = false
+  } finally {
+    ownSaving.value = false
+  }
+}
+
+async function submitChangePerson() {
+  if (!deviceId.value) return
+  const mode = await pickChangeMode()
+  if (!mode) return
+  ownSaving.value = true
+  try {
+    await http.post(`/asset/person-period/device/${deviceId.value}/change`, {
+      person_role: personForm.person_role,
+      user_id: personForm.user_id || null,
+      mode
+    })
+    const role = personForm.person_role
+    const idKey =
+      role === 'clinical_owner'
+        ? 'clinical_owner_user_id'
+        : role === 'asset_manager'
+          ? 'asset_manager_user_id'
+          : 'receiver_user_id'
+    const nameKey =
+      role === 'clinical_owner'
+        ? 'clinical_owner_name'
+        : role === 'asset_manager'
+          ? 'asset_manager_name'
+          : 'receiver_name'
+    props.model[idKey] = personForm.user_id || null
+    if (!personForm.user_id) props.model[nameKey] = null
+    ElMessage.success(mode === 'transfer' ? '已真变更责任人' : '已纠错责任人')
+    personDialogVisible.value = false
   } finally {
     ownSaving.value = false
   }
@@ -1055,12 +1170,15 @@ async function cancelShared() {
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
-  margin-bottom: 12px;
+  margin-bottom: 4px;
 }
 
 .device-ledger-form__own-hint {
+  flex: 0 0 100%;
+  margin: 0 0 12px;
   color: var(--el-text-color-secondary);
   font-size: 12px;
+  line-height: 1.5;
 }
 
 .device-ledger-form--view :deep(.el-input__wrapper),

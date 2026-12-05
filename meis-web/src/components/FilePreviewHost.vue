@@ -19,6 +19,7 @@
           :src="state.objectUrl"
           class="file-preview-dialog__img"
           alt="附件预览"
+          :style="{ transform: `rotate(${state.rotateAngle}deg)` }"
         />
         <iframe
           v-else-if="state.kind === 'pdf'"
@@ -32,6 +33,18 @@
       </template>
     </div>
     <template #footer>
+      <template v-if="state.allowRotate && state.kind === 'image' && !state.error">
+        <el-button @click="bumpPreviewRotate(270)">↺ 左转</el-button>
+        <el-button @click="bumpPreviewRotate(90)">↻ 右转</el-button>
+        <el-button
+          v-if="state.persistRotate"
+          type="success"
+          :loading="state.savingRotate"
+          @click="onSaveRotate"
+        >
+          保存旋转角
+        </el-button>
+      </template>
       <el-button
         type="primary"
         :disabled="!state.sourceUrl || state.loading"
@@ -48,7 +61,12 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { closeFilePreview, useFilePreviewState } from '@/composables/useFilePreview'
+import {
+  bumpPreviewRotate,
+  closeFilePreview,
+  savePreviewRotate,
+  useFilePreviewState
+} from '@/composables/useFilePreview'
 import { downloadApiFile } from '@/utils/fileDownload'
 
 const state = useFilePreviewState()
@@ -56,6 +74,15 @@ const downloading = ref(false)
 
 function onVisible(v: boolean) {
   if (!v) closeFilePreview()
+}
+
+async function onSaveRotate() {
+  try {
+    await savePreviewRotate()
+    ElMessage.success('旋转角已保存')
+  } catch (e: unknown) {
+    ElMessage.error(e instanceof Error ? e.message : '保存失败')
+  }
 }
 
 async function onDownload() {
@@ -85,6 +112,7 @@ async function onDownload() {
   display: flex;
   align-items: center;
   justify-content: center;
+  overflow: auto;
 }
 .file-preview-dialog__img {
   max-width: 100%;
@@ -92,6 +120,7 @@ async function onDownload() {
   object-fit: contain;
   display: block;
   margin: 0 auto;
+  transition: transform 0.15s ease;
 }
 .file-preview-dialog__frame {
   width: 100%;
