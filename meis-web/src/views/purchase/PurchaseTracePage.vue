@@ -5,6 +5,9 @@
         <el-form-item label="追溯关键词">
           <el-input v-model="keyword" placeholder="计划/合同/业务链编号" clearable style="width:280px" />
         </el-form-item>
+        <el-form-item label="中断">
+          <el-checkbox v-model="interruptOnly">仅含中断（流标/未通过/取消/重组）</el-checkbox>
+        </el-form-item>
         <el-form-item>
           <el-button type="primary" @click="search">查询全链路</el-button>
         </el-form-item>
@@ -16,6 +19,7 @@
     <el-card v-if="dagChains.length" shadow="never" class="dag-card">
       <template #header>
         <span>采购链 DAG（Attempt / 重新组包）</span>
+        <el-tag v-if="interruptOnly" size="small" type="danger" style="margin-left: 8px">仅中断</el-tag>
       </template>
       <el-tabs v-model="activeDagId">
         <el-tab-pane
@@ -97,7 +101,9 @@
         <h4 class="section-title">合同付款</h4>
         <el-table :data="chain.payments || []" size="small" stripe>
           <el-table-column prop="payment_no" label="付款单号" />
-          <el-table-column prop="payment_stage" label="阶段" width="90" />
+          <el-table-column label="阶段" width="90">
+            <template #default="{ row }">{{ label('payment_stage', row.payment_stage) }}</template>
+          </el-table-column>
           <el-table-column prop="payment_amount" label="金额" width="100" />
           <el-table-column label="状态" width="90">
             <template #default="{ row }">{{ label('payment_status', row.status) }}</template>
@@ -136,28 +142,44 @@ interface PurchaseChain {
 }
 
 const keyword = ref('')
+const interruptOnly = ref(false)
 const chains = ref<PurchaseChain[]>([])
 const dagChains = ref<Record<string, unknown>[]>([])
 const activeDagId = ref('')
 const searched = ref(false)
 
+function chainPageParams(kw: string) {
+  const params: Record<string, unknown> = { page: 1, size: 20, keyword: kw || undefined }
+  if (interruptOnly.value) params.interrupt_only = '1'
+  return params
+}
+
 async function search() {
-  if (!keyword.value.trim()) return
+  if (!keyword.value.trim() && !interruptOnly.value) return
   searched.value = true
   const kw = keyword.value.trim()
-  const [traceRes, chainRes] = await Promise.all([
-    http.get('/purchase/trace', { params: { keyword: kw } }),
-    http.get('/purchase/biz-chain/page', { params: { page: 1, size: 20, keyword: kw } })
-  ])
-  chains.value = traceRes.data.code === 0 ? (traceRes.data.data?.chains ?? []) : []
-  dagChains.value = chainRes.data.data?.records ?? []
+  const tasks: Promise<{ data: { code?: number; data?: { chains?: PurchaseChain[]; records?: Record<string, unknown>[] } } }>[] = [
+    http.get('/purchase/biz-chain/page', { params: chainPageParams(kw) })
+  ]
+  if (kw) {
+    tasks.unshift(http.get('/purchase/trace', { params: { keyword: kw } }))
+  }
+  const results = await Promise.all(tasks)
+  if (kw) {
+    const traceRes = results[0]
+    const chainRes = results[1]
+    chains.value = traceRes.data.code === 0 ? (traceRes.data.data?.chains ?? []) : []
+    dagChains.value = chainRes.data.data?.records ?? []
+  } else {
+    chains.value = []
+    dagChains.value = results[0].data.data?.records ?? []
+  }
   activeDagId.value = dagChains.value[0] ? String(dagChains.value[0].id) : ''
 }
 
 async function reloadDagList() {
-  if (!keyword.value.trim()) return
   const { data } = await http.get('/purchase/biz-chain/page', {
-    params: { page: 1, size: 20, keyword: keyword.value.trim() }
+    params: chainPageParams(keyword.value.trim())
   })
   dagChains.value = data.data?.records ?? []
 }

@@ -2508,3 +2508,401 @@ COMMENT ON COLUMN purchase_doc_item_device.doc_entity_type IS '单据表名，�
 COMMENT ON COLUMN purchase_doc_item_device.doc_id IS '单据头ID';
 COMMENT ON COLUMN purchase_doc_item_device.device_id IS '台账设备ID';
 
+-- ---------- PUR-DOC-GAP-01 D1：申请/明细补字段 ----------
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS expected_arrival_date DATE;
+COMMENT ON COLUMN purchase_plan.expected_arrival_date IS '期望到货日期';
+ALTER TABLE purchase_plan_item ADD COLUMN IF NOT EXISTS expected_arrival_date DATE;
+ALTER TABLE purchase_plan_item ADD COLUMN IF NOT EXISTS config_license_no VARCHAR(64);
+ALTER TABLE purchase_plan_item ADD COLUMN IF NOT EXISTS is_centralized BOOLEAN DEFAULT false;
+ALTER TABLE purchase_plan_item ADD COLUMN IF NOT EXISTS dept_argument_conclusion VARCHAR(30);
+COMMENT ON COLUMN purchase_plan_item.expected_arrival_date IS '期望到货日期';
+COMMENT ON COLUMN purchase_plan_item.config_license_no IS '配置许可证号（大型设备必填）';
+COMMENT ON COLUMN purchase_plan_item.is_centralized IS '是否集采目录内';
+COMMENT ON COLUMN purchase_plan_item.dept_argument_conclusion IS '科内论证结论 done/pending/na';
+
+-- ---------- PUR-DOC-GAP-01 D3/D4：工程师审核清单 + 论证 TCO ----------
+ALTER TABLE purchase_front_stage ADD COLUMN IF NOT EXISTS chk_param_ok SMALLINT;
+ALTER TABLE purchase_front_stage ADD COLUMN IF NOT EXISTS chk_site_ok SMALLINT;
+ALTER TABLE purchase_front_stage ADD COLUMN IF NOT EXISTS chk_qualification_ok SMALLINT;
+ALTER TABLE purchase_front_stage ADD COLUMN IF NOT EXISTS utilization_check_note TEXT;
+ALTER TABLE purchase_front_stage ADD COLUMN IF NOT EXISTS tco_precheck_note TEXT;
+ALTER TABLE purchase_front_stage ADD COLUMN IF NOT EXISTS demo_level VARCHAR(20);
+ALTER TABLE purchase_front_stage ADD COLUMN IF NOT EXISTS expected_annual_volume INTEGER;
+ALTER TABLE purchase_front_stage ADD COLUMN IF NOT EXISTS equip_original_value DECIMAL(15,2);
+ALTER TABLE purchase_front_stage ADD COLUMN IF NOT EXISTS annual_maint_cost DECIMAL(15,2);
+ALTER TABLE purchase_front_stage ADD COLUMN IF NOT EXISTS annual_consumable_cost DECIMAL(15,2);
+ALTER TABLE purchase_front_stage ADD COLUMN IF NOT EXISTS annual_energy_cost DECIMAL(15,2);
+ALTER TABLE purchase_front_stage ADD COLUMN IF NOT EXISTS annual_labor_cost DECIMAL(15,2);
+ALTER TABLE purchase_front_stage ADD COLUMN IF NOT EXISTS annual_operating_cost DECIMAL(15,2);
+ALTER TABLE purchase_front_stage ADD COLUMN IF NOT EXISTS unit_service_cost DECIMAL(15,4);
+ALTER TABLE purchase_front_stage ADD COLUMN IF NOT EXISTS payback_years DECIMAL(8,2);
+ALTER TABLE purchase_front_stage ADD COLUMN IF NOT EXISTS complementarity_note TEXT;
+ALTER TABLE purchase_front_stage ADD COLUMN IF NOT EXISTS procurement_suggestion VARCHAR(100);
+COMMENT ON COLUMN purchase_front_stage.chk_param_ok IS '工程师审核：参数符合 1/0/空';
+COMMENT ON COLUMN purchase_front_stage.chk_site_ok IS '工程师审核：场地符合 1/0/空';
+COMMENT ON COLUMN purchase_front_stage.chk_qualification_ok IS '工程师审核：资质符合 1/0/空';
+COMMENT ON COLUMN purchase_front_stage.utilization_check_note IS '利用率初审说明';
+COMMENT ON COLUMN purchase_front_stage.tco_precheck_note IS 'TCO 初审说明';
+COMMENT ON COLUMN purchase_front_stage.demo_level IS '论证等级 routine/class_b/class_a';
+COMMENT ON COLUMN purchase_front_stage.expected_annual_volume IS '预计年服务量';
+COMMENT ON COLUMN purchase_front_stage.equip_original_value IS '设备原值（论证）';
+COMMENT ON COLUMN purchase_front_stage.annual_maint_cost IS '年维保成本';
+COMMENT ON COLUMN purchase_front_stage.annual_consumable_cost IS '年耗材成本';
+COMMENT ON COLUMN purchase_front_stage.annual_energy_cost IS '年能耗成本';
+COMMENT ON COLUMN purchase_front_stage.annual_labor_cost IS '年人工成本';
+COMMENT ON COLUMN purchase_front_stage.annual_operating_cost IS '年运行成本（四项之和）';
+COMMENT ON COLUMN purchase_front_stage.unit_service_cost IS '单位服务成本';
+COMMENT ON COLUMN purchase_front_stage.payback_years IS '回收周期（年）';
+COMMENT ON COLUMN purchase_front_stage.complementarity_note IS '与现有设备互补性说明';
+COMMENT ON COLUMN purchase_front_stage.procurement_suggestion IS '采购方式建议';
+
+-- ---------- PUR-DOC-GAP-01 D5：招标结构化字段（控制价预警复用 control_price） ----------
+ALTER TABLE purchase_project ADD COLUMN IF NOT EXISTS announcement_media VARCHAR(200);
+ALTER TABLE purchase_project ADD COLUMN IF NOT EXISTS bid_deadline TIMESTAMPTZ;
+ALTER TABLE purchase_project ADD COLUMN IF NOT EXISTS open_time TIMESTAMPTZ;
+ALTER TABLE purchase_project ADD COLUMN IF NOT EXISTS abnormal_low_price_flag BOOLEAN DEFAULT false;
+ALTER TABLE purchase_project ADD COLUMN IF NOT EXISTS abnormal_low_price_note TEXT;
+COMMENT ON COLUMN purchase_project.announcement_media IS '招标公告媒介';
+COMMENT ON COLUMN purchase_project.bid_deadline IS '投标截止时间';
+COMMENT ON COLUMN purchase_project.open_time IS '开标时间';
+COMMENT ON COLUMN purchase_project.abnormal_low_price_flag IS '异常低价标记';
+COMMENT ON COLUMN purchase_project.abnormal_low_price_note IS '异常低价说明';
+
+-- ---------- PUR-PRELEDGER-01：验收预台账独立表 ----------
+CREATE TABLE IF NOT EXISTS purchase_pre_device (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    pre_no VARCHAR(40) NOT NULL,
+    acceptance_id UUID,
+    acceptance_device_id UUID,
+    contract_id UUID,
+    plan_id UUID,
+    chain_no VARCHAR(40),
+    device_name VARCHAR(200) NOT NULL,
+    specification VARCHAR(200),
+    brand VARCHAR(100),
+    model VARCHAR(100),
+    quantity INTEGER NOT NULL DEFAULT 1,
+    unit_price DECIMAL(15,2),
+    serial_number VARCHAR(100),
+    udi_code VARCHAR(100),
+    registration_no VARCHAR(100),
+    supplier_id UUID,
+    supplier_name VARCHAR(200),
+    status VARCHAR(20) NOT NULL DEFAULT 'draft',
+    device_id UUID,
+    remark TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_by UUID,
+    created_by_name VARCHAR(100),
+    updated_by_name VARCHAR(100),
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    deleted_by UUID,
+    deleted_by_name VARCHAR(100),
+    create_channel VARCHAR(20),
+    update_channel VARCHAR(20),
+    delete_channel VARCHAR(20)
+);
+ALTER TABLE purchase_pre_device ADD COLUMN IF NOT EXISTS pre_no VARCHAR(40);
+ALTER TABLE purchase_pre_device ADD COLUMN IF NOT EXISTS acceptance_id UUID;
+ALTER TABLE purchase_pre_device ADD COLUMN IF NOT EXISTS acceptance_device_id UUID;
+ALTER TABLE purchase_pre_device ADD COLUMN IF NOT EXISTS contract_id UUID;
+ALTER TABLE purchase_pre_device ADD COLUMN IF NOT EXISTS plan_id UUID;
+ALTER TABLE purchase_pre_device ADD COLUMN IF NOT EXISTS chain_no VARCHAR(40);
+ALTER TABLE purchase_pre_device ADD COLUMN IF NOT EXISTS device_name VARCHAR(200);
+ALTER TABLE purchase_pre_device ADD COLUMN IF NOT EXISTS specification VARCHAR(200);
+ALTER TABLE purchase_pre_device ADD COLUMN IF NOT EXISTS brand VARCHAR(100);
+ALTER TABLE purchase_pre_device ADD COLUMN IF NOT EXISTS model VARCHAR(100);
+ALTER TABLE purchase_pre_device ADD COLUMN IF NOT EXISTS quantity INTEGER;
+ALTER TABLE purchase_pre_device ADD COLUMN IF NOT EXISTS unit_price DECIMAL(15,2);
+ALTER TABLE purchase_pre_device ADD COLUMN IF NOT EXISTS serial_number VARCHAR(100);
+ALTER TABLE purchase_pre_device ADD COLUMN IF NOT EXISTS udi_code VARCHAR(100);
+ALTER TABLE purchase_pre_device ADD COLUMN IF NOT EXISTS registration_no VARCHAR(100);
+ALTER TABLE purchase_pre_device ADD COLUMN IF NOT EXISTS supplier_id UUID;
+ALTER TABLE purchase_pre_device ADD COLUMN IF NOT EXISTS supplier_name VARCHAR(200);
+ALTER TABLE purchase_pre_device ADD COLUMN IF NOT EXISTS status VARCHAR(20);
+ALTER TABLE purchase_pre_device ADD COLUMN IF NOT EXISTS device_id UUID;
+ALTER TABLE purchase_pre_device ADD COLUMN IF NOT EXISTS remark TEXT;
+ALTER TABLE purchase_pre_device ADD COLUMN IF NOT EXISTS create_channel VARCHAR(20);
+ALTER TABLE purchase_pre_device ADD COLUMN IF NOT EXISTS update_channel VARCHAR(20);
+ALTER TABLE purchase_pre_device ADD COLUMN IF NOT EXISTS delete_channel VARCHAR(20);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_purchase_pre_device_no ON purchase_pre_device(pre_no) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_purchase_pre_device_acc ON purchase_pre_device(acceptance_id) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_purchase_pre_device_acc_item ON purchase_pre_device(acceptance_device_id) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_purchase_pre_device_status ON purchase_pre_device(status) WHERE is_deleted = 0;
+COMMENT ON TABLE purchase_pre_device IS '采购验收预台账（PUR-PRELEDGER-01）';
+COMMENT ON COLUMN purchase_pre_device.pre_no IS '预台账单号';
+COMMENT ON COLUMN purchase_pre_device.acceptance_id IS '安装验收单';
+COMMENT ON COLUMN purchase_pre_device.acceptance_device_id IS '验收设备明细行';
+COMMENT ON COLUMN purchase_pre_device.contract_id IS '关联合同';
+COMMENT ON COLUMN purchase_pre_device.plan_id IS '关联采购计划';
+COMMENT ON COLUMN purchase_pre_device.chain_no IS '采购业务链编号冗余';
+COMMENT ON COLUMN purchase_pre_device.device_name IS '设备名称';
+COMMENT ON COLUMN purchase_pre_device.specification IS '规格型号';
+COMMENT ON COLUMN purchase_pre_device.brand IS '品牌';
+COMMENT ON COLUMN purchase_pre_device.model IS '型号';
+COMMENT ON COLUMN purchase_pre_device.quantity IS '数量（拆行后默认1）';
+COMMENT ON COLUMN purchase_pre_device.unit_price IS '单价';
+COMMENT ON COLUMN purchase_pre_device.serial_number IS '出厂序列号';
+COMMENT ON COLUMN purchase_pre_device.udi_code IS 'UDI编码';
+COMMENT ON COLUMN purchase_pre_device.registration_no IS '注册证号';
+COMMENT ON COLUMN purchase_pre_device.supplier_id IS '供应商';
+COMMENT ON COLUMN purchase_pre_device.supplier_name IS '供应商名称快照';
+COMMENT ON COLUMN purchase_pre_device.status IS 'draft/pending_review/approved/converted/cancelled';
+COMMENT ON COLUMN purchase_pre_device.device_id IS '转正后正式台账ID';
+COMMENT ON COLUMN purchase_pre_device.remark IS '备注';
+COMMENT ON COLUMN purchase_pre_device.create_channel IS '制单途径 web/app/mp';
+COMMENT ON COLUMN purchase_pre_device.update_channel IS '修改途径 web/app/mp';
+COMMENT ON COLUMN purchase_pre_device.delete_channel IS '删除途径 web/app/mp';
+
+
+-- ---------- PUR-DOC-GAP-01 D4：论证专家意见子表 ----------
+CREATE TABLE IF NOT EXISTS purchase_front_expert (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    front_stage_id UUID NOT NULL,
+    expert_name VARCHAR(100) NOT NULL,
+    organization VARCHAR(200),
+    title VARCHAR(100),
+    recommend VARCHAR(20),
+    opinion TEXT,
+    sort_order INTEGER DEFAULT 0,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_by UUID,
+    created_by_name VARCHAR(100),
+    updated_by_name VARCHAR(100),
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    deleted_by UUID,
+    deleted_by_name VARCHAR(100),
+    create_channel VARCHAR(20),
+    update_channel VARCHAR(20),
+    delete_channel VARCHAR(20)
+);
+ALTER TABLE purchase_front_expert ADD COLUMN IF NOT EXISTS front_stage_id UUID;
+ALTER TABLE purchase_front_expert ADD COLUMN IF NOT EXISTS expert_name VARCHAR(100);
+ALTER TABLE purchase_front_expert ADD COLUMN IF NOT EXISTS organization VARCHAR(200);
+ALTER TABLE purchase_front_expert ADD COLUMN IF NOT EXISTS title VARCHAR(100);
+ALTER TABLE purchase_front_expert ADD COLUMN IF NOT EXISTS recommend VARCHAR(20);
+ALTER TABLE purchase_front_expert ADD COLUMN IF NOT EXISTS opinion TEXT;
+ALTER TABLE purchase_front_expert ADD COLUMN IF NOT EXISTS sort_order INTEGER;
+ALTER TABLE purchase_front_expert ADD COLUMN IF NOT EXISTS create_channel VARCHAR(20);
+ALTER TABLE purchase_front_expert ADD COLUMN IF NOT EXISTS update_channel VARCHAR(20);
+ALTER TABLE purchase_front_expert ADD COLUMN IF NOT EXISTS delete_channel VARCHAR(20);
+CREATE INDEX IF NOT EXISTS idx_purchase_front_expert_stage ON purchase_front_expert(front_stage_id) WHERE is_deleted = 0;
+COMMENT ON TABLE purchase_front_expert IS '招标前论证专家意见（PUR-DOC-GAP D4）';
+COMMENT ON COLUMN purchase_front_expert.recommend IS 'agree/disagree/conditional';
+
+-- ---------- PUR-DOC-GAP-01 D8：集采目录主数据 ----------
+CREATE TABLE IF NOT EXISTS purchase_central_catalog (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    catalog_code VARCHAR(64) NOT NULL,
+    catalog_name VARCHAR(200) NOT NULL,
+    match_keyword VARCHAR(200),
+    category_id UUID,
+    category_name VARCHAR(200),
+    is_active BOOLEAN NOT NULL DEFAULT true,
+    remark TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_by UUID,
+    created_by_name VARCHAR(100),
+    updated_by_name VARCHAR(100),
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    deleted_by UUID,
+    deleted_by_name VARCHAR(100),
+    create_channel VARCHAR(20),
+    update_channel VARCHAR(20),
+    delete_channel VARCHAR(20)
+);
+ALTER TABLE purchase_central_catalog ADD COLUMN IF NOT EXISTS catalog_code VARCHAR(64);
+ALTER TABLE purchase_central_catalog ADD COLUMN IF NOT EXISTS catalog_name VARCHAR(200);
+ALTER TABLE purchase_central_catalog ADD COLUMN IF NOT EXISTS match_keyword VARCHAR(200);
+ALTER TABLE purchase_central_catalog ADD COLUMN IF NOT EXISTS category_id UUID;
+ALTER TABLE purchase_central_catalog ADD COLUMN IF NOT EXISTS category_name VARCHAR(200);
+ALTER TABLE purchase_central_catalog ADD COLUMN IF NOT EXISTS is_active BOOLEAN;
+ALTER TABLE purchase_central_catalog ADD COLUMN IF NOT EXISTS remark TEXT;
+ALTER TABLE purchase_central_catalog ADD COLUMN IF NOT EXISTS create_channel VARCHAR(20);
+ALTER TABLE purchase_central_catalog ADD COLUMN IF NOT EXISTS update_channel VARCHAR(20);
+ALTER TABLE purchase_central_catalog ADD COLUMN IF NOT EXISTS delete_channel VARCHAR(20);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_purchase_central_catalog_code ON purchase_central_catalog(catalog_code) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_purchase_central_catalog_name ON purchase_central_catalog(catalog_name) WHERE is_deleted = 0;
+COMMENT ON TABLE purchase_central_catalog IS '集采目录主数据（PUR-DOC-GAP D8；院方导入）';
+COMMENT ON COLUMN purchase_central_catalog.match_keyword IS '匹配关键词（设备名包含则提示集采）';
+
+-- ---------- PUR-DOC-GAP-01 D6：合同变更版本 / 核心部件质保 / 响应时效 ----------
+ALTER TABLE purchase_contract ADD COLUMN IF NOT EXISTS parent_contract_id UUID;
+ALTER TABLE purchase_contract ADD COLUMN IF NOT EXISTS amend_no INTEGER DEFAULT 1;
+ALTER TABLE purchase_contract ADD COLUMN IF NOT EXISTS core_parts_warranty_months INTEGER;
+ALTER TABLE purchase_contract ADD COLUMN IF NOT EXISTS core_parts_warranty_note TEXT;
+ALTER TABLE purchase_contract ADD COLUMN IF NOT EXISTS response_hours INTEGER;
+ALTER TABLE purchase_contract ADD COLUMN IF NOT EXISTS response_sla_note TEXT;
+COMMENT ON COLUMN purchase_contract.parent_contract_id IS '变更版本：指向上一版合同（业务版次链，非乐观锁）';
+COMMENT ON COLUMN purchase_contract.amend_no IS '业务变更版次（根=1）';
+COMMENT ON COLUMN purchase_contract.core_parts_warranty_months IS '核心部件质保期（月）';
+COMMENT ON COLUMN purchase_contract.core_parts_warranty_note IS '核心部件质保说明';
+COMMENT ON COLUMN purchase_contract.response_hours IS '响应时效（小时）';
+COMMENT ON COLUMN purchase_contract.response_sla_note IS '响应时效说明';
+CREATE INDEX IF NOT EXISTS idx_purchase_contract_parent ON purchase_contract(parent_contract_id) WHERE parent_contract_id IS NOT NULL;
+
+-- ---------- PUR-DOC-GAP-01 D7：验收试运行 / 整改 ----------
+ALTER TABLE purchase_acceptance ADD COLUMN IF NOT EXISTS trial_run_days INTEGER;
+ALTER TABLE purchase_acceptance ADD COLUMN IF NOT EXISTS rectify_count INTEGER DEFAULT 0;
+ALTER TABLE purchase_acceptance ADD COLUMN IF NOT EXISTS rectify_deadline DATE;
+ALTER TABLE purchase_acceptance ADD COLUMN IF NOT EXISTS rectify_note TEXT;
+COMMENT ON COLUMN purchase_acceptance.trial_run_days IS '试运行时长（天）';
+COMMENT ON COLUMN purchase_acceptance.rectify_count IS '整改次数';
+COMMENT ON COLUMN purchase_acceptance.rectify_deadline IS '整改期限';
+COMMENT ON COLUMN purchase_acceptance.rectify_note IS '整改说明';
+
+-- ---------- PUR-PARAM-01：设备参数单 ----------
+CREATE TABLE IF NOT EXISTS purchase_device_param (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    param_no VARCHAR(40) NOT NULL,
+    plan_id UUID NOT NULL,
+    plan_code VARCHAR(50),
+    plan_item_id UUID,
+    device_name VARCHAR(200) NOT NULL,
+    specification VARCHAR(200),
+    dept_id UUID,
+    dept_name VARCHAR(200),
+    status VARCHAR(20) NOT NULL DEFAULT 'draft',
+    submitted_at TIMESTAMPTZ,
+    submitted_by UUID,
+    submitted_by_name VARCHAR(100),
+    remark TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_by UUID,
+    created_by_name VARCHAR(100),
+    updated_by_name VARCHAR(100),
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    deleted_by UUID,
+    deleted_by_name VARCHAR(100),
+    create_channel VARCHAR(20),
+    update_channel VARCHAR(20),
+    delete_channel VARCHAR(20),
+    submit_channel VARCHAR(20)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_purchase_device_param_no ON purchase_device_param(param_no) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_purchase_device_param_plan ON purchase_device_param(plan_id) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_purchase_device_param_status ON purchase_device_param(status) WHERE is_deleted = 0;
+COMMENT ON TABLE purchase_device_param IS '采购设备参数单（PUR-PARAM-01）';
+COMMENT ON COLUMN purchase_device_param.param_no IS '参数单单号 CS-yyyyMMdd####';
+COMMENT ON COLUMN purchase_device_param.plan_id IS '关联已确认采购申请';
+COMMENT ON COLUMN purchase_device_param.plan_code IS '采购申请单号冗余';
+COMMENT ON COLUMN purchase_device_param.plan_item_id IS '可选：申请明细行';
+COMMENT ON COLUMN purchase_device_param.device_name IS '设备名称';
+COMMENT ON COLUMN purchase_device_param.status IS 'draft|submitted';
+COMMENT ON COLUMN purchase_device_param.submit_channel IS '提交途径 web/app/mp';
+
+CREATE TABLE IF NOT EXISTS purchase_device_param_item (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    param_id UUID NOT NULL,
+    param_no VARCHAR(40),
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    param_name VARCHAR(200) NOT NULL,
+    requirement TEXT,
+    is_core BOOLEAN NOT NULL DEFAULT FALSE,
+    remark TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_by UUID,
+    created_by_name VARCHAR(100),
+    updated_by_name VARCHAR(100),
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    deleted_by UUID,
+    deleted_by_name VARCHAR(100),
+    create_channel VARCHAR(20),
+    update_channel VARCHAR(20),
+    delete_channel VARCHAR(20)
+);
+CREATE INDEX IF NOT EXISTS idx_purchase_device_param_item_param ON purchase_device_param_item(param_id) WHERE is_deleted = 0;
+COMMENT ON TABLE purchase_device_param_item IS '设备参数明细（PUR-PARAM-01）';
+COMMENT ON COLUMN purchase_device_param_item.param_no IS '参数单单号冗余';
+COMMENT ON COLUMN purchase_device_param_item.param_name IS '参数名称';
+COMMENT ON COLUMN purchase_device_param_item.requirement IS '要求/指标';
+COMMENT ON COLUMN purchase_device_param_item.is_core IS '是否核心参数';
+
+COMMENT ON COLUMN biz_word_template.biz_type IS '业务类型 purchase_plan|repair_high_apply|purchase_param';
+
+-- ---------- PUR-BARGAIN-TPL-01：议价供应商补录 ----------
+CREATE TABLE IF NOT EXISTS purchase_plan_item_bargain_supplier (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    plan_item_id UUID NOT NULL,
+    plan_id UUID,
+    plan_code VARCHAR(50),
+    order_no VARCHAR(50),
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    supplier_name VARCHAR(200) NOT NULL,
+    contact_name VARCHAR(100),
+    contact_phone VARCHAR(50),
+    quoted_price DECIMAL(15,2),
+    brand_model VARCHAR(200),
+    remark TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_by UUID,
+    created_by_name VARCHAR(100),
+    updated_by_name VARCHAR(100),
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    deleted_by UUID,
+    deleted_by_name VARCHAR(100),
+    create_channel VARCHAR(20),
+    update_channel VARCHAR(20),
+    delete_channel VARCHAR(20)
+);
+CREATE INDEX IF NOT EXISTS idx_plan_item_bargain_supplier_item ON purchase_plan_item_bargain_supplier(plan_item_id) WHERE is_deleted = 0;
+COMMENT ON TABLE purchase_plan_item_bargain_supplier IS '议价供应商补录（PUR-BARGAIN-TPL-01；院方录入）';
+COMMENT ON COLUMN purchase_plan_item_bargain_supplier.plan_code IS '采购申请/计划单号冗余';
+COMMENT ON COLUMN purchase_plan_item_bargain_supplier.order_no IS '明细订单号冗余';
+COMMENT ON COLUMN purchase_plan_item_bargain_supplier.quoted_price IS '报价';
+COMMENT ON COLUMN purchase_plan_item_bargain_supplier.brand_model IS '品牌型号';
+COMMENT ON COLUMN biz_word_template.biz_type IS '业务类型 purchase_plan|repair_high_apply|purchase_param|purchase_bargain';
+
+-- ---------- PUR-CH-01：采购从表/单据途径列 ----------
+ALTER TABLE purchase_plan_item ADD COLUMN IF NOT EXISTS create_channel VARCHAR(20);
+ALTER TABLE purchase_plan_item ADD COLUMN IF NOT EXISTS update_channel VARCHAR(20);
+ALTER TABLE purchase_plan_item ADD COLUMN IF NOT EXISTS delete_channel VARCHAR(20);
+COMMENT ON COLUMN purchase_plan_item.create_channel IS '制单途径 web/app/mp（PUR-CH-01）';
+COMMENT ON COLUMN purchase_plan_item.update_channel IS '修改途径 web/app/mp（PUR-CH-01）';
+COMMENT ON COLUMN purchase_plan_item.delete_channel IS '删除途径 web/app/mp（PUR-CH-01）';
+
+ALTER TABLE purchase_project ADD COLUMN IF NOT EXISTS create_channel VARCHAR(20);
+ALTER TABLE purchase_project ADD COLUMN IF NOT EXISTS update_channel VARCHAR(20);
+ALTER TABLE purchase_project ADD COLUMN IF NOT EXISTS delete_channel VARCHAR(20);
+COMMENT ON COLUMN purchase_project.create_channel IS '制单途径 web/app/mp（PUR-CH-01）';
+COMMENT ON COLUMN purchase_project.update_channel IS '修改途径 web/app/mp（PUR-CH-01）';
+COMMENT ON COLUMN purchase_project.delete_channel IS '删除途径 web/app/mp（PUR-CH-01）';
+
+ALTER TABLE purchase_contract ADD COLUMN IF NOT EXISTS create_channel VARCHAR(20);
+ALTER TABLE purchase_contract ADD COLUMN IF NOT EXISTS update_channel VARCHAR(20);
+ALTER TABLE purchase_contract ADD COLUMN IF NOT EXISTS delete_channel VARCHAR(20);
+COMMENT ON COLUMN purchase_contract.create_channel IS '制单途径 web/app/mp（PUR-CH-01）';
+COMMENT ON COLUMN purchase_contract.update_channel IS '修改途径 web/app/mp（PUR-CH-01）';
+COMMENT ON COLUMN purchase_contract.delete_channel IS '删除途径 web/app/mp（PUR-CH-01）';
+
+ALTER TABLE purchase_acceptance ADD COLUMN IF NOT EXISTS create_channel VARCHAR(20);
+ALTER TABLE purchase_acceptance ADD COLUMN IF NOT EXISTS update_channel VARCHAR(20);
+ALTER TABLE purchase_acceptance ADD COLUMN IF NOT EXISTS delete_channel VARCHAR(20);
+COMMENT ON COLUMN purchase_acceptance.create_channel IS '制单途径 web/app/mp（PUR-CH-01）';
+COMMENT ON COLUMN purchase_acceptance.update_channel IS '修改途径 web/app/mp（PUR-CH-01）';
+COMMENT ON COLUMN purchase_acceptance.delete_channel IS '删除途径 web/app/mp（PUR-CH-01）';
+
+ALTER TABLE contract_payment ADD COLUMN IF NOT EXISTS create_channel VARCHAR(20);
+ALTER TABLE contract_payment ADD COLUMN IF NOT EXISTS update_channel VARCHAR(20);
+ALTER TABLE contract_payment ADD COLUMN IF NOT EXISTS delete_channel VARCHAR(20);
+COMMENT ON COLUMN contract_payment.create_channel IS '制单途径 web/app/mp（PUR-CH-01）';
+COMMENT ON COLUMN contract_payment.update_channel IS '修改途径 web/app/mp（PUR-CH-01）';
+COMMENT ON COLUMN contract_payment.delete_channel IS '删除途径 web/app/mp（PUR-CH-01）';

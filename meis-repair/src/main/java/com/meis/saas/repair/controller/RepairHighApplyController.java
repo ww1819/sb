@@ -3,6 +3,7 @@ package com.meis.saas.repair.controller;
 import com.meis.saas.common.audit.OperationLog;
 import com.meis.saas.common.doc.BizWordTemplateSupport;
 import com.meis.saas.common.exception.BizException;
+import com.meis.saas.common.file.RepairHighDocArchiveService;
 import com.meis.saas.common.ops.OpsClientChannel;
 import com.meis.saas.common.page.PageQuery;
 import com.meis.saas.common.page.PageResult;
@@ -10,6 +11,7 @@ import com.meis.saas.common.persistence.SoftDeleteSupport;
 import com.meis.saas.common.persistence.TableColumnCache;
 import com.meis.saas.common.result.Result;
 import com.meis.saas.common.tenant.TenantContext;
+import com.meis.saas.repair.support.RepairHighCompletenessSupport;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -37,6 +39,7 @@ public class RepairHighApplyController {
             "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
 
     private final JdbcTemplate jdbc;
+    private final RepairHighDocArchiveService archiveService;
 
     @GetMapping("/page")
     public Result<PageResult<Map<String, Object>>> page(
@@ -78,6 +81,51 @@ public class RepairHighApplyController {
     @GetMapping("/{id:" + UUID_PATH + "}")
     public Result<Map<String, Object>> get(@PathVariable UUID id) {
         return Result.ok(load(id));
+    }
+
+    /** REP-HIGH-03：材料齐套检查（预警级）。 */
+    @GetMapping("/{id:" + UUID_PATH + "}/material-check")
+    public Result<Map<String, Object>> materialCheck(@PathVariable UUID id) {
+        return Result.ok(RepairHighCompletenessSupport.materialCheck(jdbc, load(id)));
+    }
+
+    /** REP-HIGH-03：成本回溯列表。 */
+    @GetMapping("/cost-trace")
+    public Result<PageResult<Map<String, Object>>> costTrace(
+            PageQuery query,
+            @RequestParam(required = false) String status) {
+        StringBuilder where = new StringBuilder(" WHERE 1=1 ");
+        where.append(SoftDeleteSupport.notDeletedClause(jdbc, TABLE, "t"));
+        List<Object> args = new ArrayList<>();
+        if (status != null && !status.isBlank()) {
+            where.append(" AND t.status = ? ");
+            args.add(status.trim());
+        } else {
+            where.append(" AND t.status = 'confirmed' ");
+        }
+        if (query.getKeyword() != null && !query.getKeyword().isBlank()) {
+            String kw = "%" + query.getKeyword().trim() + "%";
+            where.append(" AND (t.apply_no ILIKE ? OR t.device_code ILIKE ? OR t.device_name ILIKE ? OR t.plan_code ILIKE ?) ");
+            args.add(kw);
+            args.add(kw);
+            args.add(kw);
+            args.add(kw);
+        }
+        String from = " FROM repair_high_apply t ";
+        Long total = jdbc.queryForObject("SELECT COUNT(*) " + from + where, Long.class, args.toArray());
+        int offset = (query.getPage() - 1) * query.getSize();
+        List<Object> pageArgs = new ArrayList<>(args);
+        pageArgs.add(query.getSize());
+        pageArgs.add(offset);
+        var rows = jdbc.queryForList(
+                "SELECT t.* " + from + where
+                        + " ORDER BY t.confirmed_at DESC NULLS LAST, t.created_at DESC NULLS LAST LIMIT ? OFFSET ?",
+                pageArgs.toArray());
+        List<Map<String, Object>> enriched = new ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            enriched.add(RepairHighCompletenessSupport.enrichCost(jdbc, row));
+        }
+        return Result.ok(new PageResult<>(enriched, total != null ? total : 0L, query.getPage(), query.getSize()));
     }
 
     @PostMapping
@@ -216,7 +264,23 @@ public class RepairHighApplyController {
                 + " WHERE id = ?::uuid"
                 + SoftDeleteSupport.notDeletedClause(jdbc, TABLE, null), args.toArray());
         SoftDeleteSupport.applyChannels(jdbc, TABLE, id, body, "confirm_channel", "update_channel");
-        return Result.ok(load(id));
+        Map<String, Object> row = load(id);
+        // REP-HIGH-02：确认后归档申请附件到设备履历（失败不阻断确认）
+        try {
+            archiveService.archiveApply(row, OpsClientChannel.of(body));
+        } catch (Exception ignored) {
+            // ignore
+        }
+        return Result.ok(row);
+    }
+
+    /** REP-HIGH-02：手动将申请/关联招采材料归档到设备档案。 */
+    @PostMapping("/{id:" + UUID_PATH + "}/archive-to-device")
+    @Transactional
+    @OperationLog(module = "repair", description = "高额维修材料归档设备履历")
+    public Result<Map<String, Object>> archiveToDevice(@PathVariable UUID id,
+                                                       @RequestBody(required = false) Map<String, Object> body) {
+        return Result.ok(archiveService.archiveByApplyId(id, OpsClientChannel.of(body)));
     }
 
     @DeleteMapping("/{id:" + UUID_PATH + "}")

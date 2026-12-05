@@ -139,7 +139,33 @@ const ZH: Record<string, Record<string, string>> = {
     upload: '上传',
     eloam: '高拍仪',
     copy: '复制',
-    contract: '合同'
+    contract: '合同',
+    purchase: '采购归档',
+    repair_high: '维修申请归档'
+  },
+  purchase_chain_status: {
+    open: '进行中',
+    closed: '已关闭',
+    cancelled: '已取消'
+  },
+  purchase_attempt_status: {
+    open: '进行中',
+    closed: '已关闭'
+  },
+  purchase_fork_reason: {
+    initial: '初始',
+    rebidding: '再招',
+    rejected_retry: '未通过再招',
+    repack: '重新组包'
+  },
+  purchase_attempt_result: {
+    in_progress: '进行中',
+    passed: '通过',
+    rejected: '未通过',
+    failed_bid: '流标',
+    cancelled: '已取消',
+    repacked: '已重新组包',
+    completed: '已完成'
   },
   auth_scope: {
     operate: '操作授权',
@@ -302,6 +328,42 @@ const ZH: Record<string, Record<string, string>> = {
     passed: '招标通过',
     rejected: '招标未通过',
     failed_bid: '流标'
+  },
+  dept_argument_conclusion: {
+    done: '已论证通过',
+    pending: '待论证',
+    na: '不适用'
+  },
+  yes_no: {
+    true: '是',
+    false: '否',
+    '1': '是',
+    '0': '否'
+  },
+  check_flag: {
+    '1': '符合',
+    '0': '不符合'
+  },
+  demo_level: {
+    routine: '常规论证',
+    class_b: '乙类论证',
+    class_a: '甲类论证'
+  },
+  expert_recommend: {
+    agree: '同意',
+    disagree: '不同意',
+    conditional: '有条件同意'
+  },
+  pre_device_status: {
+    draft: '草稿',
+    pending_review: '待审核',
+    approved: '已通过',
+    converted: '已转正',
+    cancelled: '已作废'
+  },
+  purchase_param_status: {
+    draft: '草稿',
+    submitted: '已提交'
   }
 }
 

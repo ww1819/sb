@@ -15,6 +15,8 @@
           <el-select v-model="bizType" clearable placeholder="业务类型" style="width: 180px" @change="onSearch">
             <el-option label="采购计划/申请" value="purchase_plan" />
             <el-option label="高额维修申请" value="repair_high_apply" />
+            <el-option label="设备参数" value="purchase_param" />
+            <el-option label="议价会议记录" value="purchase_bargain" />
           </el-select>
         </template>
         <template #actions>
@@ -51,6 +53,8 @@
           <el-select v-model="form.biz_type" style="width: 100%">
             <el-option label="采购计划/申请" value="purchase_plan" />
             <el-option label="高额维修申请" value="repair_high_apply" />
+            <el-option label="设备参数" value="purchase_param" />
+            <el-option label="议价会议记录" value="purchase_bargain" />
           </el-select>
         </el-form-item>
         <el-form-item label="标题" required>
@@ -117,6 +121,8 @@ const form = reactive({
 function bizTypeLabel(v: unknown) {
   if (v === 'purchase_plan') return '采购计划/申请'
   if (v === 'repair_high_apply') return '高额维修申请'
+  if (v === 'purchase_param') return '设备参数'
+  if (v === 'purchase_bargain') return '议价会议记录'
   return String(v || '—')
 }
 

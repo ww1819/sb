@@ -241,6 +241,38 @@ const Map<String, Map<String, String>> _zhCatalog = {
     'repacked': '已重新组包',
     'completed': '已完成',
   },
+  'dept_argument_conclusion': {
+    'done': '已论证通过',
+    'pending': '待论证',
+    'na': '不适用',
+  },
+  'yes_no': {
+    'true': '是',
+    'false': '否',
+    '1': '是',
+    '0': '否',
+  },
+  'check_flag': {
+    '1': '符合',
+    '0': '不符合',
+  },
+  'demo_level': {
+    'routine': '常规论证',
+    'class_b': '乙类论证',
+    'class_a': '甲类论证',
+  },
+  'expert_recommend': {
+    'agree': '同意',
+    'disagree': '不同意',
+    'conditional': '有条件同意',
+  },
+  'pre_device_status': {
+    'draft': '草稿',
+    'pending_review': '待审核',
+    'approved': '已通过',
+    'converted': '已转正',
+    'cancelled': '已作废',
+  },
 };
 
 /// [dictType] 如 wo_status；未命中返回「未知(码)」。

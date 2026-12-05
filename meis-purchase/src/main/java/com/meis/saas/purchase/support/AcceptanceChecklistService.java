@@ -62,25 +62,61 @@ public final class AcceptanceChecklistService {
     }
 
     public static void saveItems(JdbcTemplate jdbc, UUID acceptanceId, List<Map<String, Object>> items) {
-        jdbc.update("DELETE FROM purchase_acceptance_item WHERE acceptance_id = ?::uuid", acceptanceId);
+        var ctx = com.meis.saas.common.rbac.PermissionInterceptor.CTX.get();
+        UUID actorId = null;
+        if (ctx != null && ctx.getUserId() != null && !ctx.getUserId().isBlank()) {
+            actorId = UUID.fromString(ctx.getUserId());
+        }
         String acceptanceNo = loadAcceptanceNo(jdbc, acceptanceId);
+        java.util.Set<UUID> keepIds = new java.util.HashSet<>();
         int order = 1;
         for (Map<String, Object> item : items) {
-            jdbc.update("""
-                INSERT INTO purchase_acceptance_item (id, acceptance_id, acceptance_no, item_name, check_standard,
-                check_result, is_passed, checker_id, remark, sort_order)
-                VALUES (?,?,?,?,?,?,?,?,?,?)
-                """,
-                    parseUuid(item.get("id")) != null ? parseUuid(item.get("id")) : UUID.randomUUID(),
-                    acceptanceId, acceptanceNo, item.get("item_name"), item.get("check_standard"),
-                    item.getOrDefault("check_result", "pending"), item.get("is_passed"),
-                    parseUuid(item.get("checker_id")), item.get("remark"),
-                    item.getOrDefault("sort_order", order++));
+            UUID rowId = parseUuid(item.get("id"));
+            boolean exists = false;
+            if (rowId != null) {
+                exists = !jdbc.queryForList(
+                        "SELECT 1 FROM purchase_acceptance_item WHERE id = ?::uuid AND acceptance_id = ?::uuid",
+                        rowId, acceptanceId).isEmpty();
+            } else {
+                rowId = UUID.randomUUID();
+            }
+            keepIds.add(rowId);
+            if (exists) {
+                jdbc.update("""
+                        UPDATE purchase_acceptance_item SET
+                          acceptance_no=?, item_name=?, check_standard=?, check_result=?, is_passed=?,
+                          checker_id=?, remark=?, sort_order=?,
+                          is_deleted=0, deleted_at=NULL, deleted_by=NULL,
+                          updated_at=NOW(), updated_by=?
+                        WHERE id=?::uuid
+                        """,
+                        acceptanceNo, item.get("item_name"), item.get("check_standard"),
+                        item.getOrDefault("check_result", "pending"), item.get("is_passed"),
+                        parseUuid(item.get("checker_id")), item.get("remark"),
+                        item.getOrDefault("sort_order", order++),
+                        actorId, rowId);
+            } else {
+                jdbc.update("""
+                        INSERT INTO purchase_acceptance_item (id, acceptance_id, acceptance_no, item_name, check_standard,
+                        check_result, is_passed, checker_id, remark, sort_order, created_by, updated_by, is_deleted)
+                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,0)
+                        """,
+                        rowId, acceptanceId, acceptanceNo, item.get("item_name"), item.get("check_standard"),
+                        item.getOrDefault("check_result", "pending"), item.get("is_passed"),
+                        parseUuid(item.get("checker_id")), item.get("remark"),
+                        item.getOrDefault("sort_order", order++), actorId, actorId);
+            }
         }
+        softDeleteMissing(jdbc, "purchase_acceptance_item", acceptanceId, keepIds, actorId);
     }
 
     public static void saveMembers(JdbcTemplate jdbc, UUID acceptanceId, List<Map<String, Object>> members) {
-        jdbc.update("DELETE FROM purchase_acceptance_member WHERE acceptance_id = ?::uuid", acceptanceId);
+        var ctx = com.meis.saas.common.rbac.PermissionInterceptor.CTX.get();
+        UUID actorId = null;
+        if (ctx != null && ctx.getUserId() != null && !ctx.getUserId().isBlank()) {
+            actorId = UUID.fromString(ctx.getUserId());
+        }
+        java.util.Set<UUID> keepIds = new java.util.HashSet<>();
         for (Map<String, Object> m : members) {
             String paramNo = blankToNull(m.get("member_role"));
             String project = blankToNull(m.get("member_name"));
@@ -95,16 +131,76 @@ public final class AcceptanceChecklistService {
             if ((project == null || project.isBlank()) && userId != null) {
                 project = SoftDeleteSupport.resolveUserDisplayName(jdbc, userId);
             }
-            jdbc.update("""
-                INSERT INTO purchase_acceptance_member (id, acceptance_id, member_role, user_id,
-                member_name, acceptance_content, acceptance_result, signed_at, signature_url, remark)
-                VALUES (?,?,?,?,?,?,?,?,?,?)
-                """,
-                    parseUuid(m.get("id")) != null ? parseUuid(m.get("id")) : UUID.randomUUID(),
-                    acceptanceId, paramNo, userId,
-                    project, content, result,
-                    m.get("signed_at"), m.get("signature_url"), remark);
+            UUID rowId = parseUuid(m.get("id"));
+            boolean exists = false;
+            if (rowId != null) {
+                exists = !jdbc.queryForList(
+                        "SELECT 1 FROM purchase_acceptance_member WHERE id = ?::uuid AND acceptance_id = ?::uuid",
+                        rowId, acceptanceId).isEmpty();
+            } else {
+                rowId = UUID.randomUUID();
+            }
+            keepIds.add(rowId);
+            if (exists) {
+                jdbc.update("""
+                        UPDATE purchase_acceptance_member SET
+                          member_role=?, user_id=?, member_name=?, acceptance_content=?, acceptance_result=?,
+                          signed_at=?, signature_url=?, remark=?,
+                          is_deleted=0, deleted_at=NULL, deleted_by=NULL,
+                          updated_at=NOW(), updated_by=?
+                        WHERE id=?::uuid
+                        """,
+                        paramNo, userId, project, content, result,
+                        m.get("signed_at"), m.get("signature_url"), remark,
+                        actorId, rowId);
+            } else {
+                jdbc.update("""
+                        INSERT INTO purchase_acceptance_member (id, acceptance_id, member_role, user_id,
+                        member_name, acceptance_content, acceptance_result, signed_at, signature_url, remark,
+                        created_by, updated_by, is_deleted)
+                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,0)
+                        """,
+                        rowId, acceptanceId, paramNo, userId,
+                        project, content, result,
+                        m.get("signed_at"), m.get("signature_url"), remark,
+                        actorId, actorId);
+            }
         }
+        softDeleteMissing(jdbc, "purchase_acceptance_member", acceptanceId, keepIds, actorId);
+    }
+
+    private static void softDeleteMissing(JdbcTemplate jdbc, String table, UUID acceptanceId,
+                                          java.util.Set<UUID> keepIds, UUID actorId) {
+        if (!"purchase_acceptance_item".equals(table) && !"purchase_acceptance_member".equals(table)) {
+            throw new IllegalArgumentException("unsupported table");
+        }
+        if (keepIds.isEmpty()) {
+            jdbc.update("""
+                    UPDATE %s
+                    SET is_deleted = 1, deleted_at = NOW(), deleted_by = ?,
+                        updated_at = NOW(), updated_by = ?
+                    WHERE acceptance_id = ?::uuid AND COALESCE(is_deleted, 0) = 0
+                    """.formatted(table),
+                    actorId, actorId, acceptanceId);
+            return;
+        }
+        StringBuilder in = new StringBuilder();
+        java.util.List<Object> args = new java.util.ArrayList<>();
+        args.add(actorId);
+        args.add(actorId);
+        args.add(acceptanceId);
+        for (UUID kid : keepIds) {
+            if (in.length() > 0) in.append(',');
+            in.append('?');
+            args.add(kid);
+        }
+        jdbc.update("""
+                UPDATE %s
+                SET is_deleted = 1, deleted_at = NOW(), deleted_by = ?,
+                    updated_at = NOW(), updated_by = ?
+                WHERE acceptance_id = ?::uuid AND COALESCE(is_deleted, 0) = 0 AND id NOT IN (%s)
+                """.formatted(table, in),
+                args.toArray());
     }
 
     public static void saveDevices(JdbcTemplate jdbc, UUID acceptanceId, List<Map<String, Object>> devices) {
@@ -115,12 +211,7 @@ public final class AcceptanceChecklistService {
             actorId = UUID.fromString(ctx.getUserId());
             actorName = SoftDeleteSupport.resolveUserDisplayName(jdbc, actorId);
         }
-        jdbc.update("""
-                UPDATE purchase_acceptance_device
-                SET is_deleted = 1, deleted_at = NOW(), deleted_by = ?, deleted_by_name = ?,
-                    updated_at = NOW(), updated_by = ?, updated_by_name = ?
-                WHERE acceptance_id = ? AND is_deleted = 0
-                """, actorId, actorName, actorId, actorName, acceptanceId);
+        java.util.Set<UUID> keepIds = new java.util.HashSet<>();
         int order = 1;
         for (Map<String, Object> row : devices) {
             String deviceName = blankToNull(row.get("device_name"));
@@ -146,23 +237,74 @@ public final class AcceptanceChecklistService {
                     amount = Math.round(qn * pn * 100.0) / 100.0;
                 }
             }
+            UUID rowId = parseUuid(row.get("id"));
+            boolean exists = false;
+            if (rowId != null) {
+                exists = !jdbc.queryForList(
+                        "SELECT 1 FROM purchase_acceptance_device WHERE id = ? AND acceptance_id = ?",
+                        rowId, acceptanceId).isEmpty();
+            } else {
+                rowId = UUID.randomUUID();
+            }
+            keepIds.add(rowId);
+            if (exists) {
+                jdbc.update("""
+                        UPDATE purchase_acceptance_device SET
+                          device_name=?, specification=?, brand=?, quantity=?, unit_price=?, amount=?,
+                          manufacturer_id=?, manufacturer_name=?, sort_order=?,
+                          is_deleted=0, deleted_at=NULL, deleted_by=NULL, deleted_by_name=NULL,
+                          updated_at=NOW(), updated_by=?, updated_by_name=?
+                        WHERE id=?
+                        """,
+                        deviceName, blankToNull(row.get("specification")), blankToNull(row.get("brand")),
+                        qty, price, amount, manufacturerId, manufacturerName, order++,
+                        actorId, actorName, rowId);
+            } else {
+                jdbc.update("""
+                        INSERT INTO purchase_acceptance_device (
+                            id, acceptance_id, device_name, specification, brand, quantity, unit_price, amount,
+                            manufacturer_id, manufacturer_name, sort_order,
+                            created_at, updated_at, created_by, created_by_name, updated_by, updated_by_name, is_deleted
+                        ) VALUES (
+                            ?, ?, ?, ?, ?, ?, ?, ?,
+                            ?, ?, ?,
+                            NOW(), NOW(), ?, ?, ?, ?, 0
+                        )
+                        """,
+                        rowId, acceptanceId, deviceName,
+                        blankToNull(row.get("specification")),
+                        blankToNull(row.get("brand")),
+                        qty, price, amount,
+                        manufacturerId, manufacturerName, order++,
+                        actorId, actorName, actorId, actorName);
+            }
+        }
+        if (keepIds.isEmpty()) {
             jdbc.update("""
-                    INSERT INTO purchase_acceptance_device (
-                        id, acceptance_id, device_name, specification, brand, quantity, unit_price, amount,
-                        manufacturer_id, manufacturer_name, sort_order,
-                        created_at, updated_at, created_by, created_by_name, updated_by, updated_by_name, is_deleted
-                    ) VALUES (
-                        ?, ?, ?, ?, ?, ?, ?, ?,
-                        ?, ?, ?,
-                        NOW(), NOW(), ?, ?, ?, ?, 0
-                    )
-                    """,
-                    UUID.randomUUID(), acceptanceId, deviceName,
-                    blankToNull(row.get("specification")),
-                    blankToNull(row.get("brand")),
-                    qty, price, amount,
-                    manufacturerId, manufacturerName, order++,
-                    actorId, actorName, actorId, actorName);
+                    UPDATE purchase_acceptance_device
+                    SET is_deleted = 1, deleted_at = NOW(), deleted_by = ?, deleted_by_name = ?,
+                        updated_at = NOW(), updated_by = ?, updated_by_name = ?
+                    WHERE acceptance_id = ? AND is_deleted = 0
+                    """, actorId, actorName, actorId, actorName, acceptanceId);
+        } else {
+            StringBuilder in = new StringBuilder();
+            java.util.List<Object> args = new java.util.ArrayList<>();
+            args.add(actorId);
+            args.add(actorName);
+            args.add(actorId);
+            args.add(actorName);
+            args.add(acceptanceId);
+            for (UUID kid : keepIds) {
+                if (in.length() > 0) in.append(',');
+                in.append('?');
+                args.add(kid);
+            }
+            jdbc.update("""
+                    UPDATE purchase_acceptance_device
+                    SET is_deleted = 1, deleted_at = NOW(), deleted_by = ?, deleted_by_name = ?,
+                        updated_at = NOW(), updated_by = ?, updated_by_name = ?
+                    WHERE acceptance_id = ? AND is_deleted = 0 AND id NOT IN (""" + in + ")",
+                    args.toArray());
         }
     }
 

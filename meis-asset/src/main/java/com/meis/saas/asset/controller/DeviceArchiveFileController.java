@@ -98,8 +98,12 @@ public class DeviceArchiveFileController {
             row.put("row_kind", "archive");
             row.put("readonly", false);
         }
-        // AST-ARCH-02：经 FK 只读聚合采购合同附件（勿伪造档案主键）
-        rows.addAll(0, loadContractReadonlyFiles(deviceId));
+        // AST-ARCH-02 / PUR-FILE-01 / REP-HIGH-02：经 FK 只读聚合过程附件（勿伪造档案主键）
+        List<Map<String, Object>> refs = new ArrayList<>();
+        refs.addAll(loadContractReadonlyFiles(deviceId));
+        refs.addAll(loadPurchaseBizDocReadonlyFiles(deviceId));
+        refs.addAll(loadRepairHighReadonlyFiles(deviceId));
+        rows.addAll(0, refs);
         return Result.ok(rows);
     }
 
@@ -446,6 +450,201 @@ public class DeviceArchiveFileController {
         SoftDeleteSupport.softDelete(jdbc, TABLE, id.toString(), client);
         changeLog.recordDelete(TABLE, id, before, client);
         return Result.ok();
+    }
+
+    /** REP-HIGH-02：设备关联高额维修申请的 biz_doc_file 只读引用。 */
+    private List<Map<String, Object>> loadRepairHighReadonlyFiles(UUID deviceId) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        var devices = jdbc.queryForList(
+                "SELECT device_code, device_name FROM medical_device WHERE id = ?::uuid"
+                        + SoftDeleteSupport.notDeletedClause(jdbc, "medical_device", null),
+                deviceId);
+        if (devices.isEmpty()) return out;
+        Map<String, Object> device = devices.get(0);
+        var applies = jdbc.queryForList(
+                "SELECT id, apply_no FROM repair_high_apply WHERE device_id = ?::uuid"
+                        + SoftDeleteSupport.notDeletedClause(jdbc, "repair_high_apply", null),
+                deviceId);
+        for (Map<String, Object> apply : applies) {
+            UUID applyId = DeviceChildEntitySupport.parseUuid(apply.get("id"));
+            if (applyId == null) continue;
+            String applyNo = DeviceChildEntitySupport.str(apply.get("apply_no"));
+            var files = jdbc.queryForList("""
+                    SELECT id, title, file_url, file_name, rotate_angle FROM biz_doc_file
+                    WHERE entity_type = 'repair_high_apply' AND entity_id = ?::uuid
+                    """ + SoftDeleteSupport.notDeletedClause(jdbc, "biz_doc_file", null)
+                    + " ORDER BY sort_order ASC, created_at ASC NULLS LAST",
+                    applyId);
+            for (Map<String, Object> f : files) {
+                String url = DeviceChildEntitySupport.str(f.get("file_url"));
+                if (url == null || url.isBlank()) continue;
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("client_key", "ref:biz_doc_file:" + f.get("id"));
+                row.put("id", null);
+                row.put("row_kind", "ref");
+                row.put("origin", "biz_doc_file");
+                row.put("origin_id", f.get("id"));
+                row.put("origin_entity_type", "repair_high_apply");
+                row.put("origin_entity_id", applyId);
+                row.put("device_id", deviceId);
+                row.put("device_code", device.get("device_code"));
+                row.put("device_name", device.get("device_name"));
+                row.put("archive_type", "tech_doc");
+                String title = DeviceChildEntitySupport.str(f.get("title"));
+                if (title == null || title.isBlank()) title = DeviceChildEntitySupport.str(f.get("file_name"));
+                row.put("title", "维修申请" + (applyNo != null ? " " + applyNo : "") + " · " + (title != null ? title : "附件"));
+                row.put("file_url", url);
+                row.put("file_name", f.get("file_name"));
+                row.put("rotate_angle", f.get("rotate_angle") != null ? f.get("rotate_angle") : 0);
+                row.put("sort_order", -1);
+                row.put("source", "repair_high");
+                row.put("readonly", true);
+                out.add(row);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * PUR-FILE-01：经 purchase_doc_item_device / contract_id 聚合 biz_doc_file 只读引用。
+     */
+    private List<Map<String, Object>> loadPurchaseBizDocReadonlyFiles(UUID deviceId) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        LinkedHashSet<String> seen = new LinkedHashSet<>();
+        var devices = jdbc.queryForList(
+                "SELECT id, device_code, device_name, contract_id FROM medical_device WHERE id = ?::uuid"
+                        + SoftDeleteSupport.notDeletedClause(jdbc, "medical_device", null),
+                deviceId);
+        if (devices.isEmpty()) return out;
+        Map<String, Object> device = devices.get(0);
+        LinkedHashSet<String> entityKeys = new LinkedHashSet<>();
+        var links = jdbc.queryForList("""
+                SELECT doc_entity_type, doc_id FROM purchase_doc_item_device
+                WHERE device_id = ?::uuid
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_doc_item_device", null),
+                deviceId);
+        for (Map<String, Object> link : links) {
+            Object t = link.get("doc_entity_type");
+            Object i = link.get("doc_id");
+            if (t != null && i != null) entityKeys.add(t + "|" + i);
+        }
+        if (device.get("contract_id") != null) {
+            entityKeys.add("purchase_contract|" + device.get("contract_id"));
+        }
+        // 合同 → 计划 → FRONT / bidding
+        for (String key : new ArrayList<>(entityKeys)) {
+            String[] p = key.split("\\|", 2);
+            if (p.length != 2) continue;
+            if ("purchase_acceptance".equals(p[0])) {
+                var rows = jdbc.queryForList(
+                        "SELECT contract_id FROM purchase_acceptance WHERE id = ?::uuid"
+                                + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_acceptance", null),
+                        UUID.fromString(p[1]));
+                if (!rows.isEmpty() && rows.get(0).get("contract_id") != null) {
+                    entityKeys.add("purchase_contract|" + rows.get(0).get("contract_id"));
+                }
+            }
+            if ("purchase_contract".equals(p[0])) {
+                var rows = jdbc.queryForList(
+                        "SELECT project_id, business_chain_no FROM purchase_contract WHERE id = ?::uuid"
+                                + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_contract", null),
+                        UUID.fromString(p[1]));
+                if (!rows.isEmpty()) {
+                    Object projectId = rows.get(0).get("project_id");
+                    if (projectId != null) {
+                        var plans = jdbc.queryForList(
+                                "SELECT plan_id FROM purchase_project WHERE id = ?::uuid"
+                                        + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_project", null),
+                                UUID.fromString(projectId.toString()));
+                        if (!plans.isEmpty() && plans.get(0).get("plan_id") != null) {
+                            entityKeys.add("purchase_plan|" + plans.get(0).get("plan_id"));
+                        }
+                    }
+                    Object chainNo = rows.get(0).get("business_chain_no");
+                    if (chainNo != null && !String.valueOf(chainNo).isBlank()) {
+                        var chains = jdbc.queryForList(
+                                "SELECT plan_id FROM purchase_biz_chain WHERE chain_no = ?"
+                                        + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_biz_chain", null)
+                                        + " LIMIT 1",
+                                String.valueOf(chainNo).trim());
+                        if (!chains.isEmpty() && chains.get(0).get("plan_id") != null) {
+                            entityKeys.add("purchase_plan|" + chains.get(0).get("plan_id"));
+                        }
+                    }
+                }
+            }
+            if ("purchase_plan".equals(p[0])) {
+                UUID planId = UUID.fromString(p[1]);
+                var items = jdbc.queryForList(
+                        "SELECT id FROM purchase_plan_item WHERE plan_id = ?::uuid"
+                                + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan_item", null),
+                        planId);
+                for (Map<String, Object> item : items) {
+                    entityKeys.add("purchase_bidding|" + item.get("id"));
+                }
+                var fronts = jdbc.queryForList(
+                        "SELECT id FROM purchase_front_stage WHERE plan_id = ?::uuid"
+                                + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_front_stage", null),
+                        planId);
+                for (Map<String, Object> f : fronts) {
+                    entityKeys.add("purchase_front_stage|" + f.get("id"));
+                }
+            }
+        }
+        Map<String, String> titlePrefix = Map.of(
+                "purchase_plan", "采购申请",
+                "purchase_bidding", "招标",
+                "purchase_contract", "合同",
+                "purchase_acceptance", "验收",
+                "purchase_front_stage", "前期"
+        );
+        for (String key : entityKeys) {
+            String[] p = key.split("\\|", 2);
+            if (p.length != 2) continue;
+            String entityType = p[0];
+            UUID entityId;
+            try {
+                entityId = UUID.fromString(p[1]);
+            } catch (Exception e) {
+                continue;
+            }
+            var files = jdbc.queryForList("""
+                    SELECT id, title, file_url, file_name, rotate_angle FROM biz_doc_file
+                    WHERE entity_type = ? AND entity_id = ?::uuid
+                    """ + SoftDeleteSupport.notDeletedClause(jdbc, "biz_doc_file", null)
+                    + " ORDER BY sort_order ASC, created_at ASC NULLS LAST",
+                    entityType, entityId);
+            for (Map<String, Object> f : files) {
+                String url = DeviceChildEntitySupport.str(f.get("file_url"));
+                if (url == null || url.isBlank()) continue;
+                String clientKey = "ref:biz_doc_file:" + f.get("id");
+                if (!seen.add(clientKey)) continue;
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("client_key", clientKey);
+                row.put("id", null);
+                row.put("row_kind", "ref");
+                row.put("origin", "biz_doc_file");
+                row.put("origin_id", f.get("id"));
+                row.put("origin_entity_type", entityType);
+                row.put("origin_entity_id", entityId);
+                row.put("device_id", deviceId);
+                row.put("device_code", device.get("device_code"));
+                row.put("device_name", device.get("device_name"));
+                row.put("archive_type", "tech_doc");
+                String prefix = titlePrefix.getOrDefault(entityType, "采购");
+                String title = DeviceChildEntitySupport.str(f.get("title"));
+                if (title == null || title.isBlank()) title = DeviceChildEntitySupport.str(f.get("file_name"));
+                row.put("title", prefix + " · " + (title != null ? title : "附件"));
+                row.put("file_url", url);
+                row.put("file_name", f.get("file_name"));
+                row.put("rotate_angle", f.get("rotate_angle") != null ? f.get("rotate_angle") : 0);
+                row.put("sort_order", -1);
+                row.put("source", "purchase");
+                row.put("readonly", true);
+                out.add(row);
+            }
+        }
+        return out;
     }
 
     /**

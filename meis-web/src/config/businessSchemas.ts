@@ -16,6 +16,7 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'applicant_id', label: '申报人', linkTable: 'sys_user', linkHideCode: true, group: 'basic' },
     { prop: 'applicant_name', label: '申报人', list: true, group: 'basic', readonly: true, width: 100 },
     { prop: 'fill_date', label: '申报日期', type: 'date', list: true, group: 'basic', width: 120 },
+    { prop: 'expected_arrival_date', label: '期望到货日期', type: 'date', group: 'basic', width: 130 },
     { prop: 'benefit_analysis_url', label: '效益分析', type: 'file', list: true, form: false, group: 'basic', width: 140 },
     { prop: 'dept_argument_url', label: '科室论证纪要', type: 'file', list: true, form: false, group: 'basic', width: 160 },
     { prop: 'justification', label: '论证说明', group: 'basic' },
@@ -26,6 +27,9 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'approved_by', label: '审核完成操作人', linkTable: 'sys_user', group: 'approval', readonly: true, form: false },
     { prop: 'approved_by_name', label: '审核人', list: true, group: 'approval', readonly: true, form: false, width: 100 },
     { prop: 'approved_at', label: '审核完成时间', type: 'datetime', list: true, group: 'approval', readonly: true, width: 170 },
+    { prop: 'create_channel', label: '制单途径', dictType: 'execution_channel', list: true, readonly: true, form: true, group: 'approval', width: 90 },
+    { prop: 'update_channel', label: '修改途径', dictType: 'execution_channel', list: false, readonly: true, form: true, group: 'approval', width: 90 },
+    { prop: 'confirm_channel', label: '确认途径', dictType: 'execution_channel', list: true, readonly: true, form: true, group: 'approval', width: 90 },
   ],
   purchase_plan_item: [
     { prop: 'device_name', label: '设备名称', list: true, detail: true, required: true, detailSortable: true, width: 140 },
@@ -61,13 +65,18 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'other_condition_confirm', label: '其他条件确认', detail: true, width: 130 },
     { prop: 'is_large_equipment', label: '大型设备', type: 'boolean', detail: true, width: 100 },
     { prop: 'large_equipment_class', label: '大型设备分类', dictType: 'large_equipment_class', detail: true, width: 130 },
+    { prop: 'expected_arrival_date', label: '期望到货日期', type: 'date', detail: true, width: 130 },
+    { prop: 'config_license_no', label: '配置许可证号', detail: true, width: 140 },
+    { prop: 'is_centralized', label: '集采目录', type: 'boolean', dictType: 'yes_no', detail: true, width: 100 },
+    { prop: 'dept_argument_conclusion', label: '科内论证结论', dictType: 'dept_argument_conclusion', detail: true, width: 130 },
     { prop: 'is_imported', label: '进口设备', type: 'boolean', detail: true, width: 100 },
     { prop: 'registration_no', label: '注册证号', detail: true, width: 130 },
     { prop: 'brand_intent', label: '意向品牌', detail: true, width: 120 },
     { prop: 'is_metrology', label: '需计量', type: 'boolean', detail: true, width: 90 },
     { prop: 'udi_code', label: 'UDI编码', detail: true, width: 130 },
     { prop: 'priority', label: '优先级', type: 'number', detail: true, width: 100 },
-    { prop: 'justification', label: '购置理由', detail: true, width: 160 }
+    { prop: 'justification', label: '购置理由', detail: true, width: 160 },
+    { prop: 'create_channel', label: '制单途径', dictType: 'execution_channel', list: false, detail: true, readonly: true, width: 90 }
   ],
   purchase_project: [
     { prop: 'project_code', label: '项目编号', list: true, group: 'basic', required: true },
@@ -84,12 +93,19 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'award_date', label: '定标日期', type: 'date', group: 'workflow' },
     { prop: 'bid_agency', label: '招标代理机构', group: 'workflow' },
     { prop: 'notice_date', label: '公告日期', type: 'date', group: 'workflow' },
+    { prop: 'announcement_media', label: '公告媒介', group: 'workflow' },
+    { prop: 'bid_deadline', label: '投标截止', type: 'datetime', group: 'workflow' },
+    { prop: 'open_time', label: '开标时间', type: 'datetime', group: 'workflow' },
     { prop: 'control_price', label: '招标控制价', type: 'number', group: 'finance' },
+    { prop: 'abnormal_low_price_flag', label: '异常低价', type: 'boolean', dictType: 'yes_no', group: 'workflow' },
+    { prop: 'abnormal_low_price_note', label: '异常低价说明', type: 'textarea', group: 'workflow' },
     { prop: 'approval_status', label: '审批状态', dictType: 'approval_status', list: true, group: 'workflow', readonly: true },
     { prop: 'status', label: '状态', dictType: 'project_status', list: true, group: 'workflow' },
     { prop: 'bid_sections', label: '招标标段', type: 'textarea', group: 'workflow' },
     { prop: 'bid_evaluation', label: '评标结果', type: 'textarea', group: 'workflow' },
-    { prop: 'argument_report_url', label: '论证报告', type: 'file', group: 'attachment' }
+    { prop: 'argument_report_url', label: '论证报告', type: 'file', group: 'attachment' },
+    { prop: 'create_channel', label: '制单途径', dictType: 'execution_channel', list: true, readonly: true, form: true, group: 'workflow', width: 90 },
+    { prop: 'update_channel', label: '修改途径', dictType: 'execution_channel', list: false, readonly: true, form: true, group: 'workflow', width: 90 }
   ],
   purchase_contract: [
     { prop: 'business_chain_no', label: '档案号', list: true, group: 'basic', readonly: true },
@@ -103,6 +119,12 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'supplier_name', label: '供应商', list: true, group: 'basic', readonly: true, form: false },
     { prop: 'sign_date', label: '签订日期', type: 'date', list: true, group: 'basic' },
     { prop: 'warranty_period', label: '质保期(月)', type: 'number', group: 'basic' },
+    { prop: 'core_parts_warranty_months', label: '核心部件质保(月)', type: 'number', group: 'basic' },
+    { prop: 'core_parts_warranty_note', label: '核心部件质保说明', group: 'basic' },
+    { prop: 'response_hours', label: '响应时效(小时)', type: 'number', group: 'basic' },
+    { prop: 'response_sla_note', label: '响应时效说明', group: 'basic' },
+    { prop: 'amend_no', label: '变更版次', type: 'number', list: true, group: 'basic', readonly: true, width: 90 },
+    { prop: 'parent_contract_id', label: '上一版合同', linkTable: 'purchase_contract', group: 'basic', form: false },
     { prop: 'start_date', label: '维保日期', type: 'date', group: 'basic' },
     { prop: 'end_date', label: '结束日期', type: 'date', group: 'basic', form: false },
     { prop: 'delivery_deadline', label: '交货期限', type: 'date', group: 'basic' },
@@ -118,7 +140,9 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'paid_amount', label: '已付金额', type: 'number', list: true, group: 'basic', readonly: true, form: false },
     { prop: 'payment_progress', label: '付款进度%', type: 'number', list: true, group: 'basic', readonly: true, form: false },
     { prop: 'approval_status', label: '审批状态', dictType: 'contract_approval_status', list: true, group: 'basic', readonly: true, form: false },
-    { prop: 'status', label: '合同状态', dictType: 'contract_status', list: true, group: 'basic', form: false }
+    { prop: 'status', label: '合同状态', dictType: 'contract_status', list: true, group: 'basic', form: false },
+    { prop: 'create_channel', label: '制单途径', dictType: 'execution_channel', list: true, readonly: true, form: true, group: 'basic', width: 90 },
+    { prop: 'update_channel', label: '修改途径', dictType: 'execution_channel', list: false, readonly: true, form: true, group: 'basic', width: 90 }
   ],
   purchase_contract_item: [
     { prop: 'contract_code', label: '合同编号', detail: true, readonly: true, form: false },
@@ -146,7 +170,8 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'payee_account', label: '收款账户', detail: true },
     { prop: 'status', label: '付款状态', dictType: 'payment_status', list: true, detail: true },
     { prop: 'approval_status', label: '审批状态', dictType: 'approval_status', list: true, detail: true, readonly: true },
-    { prop: 'remark', label: '备注', type: 'textarea', detail: true }
+    { prop: 'remark', label: '备注', type: 'textarea', detail: true },
+    { prop: 'create_channel', label: '制单途径', dictType: 'execution_channel', list: true, detail: true, readonly: true, width: 90 }
   ],
   purchase_acceptance: [
     { prop: 'acceptance_no', label: '验收单号', list: true, group: 'basic', readonly: true },
@@ -156,6 +181,10 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'supplier_id', label: '供应商', linkTable: 'supplier', group: 'basic' },
     { prop: 'supplier_name', label: '供应商', list: true, group: 'basic', readonly: true, form: false },
     { prop: 'acceptance_date', label: '验收日期', type: 'date', list: true, group: 'basic' },
+    { prop: 'trial_run_days', label: '试运行(天)', type: 'number', group: 'basic' },
+    { prop: 'rectify_count', label: '整改次数', type: 'number', group: 'basic' },
+    { prop: 'rectify_deadline', label: '整改期限', type: 'date', group: 'basic' },
+    { prop: 'rectify_note', label: '整改说明', type: 'textarea', group: 'basic' },
     { prop: 'acceptance_status', label: '验收状态', dictType: 'acceptance_status', group: 'workflow', form: false },
     { prop: 'approval_status', label: '审批状态', dictType: 'acceptance_review_status', list: true, group: 'workflow', readonly: true, form: false },
     { prop: 'approved_by', label: '审核人', linkTable: 'sys_user', group: 'workflow', readonly: true, form: false },
@@ -174,7 +203,34 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'clinical_checker_id', label: '临床验收人', linkTable: 'sys_user', group: 'workflow' },
     { prop: 'argument_summary', label: '论证摘要', group: 'remark' },
     { prop: 'report_url', label: '验收报告', type: 'file', group: 'attachment' },
-    { prop: 'remark', label: '备注', group: 'remark' }
+    { prop: 'remark', label: '备注', group: 'remark' },
+    { prop: 'create_channel', label: '制单途径', dictType: 'execution_channel', list: true, readonly: true, form: true, group: 'workflow', width: 90 },
+    { prop: 'update_channel', label: '修改途径', dictType: 'execution_channel', list: false, readonly: true, form: true, group: 'workflow', width: 90 }
+  ],
+  purchase_central_catalog: [
+    { prop: 'catalog_code', label: '目录编码', list: true, required: true, group: 'basic', width: 130 },
+    { prop: 'catalog_name', label: '目录名称', list: true, required: true, group: 'basic', width: 160 },
+    { prop: 'match_keyword', label: '匹配关键词', list: true, group: 'basic', width: 130 },
+    { prop: 'category_name', label: '分类名称', list: true, group: 'basic', width: 130 },
+    { prop: 'is_active', label: '启用', type: 'boolean', dictType: 'yes_no', list: true, group: 'basic', width: 80 },
+    { prop: 'remark', label: '备注', group: 'basic' }
+  ],
+  purchase_pre_device: [
+    { prop: 'pre_no', label: '预台账单号', list: true, group: 'basic', readonly: true, width: 150 },
+    { prop: 'device_name', label: '设备名称', list: true, group: 'basic', width: 140 },
+    { prop: 'specification', label: '规格型号', list: true, group: 'basic', width: 140 },
+    { prop: 'brand', label: '品牌', list: true, group: 'basic', width: 100 },
+    { prop: 'model', label: '型号', group: 'basic', width: 100 },
+    { prop: 'quantity', label: '数量', type: 'number', list: true, group: 'basic', width: 80 },
+    { prop: 'unit_price', label: '单价', type: 'number', list: true, group: 'basic', width: 110 },
+    { prop: 'serial_number', label: '序列号', group: 'basic', width: 120 },
+    { prop: 'udi_code', label: 'UDI', group: 'basic', width: 120 },
+    { prop: 'registration_no', label: '注册证号', group: 'basic', width: 130 },
+    { prop: 'supplier_name', label: '供应商', list: true, group: 'basic', readonly: true, width: 140 },
+    { prop: 'chain_no', label: '业务链编号', list: true, group: 'basic', readonly: true, width: 140 },
+    { prop: 'status', label: '状态', dictType: 'pre_device_status', list: true, group: 'basic', width: 100 },
+    { prop: 'device_id', label: '正式台账', linkTable: 'medical_device', group: 'basic', readonly: true },
+    { prop: 'remark', label: '备注', group: 'basic' }
   ],
   supplier: [
     { prop: 'supplier_code', label: '供应商编码', list: true, required: true },

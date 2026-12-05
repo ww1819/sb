@@ -10,9 +10,10 @@
         <template #default="{ row }">{{ formatTime(row.occurred_at) }}</template>
       </el-table-column>
       <el-table-column prop="stageLabel" label="阶段" width="110" />
-      <el-table-column prop="resultLabel" label="结果" width="110">
+      <el-table-column prop="resultLabel" label="结果" width="150">
         <template #default="{ row }">
           <el-tag size="small" :type="resultTag(row.result)">{{ displayResult(row) }}</el-tag>
+          <el-tag v-if="isInterrupt(row.result)" size="small" type="danger" class="ml">中断</el-tag>
         </template>
       </el-table-column>
       <el-table-column prop="title" label="摘要" min-width="180" show-overflow-tooltip />
@@ -387,8 +388,12 @@ function displayResult(row: Record<string, unknown>) {
 function resultTag(result: unknown) {
   const r = String(result ?? '')
   if (['passed', 'completed', 'approved', 'verified', 'returned', 'formal'].includes(r)) return 'success'
-  if (['failed_bid', 'rejected', 'cancelled', 'closed'].includes(r)) return 'danger'
+  if (['failed_bid', 'rejected', 'cancelled', 'closed', 'repacked'].includes(r)) return 'danger'
   return 'info'
+}
+
+function isInterrupt(result: unknown) {
+  return ['failed_bid', 'rejected', 'cancelled', 'repacked'].includes(String(result ?? ''))
 }
 
 function canDrill(row: Record<string, unknown>) {

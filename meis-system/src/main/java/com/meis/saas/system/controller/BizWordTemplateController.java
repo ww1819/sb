@@ -22,7 +22,8 @@ import java.util.*;
 @RequiredArgsConstructor
 public class BizWordTemplateController {
     private static final String TABLE = "biz_word_template";
-    private static final Set<String> BIZ_TYPES = Set.of("purchase_plan", "repair_high_apply");
+    private static final Set<String> BIZ_TYPES = Set.of(
+            "purchase_plan", "repair_high_apply", "purchase_param", "purchase_bargain");
 
     private final JdbcTemplate jdbc;
 
@@ -133,9 +134,11 @@ public class BizWordTemplateController {
     @DeleteMapping("/{id}")
     @Transactional
     @OperationLog(module = "system", description = "删除 Word 模板")
-    public Result<Void> delete(@PathVariable UUID id) {
+    public Result<Void> delete(@PathVariable UUID id,
+                               @RequestBody(required = false) Map<String, Object> body) {
         load(id);
-        SoftDeleteSupport.softDelete(jdbc, TABLE, id.toString());
+        SoftDeleteSupport.softDelete(jdbc, TABLE, id.toString(),
+                com.meis.saas.common.ops.OpsClientChannel.of(body != null ? body : Map.of()));
         return Result.ok();
     }
 
@@ -150,7 +153,10 @@ public class BizWordTemplateController {
     private static String normalizeBizType(Object v) {
         String s = str(v);
         if (s == null || s.isBlank()) throw new BizException(400, "请选择业务类型");
-        if (!BIZ_TYPES.contains(s)) throw new BizException(400, "业务类型须为 purchase_plan 或 repair_high_apply");
+        if (!BIZ_TYPES.contains(s)) {
+            throw new BizException(400,
+                    "业务类型须为 purchase_plan / repair_high_apply / purchase_param / purchase_bargain");
+        }
         return s;
     }
 

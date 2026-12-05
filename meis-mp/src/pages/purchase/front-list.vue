@@ -122,7 +122,7 @@ async function removeRow(r: Record<string, unknown>) {
   })
   if (!ok) return
   try {
-    await http.delete(`/purchase/front-stage/${r.id}`)
+    await http.delete(`/purchase/front-stage/${r.id}`, { client: 'mp' })
     uni.showToast({ title: '已删除', icon: 'success' })
     await load()
   } catch (e: unknown) {

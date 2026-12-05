@@ -24,7 +24,8 @@ public class EntityChangeLogService {
             "device_ownership_period", "device_location_period", "device_person_period", "device_part_replacement",
             "device_accessory", "external_asset_disposition", "device_shared_period",
             "device_lifecycle_link", "purchase_biz_chain", "purchase_biz_attempt",
-            "device_lock_pair", "device_lock_bind_period"
+            "device_lock_pair", "device_lock_bind_period",
+            "purchase_pre_device", "purchase_front_stage"
     );
 
     /** 附录 T.5：delete/submit/withdraw 精简快照字段（按实体） */
@@ -153,6 +154,20 @@ public class EntityChangeLogService {
                     "chain_no", "title", "plan_id", "dept_id", "status", "origin_chain_id", "remark")),
             Map.entry("purchase_biz_attempt", List.of(
                     "chain_id", "parent_attempt_id", "attempt_no", "fork_reason", "status", "result", "remark")),
+            Map.entry("purchase_pre_device", List.of(
+                    "pre_no", "acceptance_id", "acceptance_device_id", "contract_id", "plan_id", "chain_no",
+                    "device_name", "specification", "brand", "model", "quantity", "unit_price",
+                    "serial_number", "udi_code", "registration_no", "supplier_id", "supplier_name",
+                    "status", "device_id", "remark")),
+            Map.entry("purchase_front_stage", List.of(
+                    "stage_no", "stage", "chain_id", "chain_no", "plan_id", "plan_code",
+                    "title", "summary", "result", "occurred_at", "estimated_amount",
+                    "dept_id", "dept_name", "applicant_id", "applicant_name",
+                    "chk_param_ok", "chk_site_ok", "chk_qualification_ok",
+                    "utilization_check_note", "tco_precheck_note", "demo_level",
+                    "expected_annual_volume", "equip_original_value",
+                    "annual_operating_cost", "unit_service_cost", "payback_years",
+                    "complementarity_note", "procurement_suggestion", "remark")),
             Map.entry("device_lock_pair", List.of(
                     "lock_pair_no", "host_code", "tag_code", "lock_name", "location_detail",
                     "device_id", "device_code", "device_name", "lock_status", "is_active",

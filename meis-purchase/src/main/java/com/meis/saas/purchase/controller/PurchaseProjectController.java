@@ -10,14 +10,21 @@ import com.meis.saas.common.rbac.PermissionContext;
 import com.meis.saas.common.rbac.PermissionInterceptor;
 import com.meis.saas.common.result.Result;
 import com.meis.saas.common.workflow.ApprovalInstanceService;
+import com.meis.saas.purchase.support.PurchaseBargainTemplateSupport;
 import com.meis.saas.purchase.support.PurchaseChainService;
+import com.meis.saas.purchase.support.PurchaseComplianceSupport;
 import com.meis.saas.purchase.support.PurchasePageQueries;
 import com.meis.saas.purchase.support.PurchaseValidators;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 @RestController
@@ -26,6 +33,7 @@ import java.util.*;
 public class PurchaseProjectController {
     private final JdbcTemplate jdbc;
     private final ApprovalInstanceService approvalService;
+    private final PurchaseBargainTemplateSupport bargainTemplateSupport;
     private static final Map<String, Set<String>> TRANSITIONS = Map.of(
             "draft", Set.of("bidding"), "bidding", Set.of("awarded"), "awarded", Set.of("closed"));
 
@@ -91,13 +99,20 @@ public class PurchaseProjectController {
         return Result.ok(out.isEmpty() ? Map.of() : out.get(0));
     }
 
-    /** PUR-UI-10：询价议价会议记录 */
+    /** PUR-BARGAIN-TPL-01：议价详情（会议字段 + 供应商补录） */
+    @GetMapping("/approved-items/{itemId}/bargain")
+    public Result<Map<String, Object>> getBargain(@PathVariable UUID itemId) {
+        return Result.ok(bargainTemplateSupport.loadBargainBundle(itemId));
+    }
+
+    /** PUR-UI-10 / PUR-BARGAIN-TPL-01：询价议价会议记录 + 供应商补录 */
     @PostMapping("/approved-items/{itemId}/bargain")
     @Transactional
     @OperationLog(module = "purchase", description = "保存议价会议记录")
     public Result<Map<String, Object>> saveBargain(@PathVariable UUID itemId, @RequestBody Map<String, Object> body) {
         var rows = jdbc.queryForList("""
-                SELECT i.id, i.order_reviewed_at, i.order_review_comment, p.approval_status
+                SELECT i.id, i.plan_id, i.order_no, i.order_reviewed_at, i.order_review_comment,
+                       p.approval_status, p.plan_code
                 FROM purchase_plan_item i
                 JOIN purchase_plan p ON p.id = i.plan_id
                 WHERE i.id = ?::uuid
@@ -138,13 +153,31 @@ public class PurchaseProjectController {
                 blankToNull(body.get("bargain_meeting_content")),
                 blankToNull(body.get("bargain_meeting_conclusion")),
                 actorId, actorName, itemId);
-        var out = jdbc.queryForList("""
-                SELECT id, order_no, bargain_meeting_location, bargain_meeting_time, bargain_participant_depts,
-                       bargain_dept_opinion, bargain_meeting_content, bargain_meeting_conclusion,
-                       bargain_at, bargain_by, bargain_by_name
-                FROM purchase_plan_item WHERE id = ?::uuid
-                """, itemId);
-        return Result.ok(out.isEmpty() ? Map.of() : out.get(0));
+        Map<String, Object> meta = new LinkedHashMap<>();
+        meta.put("plan_id", rows.get(0).get("plan_id"));
+        meta.put("plan_code", rows.get(0).get("plan_code"));
+        meta.put("order_no", rows.get(0).get("order_no"));
+        bargainTemplateSupport.replaceSuppliers(
+                itemId, meta, body.get("suppliers"), PurchaseBargainTemplateSupport.channelOf(body));
+        SoftDeleteSupport.applyChannels(jdbc, "purchase_plan_item", itemId, body, "update_channel");
+        return Result.ok(bargainTemplateSupport.loadBargainBundle(itemId));
+    }
+
+    /** PUR-BARGAIN-TPL-01：议价 Word 套打导出 */
+    @GetMapping("/approved-items/{itemId}/export-bargain-word")
+    @OperationLog(module = "purchase", description = "导出议价 Word")
+    public ResponseEntity<byte[]> exportBargainWord(@PathVariable UUID itemId) {
+        Map<String, Object> row = bargainTemplateSupport.loadBargainBundle(itemId);
+        byte[] bytes = bargainTemplateSupport.exportWord(itemId);
+        String filename = "议价会议记录_"
+                + Objects.toString(row.get("order_no"), Objects.toString(row.get("plan_code"), itemId.toString()))
+                + ".docx";
+        String encoded = URLEncoder.encode(filename, StandardCharsets.UTF_8).replace("+", "%20");
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename*=UTF-8''" + encoded)
+                .contentType(MediaType.parseMediaType(
+                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"))
+                .body(bytes);
     }
 
     /** PUR-UI-12：议价审核 */
@@ -296,6 +329,8 @@ public class PurchaseProjectController {
                 UPDATE purchase_project SET project_name=?, plan_id=?::uuid, purchase_method=?, supplier_id=?::uuid,
                 total_amount=?, budget_amount=?, bid_open_date=?, award_date=?, bid_sections=?, bid_evaluation=?,
                 argument_report_url=?, bid_agency=?, notice_date=?, control_price=?,
+                announcement_media=?, bid_deadline=?, open_time=?,
+                abnormal_low_price_flag=?, abnormal_low_price_note=?,
                 status=?, version=COALESCE(version,1)+1, updated_at=NOW()
                 WHERE id=?::uuid
                 """,
@@ -303,21 +338,30 @@ public class PurchaseProjectController {
                     body.get("total_amount"), body.get("budget_amount"), body.get("bid_open_date"), body.get("award_date"),
                     body.get("bid_sections"), body.get("bid_evaluation"), body.get("argument_report_url"),
                     body.get("bid_agency"), body.get("notice_date"), body.get("control_price"),
+                    body.get("announcement_media"), body.get("bid_deadline"), body.get("open_time"),
+                    body.getOrDefault("abnormal_low_price_flag", false), body.get("abnormal_low_price_note"),
                     body.getOrDefault("status", "draft"), id);
         } else {
             jdbc.update("""
                 INSERT INTO purchase_project (id, project_code, project_name, plan_id, purchase_method, supplier_id,
                 total_amount, budget_amount, argument_report_url, bid_agency, notice_date, control_price,
+                announcement_media, bid_deadline, open_time, abnormal_low_price_flag, abnormal_low_price_note,
                 status, approval_status, business_chain_no)
-                VALUES (?::uuid,?,?,?::uuid,?,?::uuid,?,?,?,?,?,?,?,?,?)
+                VALUES (?::uuid,?,?,?::uuid,?,?::uuid,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """,
                     id, body.getOrDefault("project_code", "PJ" + System.currentTimeMillis()),
                     body.get("project_name"), body.get("plan_id"), body.get("purchase_method"),
                     body.get("supplier_id"), body.get("total_amount"), body.get("budget_amount"),
                     body.get("argument_report_url"), body.get("bid_agency"), body.get("notice_date"),
-                    body.get("control_price"), "draft", "draft", chainNo);
+                    body.get("control_price"),
+                    body.get("announcement_media"), body.get("bid_deadline"), body.get("open_time"),
+                    body.getOrDefault("abnormal_low_price_flag", false), body.get("abnormal_low_price_note"),
+                    "draft", "draft", chainNo);
         }
-        return get(id);
+        SoftDeleteSupport.applyChannels(jdbc, "purchase_project", id, body,
+                exists ? "update_channel" : "create_channel");
+        return get(id).withWarnings(
+                PurchaseComplianceSupport.centralizedWarningsForProject(jdbc, id, body.get("purchase_method")));
     }
 
     @PostMapping("/{id}/submit")
@@ -377,6 +421,7 @@ public class PurchaseProjectController {
             """,
                 contractId, code, project.get("project_name") + " 采购合同",
                 id, project.get("supplier_id"), project.get("total_amount"), "draft", "active", "pending", chainNo);
+        SoftDeleteSupport.applyChannels(jdbc, "purchase_contract", contractId, Map.of("client", "web"), "create_channel");
         return Result.ok(Map.of("id", contractId, "contract_code", code));
     }
 

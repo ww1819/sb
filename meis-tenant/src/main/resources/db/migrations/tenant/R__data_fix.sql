@@ -1273,7 +1273,28 @@ INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) 
 ('device_archive_source', 'upload', '上传', 'upload', 1),
 ('device_archive_source', 'eloam', '高拍仪', 'eloam', 2),
 ('device_archive_source', 'copy', '复制', 'copy', 3),
-('device_archive_source', 'contract', '合同', 'contract', 4);
+('device_archive_source', 'contract', '合同', 'contract', 4),
+('device_archive_source', 'purchase', '采购归档', 'purchase', 5);
+
+-- PUR-CHAIN-01：链/尝试状态与分叉原因中文
+DELETE FROM sys_dict WHERE dict_type IN ('purchase_chain_status','purchase_attempt_status','purchase_fork_reason','purchase_attempt_result');
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('purchase_chain_status', 'open', '进行中', 'open', 1),
+('purchase_chain_status', 'closed', '已关闭', 'closed', 2),
+('purchase_chain_status', 'cancelled', '已取消', 'cancelled', 3),
+('purchase_attempt_status', 'open', '进行中', 'open', 1),
+('purchase_attempt_status', 'closed', '已关闭', 'closed', 2),
+('purchase_fork_reason', 'initial', '初始', 'initial', 1),
+('purchase_fork_reason', 'rebidding', '再招', 'rebidding', 2),
+('purchase_fork_reason', 'rejected_retry', '未通过再招', 'rejected_retry', 3),
+('purchase_fork_reason', 'repack', '重新组包', 'repack', 4),
+('purchase_attempt_result', 'in_progress', '进行中', 'in_progress', 1),
+('purchase_attempt_result', 'passed', '通过', 'passed', 2),
+('purchase_attempt_result', 'rejected', '未通过', 'rejected', 3),
+('purchase_attempt_result', 'failed_bid', '流标', 'failed_bid', 4),
+('purchase_attempt_result', 'cancelled', '已取消', 'cancelled', 5),
+('purchase_attempt_result', 'repacked', '已重新组包', 'repacked', 6),
+('purchase_attempt_result', 'completed', '已完成', 'completed', 7);
 
 -- AST-GAP-REVIEW G5：报废状态/处置方式补字典
 INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
@@ -1644,3 +1665,62 @@ INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) 
 ('accessory_status', 'damaged', '损坏', 'damaged', 3),
 ('accessory_status', 'scrapped', '报废', 'scrapped', 4)
 ON CONFLICT (dict_type, dict_code) DO NOTHING;
+
+-- PUR-DOC-GAP-01 / PUR-PRELEDGER-01 字典
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('dept_argument_conclusion', 'done', '已论证通过', 'done', 1),
+('dept_argument_conclusion', 'pending', '待论证', 'pending', 2),
+('dept_argument_conclusion', 'na', '不适用', 'na', 3),
+('yes_no', 'true', '是', 'true', 1),
+('yes_no', 'false', '否', 'false', 2),
+('yes_no', '1', '是', '1', 3),
+('yes_no', '0', '否', '0', 4),
+('check_flag', '1', '符合', '1', 1),
+('check_flag', '0', '不符合', '0', 2),
+('demo_level', 'routine', '常规论证', 'routine', 1),
+('demo_level', 'class_b', '乙类论证', 'class_b', 2),
+('demo_level', 'class_a', '甲类论证', 'class_a', 3),
+('pre_device_status', 'draft', '草稿', 'draft', 1),
+('pre_device_status', 'pending_review', '待审核', 'pending_review', 2),
+('pre_device_status', 'approved', '已通过', 'approved', 3),
+('pre_device_status', 'converted', '已转正', 'converted', 4),
+('pre_device_status', 'cancelled', '已作废', 'cancelled', 5),
+('purchase_method', 'centralized', '集中采购', 'centralized', 5)
+ON CONFLICT (dict_type, dict_code) DO UPDATE SET dict_label = EXCLUDED.dict_label, dict_value = EXCLUDED.dict_value, sort_order = EXCLUDED.sort_order;
+
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('expert_recommend', 'agree', '同意', 'agree', 1),
+('expert_recommend', 'disagree', '不同意', 'disagree', 2),
+('expert_recommend', 'conditional', '有条件同意', 'conditional', 3)
+ON CONFLICT (dict_type, dict_code) DO UPDATE SET dict_label = EXCLUDED.dict_label, dict_value = EXCLUDED.dict_value, sort_order = EXCLUDED.sort_order;
+
+INSERT INTO sys_config (config_key, config_value, config_type, description, is_system, category_code, category_name, item_code, item_name, value1, sort_order)
+SELECT 'purchase.tco.payback_years_warn', '5', 'number',
+       '论证 TCO 回收周期预警阈值（年；超过仅预警）', FALSE,
+       'purchase', '采购参数', 'tco_payback', '回收周期预警(年)', '5', 10
+WHERE NOT EXISTS (SELECT 1 FROM sys_config WHERE config_key = 'purchase.tco.payback_years_warn');
+
+INSERT INTO sys_config (config_key, config_value, config_type, description, is_system, category_code, category_name, item_code, item_name, value1, sort_order)
+SELECT 'purchase.tco.unit_service_cost_warn', '', 'number',
+       '论证 TCO 单位服务成本预警阈值（元；空=不预警；超过仅预警）', FALSE,
+       'purchase', '采购参数', 'tco_unit_cost', '单位服务成本预警', '', 11
+WHERE NOT EXISTS (SELECT 1 FROM sys_config WHERE config_key = 'purchase.tco.unit_service_cost_warn');
+
+-- PUR-DOC D6：质保金占合同金额比例预警阈值（默认 5%，空或 0=关闭）
+INSERT INTO sys_config (config_key, config_value, config_type, description, is_system, category_code, category_name, item_code, item_name, value1, sort_order)
+SELECT 'purchase.contract.bond_ratio_warn', '5', 'number',
+       '合同履约保证金占合同金额比例下限预警（%），低于则预警不拦截；0 或空关闭', FALSE,
+       'purchase', '采购参数', 'bond_ratio', '质保金比例预警(%)', '5', 12
+WHERE NOT EXISTS (SELECT 1 FROM sys_config WHERE config_key = 'purchase.contract.bond_ratio_warn');
+
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('purchase_param_status', 'draft', '草稿', 'draft', 1),
+('purchase_param_status', 'submitted', '已提交', 'submitted', 2)
+ON CONFLICT (dict_type, dict_code) DO UPDATE SET dict_label = EXCLUDED.dict_label, dict_value = EXCLUDED.dict_value, sort_order = EXCLUDED.sort_order;
+-- PUR-CH-01：历史 create_channel NULL → web
+UPDATE purchase_plan_item SET create_channel = 'web' WHERE create_channel IS NULL;
+UPDATE purchase_project SET create_channel = 'web' WHERE create_channel IS NULL;
+UPDATE purchase_contract SET create_channel = 'web' WHERE create_channel IS NULL;
+UPDATE purchase_acceptance SET create_channel = 'web' WHERE create_channel IS NULL;
+UPDATE contract_payment SET create_channel = 'web' WHERE create_channel IS NULL;
+UPDATE purchase_plan SET create_channel = 'web' WHERE create_channel IS NULL;

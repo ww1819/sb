@@ -56,7 +56,9 @@ public final class PurchaseValidators {
         }
     }
 
-    /** PUR-UI-23：支付比例合计不得超过 100% */
+    /**
+     * PUR-UI-23 / PUR-DOC-D6：凡填写了支付比例的节点，合计须等于 100%（硬校验）。
+     */
     public static void validatePaymentRatioTotal(List<Map<String, Object>> payments) {
         if (payments == null || payments.isEmpty()) return;
         boolean anyRatio = false;
@@ -68,8 +70,13 @@ public final class PurchaseValidators {
                 sum += ratio;
             }
         }
-        if (anyRatio && sum > 100.001) {
+        if (!anyRatio) return;
+        if (sum > 100.001) {
             throw new BizException(400, "支付比例合计不能超过100%");
+        }
+        if (sum < 99.999) {
+            throw new BizException(400, String.format(
+                    "支付比例合计须等于100%%（当前 %.2f%%）", sum));
         }
     }
 

@@ -8,13 +8,23 @@
       :can-edit="canEditAcceptance"
       :can-delete="canEditAcceptance"
       delete-url="/purchase/acceptance"
-      @detail="openDetail"
       @saved="onSaved"
     >
       <template #form-header-actions="{ form, mode }">
         <el-button v-if="mode !== 'view'" type="primary" plain @click="openContractRef(form)">
           引入合同
         </el-button>
+        <el-button v-if="form.id" type="primary" plain @click="submitApproval(form)">提交验收审批</el-button>
+        <el-button
+          v-if="form.id && form.approval_status === 'approved' && !form.entry_id"
+          type="success"
+          plain
+          @click="passAcceptance(form)"
+        >
+          验收通过并生成入库单
+        </el-button>
+        <el-button v-if="form.entry_id" type="primary" plain @click="goEntry">查看入库单</el-button>
+        <el-button v-if="form.id" plain @click="printDoc(form)">打印验收单</el-button>
       </template>
       <template #actions-after>
         <el-button type="primary" @click="reviewSelected">审核</el-button>
@@ -108,6 +118,23 @@
                   />
                 </template>
               </el-table-column>
+              <el-table-column label="台账" width="180" align="center" fixed="right">
+                <template #default="{ row }">
+                  <PurchaseItemDeviceLink
+                    v-if="row.id && Number(row.open_pre_count || 0) === 0"
+                    :item-id="String(row.id)"
+                    item-entity-type="purchase_acceptance_device"
+                    :readonly="mode === 'view'"
+                  />
+                  <el-button
+                    v-if="row.id && Number(row.linked_device_count || 0) === 0 && mode !== 'view'"
+                    link
+                    type="primary"
+                    @click="createPreDevice(row)"
+                  >生成预台账</el-button>
+                  <span v-if="Number(row.open_pre_count || 0) > 0" class="pre-hint">已有预台账</span>
+                </template>
+              </el-table-column>
               <el-table-column v-if="mode !== 'view'" label="操作" width="70" align="center" fixed="right">
                 <template #default="{ $index }">
                   <el-button link type="danger" @click="removeDevice(form, $index)">删除</el-button>
@@ -139,19 +166,59 @@
               </el-table-column>
             </el-table>
           </div>
+          <div class="acceptance-items">
+            <div class="acceptance-items__head">
+              <span class="acceptance-items__title">验收清单</span>
+            </div>
+            <el-table :data="ensureCheckItems(form)" border size="small" max-height="280">
+              <el-table-column prop="item_name" label="检查项目" min-width="140" show-overflow-tooltip />
+              <el-table-column prop="check_standard" label="验收标准" min-width="180" show-overflow-tooltip />
+              <el-table-column label="结果" width="120">
+                <template #default="{ row }">
+                  <el-select v-model="row.check_result" size="small" :disabled="mode === 'view'">
+                    <el-option label="待检" value="pending" />
+                    <el-option label="合格" value="passed" />
+                    <el-option label="不合格" value="failed" />
+                  </el-select>
+                </template>
+              </el-table-column>
+              <el-table-column label="通过" width="70" align="center">
+                <template #default="{ row }">
+                  <el-switch v-model="row.is_passed" size="small" :disabled="mode === 'view'" />
+                </template>
+              </el-table-column>
+              <el-table-column label="备注" min-width="120">
+                <template #default="{ row }">
+                  <el-input v-model="row.remark" size="small" :disabled="mode === 'view'" />
+                </template>
+              </el-table-column>
+            </el-table>
+          </div>
+          <div v-if="form.id" class="acceptance-items">
+            <div class="acceptance-items__head">
+              <span class="acceptance-items__title">过程附件</span>
+            </div>
+            <BizDocFilesPanel
+              entity-type="purchase_acceptance"
+              :entity-id="String(form.id)"
+              :biz-no="String(form.acceptance_no || '')"
+              :readonly="mode === 'view'"
+            />
+          </div>
+          <el-alert
+            v-if="form.entry_no"
+            :title="`已关联入库单：${form.entry_no}（${entryStatusLabel(form.entry_status)}）`"
+            type="success"
+            show-icon
+            class="entry-alert"
+          />
+          <ApprovalPanel
+            v-if="form.id"
+            business-type="purchase_acceptance"
+            :business-id="String(form.id)"
+            @changed="() => crudRef?.load()"
+          />
         </el-form>
-      </template>
-      <template #toolbar-extra>
-        <el-button v-if="acceptance?.id" type="primary" @click="submitApproval">提交验收审批</el-button>
-        <el-button
-          v-if="acceptance?.id && acceptance.approval_status === 'approved' && !acceptance.entry_id"
-          type="success"
-          @click="passAcceptance"
-        >
-          验收通过并生成入库单
-        </el-button>
-        <el-button v-if="acceptance?.entry_id" type="primary" @click="goEntry">查看入库单</el-button>
-        <el-button v-if="acceptance?.id" @click="printDoc">打印验收单</el-button>
       </template>
     </CrudPage>
 
@@ -183,97 +250,6 @@
         <el-button type="primary" @click="confirmContractRef">确认</el-button>
       </template>
     </AppModal>
-
-    <AppModal v-model="visible" title="安装验收 详情" size="xl">
-      <template v-if="acceptance">
-        <el-tabs>
-          <el-tab-pane label="验收信息">
-            <GroupedFormFields :table="config.table" :model="acceptance" />
-            <div class="acceptance-items mt-12">
-              <div class="acceptance-items__title">设备明细</div>
-              <el-table :data="(acceptance.devices as Record<string, unknown>[]) || []" border size="small">
-                <el-table-column type="index" label="序号" width="56" align="center" />
-                <el-table-column prop="device_name" label="设备名称" min-width="140" />
-                <el-table-column prop="specification" label="设备规格型号" min-width="140" />
-                <el-table-column prop="brand" label="品牌" width="100" />
-                <el-table-column prop="quantity" label="数量" width="90" align="right" />
-                <el-table-column prop="unit_price" label="单价" width="100" align="right" />
-                <el-table-column prop="amount" label="金额" width="100" align="right" />
-                <el-table-column prop="manufacturer_name" label="生产厂家" min-width="140" />
-              </el-table>
-            </div>
-          </el-tab-pane>
-          <el-tab-pane label="验收清单">
-            <el-table :data="checkItems" border size="small" max-height="320">
-              <el-table-column prop="item_name" label="检查项目" min-width="140" />
-              <el-table-column prop="check_standard" label="验收标准" min-width="180" />
-              <el-table-column label="结果" width="120">
-                <template #default="{ row }">
-                  <el-select v-model="row.check_result" size="small">
-                    <el-option label="待检" value="pending" />
-                    <el-option label="合格" value="passed" />
-                    <el-option label="不合格" value="failed" />
-                  </el-select>
-                </template>
-              </el-table-column>
-              <el-table-column label="通过" width="70">
-                <template #default="{ row }">
-                  <el-switch v-model="row.is_passed" size="small" />
-                </template>
-              </el-table-column>
-              <el-table-column label="备注" min-width="120">
-                <template #default="{ row }">
-                  <el-input v-model="row.remark" size="small" />
-                </template>
-              </el-table-column>
-            </el-table>
-          </el-tab-pane>
-          <el-tab-pane label="验收参数">
-            <el-table :data="members" border size="small" max-height="280">
-              <el-table-column type="index" label="序号" width="56" align="center" />
-              <el-table-column prop="member_name" label="项目" min-width="100" show-overflow-tooltip />
-              <el-table-column prop="acceptance_content" label="验收内容" min-width="260" show-overflow-tooltip />
-              <el-table-column label="验收结果" width="140">
-                <template #default="{ row }">
-                  <el-input v-model="row.acceptance_result" size="small" />
-                </template>
-              </el-table-column>
-              <el-table-column label="备注" min-width="140">
-                <template #default="{ row }">
-                  <el-input v-model="row.remark" size="small" />
-                </template>
-              </el-table-column>
-            </el-table>
-          </el-tab-pane>
-          <el-tab-pane label="过程附件">
-            <BizDocFilesPanel
-              v-if="acceptance?.id"
-              entity-type="purchase_acceptance"
-              :entity-id="String(acceptance.id)"
-              :biz-no="String(acceptance.acceptance_no || '')"
-            />
-          </el-tab-pane>
-        </el-tabs>
-        <ApprovalPanel
-          v-if="acceptance.id"
-          business-type="purchase_acceptance"
-          :business-id="String(acceptance.id)"
-          @changed="reload"
-        />
-        <el-alert
-          v-if="acceptance.entry_no"
-          :title="`已关联入库单：${acceptance.entry_no}（${entryStatusLabel(acceptance.entry_status)}）`"
-          type="success"
-          show-icon
-          class="entry-alert"
-        />
-      </template>
-      <template #footer>
-        <el-button @click="visible = false">关闭</el-button>
-        <el-button type="primary" @click="saveDetail">保存</el-button>
-        <el-button type="warning" @click="submitApproval">提交验收审批</el-button>
-      </template>
-    </AppModal>
   </div>
 </template>
 
@@ -287,10 +263,10 @@ import CrudPage from '@/components/CrudPage.vue'
 import AppModal from '@/components/AppModal.vue'
 import BizDocFilesPanel from '@/components/biz/BizDocFilesPanel.vue'
 import FormSection from '@/components/form/FormSection.vue'
-import GroupedFormFields from '@/components/form/GroupedFormFields.vue'
 import FieldRenderer from '@/components/FieldRenderer.vue'
 import ApprovalPanel from '@/components/ApprovalPanel.vue'
 import RefSelect from '@/components/form/RefSelect.vue'
+import PurchaseItemDeviceLink from '@/components/purchase/PurchaseItemDeviceLink.vue'
 import { getPageConfig } from '@/config/pageRegistry'
 import { getSchema } from '@/config/pageSchemas'
 import { printAcceptanceDoc } from '@/utils/printDoc'
@@ -301,6 +277,7 @@ function entryStatusLabel(status: unknown) {
 }
 
 type DeviceRow = {
+  id?: string
   device_name: string
   specification: string
   brand: string
@@ -309,6 +286,8 @@ type DeviceRow = {
   amount: string | number
   manufacturer_id: string
   manufacturer_name: string
+  linked_device_count?: number
+  open_pre_count?: number
 }
 
 type MemberRow = {
@@ -320,16 +299,12 @@ type MemberRow = {
 }
 
 const ATTACH_PROPS = ['quality_check_report_url', 'installation_report_url', 'report_url'] as const
-const MAIN_COLS = 4
+const MAIN_COLS = 3
 
 const auth = useAuthStore()
 const router = useRouter()
 const config = getPageConfig('/purchase/acceptance')!
 const crudRef = ref<InstanceType<typeof CrudPage> | null>(null)
-const visible = ref(false)
-const acceptance = ref<Record<string, unknown> | null>(null)
-const checkItems = ref<Record<string, unknown>[]>([])
-const members = ref<Record<string, unknown>[]>([])
 const manufacturerCache = ref<Map<string, string>>(new Map())
 
 const contractRefVisible = ref(false)
@@ -429,6 +404,15 @@ const DEFAULT_PARAMS: MemberRow[] = [
   }
 ]
 
+const DEFAULT_CHECK_ITEMS = [
+  { item_name: '外观完好性检查', check_standard: '设备外观无破损、锈蚀，标识清晰', check_result: 'pending', is_passed: false, remark: '' },
+  { item_name: '随机资料核对', check_standard: '说明书、合格证、保修卡、注册证齐全', check_result: 'pending', is_passed: false, remark: '' },
+  { item_name: '开机自检', check_standard: '通电自检正常，无报警', check_result: 'pending', is_passed: false, remark: '' },
+  { item_name: '基本性能测试', check_standard: '主要功能参数符合合同及标书要求', check_result: 'pending', is_passed: false, remark: '' },
+  { item_name: '安全性能检查', check_standard: '接地、漏电保护等安全项合格', check_result: 'pending', is_passed: false, remark: '' },
+  { item_name: '安装环境确认', check_standard: '安装位置、水电条件满足要求', check_result: 'pending', is_passed: false, remark: '' }
+]
+
 function emptyDevice(): DeviceRow {
   return {
     device_name: '',
@@ -456,8 +440,52 @@ function ensureMembers(form: Record<string, unknown>) {
   return form.members as MemberRow[]
 }
 
+function ensureCheckItems(form: Record<string, unknown>) {
+  if (!Array.isArray(form.items) || form.items.length === 0) {
+    if (!form.id) {
+      form.items = DEFAULT_CHECK_ITEMS.map((r) => ({ ...r }))
+    } else if (!Array.isArray(form.items)) {
+      form.items = []
+    }
+  }
+  return form.items as Record<string, unknown>[]
+}
+
 function addDevice(form: Record<string, unknown>) {
   ensureDevices(form).push(emptyDevice())
+}
+
+async function createPreDevice(row: DeviceRow) {
+  if (!row.id) {
+    ElMessage.warning('请先保存验收单生成明细后再生成预台账')
+    return
+  }
+  if (Number(row.linked_device_count || 0) > 0) {
+    ElMessage.warning('该明细已关联正式台账，不可再生成预台账')
+    return
+  }
+  try {
+    await ElMessageBox.confirm('将按数量拆成「一台一条」预台账，确认生成？', '生成预台账', { type: 'warning' })
+  } catch {
+    return
+  }
+  try {
+    const { data } = await http.post('/purchase/pre-device/create-from-acceptance', {
+      acceptance_device_id: row.id,
+      client: 'web'
+    })
+    if (data?.code != null && data.code !== 0) {
+      ElMessage.error(data.message || '生成失败')
+      return
+    }
+    const n = Number(data.data?.count ?? 0)
+    ElMessage.success(n ? `已生成 ${n} 条预台账` : '已生成预台账')
+    row.open_pre_count = n || 1
+    crudRef.value?.load?.()
+  } catch (e: unknown) {
+    const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message
+    ElMessage.error(msg || '生成失败')
+  }
 }
 
 function removeDevice(form: Record<string, unknown>, index: number) {
@@ -500,14 +528,6 @@ async function onManufacturerChange(row: DeviceRow, v: unknown) {
   row.manufacturer_name = id ? manufacturerCache.value.get(id) || '' : ''
 }
 
-async function openDetail(row: Record<string, unknown>) {
-  const { data } = await http.get(`/purchase/acceptance/${row.id}`)
-  acceptance.value = data.data
-  checkItems.value = (data.data?.items as Record<string, unknown>[]) ?? []
-  members.value = (data.data?.members as Record<string, unknown>[]) ?? []
-  visible.value = true
-}
-
 function onSaved() {
   // list reloads inside CrudPage
 }
@@ -521,21 +541,13 @@ function canEditAcceptance(row: Record<string, unknown>) {
 }
 
 async function reviewSelected() {
-  const selected = crudRef.value?.getSelectedRows?.() ?? []
-  if (!selected.length) {
+  const ids = (crudRef.value?.selectedIds?.() ?? []).filter(Boolean)
+  if (!ids.length) {
     ElMessage.warning('请先勾选要审核的验收单')
     return
   }
-  const pending = selected.filter((r) => !isAcceptancePassed(r))
-  if (!pending.length) {
-    ElMessage.warning('勾选的验收单均已审核，无需重复审核')
-    return
-  }
-  if (pending.length < selected.length) {
-    ElMessage.info(`已跳过 ${selected.length - pending.length} 条已审核记录`)
-  }
   try {
-    await ElMessageBox.confirm(`确认审核通过选中的 ${pending.length} 条验收单？`, '验收审核', {
+    await ElMessageBox.confirm(`确认审核通过选中的 ${ids.length} 条验收单？（已审核的将自动跳过）`, '验收审核', {
       type: 'warning',
       confirmButtonText: '确认审核'
     })
@@ -543,15 +555,15 @@ async function reviewSelected() {
     return
   }
   try {
-    const { data } = await http.post('/purchase/acceptance/review', {
-      ids: pending.map((r) => r.id)
-    })
+    const { data } = await http.post('/purchase/acceptance/review', { ids })
     if (data?.code != null && data.code !== 0) {
       ElMessage.error(data.message || '审核失败')
       return
     }
-    const approved = data?.data?.approved ?? pending.length
-    ElMessage.success(`已审核 ${approved} 条`)
+    const approved = data?.data?.approved ?? 0
+    const skipped = data?.data?.skipped ?? 0
+    ElMessage.success(`已审核 ${approved} 条` + (skipped ? `，跳过 ${skipped} 条` : ''))
+    crudRef.value?.clearSelection?.()
     crudRef.value?.load()
   } catch (e: unknown) {
     const err = e as { response?: { data?: { message?: string } }; message?: string }
@@ -559,65 +571,47 @@ async function reviewSelected() {
   }
 }
 
-async function saveDetail() {
-  if (!acceptance.value) return
-  await http.post('/purchase/acceptance', {
-    ...acceptance.value,
-    items: checkItems.value,
-    members: members.value,
-    devices: acceptance.value.devices ?? []
-  })
-  ElMessage.success('已保存')
-  visible.value = false
-  crudRef.value?.load()
-}
-
-async function submitApproval() {
-  if (!acceptance.value?.id) return
-  await http.post('/purchase/acceptance', {
-    ...acceptance.value,
-    items: checkItems.value,
-    members: members.value,
-    devices: acceptance.value.devices ?? []
-  })
+async function submitApproval(form: Record<string, unknown>) {
+  if (!form.id) return
   try {
-    await http.post(`/purchase/acceptance/${acceptance.value.id}/submit`, { applicantId: auth.user?.userId })
+    await http.post('/purchase/acceptance', {
+      ...form,
+      items: ensureCheckItems(form),
+      members: ensureMembers(form),
+      devices: ensureDevices(form),
+      client: 'web'
+    })
+    await http.post(`/purchase/acceptance/${form.id}/submit`, { applicantId: auth.user?.userId })
     ElMessage.success('已提交验收审批')
-    await reload()
+    crudRef.value?.load()
   } catch (e: unknown) {
     const err = e as { response?: { data?: { message?: string } } }
     ElMessage.error(err?.response?.data?.message || '提交失败')
   }
 }
 
-async function passAcceptance() {
-  if (!acceptance.value?.id) return
-  const { data } = await http.post(`/purchase/acceptance/${acceptance.value.id}/pass`)
-  ElMessage.success(`已生成入库单 ${data.data?.entry_no ?? ''}`)
-  acceptance.value = data.data
-  crudRef.value?.load()
+async function passAcceptance(form: Record<string, unknown>) {
+  if (!form.id) return
+  try {
+    const { data } = await http.post(`/purchase/acceptance/${form.id}/pass`)
+    ElMessage.success(`已生成入库单 ${data.data?.entry_no ?? ''}`)
+    if (data?.data) Object.assign(form, data.data)
+    crudRef.value?.load()
+  } catch (e: unknown) {
+    const err = e as { response?: { data?: { message?: string } } }
+    ElMessage.error(err?.response?.data?.message || '操作失败')
+  }
 }
 
 function goEntry() {
-  if (!acceptance.value?.entry_id) return
   router.push('/asset/entry')
 }
 
-async function reload() {
-  if (!acceptance.value?.id) return
-  const { data } = await http.get(`/purchase/acceptance/${acceptance.value.id}`)
-  acceptance.value = data.data
-  checkItems.value = (data.data?.items as Record<string, unknown>[]) ?? []
-  members.value = (data.data?.members as Record<string, unknown>[]) ?? []
-  crudRef.value?.load()
-}
-
-function printDoc() {
-  if (!acceptance.value) return
+function printDoc(form: Record<string, unknown>) {
   printAcceptanceDoc({
-    ...acceptance.value,
-    items: checkItems.value,
-    members: members.value
+    ...form,
+    items: ensureCheckItems(form),
+    members: ensureMembers(form)
   })
 }
 </script>
@@ -747,6 +741,10 @@ function printDoc() {
 }
 .entry-alert {
   margin-top: 12px;
+}
+.pre-hint {
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
 }
 .mt-12 {
   margin-top: 12px;

@@ -110,7 +110,7 @@ class _PurchaseFrontListPageState extends ConsumerState<PurchaseFrontListPage> {
     );
     if (ok != true) return;
     try {
-      await api.deleteData('/purchase/front-stage/$id');
+      await api.deleteData('/purchase/front-stage/$id', data: {'client': 'app'});
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已删除')));
       }

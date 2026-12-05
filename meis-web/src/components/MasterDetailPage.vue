@@ -196,6 +196,12 @@ const props = withDefaults(
     businessType?: string
     /** 操作列加宽（行级多按钮时） */
     operationColumnWidth?: number
+    beforeSave?: (ctx: {
+      master: Record<string, unknown>
+      items: Record<string, unknown>[]
+      payload: Record<string, unknown>
+    }) => Promise<Record<string, unknown> | void>
+    beforeSubmit?: (row: Record<string, unknown>) => Promise<void>
   }>(),
   { operationColumnWidth: undefined }
 )
@@ -800,6 +806,18 @@ async function saveMaster() {
     }
     payload.plan_year = yearNum
   }
+  if (props.beforeSave) {
+    try {
+      const extra = await props.beforeSave({
+        master: master.value,
+        items: payloadItems,
+        payload
+      })
+      if (extra) Object.assign(payload, extra)
+    } catch {
+      return
+    }
+  }
   saving.value = true
   try {
     const { data } = await http.post(props.saveUrl, payload)
@@ -808,7 +826,12 @@ async function saveMaster() {
       master.value.id = String(saved.id)
       selectedId.value = String(saved.id)
     }
-    ElMessage.success('保存成功')
+    const warns = Array.isArray(data?.warnings) ? (data.warnings as string[]) : []
+    if (warns.length) {
+      ElMessage.warning(warns.join('；'))
+    } else {
+      ElMessage.success('保存成功')
+    }
     detailVisible.value = false
     crudRef.value?.load()
   } catch {
@@ -835,6 +858,13 @@ async function submitApproval() {
     return
   }
   const id = String(row.id)
+  if (props.beforeSubmit) {
+    try {
+      await props.beforeSubmit(row)
+    } catch {
+      return
+    }
+  }
   submitting.value = true
   try {
     await http.post(`${props.saveUrl}/${id}/submit`, { applicantId: auth.user?.userId })

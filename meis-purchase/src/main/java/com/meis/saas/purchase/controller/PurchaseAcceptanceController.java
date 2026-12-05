@@ -8,6 +8,7 @@ import com.meis.saas.common.persistence.SoftDeleteSupport;
 import com.meis.saas.common.result.Result;
 import com.meis.saas.common.workflow.ApprovalInstanceService;
 import com.meis.saas.purchase.support.AcceptanceChecklistService;
+import com.meis.saas.purchase.support.PurchaseComplianceSupport;
 import com.meis.saas.purchase.support.PurchasePageQueries;
 import com.meis.saas.purchase.support.PurchaseValidators;
 import lombok.RequiredArgsConstructor;
@@ -75,6 +76,7 @@ public class PurchaseAcceptanceController {
                 skipped++;
                 continue;
             }
+            SoftDeleteSupport.applyChannels(jdbc, "purchase_acceptance", id, body, "update_channel");
             try {
                 jdbc.update("""
                         UPDATE purchase_contract c
@@ -82,6 +84,13 @@ public class PurchaseAcceptanceController {
                         FROM purchase_acceptance a
                         WHERE a.id = ? AND a.contract_id = c.id AND a.contract_id IS NOT NULL
                         """, id);
+                var acc = jdbc.queryForList(
+                        "SELECT contract_id FROM purchase_acceptance WHERE id = ?"
+                                + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_acceptance", null), id);
+                if (!acc.isEmpty() && acc.get(0).get("contract_id") != null) {
+                    SoftDeleteSupport.applyChannels(jdbc, "purchase_contract",
+                            UUID.fromString(String.valueOf(acc.get(0).get("contract_id"))), body, "update_channel");
+                }
             } catch (Exception ignored) {
                 // ignore
             }
@@ -112,12 +121,21 @@ public class PurchaseAcceptanceController {
                 "SELECT * FROM purchase_acceptance_member WHERE acceptance_id = ?::uuid"
                         + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_acceptance_member", null), id));
         acc.put("devices", jdbc.queryForList("""
-                SELECT id, acceptance_id, device_name, specification, brand, quantity, unit_price, amount,
-                       manufacturer_id, manufacturer_name, sort_order
-                FROM purchase_acceptance_device
-                WHERE acceptance_id = ?
-                """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_acceptance_device", null) + """
-                ORDER BY sort_order ASC NULLS LAST, created_at ASC NULLS LAST
+                SELECT d.id, d.acceptance_id, d.device_name, d.specification, d.brand, d.quantity, d.unit_price, d.amount,
+                       d.manufacturer_id, d.manufacturer_name, d.sort_order,
+                       (SELECT COUNT(*)::int FROM purchase_doc_item_device l
+                         WHERE l.item_entity_type = 'purchase_acceptance_device' AND l.item_id = d.id
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_doc_item_device", "l") + """
+                       ) AS linked_device_count,
+                       (SELECT COUNT(*)::int FROM purchase_pre_device p
+                         WHERE p.acceptance_device_id = d.id
+                           AND p.status IN ('draft','pending_review','approved')
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_pre_device", "p") + """
+                       ) AS open_pre_count
+                FROM purchase_acceptance_device d
+                WHERE d.acceptance_id = ?
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_acceptance_device", "d") + """
+                ORDER BY d.sort_order ASC NULLS LAST, d.created_at ASC NULLS LAST
                 """, id));
         return Result.ok(acc);
     }
@@ -166,7 +184,9 @@ public class PurchaseAcceptanceController {
                 acceptance_date=?, acceptance_status=?, quality_check_passed=?,
                 quality_checker_id=?, quality_check_date=?, quality_check_report_url=?,
                 installation_completed=?, installer_id=?, installation_date=?, installation_report_url=?,
-                clinical_checker_id=?, argument_summary=?, report_url=?, remark=?, updated_at=NOW()
+                clinical_checker_id=?, argument_summary=?, report_url=?, remark=?,
+                trial_run_days=?, rectify_count=?, rectify_deadline=?, rectify_note=?,
+                updated_at=NOW()
                 WHERE id=?
                 """,
                     contractId, projectId, supplierId,
@@ -178,7 +198,10 @@ public class PurchaseAcceptanceController {
                     body.get("installation_completed"), parseUuid(body.get("installer_id")),
                     toDateOrNull(body.get("installation_date")), blankToNull(body.get("installation_report_url")),
                     parseUuid(body.get("clinical_checker_id")), blankToNull(body.get("argument_summary")),
-                    blankToNull(body.get("report_url")), blankToNull(body.get("remark")), id);
+                    blankToNull(body.get("report_url")), blankToNull(body.get("remark")),
+                    toIntOrNull(body.get("trial_run_days")), toIntOrNull(body.get("rectify_count")),
+                    toDateOrNull(body.get("rectify_deadline")), blankToNull(body.get("rectify_note")),
+                    id);
         } else {
             String acceptanceNo = blankToNull(body.get("acceptance_no"));
             if (acceptanceNo == null) acceptanceNo = "AC" + System.currentTimeMillis();
@@ -187,8 +210,10 @@ public class PurchaseAcceptanceController {
                     id, acceptance_no, contract_id, project_id, supplier_id, acceptance_date, acceptance_status,
                     quality_check_passed, quality_checker_id, quality_check_date, quality_check_report_url,
                     installation_completed, installer_id, installation_date, installation_report_url,
-                    clinical_checker_id, argument_summary, report_url, remark, approval_status, business_chain_no
-                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'draft',?)
+                    clinical_checker_id, argument_summary, report_url, remark,
+                    trial_run_days, rectify_count, rectify_deadline, rectify_note,
+                    approval_status, business_chain_no
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'draft',?)
                 """,
                     id, acceptanceNo, contractId, projectId, supplierId,
                     toDateOrNull(body.get("acceptance_date")),
@@ -199,9 +224,15 @@ public class PurchaseAcceptanceController {
                     body.get("installation_completed"), parseUuid(body.get("installer_id")),
                     toDateOrNull(body.get("installation_date")), blankToNull(body.get("installation_report_url")),
                     parseUuid(body.get("clinical_checker_id")), blankToNull(body.get("argument_summary")),
-                    blankToNull(body.get("report_url")), blankToNull(body.get("remark")), chainNo);
+                    blankToNull(body.get("report_url")), blankToNull(body.get("remark")),
+                    toIntOrNull(body.get("trial_run_days")),
+                    body.get("rectify_count") != null ? toIntOrNull(body.get("rectify_count")) : 0,
+                    toDateOrNull(body.get("rectify_deadline")), blankToNull(body.get("rectify_note")),
+                    chainNo);
             AcceptanceChecklistService.seedDefaultItems(jdbc, id);
         }
+        SoftDeleteSupport.applyChannels(jdbc, "purchase_acceptance", id, body,
+                exists ? "update_channel" : "create_channel");
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> items = (List<Map<String, Object>>) body.get("items");
         if (items != null) AcceptanceChecklistService.saveItems(jdbc, id, items);
@@ -211,13 +242,16 @@ public class PurchaseAcceptanceController {
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> devices = (List<Map<String, Object>>) body.get("devices");
         if (devices != null) AcceptanceChecklistService.saveDevices(jdbc, id, devices);
-        return get(id);
+        List<String> warnings = PurchaseComplianceSupport.acceptanceFailedBreachWarnings(
+                body.getOrDefault("acceptance_status", "pending"));
+        return get(id).withWarnings(warnings);
     }
 
     @DeleteMapping("/{id}")
     @Transactional
     @OperationLog(module = "purchase", description = "删除安装验收")
-    public Result<Void> delete(@PathVariable UUID id) {
+    public Result<Void> delete(@PathVariable UUID id,
+                               @RequestBody(required = false) Map<String, Object> body) {
         var rows = jdbc.queryForList(
                 "SELECT approval_status FROM purchase_acceptance WHERE id = ?"
                         + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_acceptance", null), id);
@@ -225,7 +259,10 @@ public class PurchaseAcceptanceController {
         if ("approved".equals(String.valueOf(rows.get(0).get("approval_status")))) {
             throw new BizException(400, "已审核的验收单不可删除");
         }
-        SoftDeleteSupport.softDelete(jdbc, "purchase_acceptance", id.toString());
+        Map<String, Object> channelBody = body != null ? body : Map.of("client", "web");
+        SoftDeleteSupport.applyChannels(jdbc, "purchase_acceptance", id, channelBody, "delete_channel");
+        SoftDeleteSupport.softDelete(jdbc, "purchase_acceptance", id.toString(),
+                com.meis.saas.common.ops.OpsClientChannel.of(channelBody));
         return Result.ok();
     }
 
@@ -394,6 +431,18 @@ public class PurchaseAcceptanceController {
                 """,
                 UUID.randomUUID(), entryId, entryNo, deviceName, blankToNull(brand),
                 spec, spec, qty, unitPrice, total, parseUuid(manufacturerId), blankToNull(manufacturerName));
+    }
+
+    private static Integer toIntOrNull(Object v) {
+        if (v == null) return null;
+        if (v instanceof Number n) return n.intValue();
+        String s = v.toString().trim();
+        if (s.isEmpty()) return null;
+        try {
+            return Integer.parseInt(s);
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     private static Integer toIntQuantity(Object v) {

@@ -96,8 +96,6 @@
               :value="row.benefit_analysis_url"
               prop="benefit_analysis_url"
               :row-id="planRowId(row)"
-              save-base="/purchase/plan"
-              @updated="(url) => onFileUpdated(row, 'benefit_analysis_url', url)"
             />
           </template>
         </el-table-column>
@@ -107,8 +105,6 @@
               :value="row.dept_argument_url"
               prop="dept_argument_url"
               :row-id="planRowId(row)"
-              save-base="/purchase/plan"
-              @updated="(url) => onFileUpdated(row, 'dept_argument_url', url)"
             />
           </template>
         </el-table-column>

@@ -302,6 +302,7 @@ const props = defineProps<{
   extraQuery?: Record<string, string | number | boolean | undefined | null>
   /** 新增表单默认值 */
   defaultFormValues?: Record<string, unknown>
+  beforeSave?: (payload: Record<string, unknown>) => Promise<boolean | void>
 }>()
 const emit = defineEmits<{
   detail: [row: Record<string, unknown>]
@@ -667,6 +668,10 @@ async function save() {
   }
   try {
     const payload = normalizeSaveBody(form.value)
+    if (props.beforeSave) {
+      const ok = await props.beforeSave(payload)
+      if (ok === false) return
+    }
     const id = payload.id
     let data: { code?: number; success?: boolean; message?: string; data?: Record<string, unknown> } | undefined
     if (props.config.saveUrl) {
@@ -692,7 +697,14 @@ async function save() {
     if (!props.config.keepFormOpenAfterSave) {
       formVisible.value = false
     }
-    ElMessage.success('保存成功')
+    const warns = Array.isArray((data as { warnings?: string[] })?.warnings)
+      ? ((data as { warnings?: string[] }).warnings as string[])
+      : []
+    if (warns.length) {
+      ElMessage.warning(warns.join('；'))
+    } else {
+      ElMessage.success('保存成功')
+    }
     emit('saved', { ...form.value })
     load()
   } catch (e: unknown) {

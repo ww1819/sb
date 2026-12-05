@@ -128,6 +128,7 @@ export const pageRegistry: Record<string, PageConfig> = {
       'approved_by_name',
       'approved_at',
       'approval_status',
+      'create_channel',
       'benefit_analysis_url',
       'dept_argument_url'
     ],
@@ -162,6 +163,8 @@ export const pageRegistry: Record<string, PageConfig> = {
       'approval_status',
       'apply_confirm_status',
       'void_status',
+      'create_channel',
+      'confirm_channel',
       'benefit_analysis_url',
       'dept_argument_url'
     ],
@@ -346,6 +349,18 @@ export const pageRegistry: Record<string, PageConfig> = {
     apiBase: '/purchase',
     table: 'purchase_front_stage',
     listPageUrl: '/purchase/front-stage/page'
+  },
+  '/purchase/pre-device': {
+    title: '验收预台账',
+    apiBase: '/purchase',
+    table: 'purchase_pre_device',
+    listPageUrl: '/purchase/pre-device/page'
+  },
+  '/purchase/central-catalog': {
+    title: '集采目录',
+    apiBase: '/purchase',
+    table: 'purchase_central_catalog',
+    listPageUrl: '/purchase/central-catalog/page'
   },
   '/asset/query': { title: '资产综合查询', apiBase: '/asset', table: 'medical_device' },
   '/asset/dynamic-stats': { title: '资产动态统计', apiBase: '/asset', table: 'medical_device' },

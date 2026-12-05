@@ -54,6 +54,11 @@
             {{ biddingStatusText(row) }}
           </template>
         </el-table-column>
+        <el-table-column label="制单途径" width="90">
+          <template #default="{ row }">
+            {{ resolveCodedLabel({ dictType: 'execution_channel', value: row.create_channel }) }}
+          </template>
+        </el-table-column>
         <el-table-column label="操作" width="160" fixed="right" align="center">
           <template #default="{ row }">
             <el-button link type="primary" @click="openBid(row)">招标</el-button>
@@ -75,7 +80,7 @@
         <div class="bid-left">
           <div class="bid-panel-title">产品明细</div>
           <div class="bid-panel-scroll">
-            <el-table :data="bidLeftRows" border size="small" class="bid-left-table" style="width: 720px">
+            <el-table :data="bidLeftRows" border size="small" class="bid-left-table" style="width: 860px">
               <el-table-column type="index" label="序号" width="52" align="center" />
               <el-table-column prop="device_name" label="设备名称" min-width="140" show-overflow-tooltip />
               <el-table-column prop="dept_name" label="申请科室" min-width="120" show-overflow-tooltip />
@@ -88,6 +93,16 @@
               <el-table-column prop="total_price" label="总金额" width="120" align="right">
                 <template #default="{ row }">
                   <TableCellValue :field="totalField" :value="row.total_price" />
+                </template>
+              </el-table-column>
+              <el-table-column label="台账" width="140" align="center">
+                <template #default="{ row }">
+                  <PurchaseItemDeviceLink
+                    v-if="row.id"
+                    :item-id="String(row.id)"
+                    item-entity-type="purchase_plan_item"
+                    :readonly="bidReadonly"
+                  />
                 </template>
               </el-table-column>
             </el-table>
@@ -256,6 +271,7 @@ import PageFilterBar from '@/components/system/PageFilterBar.vue'
 import TableCellValue from '@/components/table/TableCellValue.vue'
 import AppModal from '@/components/AppModal.vue'
 import BizDocFilesPanel from '@/components/biz/BizDocFilesPanel.vue'
+import PurchaseItemDeviceLink from '@/components/purchase/PurchaseItemDeviceLink.vue'
 import type { FieldSchema } from '@/config/pageSchemas'
 import { useCrossPageSelection } from '@/composables/useCrossPageSelection'
 import { promptListActionScope } from '@/composables/useListActionScope'

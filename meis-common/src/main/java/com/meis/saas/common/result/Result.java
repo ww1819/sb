@@ -11,6 +11,8 @@ public class Result<T> {
     private Integer code;
     private T data;
     private Long timestamp;
+    /** 非硬拦预警（PUR-DOC-GAP D5/D8 等）；空则不下发 */
+    private java.util.List<String> warnings;
 
     public static <T> Result<T> ok(T data) {
         Result<T> r = new Result<>();
@@ -20,6 +22,13 @@ public class Result<T> {
         r.data = data;
         r.timestamp = System.currentTimeMillis();
         return r;
+    }
+
+    public Result<T> withWarnings(java.util.List<String> list) {
+        if (list != null && !list.isEmpty()) {
+            this.warnings = list;
+        }
+        return this;
     }
 
     public static <T> Result<T> ok() {

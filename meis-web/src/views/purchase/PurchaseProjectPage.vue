@@ -66,11 +66,27 @@
           </template>
         </el-table-column>
         <el-table-column prop="purchase_purpose" label="购买用途" min-width="140" show-overflow-tooltip />
+        <el-table-column label="制单途径" width="90">
+          <template #default="{ row }">
+            {{ resolveCodedLabel({ dictType: 'execution_channel', value: row.create_channel }) }}
+          </template>
+        </el-table-column>
         <el-table-column label="议价状态" width="90" align="center">
           <template #default="{ row }">
             <el-tag :type="isBargained(row) ? 'success' : 'info'" size="small" effect="plain">
               {{ isBargained(row) ? '已议价' : '未议价' }}
             </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="议价审核" width="100" align="center">
+          <template #default="{ row }">
+            {{
+              row.bargain_review_result === 'passed'
+                ? '通过'
+                : row.bargain_review_result === 'rejected'
+                  ? '未通过'
+                  : '未审核'
+            }}
           </template>
         </el-table-column>
         <el-table-column label="议价记录" width="140" align="center">
@@ -79,7 +95,11 @@
               :value="row.bargain_record_url"
               prop="bargain_record_url"
               :row-id="String(row.id)"
-              save-base="/purchase/project/approved-items"
+              :save-base="
+                row.bargain_review_result === 'passed' || row.bargain_review_result === 'rejected'
+                  ? undefined
+                  : '/purchase/project/approved-items'
+              "
               @updated="(url) => onBargainFileUpdated(row, url)"
             />
           </template>
@@ -164,7 +184,8 @@
 
     <AppModal v-model="bargainVisible" title="询价议价" size="xl">
       <template #header-actions>
-        <el-button plain @click="downloadBargainTemplate">下载模板</el-button>
+        <el-button plain :disabled="!bargainItemId" @click="exportBargainWord">导出 Word</el-button>
+        <el-button plain @click="downloadBargainTemplate">本机模板</el-button>
         <el-button plain @click="printBargainTemplate">打印</el-button>
       </template>
       <div class="bargain-split">
@@ -273,6 +294,57 @@
                     />
                   </td>
                 </tr>
+                <tr>
+                  <th>供应商补录</th>
+                  <td colspan="3">
+                    <p class="bargain-sup-hint">院方录入（一期不开放供应商账号）；建议不少于 1 家、最多 5 家。</p>
+                    <el-table :data="bargainSuppliers" size="small" border>
+                      <el-table-column label="供应商" min-width="120">
+                        <template #default="{ row }">
+                          <el-input v-model="row.supplier_name" placeholder="名称" />
+                        </template>
+                      </el-table-column>
+                      <el-table-column label="品牌型号" min-width="110">
+                        <template #default="{ row }">
+                          <el-input v-model="row.brand_model" />
+                        </template>
+                      </el-table-column>
+                      <el-table-column label="报价" width="110">
+                        <template #default="{ row }">
+                          <el-input v-model="row.quoted_price" placeholder="元" />
+                        </template>
+                      </el-table-column>
+                      <el-table-column label="联系人" width="90">
+                        <template #default="{ row }">
+                          <el-input v-model="row.contact_name" />
+                        </template>
+                      </el-table-column>
+                      <el-table-column label="电话" width="110">
+                        <template #default="{ row }">
+                          <el-input v-model="row.contact_phone" />
+                        </template>
+                      </el-table-column>
+                      <el-table-column label="备注" min-width="100">
+                        <template #default="{ row }">
+                          <el-input v-model="row.remark" />
+                        </template>
+                      </el-table-column>
+                      <el-table-column label="操作" width="60" fixed="right">
+                        <template #default="{ $index }">
+                          <el-button link type="danger" @click="bargainSuppliers.splice($index, 1)">删</el-button>
+                        </template>
+                      </el-table-column>
+                    </el-table>
+                    <el-button
+                      class="bargain-sup-add"
+                      size="small"
+                      :disabled="bargainSuppliers.length >= 5"
+                      @click="addBargainSupplier"
+                    >
+                      添加供应商
+                    </el-button>
+                  </td>
+                </tr>
               </tbody>
             </table>
           </div>
@@ -303,6 +375,8 @@ import {
   printBargainMeetingDoc
 } from '@/utils/bargainMeetingDoc'
 import TableFileCell from '@/components/table/TableFileCell.vue'
+import { downloadApiFile } from '@/utils/fileDownload'
+import { resolveCodedLabel } from '@/i18n/resolveCodedLabel'
 
 const { loadDict, resolveDictLabel } = useDict()
 const { selectedCount, selectedIds, syncFromTable, clearAll } = useCrossPageSelection()
@@ -328,6 +402,15 @@ const bargainItemId = ref('')
 const bargainDeptName = ref('')
 const bargainItems = ref<Record<string, unknown>[]>([])
 const bargainTableRef = ref<TableInstance | null>(null)
+type BargainSupplierRow = {
+  supplier_name: string
+  brand_model: string
+  quoted_price: string
+  contact_name: string
+  contact_phone: string
+  remark: string
+}
+
 const bargainForm = reactive({
   dept_name: '',
   device_name: '',
@@ -338,6 +421,7 @@ const bargainForm = reactive({
   bargain_meeting_content: '',
   bargain_meeting_conclusion: ''
 })
+const bargainSuppliers = ref<BargainSupplierRow[]>([])
 
 const bargainReviewVisible = ref(false)
 const bargainReviewSubmitting = ref(false)
@@ -579,6 +663,41 @@ async function submitBargainReview() {
   }
 }
 
+function addBargainSupplier() {
+  if (bargainSuppliers.value.length >= 5) return
+  bargainSuppliers.value.push({
+    supplier_name: '',
+    brand_model: '',
+    quoted_price: '',
+    contact_name: '',
+    contact_phone: '',
+    remark: ''
+  })
+}
+
+function mapSuppliers(raw: unknown): BargainSupplierRow[] {
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return [
+      {
+        supplier_name: '',
+        brand_model: '',
+        quoted_price: '',
+        contact_name: '',
+        contact_phone: '',
+        remark: ''
+      }
+    ]
+  }
+  return raw.map((it: Record<string, unknown>) => ({
+    supplier_name: String(it.supplier_name || ''),
+    brand_model: String(it.brand_model || ''),
+    quoted_price: it.quoted_price == null ? '' : String(it.quoted_price),
+    contact_name: String(it.contact_name || ''),
+    contact_phone: String(it.contact_phone || ''),
+    remark: String(it.remark || '')
+  }))
+}
+
 function fillBargainForm(row: Record<string, unknown>) {
   bargainItemId.value = String(row.id ?? '')
   const dept = String(row.dept_name ?? bargainDeptName.value ?? '')
@@ -596,6 +715,7 @@ function fillBargainForm(row: Record<string, unknown>) {
     row.bargain_meeting_content || (device ? `${device} 议价` : '')
   )
   bargainForm.bargain_meeting_conclusion = String(row.bargain_meeting_conclusion || '')
+  bargainSuppliers.value = mapSuppliers(row.suppliers)
   nextTick(() => {
     bargainTableRef.value?.setCurrentRow(row)
   })
@@ -621,19 +741,44 @@ function printBargainTemplate() {
 
 function downloadBargainTemplate() {
   downloadBargainMeetingDoc(currentBargainDoc(), '设备购置询价议价会议记录表.doc')
-  ElMessage.success('已开始下载 Word 文档')
+  ElMessage.success('已开始下载本机模板')
 }
 
-function openBargain(row: Record<string, unknown>) {
+async function exportBargainWord() {
+  if (!bargainItemId.value) {
+    ElMessage.warning('请先打开一条议价明细')
+    return
+  }
+  try {
+    await downloadApiFile(
+      `/purchase/project/approved-items/${bargainItemId.value}/export-bargain-word`,
+      `议价会议记录_${bargainItemId.value}.docx`
+    )
+    ElMessage.success('已导出 Word（优先院方套打模板）')
+  } catch (e: unknown) {
+    ElMessage.error(e instanceof Error ? e.message : '导出失败')
+  }
+}
+
+async function openBargain(row: Record<string, unknown>) {
   if (!isOrderReviewed(row)) {
     ElMessage.warning('请先完成订单审核后再议价')
     return
   }
   bargainDeptName.value = String(row.dept_name ?? '')
   bargainVisible.value = true
-  // 仅展示当前点击的这一条产品明细
   bargainItems.value = [{ ...row, dept_name: bargainDeptName.value }]
   fillBargainForm(bargainItems.value[0])
+  try {
+    const { data } = await http.get(`/purchase/project/approved-items/${row.id}/bargain`)
+    const detail = data.data as Record<string, unknown>
+    if (detail) {
+      bargainItems.value = [{ ...row, ...detail, dept_name: detail.dept_name || bargainDeptName.value }]
+      fillBargainForm(bargainItems.value[0])
+    }
+  } catch {
+    /* 新建议价无历史数据时忽略 */
+  }
 }
 
 async function submitBargain() {
@@ -646,6 +791,7 @@ async function submitBargain() {
     ElMessage.warning('请选择会议时间')
     return
   }
+  const suppliers = bargainSuppliers.value.filter((s) => s.supplier_name.trim())
   bargainSubmitting.value = true
   try {
     const { data } = await http.post(`/purchase/project/approved-items/${bargainItemId.value}/bargain`, {
@@ -654,10 +800,12 @@ async function submitBargain() {
       bargain_participant_depts: bargainForm.bargain_participant_depts,
       bargain_dept_opinion: bargainForm.bargain_dept_opinion,
       bargain_meeting_content: bargainForm.bargain_meeting_content,
-      bargain_meeting_conclusion: bargainForm.bargain_meeting_conclusion
+      bargain_meeting_conclusion: bargainForm.bargain_meeting_conclusion,
+      suppliers,
+      client: 'web'
     })
-    const saved = data.data ?? {}
-    // 同步左侧状态
+    const saved = (data.data ?? {}) as Record<string, unknown>
+    // 同步左侧状态与供应商
     const idx = bargainItems.value.findIndex((it) => String(it.id) === bargainItemId.value)
     if (idx >= 0) {
       bargainItems.value[idx] = {
@@ -667,6 +815,7 @@ async function submitBargain() {
         device_name: bargainForm.device_name
       }
     }
+    bargainSuppliers.value = mapSuppliers(saved.suppliers)
     ElMessage.success('议价记录已保存')
     load()
   } catch (e: unknown) {
@@ -904,6 +1053,15 @@ onMounted(async () => {
 }
 .bargain-table :deep(.el-textarea__inner) {
   padding: 0;
+}
+.bargain-sup-hint {
+  margin: 0 0 8px;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.bargain-sup-add {
+  margin-top: 8px;
 }
 @media (max-width: 1100px) {
   .bargain-split {

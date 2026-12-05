@@ -12,7 +12,7 @@
 
 
 
-**最后更新**：2026-10-26
+**最后更新**：2026-12-06
 
 
 
@@ -814,7 +814,7 @@
 
 - [ ] PUR-I-01 专用分页/保存 API 与通用 CRUD 分工
 
-- [x] PUR-FILE-01 招标/合同等节点附件上传·预览·打印·归档通检（`BACKLOG-PUR-FILE-01`；DEV-BATCH-02 通检挂载；履历深度归档仍待）
+- [x] PUR-FILE-01 招标/合同等节点附件上传·预览·打印·归档通检（`BACKLOG-PUR-FILE-01`；DEV-BATCH-02 通检挂载；履历深度归档 2026-12-06 收口）
 
 - [x] PLT-APPLY-01 采购申请 Word 模板导出/打印 + 手工审核进程（与维修申请共用；院方模板台 DEV-BATCH-02）
 
@@ -3602,7 +3602,7 @@
 
 - [x] REP-B-05 进程段编辑/删除、确认补 ended_at、待验自动确认（U.15.1–U.15.2）
 
-- [ ] REP-HIGH-01 高额维修申请 + 招采挂接 + 履历归档（定稿；`BACKLOG-REP-HIGH-01/02`，二期 `BACKLOG-REP-HIGH-03`）
+- [x] REP-HIGH-01 高额维修申请 + 招采挂接 + 履历归档 + 齐套/成本回溯轻量（`BACKLOG-REP-HIGH-01/02/03`）
 
 
 
@@ -5450,6 +5450,8 @@ standby_current_min_ma DECIMAL(10,2)  -- 待机电流下限(mA)
 
 | Q-20 | 采购 | 申请/单据明细与台账关联：关系模型与本期推广范围 | 见 PLT-PUR-DEV-LINK-01 | **已确认**（2026-12-05）：1A 一对多；2 每台一条明细+幂等；3 P3 全链路（分期落地）；4 废弃明细 device_id |
 
+| Q-21 | 采购 | 《设备采购模块》详设缺口：本迭代做哪些？工程师/论证升格？控制价·集采硬拦还是预警？验收→草稿台账要否？ | 见 [PUR-DOC-GAP-01](#pur-doc-gap-01-对照设备采购模块详设缺口分析审查定稿2026-12-06) | **已确认并开工落地**（2026-12-06）：D1～D5/D8 预警 + 预台账独立表；控制价/集采=**预警**；验收明细二选一（关联已有 \| 生成预台账）+预台账审核转正 |
+
 
 
 ---
@@ -5463,6 +5465,24 @@ standby_current_min_ma DECIMAL(10,2)  -- 待机电流下限(mA)
 | 版本 | 日期 | 作者 | 变更说明 |
 
 |------|------|------|----------|
+
+| 2.319 | 2026-12-06 | — | PUR-BASELINE-02：采购基线运行时缺陷修补（dept JOIN/软删/途径/议价备注） |
+| 2.318 | 2026-12-06 | — | PUR-GAP-UI-01：采购对象业务缺口补齐 + Web/移动端布局收口 |
+| 2.317 | 2026-12-06 | — | PUR-QA-01：采购基线补齐（明细软删读过滤）+ FRONT 移动端删除途径 + 后端单测 |
+| 2.316 | 2026-12-06 | — | PUR-CH-01：采购从表/单据补 create/update/delete_channel + 写点/回填/展示；结构版本 13 |
+| 2.315 | 2026-12-06 | — | PUR-BARGAIN-TPL-01 轻量：议价供应商补录 + Word 套打（purchase_bargain）；结构版本 12 |
+| 2.314 | 2026-12-06 | — | PUR-PARAM-01 轻量：设备参数单（内置标准行+附件+Word 套打）；PLT-APPLY-01/02 收口；结构版本 11 |
+| 2.313 | 2026-12-06 | — | REP-HIGH-03 轻量：材料齐套检查 + 成本回溯列表（不做付款引擎） |
+| 2.312 | 2026-12-06 | — | REP-HIGH-02 履历归档：维修申请/招采材料 → device_archive_file（repair_high） |
+| 2.311 | 2026-12-06 | — | PUR-DOC D6/D7：合同变更版本·质保·响应·付款比例=100%/质保金预警；验收试运行·整改·不合格违约预警；结构版本 10 |
+| 2.310 | 2026-12-06 | — | PUR-FILE-01 履历深度归档 + FRONT BizDocFiles；PUR-CHAIN-01 中断可查/DAG 中文 |
+| 2.309 | 2026-12-06 | — | DEV-LINK 合同/招标关联台账；FRONT-AUD 变更快照可读；附录 T.5 补 front_stage |
+| 2.308 | 2026-12-06 | — | PUR 续作：D4 专家意见+TCO 阈值；D8 集采目录导入/命中；预台账转正编码规则；结构版本 9 |
+| 2.307 | 2026-12-06 | — | PUR-DOC-GAP/PRELEDGER 开工落地：D1 字段、D2 在途提示、D3/D4 FRONT 清单与 TCO、D5/D8 预警、验收预台账转正 |
+
+| 2.306 | 2026-12-06 | — | Q-21 确认：D1～D4+预台账独立表方案入第 7 章；控制价/集采预警 |
+
+| 2.305 | 2026-12-06 | — | PUR-DOC-GAP-01：对照《设备采购模块》详设做缺口分析（只分析不定开发） |
 
 | 2.304 | 2026-12-05 | — | AST-LC-UX-01：生命周期单号下钻+运维节点投影修复；生成方式中文；查看态 Sheet 顺序优化 |
 
@@ -6350,27 +6370,48 @@ standby_current_min_ma DECIMAL(10,2)  -- 待机电流下限(mA)
 
 | BACKLOG-REP-PERF-02 | 维修 | 工单进程段 `listSegments` 批量装载 parts/users（详情 N+1） | REP-PERF-01 扫描 | P2 | — | 已完成 |
 
-| BACKLOG-REP-HIGH-01 | 维修 | 维修申请单据：关联工单/设备、费用与经济性评估、采购方式（含单一来源说明） | [REP-HIGH-01](#rep-high-01-高额维修申请与招采衔接定稿2026-12-04)；Q-15 | P1 | DEV-BATCH-01：表+API+Web+Word | 部分完成 |
+| BACKLOG-REP-HIGH-01 | 维修 | 维修申请单据：关联工单/设备、费用与经济性评估、采购方式（含单一来源说明） | [REP-HIGH-01](#rep-high-01-高额维修申请与招采衔接定稿2026-12-04)；Q-15 | P1 | 表+API+Web+Word；与 02/03 一并收口 | 已完成 |
 
-| BACKLOG-REP-HIGH-02 | 维修/采购 | 维修申请与采购申请/招标/合同/验收挂接；材料归档到设备维修履历 | REP-HIGH-01 | P1 | DEV-BATCH-02：一键建计划+ensureFromPlan；履历归档仍待 | 部分完成 |
+| BACKLOG-REP-HIGH-02 | 维修/采购 | 维修申请与采购申请/招标/合同/验收挂接；材料归档到设备维修履历 | REP-HIGH-01 | P1 | 转采购计划已落；确认/转计划/手动归档到设备档案 | 已完成 |
 
-| BACKLOG-REP-HIGH-03 | 维修 | 高额维修成本回溯统计；付款材料齐套检查（可选） | REP-HIGH-01 二期 | P2 | 一期不做付款引擎 | 可排期 |
+| BACKLOG-REP-HIGH-03 | 维修 | 高额维修成本回溯统计；付款材料齐套检查（可选） | REP-HIGH-01 二期 | P2 | 轻量齐套检查+成本回溯列表；不做付款引擎 | 已完成 |
 
-| BACKLOG-PLT-APPLY-01 | 平台/申请 | 申请单 Word 模板配置与导出打印（先采购申请+维修申请）；签字件回传挂档 | [PLT-APPLY-01](#plt-apply-01-申请单-word-导出与手工审核进程定稿2026-12-04)；Q-16 | P1 | DEV-BATCH-02：biz_word_template 配置台+导出优先院方模板 | 部分完成 |
+| BACKLOG-PLT-APPLY-01 | 平台/申请 | 申请单 Word 模板配置与导出打印（先采购申请+维修申请）；签字件回传挂档 | [PLT-APPLY-01](#plt-apply-01-申请单-word-导出与手工审核进程定稿2026-12-04)；Q-16 | P1 | biz_word_template 配置台+导出优先院方模板；参数单复用同台 | 已完成 |
 
-| BACKLOG-PLT-APPLY-02 | 平台/申请 | 手工审核进程（追加/条级确认锁定）+ 申请单确认固化；仅申请类单据 | PLT-APPLY-01；Q-16；[PLT-APPLY-UI-02](#plt-apply-ui-02-采购申请行级会签与确认固化定稿2026-12-05) | P1 | 采购申请确认固化+行级审核进程已落地；维修申请侧同能力随高额申请确认 | 采购侧完成 |
+| BACKLOG-PLT-APPLY-02 | 平台/申请 | 手工审核进程（追加/条级确认锁定）+ 申请单确认固化；仅申请类单据 | PLT-APPLY-01；Q-16；[PLT-APPLY-UI-02](#plt-apply-ui-02-采购申请行级会签与确认固化定稿2026-12-05) | P1 | 采购申请+高额维修申请均已挂手工审核进程与确认固化 | 已完成 |
 
-| BACKLOG-PUR-DEV-LINK-01 | 采购 | 合同/验收/招标等明细页「从台账添加/关联台账」UI 全量接通（API 已按 P3 多态表就绪） | [PLT-PUR-DEV-LINK-01](#plt-pur-dev-link-01-单据明细与台账关联定稿2026-12-05)；Q-20 | P1 | 申请页本期落地 | 部分完成 |
+| BACKLOG-PUR-DEV-LINK-01 | 采购 | 合同/验收/招标等明细页「从台账添加/关联台账」UI 全量接通（API 已按 P3 多态表就绪） | [PLT-PUR-DEV-LINK-01](#plt-pur-dev-link-01-单据明细与台账关联定稿2026-12-05)；Q-20 | P1 | 申请/计划/验收/合同/招标 UI 已接通；合同支持从台账新增 | 已完成 |
 
-| BACKLOG-PUR-CH-01 | 采购 | 采购从表/单据补途径列：`purchase_plan_item` / `purchase_project` / `purchase_contract` / `purchase_acceptance` / `contract_payment` 的 create/update/delete_channel | PUR-PLAN-W5-01 基线；§5.10 | P2 | 头表 plan 已齐；有多端写时再补 | 可排期 |
+| BACKLOG-PUR-CH-01 | 采购 | 采购从表/单据补途径列：`purchase_plan_item` / `purchase_project` / `purchase_contract` / `purchase_acceptance` / `contract_payment` 的 create/update/delete_channel | PUR-PLAN-W5-01；[PUR-CH-01](#pur-ch-01-采购单据途径列定稿2026-12-06)；§5.10 | P2 | 五表补列+写点+历史 web 回填+列表展示 | 已完成 |
+| BACKLOG-PUR-PARAM-MOB-01 | 采购/移动 | 设备参数单 App/小程序入口（对齐 Web PUR-PARAM-01） | [PUR-QA-01](#pur-qa-01-采购域基线检查--多端缺口--后端单测定稿2026-12-06)；MOB-SYNC-01 | P2 | Web 已齐；移动端无共有入口，暂缓 | 可排期 |
+| BACKLOG-PUR-GAP-UI-01 | 采购 | 采购各对象业务缺口扫描补齐 + Web/移动端布局收口 | [PUR-GAP-UI-01](#pur-gap-ui-01-采购对象业务缺口--布局收口定稿2026-12-06) | P1 | 合同/验收双 UI 合并；跨页审核；FRONT 真只读；分页/途径/状态中文 | 已完成 |
+| BACKLOG-PUR-SCHEMA-ALIGN-01 | 采购 | V1/R__ 途径与冗余列双写；主从表审计 `*_by_name`；付款/明细单号冗余回填 | [PUR-BASELINE-02](#pur-baseline-02-采购基线运行时缺陷修补定稿2026-12-06) | P2 | 迁库+回填+结构版本 +1；旁路写点姓名双写 | 可排期 |
 
-| BACKLOG-PUR-FILE-01 | 采购 | 招标/合同等采购节点附件上传·预览·打印·归档通检与补齐 | Q-17；PUR-FILE；CUST-SITE-01 | P1 | DEV-BATCH-02：招标/合同/验收 BizDocFilesPanel + 前期上传控件 | 部分完成 |
+| BACKLOG-PUR-FILE-01 | 采购 | 招标/合同等采购节点附件上传·预览·打印·归档通检与补齐 | Q-17；PUR-FILE；CUST-SITE-01 | P1 | 通检挂载 + FRONT BizDocFiles + 关联/转正履历深度归档 + 档案 ref 聚合 | 已完成 |
 
-| BACKLOG-PUR-PARAM-01 | 采购 | 设备参数录入：标准模板；申请通过后临床填写；打印；附件上传查看 | CUST-SITE-01 现场笔记 | P1 | 需院方参数模板 | 可排期 |
+| BACKLOG-PUR-PARAM-01 | 采购 | 设备参数录入：标准模板；申请通过后临床填写；打印；附件上传查看 | CUST-SITE-01；[PUR-PARAM-01](#pur-param-01-设备参数录入轻量定稿2026-12-06) | P1 | 内置标准行+单据+Word；院方可后换模板 | 已完成 |
 
-| BACKLOG-PUR-FRONT-AUD-01 | 采购 | 工程师审核：审阅意见、驳回、历史快照可读 | CUST-SITE-01；PUR-FRONT | P1 | FRONT 底座已有，补轨迹/快照 | 可排期 |
+| BACKLOG-PUR-FRONT-AUD-01 | 采购 | 工程师审核：审阅意见、驳回、历史快照可读；与 DOC-D3 清单化合并 | CUST-SITE-01；PUR-FRONT；[PUR-DOC-GAP-01](#pur-doc-gap-01-对照设备采购模块详设缺口分析审查定稿2026-12-06) D3 | P1 | 清单化+裁定+EntityChangeLog 快照可读 | 已完成 |
 
-| BACKLOG-PUR-BARGAIN-TPL-01 | 采购 | 院方议价表模板套打打印；供应商信息补充录入（一期可不开放供应商账号） | CUST-SITE-01 | P1 | 需院方议价表模板 | 可排期 |
+| BACKLOG-PUR-DOC-D1 | 采购 | 申请/明细补字段：期望到货、配置许可证（大型必填）、集采目录标记、科内论证结论码 + 校验 | PUR-DOC-GAP-01 D1；Q-21 | P1 | 结构版本 8；plan/item 已落库+校验 | 已完成 |
+
+| BACKLOG-PUR-DOC-D2 | 采购 | 在途重复采购提示（同科室+同类+已进招标及之后）+ 说明后方可提交（可配置提示级） | PUR-DOC-GAP-01 D2；Q-21 | P1 | duplicate-hint + 申请保存/提交确认说明 | 已完成 |
+
+| BACKLOG-PUR-DOC-D3 | 采购 | 工程师审核清单化（参数/场地/资质/利用率/TCO 初审）；扩展 FRONT engineer_review | PUR-DOC-GAP-01 D3；与 FRONT-AUD-01 合并 | P1 | FRONT 表单 stage=engineer_review 已落 | 已完成 |
+
+| BACKLOG-PUR-DOC-D4 | 采购 | 论证 TCO 结构化（年服务量、运行成本、回收周期、互补性、采购方式建议）+ 可选专家意见；阈值租户可配 | PUR-DOC-GAP-01 D4；Q-21 | P1 | TCO+专家意见子表+sys_config 阈值预警；App/MP 同批 | 已完成 |
+
+| BACKLOG-PUR-DOC-D5 | 采购 | 招标结构化（公告/开标等）+ **控制价超限预警**（非硬拦）；落 project/item/chain | PUR-DOC-GAP-01 D5；Q-21 预警 | P2 | project 补公告/开标/异常低价；合同保存预警 | 已完成 |
+
+| BACKLOG-PUR-DOC-D8 | 采购 | 集采目录字典 + 采购方式 **预警**（非硬拦锁定） | PUR-DOC-GAP-01 D8；Q-21 预警 | P2 | purchase_central_catalog 导入+命中自动勾选+方式预警 | 已完成 |
+
+| BACKLOG-PUR-DOC-D6 | 采购 | 合同变更版本链 + 核心部件质保 + 响应时效 + 付款比例合计=100% + 质保金下限预警 | PUR-DOC-GAP-01 D6；用户确认 D6+D7 | P2 | parent_contract_id/amend_no；生成变更版本；比例硬拦；bond 预警 | 已完成 |
+
+| BACKLOG-PUR-DOC-D7 | 采购 | 验收试运行天数、整改次数/期限/说明；不合格→合同违约预警 | PUR-DOC-GAP-01 D7；用户确认 D6+D7 | P2 | 头字段 + failed 预警 | 已完成 |
+
+| BACKLOG-PUR-PRELEDGER-01 | 采购/资产 | 验收预台账独立表 + 明细二选一（关联已有\|生成预台账）+ 预台账管理审核转正式台账并回写 DEV-LINK/采购链 | [PUR-PRELEDGER-01](#pur-preledger-01-验收预台账独立表与转正定稿2026-12-06)；Q-21；Q-01 | P1 | 转正按院区/楼/科室/分类编码；可手填 device_code | 已完成 |
+
+| BACKLOG-PUR-BARGAIN-TPL-01 | 采购 | 院方议价表模板套打打印；供应商信息补充录入（一期可不开放供应商账号） | CUST-SITE-01；[PUR-BARGAIN-TPL-01](#pur-bargain-tpl-01-议价套打与供应商补录轻量定稿2026-12-06) | P1 | 供应商子表+Word 套打；无院方模板回退内置 | 已完成 |
 
 | BACKLOG-AST-PART-02 | 资产/维修 | 配件更换增强：手动追加+导入；途径（报修维修/维保）；费用承担；维保公司 | CUST-SITE-01；AST-PART-01 | P1 | DEV-BATCH-02：设备级 Excel 导入草稿已落 | 部分完成 |
 
@@ -6414,7 +6455,7 @@ standby_current_min_ma DECIMAL(10,2)  -- 待机电流下限(mA)
 
 | BACKLOG-AST-LC-01 | 资产 | 台账生命周期时间线：聚合 API + 查看态展示；一期串已有后半段（可不含申请/论证前端） | [AST-LC-01](proposals/device-lifecycle-timeline-dev.md)；文末 BC | P1 | 聚合+Tab+补关联+使用期扩；已投影 PUR-FRONT 阶段 | 部分完成 |
 
-| BACKLOG-PUR-CHAIN-01 | 采购 | Chain/Attempt：流标≠招标未通过；流标再招=同 Chain 新 Attempt；重新组包=新 Chain（见 BC）；一设备可多条补关联 | 文末 BC 确认 B4 | P1 | 表+ensure/fork/repack+DAG API+追溯页/台账查看；FRONT 已挂链 | 部分完成 |
+| BACKLOG-PUR-CHAIN-01 | 采购 | Chain/Attempt：流标≠招标未通过；流标再招=同 Chain 新 Attempt；重新组包=新 Chain（见 BC）；一设备可多条补关联 | 文末 BC 确认 B4 | P1 | 底座+DAG；中断中文/筛选/生命周期标记已补 | 已完成 |
 
 | BACKLOG-PUR-FRONT-01 | 采购 | 需求调研 / 工程师审核 / 论证 / 需求提报等前端环节单据并挂时间线 | 客户生命周期诉求；PUR 分期 | P2 | Web+App+MP 写已落；**确认不强制门禁** | 已完成 |
 
@@ -9683,6 +9724,76 @@ powershell -File scripts/bs/ensure-tenant-tables.ps1
 | `remark` | `TEXT` | 备注 |
 
 
+
+#### `purchase_front_stage`（招标前阶段，PUR-FRONT-AUD-01）
+
+| 字段名 | 类型 | 中文注释 |
+|---|---|---|
+| `stage_no` | `VARCHAR` | 阶段单号 |
+| `stage` | `VARCHAR` | 阶段码 |
+| `chain_id` / `chain_no` | `UUID` / `VARCHAR` | 业务链 |
+| `plan_id` / `plan_code` | `UUID` / `VARCHAR` | 采购计划 |
+| `title` / `summary` | `VARCHAR` / `TEXT` | 标题/摘要 |
+| `result` | `VARCHAR` | 结果 |
+| `occurred_at` | `TIMESTAMPTZ` | 发生时间 |
+| `estimated_amount` | `DECIMAL` | 预算金额 |
+| `dept_id` / `dept_name` | `UUID` / `VARCHAR` | 科室 |
+| `applicant_id` / `applicant_name` | `UUID` / `VARCHAR` | 责任人 |
+| `chk_param_ok` / `chk_site_ok` / `chk_qualification_ok` | `SMALLINT` | 工程师清单 |
+| `utilization_check_note` / `tco_precheck_note` | `TEXT` | 利用率/TCO 初审 |
+| `demo_level` | `VARCHAR` | 论证等级 |
+| `expected_annual_volume` / `equip_original_value` | `INT` / `DECIMAL` | 年服务量/原值 |
+| `annual_operating_cost` / `unit_service_cost` / `payback_years` | `DECIMAL` | TCO 指标 |
+| `complementarity_note` / `procurement_suggestion` | `TEXT` / `VARCHAR` | 互补性/采购建议 |
+| `remark` | `TEXT` | 备注 |
+
+#### `purchase_pre_device`（验收预台账，PUR-PRELEDGER-01）
+
+
+
+| 字段名 | 类型 | 中文注释 |
+
+|---|---|---|
+
+| `pre_no` | `VARCHAR(40)` | 预台账单号 |
+
+| `acceptance_id` | `UUID` | 安装验收单 |
+
+| `acceptance_device_id` | `UUID` | 验收设备明细行 |
+
+| `contract_id` | `UUID` | 关联合同 |
+
+| `plan_id` | `UUID` | 关联采购计划 |
+
+| `chain_no` | `VARCHAR(40)` | 采购业务链编号冗余 |
+
+| `device_name` | `VARCHAR(200)` | 设备名称 |
+
+| `specification` | `VARCHAR(200)` | 规格型号 |
+
+| `brand` | `VARCHAR(100)` | 品牌 |
+
+| `model` | `VARCHAR(100)` | 型号 |
+
+| `quantity` | `INT` | 数量（拆行后默认 1） |
+
+| `unit_price` | `DECIMAL(15,2)` | 单价 |
+
+| `serial_number` | `VARCHAR(100)` | 出厂序列号 |
+
+| `udi_code` | `VARCHAR(100)` | UDI 编码 |
+
+| `registration_no` | `VARCHAR(100)` | 注册证号 |
+
+| `supplier_id` | `UUID` | 供应商 |
+
+| `supplier_name` | `VARCHAR(200)` | 供应商名称快照 |
+
+| `status` | `VARCHAR(20)` | draft/pending_review/approved/converted/cancelled |
+
+| `device_id` | `UUID` | 转正后正式台账 ID |
+
+| `remark` | `TEXT` | 备注 |
 
 
 
@@ -18010,7 +18121,7 @@ AST-SD-01 / W5-01 / W6-01 / W01 / T-OWN-01 / CH-01 / DUP-01~03。
 
 
 
-> **状态**：产品已确认；**未开发**。实现：`BACKLOG-REP-HIGH-01/02`；二期统计/付款齐套：`BACKLOG-REP-HIGH-03`。
+> **状态**：产品已确认；单据+转采购计划+履历归档+齐套/成本回溯轻量均已落地（`BACKLOG-REP-HIGH-01/02/03`）。
 
 
 
@@ -18040,7 +18151,7 @@ AST-SD-01 / W5-01 / W6-01 / W01 / T-OWN-01 / CH-01 / DUP-01~03。
 
 
 
-> **状态**：产品已确认；**未开发**。实现：`BACKLOG-PLT-APPLY-01/02`。先覆盖**采购申请 + 维修申请**。
+> **状态**：产品已确认；**已落地**（配置台+导出优先院方模板+手工审核进程/确认固化；采购申请+高额维修申请）。实现：`BACKLOG-PLT-APPLY-01/02`。
 
 
 
@@ -18068,7 +18179,7 @@ AST-SD-01 / W5-01 / W6-01 / W01 / T-OWN-01 / CH-01 / DUP-01~03。
 
 
 
-> **状态**：已确认方向；**未开发通检**。实现：`BACKLOG-PUR-FILE-01`。
+> **状态**：已确认；通检 + 履历深度归档已落地（2026-12-06）。实现：`BACKLOG-PUR-FILE-01`。
 
 
 
@@ -18496,9 +18607,9 @@ otate_angle 持久化（对齐 device_archive_file）。
 
 | 2 | PLT-APPLY-01 | 表 `biz_word_template` + 系统配置页；导出优先院方 `.docx` 占位替换，无则回退内置 | 可视化模板编辑器；议价套打 |
 
-| 3 | REP-HIGH-02 | `repair_high_apply.purchase_plan_id`(+plan_code)；确认后一键建采购计划并 `ensureFromPlan`；页内跳转 | 材料归档履历、付款齐套（HIGH-03） |
+| 3 | REP-HIGH-02 | 转采购计划 + 材料归档设备履历（确认/转计划/手动） | 付款齐套（HIGH-03） |
 
-| 4 | PUR-FILE-01 | 招标/合同/验收挂 `BizDocFilesPanel`；前期阶段 `attachment_url` 改上传控件 | 历史 URL 迁移；履历深度归档 |
+| 4 | PUR-FILE-01 | 招标/合同/验收挂 `BizDocFilesPanel`；前期阶段改 BizDocFiles + URL 迁移；关联/转正履历深度归档 | — |
 
 
 
@@ -19519,3 +19630,346 @@ otate_angle 持久化（对齐 device_archive_file）。
 | **不做** | 不重做采购 DAG；不实现设备图片面板；不改编辑态顶栏 Tab |
 
 **状态**：同批落地；需重启 **meis-asset**（投影）+ 刷新前端；字典/种子走 R__/面板补全。
+
+### PUR-DOC-GAP-01 对照《设备采购模块》详设缺口分析（审查定稿·2026-12-06）
+
+> 来源：用户提供 `docs/设备采购模块.docx`（详设+库表设计 V1.0），要求比对 MEIS 采购模块「缺功能/缺字段」及申请—招标—合同等关联关系，评估可补充点。文档流程偏简单线性；**只分析、不定开发**，待产品勾选后再入 BACKLOG/排期。
+
+#### A. 总判断（合理性）
+
+| 项 | 结论 |
+|----|------|
+| **文档定位** | 典型「院内控制层」线性闭环：申请→工程师审核→论证→招标→合同→验收→入库→出库；强调状态机硬门禁、TCO 结构化、预台账→正式台账 |
+| **MEIS 现状** | 已是更完整的 SaaS 采购链：`purchase_plan`（申请/计划一体）+ 手工会签审批 + 议价 + 明细招标供应商 + `purchase_contract`/`contract_payment` + 验收 + 入库/出库；并叠加 **PUR-FRONT**（调研/工程师审核/论证/提报）与 **PUR-CHAIN**（Chain/Attempt 流标再招/重新组包）+ 台账生命周期 |
+| **关联模型差异** | 文档：`app → review → demo → tender → contract → accept → inbound`（各实体独立表、FK 直连）。MEIS：`plan(+front_stage) → biz_chain/attempt → plan_item 招标 → contract(project_id/chain_no) → acceptance → device_entry`，台账可 formal/backfill 挂链 |
+| **不可照搬** | ① 硬门禁「前节点未完成不可激活后节点」与已确认 **PUR-FRONT 不强制门禁**冲突；② 「验收合格强制预台账、入库才正式台账」与 **Q-01**（建档主路径含手工/导入/财务，仓单非强制）冲突；③ 文档无流标 Attempt/重新组包，弱于 MEIS |
+| **值得借鉴** | 在**不推翻** Chain/议价/FRONT 的前提下，补结构化字段与弱实体（工程师审核清单、论证 TCO、招标公告/评标结构化、合同版本与付款节点强化、验收整改、申请合规字段） |
+
+#### B. 流程/能力对照
+
+| 能力 | 文档 | MEIS | 建议 |
+|------|------|------|------|
+| 申请主从 + 预算/资金性质/大型设备 | 有 | `purchase_plan` + `purchase_plan_item` 已有大部分 | 见字段表 C1 |
+| 科室负责人 → 工程师 → 论证 分权 | 独立状态机 | 审批=手工会签；工程师/论证=FRONT 阶段单（通用） | 可选强化工程师审核清单/论证结构化，**不改线性硬门禁** |
+| 议价 | 无 | 有（计划表明细议价/审核） | **保留 MEIS 优势** |
+| 招标/定标 | 独立 `pur_tender` + 公告/评标 | 明细挂 `bid_supplier` + 流标 Attempt | 可补公告/评标/异常低价等结构化字段；勿拆掉 Attempt |
+| 合同变更版本 | `parent_contract_id` | 无版本链 | 可补（P2） |
+| 付款计划 | `pur_payment_plan` | 已有 `contract_payment` + PUR-UI-23 | 强化节点比例合计=100%、质保金下限校验即可 |
+| 验收整改次数/试运行 | 有 | 验收+参数清单已有；整改子流程弱 | 可补整改计次与不合格分支（P1/P2） |
+| 预台账→正式台账 | 强制 | 无 `ledger_stage`；台账建档多路径 | **不按文档强制**；可选「验收建议生成草稿台账」 |
+| 集采目录锁定采购方式 | 有 | 弱 | 可补目录标记+方式锁定（P2，需院方目录） |
+| 重复采购提示 | 有 | 无 | 可补「在途」提示+说明（P1） |
+| 全生命周期成本 TCO | 论证强制结构化 | 论证多为附件/摘要 | **高价值补强**（结构化子表或 FRONT 论证扩展） |
+
+#### C. 关联关系对照（申请 / 招标 / 合同）
+
+```
+文档:  Application ──► EngineerReview ──► Demonstration ──► Tender ──► Contract ──► Acceptance
+                         (1:N)              (1:1/N)         (app_id+demo_id)  (tender_id)
+
+MEIS:  purchase_plan ◄── purchase_front_stage (N, stage=…)
+           │
+           ├── purchase_biz_chain (plan_id) ── attempt(N) ──► 生命周期投影
+           ├── purchase_plan_item ── bid_supplier(N) / 议价字段
+           ├── purchase_project (plan_id) ──► purchase_contract (project_id, business_chain_no)
+           └── purchase_acceptance (contract_id) ──► device_entry (contract_id/acceptance_id)
+```
+
+| 关联点 | 文档 | MEIS | 是否缺 |
+|--------|------|------|--------|
+| 申请→招标 | `tender.app_id` | 经 plan + 明细招标 / chain | 语义等价，**表形不同** |
+| 论证→招标 | `tender.demo_id` | FRONT `argumentation` 挂 plan/chain，**无独立 demo 表** | 若做 TCO 结构化，建议 `front_stage` 扩展或新子表，而非照搬 `pur_demonstration` 主键体系 |
+| 招标→合同 | `contract.tender_id` | `contract.project_id` + 明细中标供应商带入 | 缺「定标结果→合同」强制基线校验（金额≤控制价等）可补 |
+| 合同→验收 | 必填 FK | 有 `contract_id`；亦允许手工验收 | 保持现状（PUR-UI-24） |
+| 全程审计日志 | `biz_process_log` | DocChangeLog / EntityChangeLog / 生命周期节点 | 基本覆盖；可补「节点动作」聚合视图 |
+
+#### D. 建议补充清单（按价值，待确认）
+
+| 编号 | 内容 | 优先级建议 | 说明 |
+|------|------|-----------|------|
+| **D1** | 申请/明细补字段：`expected_arrival_date`、`config_license_no`（大型必填）、`is_centralized`（集采目录）、科内论证结论结构化码 | P1 | 低成本字段+校验 |
+| **D2** | 在途重复采购提示（同科室+同类+已进招标及之后）+ 说明后方可提交 | P1 | 文档校验规则；提示级非硬拦可配置 |
+| **D3** | 工程师审核清单化（参数/场地/资质/利用率/TCO 初审勾选+意见）— 可挂 FRONT `engineer_review` 扩展表或 JSON | P1 | 对齐 `BACKLOG-PUR-FRONT-AUD-01` |
+| **D4** | 论证 TCO 结构化（年服务量、运行成本分项、回收周期、互补性、采购方式建议）+ 可选专家意见子表 | P1 | 文档核心亮点；阈值做成租户参数 |
+| **D5** | 招标结构化：公告媒介/截止/开标、异常低价标记、控制价硬约束（中标额>控制价拦合同） | P1/P2 | 落在 project 或 plan_item/chain，勿新造平行主链 |
+| **D6** | 合同：`parent_contract_id` 变更版本、核心部件质保、响应时效、付款节点比例合计校验 | P2 | 付款表已有，补约束与版本 |
+| **D7** | 验收：试运行时长、整改次数/期限、不合格→合同违约提示 | P2 | |
+| **D8** | 集采目录字典+采购方式锁定 | P2 | 依赖院方目录数据 |
+| **D9** | 验收合格→草稿台账（可选开关） | P2 | **默认关**，尊重 Q-01 |
+| **不做** | 用文档线性状态机替换 MEIS；废弃议价/Attempt/FRONT；强制「未入库禁止一切建档」 | — | |
+
+#### E. 待产品确认（见 [Q-21](#5-待确认问题)）— **已全部确认（2026-12-06）**
+
+1. ~~D1～D4 是否本迭代要做？~~ → **都做**（已落地）
+2. ~~工程师审核/论证升格？~~ → **继续 FRONT 轻单据 + 清单/TCO 字段扩展**（不另造文档级实体；已落地）
+3. ~~控制价 / 集采硬拦还是预警？~~ → **预警**（已落地）
+4. ~~验收→草稿台账？~~ → **独立预台账表 + 二选一 + 审核转正**（替代原 D9 开关草稿；已落地）
+
+**Q-21 范围外、详设清单仍未拍板（非 Q-21 阻塞项）**：
+
+| 编号 | 内容 | 说明 |
+|------|------|------|
+| **D6** | 合同变更版本（`parent_contract_id`）、核心部件质保、响应时效、付款节点比例合计校验 | **已确认并落地**（2026-12-06） |
+| **D7** | 验收试运行时长、整改次数/期限、不合格→合同违约提示 | **已确认并落地**（2026-12-06） |
+
+#### F. 与现网模型扫描对齐（补充）
+
+对照代码/迁库扫描（申请= `purchase_plan`；招标主数据在 **`purchase_plan_item` + bid_supplier**；菜单「设备采购计划表」实为已审批明细议价台，**不是** `purchase_project` CRUD；合同仍可经 `project_id` 挂项目表；全链路软串靠 `business_chain_no`/`chain_no`）：
+
+| 已有缺口（非本文档独有） | 与 D 清单关系 |
+|--------------------------|---------------|
+| `PUR-F-01` / `PUR-B-02` 全链路与驳回重提未勾完 | 勿用文档线性状态机「一次换完」；可分期与 D3/D5 并行 |
+| `BACKLOG-PUR-FRONT-AUD-01` | 与 **D3** 合并规划 |
+| `BACKLOG-PUR-PARAM-01` / `BARGAIN-TPL-01` / `FILE-01` / `DEV-LINK-01` | 文档未强调或弱于现网；继续原 BACKLOG，不因本文档重开 |
+| `PUR-F-02` 验收联动入库已降级 | 支撑预台账方案（不依赖本系统入库建档） |
+
+#### G. Q-21 确认与合理性审查（2026-12-06）
+
+| 用户确认 | 审查结论 |
+|----------|----------|
+| **D1～D4 都做**（本批能力，先入待开发） | **合理**。字段/提示/工程师清单/TCO 均可叠在现有 plan + FRONT 上，不推翻 Chain/议价 |
+| **控制价 / 集采 = 预警**（非硬拦） | **合理**。与 FRONT 不强制门禁一致；D5/D8 降为预警型 BACKLOG，避免卡死院内例外流程 |
+| **预台账独立表**，不直接写入 `medical_device` | **合理且优于文档同表 `ledger_stage`**：正式台账域干净；对齐 Q-01（财务仓单不在设备系统） |
+| 验收明细按钮：**关联已有台账** 与 **生成预台账** 二选一 | **合理**。防双挂；与 PLT-PUR-DEV-LINK-01「关联表」分工清晰：已有台账走关联表；预台账未转正前**不写** `device_id` |
+| **预台账管理** → 人工审核 → 转正式台账；转正后自动回写验收明细关联及采购链相关数据 | **合理**。转正=插入/完善 `medical_device` + 写 `purchase_doc_item_device` + 回填合同/chain/生命周期挂接；与 FIN-SYNC 并存（财务先建档则选「关联已有」） |
+
+**衍生约定（确认时一并沉淀）**：
+
+1. 预台账表建议名 `purchase_pre_device`（或 `device_pre_ledger`）：挂 `acceptance_id` + 验收明细行 id；冗余合同/计划/chain 号；状态 `draft/pending_review/approved/converted/cancelled`；转正后写 `device_id` 并锁定。
+2. **数量**：验收明细 `quantity>1` 时，预台账按「一台一条」生成（或按数量拆行），与 DEV-LINK「一台一关联」一致。
+3. **互斥**：同一验收明细行若已有未删正式关联，则禁止再建预台账；若已有未转正预台账，则禁止再「关联已有」；转正或作废后规则重算。
+4. **不做**：预台账进入运维/报修/出库；未转正不进台账列表默认查询；不替代财务入库。
+
+**状态**：Q-21 已确认并**落地完成**（2026-12-06；见 `BACKLOG-PUR-DOC-D1`～`D5`/`D8`、`BACKLOG-PUR-PRELEDGER-01`）；结构版本 9（D4 专家/阈值 + D8 目录 + 转正编码）。
+
+---
+
+### PUR-PRELEDGER-01 验收预台账独立表与转正（定稿·2026-12-06）
+
+> 来源：Q-21；替代原 PUR-DOC-GAP D9「可选草稿台账」粗糙表述。
+
+| 项 | 定稿 |
+|----|------|
+| **表** | 独立预台账表（非 `medical_device`）；验收明细驱动 |
+| **入口** | 验收单明细操作：二选一「关联已有台账」\|「生成预台账」 |
+| **管理** | 预台账列表/审核；通过后「转正式台账」 |
+| **转正** | 生成正式 `medical_device`；写 `purchase_doc_item_device`；回填/挂接合同、`business_chain_no`/chain、生命周期关联（formal 或 backfill 按是否已有入库链路判定） |
+| **动机** | 入出库多在财务系统；设备系统需采购侧建档闭环，不依赖本系统仓单（Q-01 / PUR-F-02 降级） |
+| **排期** | `BACKLOG-PUR-PRELEDGER-01` |
+| **状态** | 已落地（表 `purchase_pre_device` + `/api/purchase/pre-device` + Web 验收二选一/预台账管理；转正编码按计划院区/科室/分类，可选手填） |
+
+---
+
+### PUR-FILE-01 / PUR-CHAIN-01 余量（定稿·2026-12-06 · 用户确认 B,C）
+
+> 来源：Q-21 相邻项收口后用户选 **B+C**。合理性审查结论：**可落地**，叠在现有 `biz_doc_file` / `device_archive_file` / Chain·Attempt 上，不新造平行附件或状态机。
+
+#### B · PUR-FILE-01 履历深度归档
+
+| 项 | 定稿 |
+|----|------|
+| **FRONT 统一附件** | 前期阶段表单以 `BizDocFilesPanel`（`entity_type=purchase_front_stage`）为主；保存时若仍有历史 `attachment_url` 且尚无对应 `biz_doc_file`，**幂等迁移**一条业务附件 |
+| **履历深度归档触发** | 台账与采购明细建立关联（`purchase_doc_item_device` 写入，含预台账转正触发的关联）时，将该设备相关采购过程附件**物理复制**入 `device_archive_file`（`source=purchase`） |
+| **归档来源范围** | 关联单据及其上游：计划 / 招标过程（`purchase_bidding`）/ 合同 / 验收 / 同 plan 下 FRONT 阶段的 `biz_doc_file`；合同遗留单字段 URL（`contract_file_url` / `acceptance_report_url`）一并纳入 |
+| **幂等** | 以 `remark=origin:biz_doc_file:{id}` 或 `origin:url:{hash}` 去重；已存在则跳过 |
+| **只读可查** | 设备档案列表继续/扩展 `row_kind=ref` 聚合展示采购过程附件（禁止假主键）；物理归档与引用可并存 |
+| **不做** | 不为招标/合同另做 Word 套打；不把采购附件改写进维修履历表（维修材料仍走 `BACKLOG-REP-HIGH-02`）；历史全量离线批迁可不做（打开编辑/关联时惰性迁移即可） |
+
+#### C · PUR-CHAIN-01 中断可查与 DAG 体验
+
+| 项 | 定稿 |
+|----|------|
+| **中文** | Attempt `status`（open/closed）、链 `status`、`fork_reason`、`result` 在 DAG/追溯/生命周期一律中文（字典 + API `*_label`） |
+| **中断识别** | 结果 ∈ `failed_bid` / `rejected` / `cancelled` / `repacked` 视为流程中断节点；DAG 与生命周期打「中断」标记 |
+| **追溯** | 业务追溯页支持「仅含中断」筛选；DAG 卡头展示中断摘要（次数/最近结果） |
+| **不做** | 不重做时间线模型；不改变流标再招=同 Chain 新 Attempt、重新组包=新 Chain 语义 |
+
+**排期**：`BACKLOG-PUR-FILE-01` / `BACKLOG-PUR-CHAIN-01` 本批收口。  
+**状态**：已落地（FRONT BizDocFiles + URL 迁移；关联/转正履历深度归档 + 档案 ref；CHAIN 中断中文/筛选/DAG·生命周期标记）。
+
+#### Q-21 确认状态说明（2026-12-06）
+
+| 范围 | 结论 |
+|------|------|
+| **Q-21 四问本身** | **无需再确认**；已闭环并落地（D1～D5/D8 + PRELEDGER） |
+| **详设相邻** | **D6 / D7 已确认开工**（2026-12-06）；见下方定稿 |
+| **依赖外部** | 参数模板 / 议价套打、军队采购网、AI 合同识别：走原 BACKLOG / Q-18 **待定**，不挂在 Q-21 |
+
+---
+
+### PUR-DOC-D6 / D7 合同版本·付款强化与验收整改（定稿·2026-12-06）
+
+> 来源：用户确认 **D6+D7**。合理性：**可落地**。叠在 `purchase_contract` / `contract_payment` / `purchase_acceptance`；不新造平行合同引擎；乐观锁列 `version` **不**改作业务版次。
+
+#### D6 合同
+
+| 项 | 定稿 |
+|----|------|
+| **变更版本** | 增 `parent_contract_id`（指向上一版）+ `amend_no`（业务版次，根合同=1）；提供「生成变更版本」：复制头/明细/付款计划为新草稿，挂父合同；原合同保留只读历史 |
+| **核心部件质保** | `core_parts_warranty_months`（月）+ `core_parts_warranty_note`（说明） |
+| **响应时效** | `response_hours`（小时）+ `response_sla_note`（说明） |
+| **付款比例** | 已有「合计不得超过 100%」；强化为：凡填写了支付比例的节点，**合计须等于 100%**（硬校验，保存拦截） |
+| **质保金下限** | 复用 `performance_bond`；相对合同金额低于租户阈值 `purchase.contract.bond_ratio_warn`（默认 5%）时 **仅预警**（与控制价预警一致） |
+| **不做** | 不做复杂合同 Diff/电子签章；不把乐观锁 `version` 当业务版次 |
+
+#### D7 验收
+
+| 项 | 定稿 |
+|----|------|
+| **试运行** | `trial_run_days`（天） |
+| **整改** | `rectify_count`（次数）、`rectify_deadline`（期限）、`rectify_note`（说明） |
+| **不合格违约提示** | 验收状态=`failed`（验收不通过）时返回 **预警**文案（提示可能触发合同违约条款）；不硬拦保存/审核路径改写 |
+| **不做** | 不另建整改子表流水（本期头字段计次即可）；不自动改合同状态 |
+
+**排期**：`BACKLOG-PUR-DOC-D6` / `BACKLOG-PUR-DOC-D7`；结构版本 **10**。  
+**状态**：已落地（合同字段+变更版本 API/按钮；付款比例=100% 硬拦；质保金预警；验收试运行/整改字段；不合格违约预警）。
+
+> **PUR-DOC-GAP 清单（D1～D8 + PRELEDGER）已全部收口。** 采购侧余量见第 7 章：Q-18 待定项；`PUR-PARAM-01` / `PUR-BARGAIN-TPL-01` / `PUR-CH-01` 已落地。
+
+---
+
+### REP-HIGH-02 维修申请材料 → 设备维修履历归档（定稿·2026-12-06）
+
+> 来源：用户确认「REP-HIGH 履历归档」。合理性：**可落地**。与 PUR-FILE 深度归档同构：物理复制入 `device_archive_file`（`source=repair_high`）+ 档案列表 `row_kind=ref` 可查；**不**新建平行「维修履历附件表」。
+
+| 项 | 定稿 |
+|----|------|
+| **触发** | ① 高额维修申请**确认**时；② **转采购计划**成功后；③ 手动「归档到设备履历」（幂等） |
+| **归档范围** | `repair_high_apply` 的 `biz_doc_file`；若已挂 `purchase_plan_id`，再含该计划及其招标过程/合同/验收/`contract_payment` 发票等过程附件（含遗留单字段 URL） |
+| **目标** | 申请单上的 `device_id` → `device_archive_file`；`archive_type=tech_doc`；幂等键 `remark=origin:biz_doc_file:{id}` / `origin:url:{hash}` |
+| **可查** | 设备档案 Tab 聚合展示 `repair_high` 引用行（禁止假主键） |
+| **不做** | 本期不做 HIGH-03 付款齐套引擎/成本回溯；不物理删除源附件；无 `device_id` 时跳过并提示 |
+
+**排期**：收口 `BACKLOG-REP-HIGH-02` 履历归档余量。  
+**状态**：已落地（确认/转计划自动归档 + 手动「归档到设备履历」；设备档案 ref + `source=repair_high`）。
+
+---
+
+### REP-HIGH-03 付款材料齐套与成本回溯（轻量定稿·2026-12-06）
+
+> 来源：用户「继续」；收口 `BACKLOG-REP-HIGH-03` 一期可交付切片。合理性：**可落地**。对齐 REP-HIGH「一期以材料齐套归档为主，不做财务付款引擎」。
+
+| 项 | 定稿 |
+|----|------|
+| **材料齐套检查** | 按申请单检查：申请附件≥1、已转采购计划、合同过程附件/扫描件、验收附件、付款发票（有合同则查）；返回逐项 `ok/missing` + 汇总是否齐套；**仅展示预警，不硬拦** |
+| **成本回溯** | 列表：申请单号、设备、预估金额、关联计划预算、合同金额、已付金额、差额；支持关键词；不做图表大屏/导出引擎 |
+| **入口** | 高额维修申请页：抽屉内「材料齐套」；页内「成本回溯」面板 |
+| **不做** | 财务付款引擎、自动过账、全保重复计费硬拦、复杂多维报表 |
+
+**排期**：`BACKLOG-REP-HIGH-03`。  
+**状态**：已落地（`/material-check` + `/cost-trace`；申请页「附件/齐套」与「成本回溯」）。
+
+---
+
+### PUR-PARAM-01 设备参数录入（轻量定稿·2026-12-06）
+
+> 来源：用户「按您的建议，继续」——优先推进 `PLT-APPLY` 收口与 `PUR-PARAM`（等院方模板不阻塞）。合理性：**可落地**。对齐 CUST-SITE「标准模板；申请通过后临床填；打印；附件」。无院方 Word 时用**内置标准参数行**+键值套打；院方模板到位后走 `biz_word_template.biz_type=purchase_param` 占位替换。
+
+| 项 | 定稿 |
+|----|------|
+| **单据** | 头表 `purchase_device_param` + 明细 `purchase_device_param_item`；单号 `CS-yyyyMMdd####`；冗余 `plan_code` / 设备名 |
+| **关联** | 须挂已**确认**的采购申请（`purchase_plan.apply_confirm_status=confirmed`）；同申请可多张参数单（按设备名区分） |
+| **标准行** | 新建时自动带入内置参数名（核心/一般）：基本功能、核心性能、配置清单、配件、软件接口、耗材、安装条件、人员、维保、验收标准、推荐品牌（≥3 家非排他）、其他；可增删改 |
+| **状态** | `draft` 草稿可编；`submitted` 已提交只读（可「撤回为草稿」再改） |
+| **附件** | `biz_doc_file`（entity=`purchase_device_param`）上传/预览/下载 |
+| **打印** | 导出 Word：优先院方模板；否则内置键值+参数明细文本 |
+| **入口** | 菜单「设备参数」；采购申请行「设备参数」跳转并带 `planId` |
+| **不做** | 可视化模板编辑器；排他性参数审查引擎；供应商门户填报；议价表（仍 `BARGAIN-TPL`） |
+
+**排期**：`BACKLOG-PUR-PARAM-01`；结构版本 **11**。  
+**状态**：已落地（表+API+Web+字典+Word 套打类型扩展）。
+
+---
+
+### PUR-BARGAIN-TPL-01 议价套打与供应商补录（轻量定稿·2026-12-06）
+
+> 来源：用户「继续」；收口 `BACKLOG-PUR-BARGAIN-TPL-01`。合理性：**可落地**。现有 PUR-UI-10 议价会议记录已可用；缺口是院方议价表套打与供应商信息补录（一期不做供应商账号）。无院方模板时内置键值套打；到位后 `biz_word_template.biz_type=purchase_bargain`。
+
+| 项 | 定稿 |
+|----|------|
+| **挂接** | 仍挂 `purchase_plan_item` 议价会议记录；不另建平行议价主单 |
+| **供应商补录** | 子表 `purchase_plan_item_bargain_supplier`（建议 ≥1、≤5 家）；字段：供应商名称、联系人、电话、报价、品牌型号、备注；院方人员录入 |
+| **保存** | 议价保存同事务写会议字段+供应商子表（软删重建）；冗余 `plan_code`/`order_no` |
+| **套打** | `GET .../approved-items/{id}/export-bargain-word`；优先院方模板；否则内置会议+供应商明细 |
+| **入口** | 议价弹窗：供应商表格；「导出 Word」走服务端套打（保留原浏览器打印作辅） |
+| **不做** | 供应商门户自填；可视化模板编辑器；改议价审核状态机 |
+
+**排期**：`BACKLOG-PUR-BARGAIN-TPL-01`；结构版本 **12**。  
+**状态**：已落地。
+
+---
+
+### PUR-CH-01 采购单据途径列（定稿·2026-12-06）
+
+> 来源：用户「继续」；收口 `BACKLOG-PUR-CH-01`。合理性：**可落地**。对齐约定包 §5.10 / §5.10.6：补列 → 写落库 → 历史 NULL 回填 `web` → 列表展示。头表 `purchase_plan` 已有途径；本批补齐从表/下游单据。
+
+| 项 | 定稿 |
+|----|------|
+| **表** | `purchase_plan_item`、`purchase_project`、`purchase_contract`、`purchase_acceptance`、`contract_payment` |
+| **列** | 各补 `create_channel` / `update_channel` / `delete_channel`（`web`/`app`/`mp`） |
+| **写点** | 创建→`create_channel`；保存修改→`update_channel`；软删→`delete_channel`（`SoftDeleteSupport.applyChannels` / softDelete client） |
+| **回填** | 存量 `create_channel IS NULL` → `web`（有行即视为历史 Web 动作） |
+| **展示** | Web 列表/表单：头表类显「制单途径」；`purchase_plan` 同步展示已有途径列 |
+| **不做** | 不改业务状态机；不为无多端入口的纯配置表强加途径；不回填无证据的 `update/delete` |
+
+**排期**：`BACKLOG-PUR-CH-01`；结构版本 **13**。  
+**状态**：已落地。
+
+---
+
+### PUR-QA-01 采购域基线检查 + 多端缺口 + 后端单测（定稿·2026-12-06）
+
+> 来源：用户「1 基线检查补齐；2 Web/移动端缺口扫描补全；3 后端测试用例并运行排查」。合理性：**可落地**。范围收束为**采购域近批能力**（PARAM/BARGAIN/CH/FRONT/计划明细），不做全系统重扫。
+
+| 项 | 定稿 |
+|----|------|
+| **基线** | 按 M.7 / §5.10 / 读过滤软删：通检近批表与写点；发现缺口当场补 |
+| **多端** | 已共有能力（招标前 FRONT）须补齐途径/`client`；PARAM/BARGAIN/议价套打等**仅 Web 新能力**记 BACKLOG，本期不硬做 App/MP 入口 |
+| **单测** | `meis-purchase` 引入 JUnit；覆盖付款比例硬拦等无库依赖规则；`mvn test` 跑通并修异常 |
+| **不做** | 全量 E2E UI 自动化；为 Q-18 待定项写测；强制移动端实现设备参数/议价套打 |
+
+| **本轮已补** | ① 计划明细软删后 `oldItemIds`/`itemExists` 读过滤；② FRONT App/MP 删除传 `client`；③ `meis-purchase`/`meis-common` JUnit + Surefire 3.2.5（付款比例硬拦/验收违约预警/途径归一，10 用例通过） |
+| **多端结论** | FRONT 已共有：途径写点补齐；PARAM/议价套打仅 Web → `BACKLOG-PUR-PARAM-MOB-01` |
+| **不做** | 全量 E2E；移动端新建参数/议价页 |
+
+**排期**：`PUR-QA-01`；移动端 PARAM → `BACKLOG-PUR-PARAM-MOB-01`。  
+**状态**：已落地（单测 `mvn -pl meis-common,meis-purchase test` 通过）。
+
+---
+
+### PUR-GAP-UI-01 采购对象业务缺口 + 布局收口（定稿·2026-12-06）
+
+> 来源：用户「1 检查各对象业务功能缺口并补齐；2 Web/移动端页面布局修正优化」。合理性：**可落地**。范围收束为**采购域**（申请/审批/FRONT/参数/计划表/招标/合同/验收/预台账/集采/报表）；不做全系统重扫。布局对齐 AST-UI-LAYOUT-01 / 约定包 §5.19 / PLT-UI-VIEW-01。
+
+| 项 | 定稿 |
+|----|------|
+| **业务缺口（P0）** | ① 合同/验收：清单、过程附件、提交审批、打印等从「孤儿详情弹窗」并入 Crud `#form`（`loadFormDetail` 已拉齐）；废孤儿弹窗。② 合同/验收批量审核改用 `selectedIds()`（跨页）。③ FRONT：已裁定「查看」真只读（含附件 `readonly`）；禁保存。 |
+| **业务缺口（P1）** | 合同 `enableView` + 已审禁改；审批列表/议价记录附件禁写；自定义列表补分页与「制单途径」；报表审批状态中文；议价审核结果列；FRONT App/MP 补 TCO 字段（原值/回收周期）与 Web 同批。 |
+| **布局** | 操作列收「更多」；表单分区（基本信息 / 明细 / 清单·附件）；FRONT/参数等长列表分页；移动端分区卡片保持；假查看一律只读。 |
+| **不做** | PARAM/议价套打移动端入口（仍 `BACKLOG-PUR-PARAM-MOB-01`）；军队网/AI 合同；线性全链路硬门禁；可视化模板编辑器。 |
+
+| **本轮已补** | ① 验收/合同：清单·附件·提交/打印并入 Crud 表单，废孤儿详情；跨页 `selectedIds` 审核；合同 enableView+已审禁改（后端门禁）② FRONT Web 查看真只读+分页+途径；审批/议价附件只读；议价审核结果列；参数/预台账/集采分页；预台账/集采查看；报表状态中文；申请操作「更多」；明细 schema 途径 ③ App/MP FRONT 补设备原值/回收周期 |
+| **不做** | PARAM 移动端入口；军队网/AI |
+
+**排期**：`BACKLOG-PUR-GAP-UI-01`。  
+**状态**：已落地。
+
+---
+
+### PUR-BASELINE-02 采购基线运行时缺陷修补（定稿·2026-12-06）
+
+> 来源：PUR 基线/多端扫描跟进（[采购域基线扫描](87beb350-02ef-4ef8-90a5-dfc35310ed11)）。合理性：**可落地**。优先修运行时错误与破坏性写点；大表 V1 双写/审计姓名/单号冗余另记 BACKLOG。
+
+| 项 | 定稿 |
+|----|------|
+| **P0 运行时** | 议价/参数单 `sys_dept` → `department`（含软删过滤） |
+| **P0 软删** | 付款计划、验收清单/成员、议价供应商、参数明细：禁止物理 DELETE；走软删并传 client；付款保留行写 `update_channel` |
+| **P1 途径** | 合同/验收批量审核、付款提交审批写 `update_channel`；Word 模板删除传 client |
+| **P1 Web** | 议价供应商备注读写；计划/申请列表途径列白名单；计划表/招标制单途径；高额采购方式/追溯付款阶段中文 |
+| **暂缓** | V1 与 R__ 途径/冗余列双写收齐；采购主从表 `*_by_name`；`contract_payment.contract_code` 等 → `BACKLOG-PUR-SCHEMA-ALIGN-01` |
+
+| **本轮已补** | ① dept JOIN ② 付款/清单/议价/参数软删+client ③ 审核/付款提交途径 ④ 议价备注+途径列+状态中文 |
+| **BACKLOG** | `BACKLOG-PUR-SCHEMA-ALIGN-01`（V1 双写+审计姓名+单据号冗余） |
+
+**排期**：本轮修补；结构对齐 → `BACKLOG-PUR-SCHEMA-ALIGN-01`。  
+**状态**：已落地（运行时/软删/途径）；结构债可排期。

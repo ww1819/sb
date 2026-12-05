@@ -306,6 +306,12 @@ INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, 
 ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
 INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('purchase_acceptance', 'mod_purchase', '安装验收', 'menu', '/purchase/acceptance', NULL, 6, TRUE)
 ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
+INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('purchase_pre_device', 'mod_purchase', '验收预台账', 'menu', '/purchase/pre-device', NULL, 7, TRUE)
+ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
+INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('purchase_device_param', 'mod_purchase', '设备参数', 'menu', '/purchase/device-param', NULL, 12, TRUE)
+ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
+INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('purchase_central_catalog', 'mod_purchase', '集采目录', 'menu', '/purchase/central-catalog', NULL, 11, TRUE)
+ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
 INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('purchase_category', 'mod_dict', '设备分类', 'menu', '/dict/category', NULL, 6, TRUE)
 ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
 INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('repair_process_type', 'ops_repair', '维修进程类型', 'menu', '/repair/process-type', NULL, 6, TRUE)
@@ -455,6 +461,9 @@ INSERT INTO sys_package_menu (package_code, menu_code) VALUES
 ('flagship','power_status'),
 ('flagship','power_tag'),
 ('flagship','purchase_acceptance'),
+('flagship','purchase_pre_device'),
+('flagship','purchase_central_catalog'),
+('flagship','purchase_device_param'),
 ('flagship','purchase_apply'),
 ('flagship','purchase_front'),
 ('flagship','purchase_approval'),
@@ -651,6 +660,9 @@ INSERT INTO sys_package_menu (package_code, menu_code) VALUES
 ('standard','power_status'),
 ('standard','power_tag'),
 ('standard','purchase_acceptance'),
+('standard','purchase_pre_device'),
+('standard','purchase_central_catalog'),
+('standard','purchase_device_param'),
 ('standard','purchase_apply'),
 ('standard','purchase_front'),
 ('standard','purchase_approval'),

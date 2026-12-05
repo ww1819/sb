@@ -1,10 +1,30 @@
 <template>
   <div class="workflow-crud">
-    <CrudPage ref="crudRef" :config="config" @detail="openDetail" @saved="onSaved">
+    <CrudPage
+      ref="crudRef"
+      :config="config"
+      enable-view
+      :can-view="isContractApproved"
+      :can-edit="canEditContract"
+      :can-delete="canEditContract"
+      :before-save="onBeforeSave"
+      @saved="onSaved"
+    >
       <template #form-header-actions="{ form, mode }">
         <el-button v-if="mode !== 'view'" type="primary" plain @click="openBiddingRef(form)">
           引用招标计划
         </el-button>
+        <el-button
+          v-if="form.id && mode !== 'create'"
+          type="warning"
+          plain
+          :loading="amending"
+          @click="createAmend(form)"
+        >
+          生成变更版本
+        </el-button>
+        <el-button v-if="form.id" type="primary" plain @click="submitContract(form)">提交审批</el-button>
+        <el-button v-if="form.id" plain @click="printContract(form)">打印合同</el-button>
       </template>
       <template #form="{ form, mode }">
         <el-form label-width="110px" :disabled="mode === 'view'">
@@ -42,7 +62,16 @@
           <div class="contract-items">
             <div class="contract-items__head">
               <span class="contract-items__title">设备明细</span>
-              <el-button v-if="mode !== 'view'" type="primary" link @click="addItem(form)">新增行</el-button>
+              <div class="contract-items__actions">
+                <el-button
+                  v-if="mode !== 'view' && form.id"
+                  type="primary"
+                  plain
+                  link
+                  @click="openFromDevices(form)"
+                >从台账添加</el-button>
+                <el-button v-if="mode !== 'view'" type="primary" link @click="addItem(form)">新增行</el-button>
+              </div>
             </div>
             <el-table :data="ensureItems(form)" border size="small">
               <el-table-column type="index" label="序号" width="56" align="center" />
@@ -93,6 +122,17 @@
                     :disabled="mode === 'view'"
                     @update:model-value="(v) => onManufacturerChange(row, v)"
                   />
+                </template>
+              </el-table-column>
+              <el-table-column label="台账" width="160" align="center" fixed="right">
+                <template #default="{ row }">
+                  <PurchaseItemDeviceLink
+                    v-if="row.id"
+                    :item-id="String(row.id)"
+                    item-entity-type="purchase_contract_item"
+                    :readonly="mode === 'view'"
+                  />
+                  <span v-else class="link-hint">保存后可关联</span>
                 </template>
               </el-table-column>
               <el-table-column v-if="mode !== 'view'" label="操作" width="70" align="center" fixed="right">
@@ -155,22 +195,49 @@
                   />
                 </template>
               </el-table-column>
-              <el-table-column v-if="mode !== 'view'" label="操作" width="70" align="center" fixed="right">
-                <template #default="{ $index }">
-                  <el-button link type="danger" @click="removePaymentRow(form, $index)">删除</el-button>
+              <el-table-column label="操作" width="140" align="center" fixed="right">
+                <template #default="{ row, $index }">
+                  <el-button
+                    v-if="mode !== 'view' && form.id && row.id && (!row.approval_status || row.approval_status === 'draft')"
+                    link
+                    type="primary"
+                    @click="submitPayment(form, row)"
+                  >
+                    提交审批
+                  </el-button>
+                  <el-button
+                    v-if="mode !== 'view'"
+                    link
+                    type="danger"
+                    @click="removePaymentRow(form, $index)"
+                  >
+                    删除
+                  </el-button>
                 </template>
               </el-table-column>
             </el-table>
           </div>
+          <div v-if="form.id" class="contract-items">
+            <div class="contract-items__head">
+              <span class="contract-items__title">过程附件</span>
+            </div>
+            <BizDocFilesPanel
+              entity-type="purchase_contract"
+              :entity-id="String(form.id)"
+              :biz-no="String(form.contract_no || '')"
+              :readonly="mode === 'view'"
+            />
+          </div>
+          <ApprovalPanel
+            v-if="form.id"
+            business-type="purchase_contract"
+            :business-id="String(form.id)"
+            @changed="() => crudRef?.load()"
+          />
         </el-form>
       </template>
       <template #toolbar-after-add>
         <el-button type="primary" @click="reviewSelected">审核</el-button>
-      </template>
-      <template #toolbar-extra>
-        <el-button v-if="contract?.id" type="warning" @click="save">保存合同</el-button>
-        <el-button v-if="contract?.id" type="primary" @click="submit">提交审批</el-button>
-        <el-button v-if="contract?.id" @click="printContract">打印合同</el-button>
       </template>
     </CrudPage>
 
@@ -203,98 +270,7 @@
       </template>
     </AppModal>
 
-    <AppModal v-model="visible" title="采购合同 详情" size="xl">
-      <el-tabs v-if="contract">
-        <el-tab-pane label="合同信息">
-          <FormSection title="基本信息">
-            <div class="contract-basic">
-              <div class="contract-basic__main">
-                <div
-                  class="form-grid form-grid--dense"
-                  :style="{ gridTemplateColumns: `repeat(${MAIN_COLS}, minmax(0, 1fr))` }"
-                >
-                  <el-form-item
-                    v-for="f in mainFormFields"
-                    :key="f.prop"
-                    :label="f.label"
-                    :required="f.required"
-                  >
-                    <FieldRenderer v-model="contract[f.prop]" :field="f" :model="contract" />
-                  </el-form-item>
-                </div>
-              </div>
-              <div class="contract-basic__attach">
-                <div class="contract-basic__attach-title">证件信息</div>
-                <el-form-item
-                  v-for="f in attachFormFields"
-                  :key="f.prop"
-                  :label="f.label"
-                  :required="f.required"
-                  class="contract-basic__attach-item"
-                >
-                  <FieldRenderer v-model="contract[f.prop]" :field="f" :model="contract" />
-                </el-form-item>
-              </div>
-            </div>
-          </FormSection>
-          <div class="contract-items mt-12">
-            <div class="contract-items__title">设备明细</div>
-            <el-table :data="(contract.items as Record<string, unknown>[]) || []" border size="small">
-              <el-table-column type="index" label="序号" width="56" align="center" />
-              <el-table-column prop="device_name" label="设备名称" min-width="140" />
-              <el-table-column prop="specification" label="设备规格型号" min-width="140" />
-              <el-table-column prop="brand" label="品牌" width="100" />
-              <el-table-column prop="quantity" label="数量" width="90" align="right" />
-              <el-table-column prop="unit_price" label="单价" width="100" align="right" />
-              <el-table-column prop="amount" label="金额" width="100" align="right" />
-              <el-table-column prop="manufacturer_name" label="生产厂家" min-width="140" />
-            </el-table>
-          </div>
-        </el-tab-pane>
-        <el-tab-pane label="付款明细">
-          <el-table :data="payments" border max-height="360">
-            <el-table-column v-for="f in paymentFields" :key="f.prop" :label="f.label" :min-width="120">
-              <template #default="{ row }">
-                <FieldRenderer v-model="row[f.prop]" :field="f" />
-              </template>
-            </el-table-column>
-            <el-table-column label="操作" width="140">
-              <template #default="{ row, $index }">
-                <el-button
-                  v-if="row.id && (!row.approval_status || row.approval_status === 'draft')"
-                  link
-                  type="primary"
-                  @click="submitPayment(row)"
-                >
-                  提交审批
-                </el-button>
-                <el-button link type="danger" @click="payments.splice($index, 1)">删</el-button>
-              </template>
-            </el-table-column>
-          </el-table>
-          <el-button class="mt-8" @click="addPayment">添加付款计划</el-button>
-        </el-tab-pane>
-        <el-tab-pane label="过程附件">
-          <BizDocFilesPanel
-            v-if="contract?.id"
-            entity-type="purchase_contract"
-            :entity-id="String(contract.id)"
-            :biz-no="String(contract.contract_no || '')"
-          />
-        </el-tab-pane>
-      </el-tabs>
-      <ApprovalPanel
-        v-if="contract?.id"
-        business-type="purchase_contract"
-        :business-id="String(contract.id)"
-        @changed="reload"
-      />
-      <template #footer>
-        <el-button @click="visible = false">关闭</el-button>
-        <el-button type="warning" @click="save">保存合同</el-button>
-        <el-button type="primary" @click="submit">提交审批</el-button>
-      </template>
-    </AppModal>
+    <AssetDevicePicker v-model="fromDevicesVisible" multiple @confirm-many="onFromDevices" />
   </div>
 </template>
 
@@ -310,11 +286,14 @@ import FormSection from '@/components/form/FormSection.vue'
 import FieldRenderer from '@/components/FieldRenderer.vue'
 import ApprovalPanel from '@/components/ApprovalPanel.vue'
 import RefSelect from '@/components/form/RefSelect.vue'
+import AssetDevicePicker from '@/components/form/AssetDevicePicker.vue'
+import PurchaseItemDeviceLink from '@/components/purchase/PurchaseItemDeviceLink.vue'
 import { getPageConfig } from '@/config/pageRegistry'
-import { getDetailFields, getSchema } from '@/config/pageSchemas'
+import { getSchema } from '@/config/pageSchemas'
 import { printContractDoc } from '@/utils/printDoc'
 
 type ItemRow = {
+  id?: string
   device_name: string
   specification: string
   brand: string
@@ -337,15 +316,11 @@ type PaymentRow = {
 }
 
 const ATTACH_PROPS = ['registration_cert_url', 'contract_file_url', 'acceptance_report_url'] as const
-const MAIN_COLS = 4
+const MAIN_COLS = 3
 
 const auth = useAuthStore()
 const config = getPageConfig('/purchase/contract')!
 const crudRef = ref<InstanceType<typeof CrudPage> | null>(null)
-const visible = ref(false)
-const contract = ref<Record<string, unknown> | null>(null)
-const payments = ref<Record<string, unknown>[]>([])
-const paymentFields = getDetailFields('contract_payment')
 const manufacturerCache = ref<Map<string, string>>(new Map())
 
 const biddingRefVisible = ref(false)
@@ -353,6 +328,52 @@ const biddingLoading = ref(false)
 const biddingRows = ref<Record<string, unknown>[]>([])
 const biddingSelected = ref<Record<string, unknown>[]>([])
 const biddingTargetForm = ref<Record<string, unknown> | null>(null)
+const fromDevicesVisible = ref(false)
+const fromDevicesTarget = ref<Record<string, unknown> | null>(null)
+const amending = ref(false)
+
+function openFromDevices(form: Record<string, unknown> | null) {
+  if (!form?.id) {
+    ElMessage.warning('请先保存合同后再从台账添加')
+    return
+  }
+  fromDevicesTarget.value = form
+  fromDevicesVisible.value = true
+}
+
+async function onFromDevices(devices: Record<string, unknown>[]) {
+  const target = fromDevicesTarget.value
+  if (!target?.id || !devices.length) return
+  try {
+    const { data } = await http.post('/purchase/item-device/from-devices', {
+      doc_entity_type: 'purchase_contract',
+      doc_id: target.id,
+      device_ids: devices.map((d) => d.id),
+      client: 'web'
+    })
+    if (data.code !== 0 && data.code !== 200) {
+      ElMessage.error(data.message || '添加失败')
+      return
+    }
+    const skipped = Number(data.data?.skipped ?? 0)
+    const created = Array.isArray(data.data?.created_items) ? data.data.created_items.length : 0
+    ElMessage.success(
+      skipped ? `新增 ${created} 条明细（幂等跳过 ${skipped} 台）` : `已新增 ${created} 条明细`
+    )
+    try {
+      const detail = await http.get(`/purchase/contract/${target.id}`)
+      if (detail.data?.data) {
+        Object.assign(target, detail.data.data)
+      }
+    } catch {
+      /* 列表仍刷新 */
+    }
+    crudRef.value?.load?.()
+  } catch (e: unknown) {
+    const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message
+    ElMessage.error(msg || '添加失败')
+  }
+}
 
 const contractSchemaFields = computed(() => getSchema(config.table).filter((f) => f.form !== false))
 const attachPropSet = new Set<string>(ATTACH_PROPS)
@@ -378,6 +399,33 @@ async function openBiddingRef(form: Record<string, unknown>) {
     ElMessage.error('加载招标计划失败')
   } finally {
     biddingLoading.value = false
+  }
+}
+
+async function createAmend(form: Record<string, unknown>) {
+  if (!form?.id) {
+    ElMessage.warning('请先保存合同')
+    return
+  }
+  try {
+    await ElMessageBox.confirm(
+      '将复制本版合同头/明细/付款计划为新草稿（变更版），原合同保留。确认？',
+      '生成变更版本',
+      { type: 'warning' }
+    )
+  } catch {
+    return
+  }
+  amending.value = true
+  try {
+    const { data } = await http.post(`/purchase/contract/${form.id}/amend`, { client: 'web' })
+    ElMessage.success(`已生成变更版 ${data.data?.contract_code || ''}，请在列表中打开编辑`)
+    crudRef.value?.load?.()
+  } catch (e: unknown) {
+    const err = e as { response?: { data?: { message?: string } } }
+    ElMessage.error(err?.response?.data?.message || '生成变更版本失败')
+  } finally {
+    amending.value = false
   }
 }
 
@@ -509,37 +557,49 @@ async function onManufacturerChange(row: ItemRow, v: unknown) {
   row.manufacturer_name = id ? manufacturerCache.value.get(id) || '' : ''
 }
 
-async function openDetail(row: Record<string, unknown>) {
-  const { data } = await http.get(`/purchase/contract/${row.id}`)
-  contract.value = data.data
-  payments.value = (data.data?.payments as Record<string, unknown>[]) ?? []
-  visible.value = true
-}
-
 function onSaved() {
   // list reloads inside CrudPage
+}
+
+async function onBeforeSave(payload: Record<string, unknown>) {
+  const projectId = payload.project_id
+  const amount = payload.contract_amount
+  if (projectId == null || projectId === '' || amount == null || amount === '') return
+  try {
+    const { data } = await http.get('/purchase/contract/warnings', {
+      params: { projectId, contractAmount: amount }
+    })
+    const warnings: string[] = Array.isArray(data?.data?.warnings)
+      ? data.data.warnings
+      : Array.isArray(data?.warnings)
+        ? data.warnings
+        : []
+    if (!warnings.length) return
+    await ElMessageBox.confirm(warnings.join('\n') + '\n\n仅预警，确认后仍保存。', '保存提醒', {
+      type: 'warning',
+      confirmButtonText: '继续保存'
+    })
+  } catch {
+    return false
+  }
 }
 
 function isContractApproved(row: Record<string, unknown>) {
   return String(row.approval_status ?? '') === 'approved'
 }
 
+function canEditContract(row: Record<string, unknown>) {
+  return !isContractApproved(row)
+}
+
 async function reviewSelected() {
-  const selected = crudRef.value?.getSelectedRows?.() ?? []
-  if (!selected.length) {
+  const ids = (crudRef.value?.selectedIds?.() ?? []).filter(Boolean)
+  if (!ids.length) {
     ElMessage.warning('请先勾选要审核的合同')
     return
   }
-  const pending = selected.filter((r) => !isContractApproved(r))
-  if (!pending.length) {
-    ElMessage.warning('勾选的合同均已审批，无需重复审核')
-    return
-  }
-  if (pending.length < selected.length) {
-    ElMessage.info(`已跳过 ${selected.length - pending.length} 条已审批合同`)
-  }
   try {
-    await ElMessageBox.confirm(`确认审核通过选中的 ${pending.length} 份合同？`, '合同审核', {
+    await ElMessageBox.confirm(`确认审核通过选中的 ${ids.length} 份合同？（已审批的将自动跳过）`, '合同审核', {
       type: 'warning',
       confirmButtonText: '确认审核'
     })
@@ -547,15 +607,15 @@ async function reviewSelected() {
     return
   }
   try {
-    const { data } = await http.post('/purchase/contract/review', {
-      ids: pending.map((r) => r.id)
-    })
+    const { data } = await http.post('/purchase/contract/review', { ids })
     if (data?.code != null && data.code !== 0) {
       ElMessage.error(data.message || '审核失败')
       return
     }
-    const approved = data?.data?.approved ?? pending.length
-    ElMessage.success(`已审核 ${approved} 条`)
+    const approved = data?.data?.approved ?? 0
+    const skipped = data?.data?.skipped ?? 0
+    ElMessage.success(`已审核 ${approved} 条` + (skipped ? `，跳过 ${skipped} 条` : ''))
+    crudRef.value?.clearSelection?.()
     crudRef.value?.load()
   } catch (e: unknown) {
     const err = e as { response?: { data?: { message?: string } }; message?: string }
@@ -563,58 +623,40 @@ async function reviewSelected() {
   }
 }
 
-function addPayment() {
-  payments.value.push({
-    payment_no: 'PAY' + Date.now(),
-    payment_stage: 'advance',
-    payment_amount: 0,
-    status: 'pending',
-    approval_status: 'draft'
-  })
+async function submitContract(form: Record<string, unknown>) {
+  if (!form.id) return
+  try {
+    await http.post(`/purchase/contract/${form.id}/submit`, { applicantId: auth.user?.userId })
+    ElMessage.success('已提交合同审批')
+    crudRef.value?.load()
+  } catch (e: unknown) {
+    const err = e as { response?: { data?: { message?: string } } }
+    ElMessage.error(err?.response?.data?.message || '提交失败')
+  }
 }
 
-async function save() {
-  if (!contract.value) return
-  await http.post('/purchase/contract', {
-    ...contract.value,
-    payments: payments.value,
-    items: contract.value.items ?? []
-  })
-  visible.value = false
-  crudRef.value?.load()
+async function submitPayment(form: Record<string, unknown>, row: Record<string, unknown>) {
+  if (!form.id || !row.id) return
+  try {
+    await http.post('/purchase/contract', {
+      ...form,
+      payments: ensurePayments(form),
+      items: ensureItems(form),
+      client: 'web'
+    })
+    await http.post(`/purchase/contract/${form.id}/payments/${row.id}/submit`, {
+      applicantId: auth.user?.userId
+    })
+    ElMessage.success('已提交付款审批')
+    crudRef.value?.load()
+  } catch (e: unknown) {
+    const err = e as { response?: { data?: { message?: string } } }
+    ElMessage.error(err?.response?.data?.message || '提交失败')
+  }
 }
 
-async function submit() {
-  if (!contract.value?.id) return
-  await http.post(`/purchase/contract/${contract.value.id}/submit`, { applicantId: auth.user?.userId })
-  ElMessage.success('已提交合同审批')
-  await reload()
-}
-
-async function submitPayment(row: Record<string, unknown>) {
-  if (!contract.value?.id || !row.id) return
-  await http.post('/purchase/contract', {
-    ...contract.value,
-    payments: payments.value,
-    items: contract.value.items ?? []
-  })
-  await http.post(`/purchase/contract/${contract.value.id}/payments/${row.id}/submit`, {
-    applicantId: auth.user?.userId
-  })
-  ElMessage.success('已提交付款审批')
-  await reload()
-}
-
-async function reload() {
-  if (!contract.value?.id) return
-  const { data } = await http.get(`/purchase/contract/${contract.value.id}`)
-  contract.value = data.data
-  payments.value = (data.data?.payments as Record<string, unknown>[]) ?? []
-}
-
-function printContract() {
-  if (!contract.value) return
-  printContractDoc(contract.value)
+function printContract(form: Record<string, unknown>) {
+  printContractDoc(form)
 }
 </script>
 
@@ -737,6 +779,15 @@ function printContract() {
   align-items: center;
   justify-content: space-between;
   margin-bottom: 8px;
+}
+.contract-items__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.link-hint {
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
 }
 .contract-items__title {
   font-weight: 600;

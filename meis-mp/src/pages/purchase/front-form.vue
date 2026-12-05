@@ -41,6 +41,128 @@
       </view>
     </view>
 
+    <view v-if="stage === 'engineer_review'" class="section">
+      <text class="section-title">工程师审核清单</text>
+      <picker :range="checkOptions" range-key="label" :value="checkIndex(chkParamOk)" :disabled="!editable" @change="(e) => onCheckChange('param', e)">
+        <view class="field">
+          <text class="label">参数符合</text>
+          <text class="value">{{ checkLabel(chkParamOk) }}</text>
+        </view>
+      </picker>
+      <picker :range="checkOptions" range-key="label" :value="checkIndex(chkSiteOk)" :disabled="!editable" @change="(e) => onCheckChange('site', e)">
+        <view class="field">
+          <text class="label">场地符合</text>
+          <text class="value">{{ checkLabel(chkSiteOk) }}</text>
+        </view>
+      </picker>
+      <picker :range="checkOptions" range-key="label" :value="checkIndex(chkQualOk)" :disabled="!editable" @change="(e) => onCheckChange('qual', e)">
+        <view class="field">
+          <text class="label">资质符合</text>
+          <text class="value">{{ checkLabel(chkQualOk) }}</text>
+        </view>
+      </picker>
+      <view class="field col">
+        <text class="label">利用率说明</text>
+        <textarea v-model="utilizationNote" class="textarea" :disabled="!editable" maxlength="1000" />
+      </view>
+      <view class="field col">
+        <text class="label">TCO 初审</text>
+        <textarea v-model="tcoPrecheckNote" class="textarea" :disabled="!editable" maxlength="1000" />
+      </view>
+    </view>
+
+    <view v-if="stage === 'argumentation'" class="section">
+      <text class="section-title">论证 TCO</text>
+      <picker :range="demoOptions" range-key="label" :value="demoIndex" :disabled="!editable" @change="onDemoChange">
+        <view class="field">
+          <text class="label">论证等级</text>
+          <text class="value">{{ demoLabel }}</text>
+        </view>
+      </picker>
+      <view class="field">
+        <text class="label">年服务量</text>
+        <input v-model="annualVolume" class="input" type="number" :disabled="!editable" />
+      </view>
+      <view class="field">
+        <text class="label">设备原值</text>
+        <input v-model="equipOriginalValue" class="input" type="digit" :disabled="!editable" />
+      </view>
+      <view class="field">
+        <text class="label">年维保</text>
+        <input v-model="annualMaint" class="input" type="digit" :disabled="!editable" />
+      </view>
+      <view class="field">
+        <text class="label">年耗材</text>
+        <input v-model="annualConsumable" class="input" type="digit" :disabled="!editable" />
+      </view>
+      <view class="field">
+        <text class="label">年能耗</text>
+        <input v-model="annualEnergy" class="input" type="digit" :disabled="!editable" />
+      </view>
+      <view class="field">
+        <text class="label">年人工</text>
+        <input v-model="annualLabor" class="input" type="digit" :disabled="!editable" />
+      </view>
+      <view class="field">
+        <text class="label">年运行成本</text>
+        <text class="value">{{ annualOperating.toFixed(2) }}</text>
+      </view>
+      <view class="field">
+        <text class="label">回收周期(年)</text>
+        <input v-model="paybackYears" class="input" type="digit" :disabled="!editable" />
+      </view>
+      <view class="field col">
+        <text class="label">互补性说明</text>
+        <textarea v-model="complementarityNote" class="textarea" :disabled="!editable" maxlength="1000" />
+      </view>
+      <view class="field">
+        <text class="label">采购建议</text>
+        <input v-model="procurementSuggestion" class="input" :disabled="!editable" />
+      </view>
+    </view>
+
+    <view v-if="stage === 'argumentation'" class="section">
+      <view class="section-head">
+        <text class="section-title">专家意见</text>
+        <text v-if="editable" class="link-btn" @click="addExpert">添加</text>
+      </view>
+      <view v-if="!experts.length" class="empty-inline">暂无专家意见</view>
+      <view v-for="(row, idx) in experts" :key="row._key" class="expert-card">
+        <view class="expert-head">
+          <text class="expert-title">专家 {{ idx + 1 }}</text>
+          <text v-if="editable" class="link-btn danger" @click="removeExpert(idx)">删除</text>
+        </view>
+        <view class="field col">
+          <text class="label">姓名（必填）</text>
+          <input v-model="row.expert_name" class="input" :disabled="!editable" placeholder="必填" />
+        </view>
+        <view class="field col">
+          <text class="label">单位</text>
+          <input v-model="row.organization" class="input" :disabled="!editable" />
+        </view>
+        <view class="field col">
+          <text class="label">职称</text>
+          <input v-model="row.title" class="input" :disabled="!editable" />
+        </view>
+        <picker
+          :range="recommendOptions"
+          range-key="label"
+          :value="recommendIndex(row.recommend)"
+          :disabled="!editable"
+          @change="(e) => onRecommendChange(idx, e)"
+        >
+          <view class="field">
+            <text class="label">建议</text>
+            <text class="value">{{ recommendLabel(row.recommend) }}</text>
+          </view>
+        </picker>
+        <view class="field col">
+          <text class="label">意见</text>
+          <textarea v-model="row.opinion" class="textarea" :disabled="!editable" maxlength="2000" />
+        </view>
+      </view>
+    </view>
+
     <view class="section">
       <text class="section-title">说明与附件</text>
       <view class="field col">
@@ -129,6 +251,121 @@ const estimatedAmount = ref('')
 const attachmentUrl = ref('')
 const remark = ref('')
 const result = ref('draft')
+const chkParamOk = ref<number | undefined>()
+const chkSiteOk = ref<number | undefined>()
+const chkQualOk = ref<number | undefined>()
+const utilizationNote = ref('')
+const tcoPrecheckNote = ref('')
+const demoLevel = ref('')
+const annualVolume = ref('')
+const equipOriginalValue = ref('')
+const annualMaint = ref('')
+const paybackYears = ref('')
+const annualConsumable = ref('')
+const annualEnergy = ref('')
+const annualLabor = ref('')
+const complementarityNote = ref('')
+const procurementSuggestion = ref('')
+type ExpertRow = {
+  _key: string
+  expert_name: string
+  organization: string
+  title: string
+  recommend: string
+  opinion: string
+}
+let expertKeySeq = 0
+function nextExpertKey() {
+  expertKeySeq += 1
+  return `exp-${expertKeySeq}`
+}
+function blankExpert(): ExpertRow {
+  return {
+    _key: nextExpertKey(),
+    expert_name: '',
+    organization: '',
+    title: '',
+    recommend: '',
+    opinion: ''
+  }
+}
+const experts = ref<ExpertRow[]>([])
+const checkOptions = [
+  { value: '', label: '未填' },
+  { value: 1, label: '符合' },
+  { value: 0, label: '不符合' }
+]
+const demoOptions = [
+  { value: '', label: '未填' },
+  { value: 'routine', label: resolveStatusLabel('demo_level', 'routine') },
+  { value: 'class_b', label: resolveStatusLabel('demo_level', 'class_b') },
+  { value: 'class_a', label: resolveStatusLabel('demo_level', 'class_a') }
+]
+const recommendOptions = [
+  { value: '', label: '未填' },
+  { value: 'agree', label: resolveStatusLabel('expert_recommend', 'agree') },
+  { value: 'disagree', label: resolveStatusLabel('expert_recommend', 'disagree') },
+  { value: 'conditional', label: resolveStatusLabel('expert_recommend', 'conditional') }
+]
+function recommendLabel(code: string) {
+  if (!code) return '未填'
+  return resolveStatusLabel('expert_recommend', code)
+}
+function recommendIndex(code: string) {
+  const i = recommendOptions.findIndex((o) => o.value === code)
+  return i >= 0 ? i : 0
+}
+function onRecommendChange(idx: number, e: { detail: { value: string } }) {
+  const i = Number(e.detail.value)
+  const row = experts.value[idx]
+  if (!row) return
+  row.recommend = String(recommendOptions[i]?.value || '')
+}
+function addExpert() {
+  experts.value.push(blankExpert())
+}
+function removeExpert(idx: number) {
+  experts.value.splice(idx, 1)
+}
+function isExpertBlank(row: ExpertRow) {
+  return (
+    !row.expert_name.trim() &&
+    !row.organization.trim() &&
+    !row.title.trim() &&
+    !row.recommend &&
+    !row.opinion.trim()
+  )
+}
+function checkLabel(v: number | undefined) {
+  if (v === 1) return '符合'
+  if (v === 0) return '不符合'
+  return '未填'
+}
+function checkIndex(v: number | undefined) {
+  if (v === 1) return 1
+  if (v === 0) return 2
+  return 0
+}
+function onCheckChange(kind: 'param' | 'site' | 'qual', e: { detail: { value: string } }) {
+  const i = Number(e.detail.value)
+  const val = i === 1 ? 1 : i === 2 ? 0 : undefined
+  if (kind === 'param') chkParamOk.value = val
+  else if (kind === 'site') chkSiteOk.value = val
+  else chkQualOk.value = val
+}
+const demoIndex = computed(() => Math.max(0, demoOptions.findIndex((o) => o.value === demoLevel.value)))
+const demoLabel = computed(() => demoOptions[demoIndex.value]?.label || '未填')
+function onDemoChange(e: { detail: { value: string } }) {
+  const i = Number(e.detail.value)
+  demoLevel.value = String(demoOptions[i]?.value || '')
+}
+function numOf(s: string) {
+  const n = Number(s)
+  return Number.isFinite(n) ? n : 0
+}
+const annualOperating = computed(
+  () => numOf(annualMaint.value) + numOf(annualConsumable.value) + numOf(annualEnergy.value) + numOf(annualLabor.value)
+)
 const saving = ref(false)
 const loading = ref(false)
 
@@ -190,6 +427,33 @@ async function loadDetail(stageId: string) {
     attachmentUrl.value = data.attachment_url ? String(data.attachment_url) : ''
     remark.value = data.remark ? String(data.remark) : ''
     result.value = data.result ? String(data.result) : 'draft'
+    chkParamOk.value = data.chk_param_ok == null || data.chk_param_ok === '' ? undefined : Number(data.chk_param_ok)
+    chkSiteOk.value = data.chk_site_ok == null || data.chk_site_ok === '' ? undefined : Number(data.chk_site_ok)
+    chkQualOk.value =
+      data.chk_qualification_ok == null || data.chk_qualification_ok === '' ? undefined : Number(data.chk_qualification_ok)
+    utilizationNote.value = data.utilization_check_note ? String(data.utilization_check_note) : ''
+    tcoPrecheckNote.value = data.tco_precheck_note ? String(data.tco_precheck_note) : ''
+    demoLevel.value = data.demo_level ? String(data.demo_level) : ''
+    annualVolume.value = data.expected_annual_volume != null ? String(data.expected_annual_volume) : ''
+    equipOriginalValue.value = data.equip_original_value != null ? String(data.equip_original_value) : ''
+    annualMaint.value = data.annual_maint_cost != null ? String(data.annual_maint_cost) : ''
+    paybackYears.value = data.payback_years != null ? String(data.payback_years) : ''
+    annualConsumable.value = data.annual_consumable_cost != null ? String(data.annual_consumable_cost) : ''
+    annualEnergy.value = data.annual_energy_cost != null ? String(data.annual_energy_cost) : ''
+    annualLabor.value = data.annual_labor_cost != null ? String(data.annual_labor_cost) : ''
+    complementarityNote.value = data.complementarity_note ? String(data.complementarity_note) : ''
+    procurementSuggestion.value = data.procurement_suggestion ? String(data.procurement_suggestion) : ''
+    const rawExperts = Array.isArray(data.experts) ? data.experts : []
+    experts.value = rawExperts
+      .filter((item): item is Record<string, unknown> => !!item && typeof item === 'object')
+      .map((e) => ({
+        _key: nextExpertKey(),
+        expert_name: e.expert_name != null ? String(e.expert_name) : '',
+        organization: e.organization != null ? String(e.organization) : '',
+        title: e.title != null ? String(e.title) : '',
+        recommend: e.recommend != null ? String(e.recommend) : '',
+        opinion: e.opinion != null ? String(e.opinion) : ''
+      }))
   } catch (e: unknown) {
     uni.showToast({ title: e instanceof Error ? e.message : '加载失败', icon: 'none' })
   } finally {
@@ -229,6 +493,22 @@ async function save() {
     uni.showToast({ title: '请选择采购计划', icon: 'none' })
     return
   }
+  const expertPayload: Record<string, unknown>[] = []
+  for (let i = 0; i < experts.value.length; i++) {
+    const row = experts.value[i]
+    if (isExpertBlank(row)) continue
+    if (!row.expert_name.trim()) {
+      uni.showToast({ title: `专家意见第 ${i + 1} 行：姓名必填`, icon: 'none' })
+      return
+    }
+    expertPayload.push({
+      expert_name: row.expert_name.trim(),
+      organization: row.organization.trim() || undefined,
+      title: row.title.trim() || undefined,
+      recommend: row.recommend || undefined,
+      opinion: row.opinion.trim() || undefined
+    })
+  }
   saving.value = true
   try {
     const amountRaw = estimatedAmount.value.trim()
@@ -240,6 +520,22 @@ async function save() {
       estimated_amount: amountRaw ? Number(amountRaw) : undefined,
       attachment_url: attachmentUrl.value.trim() || undefined,
       remark: remark.value.trim() || undefined,
+      chk_param_ok: chkParamOk.value,
+      chk_site_ok: chkSiteOk.value,
+      chk_qualification_ok: chkQualOk.value,
+      utilization_check_note: utilizationNote.value.trim() || undefined,
+      tco_precheck_note: tcoPrecheckNote.value.trim() || undefined,
+      demo_level: demoLevel.value || undefined,
+      expected_annual_volume: annualVolume.value ? Number(annualVolume.value) : undefined,
+      equip_original_value: equipOriginalValue.value ? Number(equipOriginalValue.value) : undefined,
+      annual_maint_cost: annualMaint.value ? Number(annualMaint.value) : undefined,
+      payback_years: paybackYears.value ? Number(paybackYears.value) : undefined,
+      annual_consumable_cost: annualConsumable.value ? Number(annualConsumable.value) : undefined,
+      annual_energy_cost: annualEnergy.value ? Number(annualEnergy.value) : undefined,
+      annual_labor_cost: annualLabor.value ? Number(annualLabor.value) : undefined,
+      complementarity_note: complementarityNote.value.trim() || undefined,
+      procurement_suggestion: procurementSuggestion.value.trim() || undefined,
+      experts: expertPayload,
       client: 'mp'
     }
     if (id.value) body.id = id.value
@@ -286,6 +582,46 @@ async function save() {
   display: block;
   padding: 16rpx 0 4rpx;
   font-size: 26rpx;
+  font-weight: 600;
+  color: $meis-text;
+}
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+.section-head .section-title {
+  padding-bottom: 0;
+}
+.link-btn {
+  font-size: 26rpx;
+  color: $meis-primary;
+  flex-shrink: 0;
+}
+.link-btn.danger {
+  color: #c0392b;
+}
+.empty-inline {
+  padding: 16rpx 0 24rpx;
+  font-size: 24rpx;
+  color: $meis-text-muted;
+}
+.expert-card {
+  margin: 8rpx 0 16rpx;
+  padding: 8rpx 16rpx 4rpx;
+  border: 1px solid $meis-border;
+  border-radius: $meis-radius-lg;
+  background: #fafafa;
+}
+.expert-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8rpx 0 4rpx;
+}
+.expert-title {
+  font-size: 24rpx;
   font-weight: 600;
   color: $meis-text;
 }

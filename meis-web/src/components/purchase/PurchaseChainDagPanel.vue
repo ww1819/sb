@@ -5,9 +5,13 @@
       <div class="meta">
         <span>链 {{ chainNo }}</span>
         <el-tag size="small" class="ml">{{ statusLabel }}</el-tag>
+        <el-tag v-if="dag.has_interrupt" size="small" type="danger" class="ml">
+          含中断 {{ dag.interrupt_count ?? 0 }}
+          <template v-if="dag.last_interrupt_label"> · {{ dag.last_interrupt_label }}</template>
+        </el-tag>
         <span class="muted">关联设备 {{ dag.device_link_count ?? 0 }}</span>
         <el-button
-          v-if="showRepack && String(dag.chain?.status) === 'open'"
+          v-if="showRepack && chainOpen"
           size="small"
           type="warning"
           :loading="repacking"
@@ -16,7 +20,7 @@
           重新组包
         </el-button>
         <el-button
-          v-if="showFork && String(dag.chain?.status) === 'open'"
+          v-if="showFork && chainOpen"
           size="small"
           :loading="forking"
           @click="doFork"
@@ -41,7 +45,8 @@
               <el-tag size="small" :type="resultTag(a.result)">
                 {{ a.result_label || a.result || '—' }}
               </el-tag>
-              <el-tag size="small" class="ml" effect="plain">{{ a.status }}</el-tag>
+              <el-tag v-if="a.interrupted" size="small" type="danger" class="ml">中断</el-tag>
+              <el-tag size="small" class="ml" effect="plain">{{ a.status_label || statusText(a.status) }}</el-tag>
             </div>
             <div v-if="a.remark" class="muted">{{ a.remark }}</div>
           </div>
@@ -104,12 +109,28 @@ const childChains = computed(() => {
   const list = dag.value?.child_chains
   return Array.isArray(list) ? (list as Record<string, unknown>[]) : []
 })
-const chainNo = computed(() => String((dag.value?.chain as Record<string, unknown>)?.chain_no || ''))
-const statusLabel = computed(() => String((dag.value?.chain as Record<string, unknown>)?.status || ''))
+const chainObj = computed(() => (dag.value?.chain as Record<string, unknown> | undefined) ?? null)
+const chainNo = computed(() => String(chainObj.value?.chain_no || ''))
+const chainOpen = computed(() => String(chainObj.value?.status || '') === 'open')
+const statusLabel = computed(() => {
+  const c = chainObj.value
+  if (!c) return '—'
+  return String(c.status_label || chainStatusText(c.status))
+})
 
 function edgeLabel(t: unknown) {
   const m: Record<string, string> = { contains: '包含', fork: '折返/分叉', repack: '重新组包' }
   return m[String(t)] || String(t)
+}
+
+function statusText(v: unknown) {
+  const m: Record<string, string> = { open: '进行中', closed: '已关闭' }
+  return m[String(v)] || String(v || '—')
+}
+
+function chainStatusText(v: unknown) {
+  const m: Record<string, string> = { open: '进行中', closed: '已关闭', cancelled: '已取消' }
+  return m[String(v)] || String(v || '—')
 }
 
 function resultTag(result: unknown) {

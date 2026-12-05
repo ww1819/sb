@@ -9,6 +9,7 @@
       <el-button type="primary" @click="load">查询</el-button>
       <el-button type="primary" @click="openCreate">新增</el-button>
       <el-button :disabled="!current?.id" @click="exportWord">导出 Word</el-button>
+      <el-button @click="openCostTrace">成本回溯</el-button>
     </div>
     <el-table
       v-loading="loading"
@@ -23,16 +24,20 @@
       <el-table-column prop="device_code" label="设备编码" width="120" />
       <el-table-column prop="device_name" label="设备名称" min-width="140" show-overflow-tooltip />
       <el-table-column prop="estimated_amount" label="预估费用" width="110" />
-      <el-table-column prop="purchase_method" label="采购方式" width="110" />
+      <el-table-column label="采购方式" width="110">
+        <template #default="{ row }">
+          {{ resolveCodedLabel({ dictType: 'purchase_method', value: row.purchase_method }) }}
+        </template>
+      </el-table-column>
       <el-table-column prop="status" label="状态" width="90">
         <template #default="{ row }">{{ row.status === 'confirmed' ? '已确认' : '草稿' }}</template>
       </el-table-column>
       <el-table-column prop="plan_code" label="采购计划" width="150" show-overflow-tooltip>
         <template #default="{ row }">{{ row.plan_code || '—' }}</template>
       </el-table-column>
-      <el-table-column label="操作" width="360" fixed="right">
+      <el-table-column label="操作" width="420" fixed="right">
         <template #default="{ row }">
-          <el-button link type="primary" @click="openExtras(row)">审核进程</el-button>
+          <el-button link type="primary" @click="openExtras(row)">附件/齐套</el-button>
           <el-button link type="primary" @click="openView(row)">查看</el-button>
           <el-button
             v-if="row.status !== 'confirmed'"
@@ -57,6 +62,15 @@
             @click="createPurchasePlan(row)"
           >
             {{ row.purchase_plan_id ? '打开采购计划' : '转采购计划' }}
+          </el-button>
+          <el-button
+            v-if="row.status === 'confirmed' && row.device_id"
+            link
+            type="success"
+            :loading="archivingId === String(row.id)"
+            @click="archiveToDevice(row)"
+          >
+            归档到设备履历
           </el-button>
         </template>
       </el-table-column>
@@ -116,8 +130,34 @@
       </template>
     </el-drawer>
 
-    <el-drawer v-model="extrasVisible" title="申请单附件与审核进程" size="520px" destroy-on-close>
+    <el-drawer v-model="extrasVisible" title="申请单附件 / 齐套 / 审核进程" size="560px" destroy-on-close>
       <template v-if="extrasRow?.id">
+        <h4 class="extras-title">材料齐套检查</h4>
+        <div v-loading="checkLoading" class="check-box">
+          <el-alert
+            v-if="materialCheck"
+            :title="String(materialCheck.summary || '')"
+            :type="materialCheck.complete ? 'success' : 'warning'"
+            :closable="false"
+            show-icon
+            class="check-alert"
+          />
+          <el-table v-if="checkItems.length" :data="checkItems" size="small" border>
+            <el-table-column prop="label" label="检查项" min-width="140" />
+            <el-table-column label="结果" width="100">
+              <template #default="{ row }">
+                <el-tag
+                  size="small"
+                  :type="row.status === 'ok' ? 'success' : row.status === 'missing' ? 'danger' : 'info'"
+                >
+                  {{ row.status_label || row.status }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column prop="hint" label="说明" min-width="120" show-overflow-tooltip />
+          </el-table>
+          <el-button size="small" class="check-refresh" @click="loadMaterialCheck(extrasRow)">刷新检查</el-button>
+        </div>
         <h4 class="extras-title">附件</h4>
         <BizDocFilesPanel
           entity-type="repair_high_apply"
@@ -134,6 +174,39 @@
         />
       </template>
     </el-drawer>
+
+    <el-dialog v-model="costVisible" title="高额维修成本回溯" width="960px" destroy-on-close>
+      <div class="cost-toolbar">
+        <el-input
+          v-model="costKeyword"
+          clearable
+          placeholder="单号/设备/计划号"
+          style="width: 240px"
+          @keyup.enter="loadCostTrace"
+        />
+        <el-button type="primary" @click="loadCostTrace">查询</el-button>
+      </div>
+      <el-table v-loading="costLoading" :data="costRows" border stripe size="small" max-height="480">
+        <el-table-column prop="apply_no" label="申请单号" width="140" />
+        <el-table-column prop="device_code" label="设备编码" width="110" />
+        <el-table-column prop="device_name" label="设备名称" min-width="120" show-overflow-tooltip />
+        <el-table-column prop="estimated_amount" label="预估金额" width="100" />
+        <el-table-column prop="plan_budget" label="计划预算" width="100" />
+        <el-table-column prop="contract_amount" label="合同金额" width="100" />
+        <el-table-column prop="paid_amount" label="已付金额" width="100" />
+        <el-table-column prop="amount_gap" label="差额(预估-已付)" width="120" />
+        <el-table-column prop="plan_code" label="采购计划" width="130" show-overflow-tooltip />
+      </el-table>
+      <div class="high-apply-page__pager">
+        <el-pagination
+          v-model:current-page="costPage"
+          v-model:page-size="costSize"
+          layout="total, prev, pager, next"
+          :total="costTotal"
+          @current-change="loadCostTrace"
+        />
+      </div>
+    </el-dialog>
   </div>
 </template>
 
@@ -146,6 +219,7 @@ import RefSelect from '@/components/form/RefSelect.vue'
 import BizDocFilesPanel from '@/components/biz/BizDocFilesPanel.vue'
 import BizManualAuditPanel from '@/components/biz/BizManualAuditPanel.vue'
 import { downloadApiFile } from '@/utils/fileDownload'
+import { resolveCodedLabel } from '@/i18n/resolveCodedLabel'
 
 const router = useRouter()
 
@@ -165,11 +239,69 @@ const formReadonly = ref(false)
 const formTitle = ref('新增高额维修申请')
 const extrasVisible = ref(false)
 const extrasRow = ref<Row | null>(null)
+const archivingId = ref('')
+const checkLoading = ref(false)
+const materialCheck = ref<Row | null>(null)
+const checkItems = ref<Row[]>([])
+const costVisible = ref(false)
+const costLoading = ref(false)
+const costRows = ref<Row[]>([])
+const costKeyword = ref('')
+const costPage = ref(1)
+const costSize = ref(20)
+const costTotal = ref(0)
 
-function openExtras(row: Row) {
+async function openExtras(row: Row) {
   current.value = row
   extrasRow.value = row
   extrasVisible.value = true
+  await loadMaterialCheck(row)
+}
+
+async function loadMaterialCheck(row: Row | null) {
+  if (!row?.id) {
+    materialCheck.value = null
+    checkItems.value = []
+    return
+  }
+  checkLoading.value = true
+  try {
+    const { data } = await http.get(`/repair/high-apply/${row.id}/material-check`)
+    materialCheck.value = data.data ?? null
+    checkItems.value = (data.data?.items as Row[]) ?? []
+  } catch {
+    materialCheck.value = null
+    checkItems.value = []
+  } finally {
+    checkLoading.value = false
+  }
+}
+
+async function openCostTrace() {
+  costVisible.value = true
+  costPage.value = 1
+  await loadCostTrace()
+}
+
+async function loadCostTrace() {
+  costLoading.value = true
+  try {
+    const { data } = await http.get('/repair/high-apply/cost-trace', {
+      params: {
+        page: costPage.value,
+        size: costSize.value,
+        keyword: costKeyword.value || undefined
+      }
+    })
+    costRows.value = data.data?.records ?? []
+    costTotal.value = Number(data.data?.total ?? 0)
+  } catch {
+    costRows.value = []
+    costTotal.value = 0
+    ElMessage.error('加载成本回溯失败')
+  } finally {
+    costLoading.value = false
+  }
 }
 
 const form = reactive({
@@ -321,13 +453,37 @@ async function createPurchasePlan(row: Row) {
     return
   }
   const planCode = data.data?.plan_code
+  const archived = data.data?.archive?.created
   ElMessage.success(
     data.data?.already_linked
       ? `已关联采购计划 ${planCode || ''}`
-      : `已生成采购计划 ${planCode || ''}`
+      : `已生成采购计划 ${planCode || ''}` + (archived != null ? `；履历归档 ${archived} 个文件` : '')
   )
   await load()
   await router.push('/purchase/apply')
+}
+
+async function archiveToDevice(row: Row) {
+  if (!row?.id || !row.device_id) {
+    ElMessage.warning('申请单未关联设备')
+    return
+  }
+  archivingId.value = String(row.id)
+  try {
+    const { data } = await http.post(`/repair/high-apply/${row.id}/archive-to-device`, { client: 'web' })
+    if (data.code !== 0) {
+      ElMessage.error(data.message || '归档失败')
+      return
+    }
+    const created = data.data?.created ?? 0
+    const skipped = data.data?.skipped ?? 0
+    ElMessage.success(`已归档 ${created} 个文件（跳过 ${skipped}）`)
+  } catch (e: unknown) {
+    const err = e as { response?: { data?: { message?: string } } }
+    ElMessage.error(err?.response?.data?.message || '归档失败')
+  } finally {
+    archivingId.value = ''
+  }
 }
 
 onMounted(load)
@@ -348,5 +504,19 @@ onMounted(load)
 .extras-title {
   margin: 12px 0 8px;
   font-size: 14px;
+}
+.check-box {
+  margin-bottom: 8px;
+}
+.check-alert {
+  margin-bottom: 8px;
+}
+.check-refresh {
+  margin-top: 8px;
+}
+.cost-toolbar {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
 }
 </style>

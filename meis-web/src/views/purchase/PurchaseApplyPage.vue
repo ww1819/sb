@@ -4,12 +4,12 @@
     :config="config"
     save-url="/purchase/plan"
     business-type="purchase_plan"
-    :operation-column-width="560"
+    :operation-column-width="280"
+    :before-save="onBeforeSave"
+    :before-submit="onBeforeSubmit"
   >
     <template #row-actions-before="{ row }">
       <el-button link type="primary" @click.stop="openExtras(row)">审核进程</el-button>
-      <el-button link type="primary" @click.stop="printPlan(row)">打印</el-button>
-      <el-button link type="primary" @click.stop="exportWord(row)">导出 Word</el-button>
       <el-button
         v-if="canConfirmApply(row)"
         link
@@ -18,14 +18,17 @@
       >
         确认
       </el-button>
-      <el-button
-        v-if="canVoidApply(row)"
-        link
-        type="danger"
-        @click.stop="voidApply(row)"
-      >
-        作废
-      </el-button>
+      <el-dropdown trigger="click" @command="(cmd: string) => onApplyMore(cmd, row)">
+        <el-button link type="primary" @click.stop>更多</el-button>
+        <template #dropdown>
+          <el-dropdown-menu>
+            <el-dropdown-item command="print">打印</el-dropdown-item>
+            <el-dropdown-item command="export">导出 Word</el-dropdown-item>
+            <el-dropdown-item v-if="isApplyConfirmed(row)" command="param">设备参数</el-dropdown-item>
+            <el-dropdown-item v-if="canVoidApply(row)" divided command="void">作废</el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
     </template>
     <template #detail-toolbar-extra="{ master, reload, readonly }">
       <el-button
@@ -76,6 +79,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import MasterDetailPage from '@/components/MasterDetailPage.vue'
 import BizDocFilesPanel from '@/components/biz/BizDocFilesPanel.vue'
@@ -88,6 +92,7 @@ import http from '@/api/http'
 import { downloadApiFile } from '@/utils/fileDownload'
 
 const config = getPageConfig('/purchase/apply')!
+const router = useRouter()
 const pageRef = ref<InstanceType<typeof MasterDetailPage>>()
 const extrasVisible = ref(false)
 const extrasReadonly = ref(false)
@@ -135,6 +140,18 @@ async function onFromDevices(devices: Record<string, unknown>[]) {
 
 function isApplyConfirmed(row: Record<string, unknown>) {
   return String(row.apply_confirm_status ?? '') === 'confirmed'
+}
+
+function goDeviceParam(row: Record<string, unknown>) {
+  if (!row?.id) return
+  void router.push({ path: '/purchase/device-param', query: { planId: String(row.id) } })
+}
+
+function onApplyMore(cmd: string, row: Record<string, unknown>) {
+  if (cmd === 'print') printPlan(row)
+  else if (cmd === 'export') void exportWord(row)
+  else if (cmd === 'param') goDeviceParam(row)
+  else if (cmd === 'void') void voidApply(row)
 }
 
 function isVoided(row: Record<string, unknown>) {
@@ -214,6 +231,75 @@ async function confirmApply(row: Record<string, unknown>) {
     const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message
     ElMessage.error(msg || '确认失败')
   }
+}
+
+async function collectDuplicateNote(
+  master: Record<string, unknown>,
+  items: Record<string, unknown>[],
+  excludeId?: unknown
+) {
+  const deptId = master.dept_id
+  const cats = [
+    ...new Set(
+      items
+        .map((it) => it.category_id)
+        .filter((v) => v != null && String(v).trim() !== '')
+        .map((v) => String(v))
+    )
+  ]
+  if (!deptId || !cats.length) return
+  const { data } = await http.get('/purchase/plan/duplicate-hint', {
+    params: {
+      deptId,
+      categoryId: cats.join(','),
+      excludePlanId: excludeId || undefined
+    }
+  })
+  const warnings: string[] = Array.isArray(data?.data?.warnings)
+    ? data.data.warnings
+    : Array.isArray(data?.warnings)
+      ? data.warnings
+      : []
+  if (!warnings.length) return
+  const { value } = await ElMessageBox.prompt(
+    warnings.join('\n') + '\n\n请填写说明后继续（仅预警，不拦截）。',
+    '在途重复采购提示',
+    {
+      type: 'warning',
+      confirmButtonText: '继续',
+      inputPlaceholder: '说明',
+      inputValidator: (v: string) => (!!v && v.trim() ? true : '请填写说明')
+    }
+  )
+  return String(value || '').trim()
+}
+
+async function onBeforeSave(ctx: {
+  master: Record<string, unknown>
+  items: Record<string, unknown>[]
+  payload: Record<string, unknown>
+}) {
+  const note = await collectDuplicateNote(ctx.master, ctx.items, ctx.master.id)
+  if (!note) return
+  const remark = String(ctx.payload.remark ?? ctx.master.remark ?? '')
+  const extra = remark ? `${remark}\n【在途重复说明】${note}` : `【在途重复说明】${note}`
+  ctx.master.remark = extra
+  return { remark: extra }
+}
+
+async function onBeforeSubmit(row: Record<string, unknown>) {
+  if (!row?.id) return
+  const { data } = await http.get(`/purchase/plan/${row.id}`)
+  const plan = (data.data ?? row) as Record<string, unknown>
+  const items = Array.isArray(plan.items) ? (plan.items as Record<string, unknown>[]) : []
+  const note = await collectDuplicateNote(plan, items, row.id)
+  if (!note) return
+  const remark = String(plan.remark ?? '')
+  await http.post('/purchase/plan', {
+    ...plan,
+    remark: remark ? `${remark}\n【在途重复说明】${note}` : `【在途重复说明】${note}`,
+    client: 'web'
+  })
 }
 
 async function voidApply(row: Record<string, unknown>) {

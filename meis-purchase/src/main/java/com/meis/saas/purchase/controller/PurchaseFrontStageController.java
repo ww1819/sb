@@ -40,7 +40,8 @@ public class PurchaseFrontStageController {
     @Transactional
     @OperationLog(module = "purchase", description = "保存招标前阶段")
     public Result<Map<String, Object>> save(@RequestBody Map<String, Object> body) {
-        return Result.ok(service.save(body));
+        Map<String, Object> row = service.save(body);
+        return Result.ok(row).withWarnings(service.tcoWarnings(row));
     }
 
     @PostMapping("/{id:" + UUID_PATH + "}/pass")

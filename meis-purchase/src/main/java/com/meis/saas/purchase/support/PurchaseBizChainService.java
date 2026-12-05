@@ -33,6 +33,17 @@ public class PurchaseBizChainService {
             "completed", "已完成",
             "repacked", "已重新组包"
     );
+    private static final Map<String, String> ATTEMPT_STATUS_LABEL = Map.of(
+            "open", "进行中",
+            "closed", "已关闭"
+    );
+    private static final Map<String, String> CHAIN_STATUS_LABEL = Map.of(
+            "open", "进行中",
+            "closed", "已关闭",
+            "cancelled", "已取消"
+    );
+    private static final Set<String> INTERRUPT_RESULTS = Set.of(
+            "failed_bid", "rejected", "cancelled", "repacked");
 
     private final JdbcTemplate jdbc;
 
@@ -50,6 +61,21 @@ public class PurchaseBizChainService {
             args.add(kw);
             args.add(kw);
         }
+        // PUR-CHAIN-01：仅含中断（流标/未通过/取消/重组）
+        String interruptOnly = query.getFilters() != null ? query.getFilters().get("interrupt_only") : null;
+        if ("1".equals(interruptOnly) || "true".equalsIgnoreCase(interruptOnly)) {
+            where.append("""
+                     AND (
+                       c.status = 'cancelled'
+                       OR EXISTS (
+                         SELECT 1 FROM purchase_biz_attempt a
+                         WHERE a.chain_id = c.id
+                           AND a.result IN ('failed_bid','rejected','cancelled','repacked')
+                    """ + SoftDeleteSupport.notDeletedClause(jdbc, ATTEMPT, "a") + """
+                       )
+                     )
+                    """);
+        }
         // SYS-B-02
         DataScopeHelper.append(where, args, jdbc, "c.created_by", "c.dept_id");
         String from = """
@@ -65,9 +91,17 @@ public class PurchaseBizChainService {
                        (SELECT COUNT(*) FROM purchase_biz_attempt a
                         WHERE a.chain_id = c.id
                         """ + SoftDeleteSupport.notDeletedClause(jdbc, ATTEMPT, "a") + """
-                       ) AS attempt_count
+                       ) AS attempt_count,
+                       (SELECT COUNT(*) FROM purchase_biz_attempt a2
+                        WHERE a2.chain_id = c.id
+                          AND a2.result IN ('failed_bid','rejected','cancelled','repacked')
+                        """ + SoftDeleteSupport.notDeletedClause(jdbc, ATTEMPT, "a2") + """
+                       ) AS interrupt_count
                 """ + from + where + " ORDER BY c.created_at DESC NULLS LAST LIMIT ? OFFSET ?",
                 pageArgs.toArray());
+        for (Map<String, Object> row : rows) {
+            enrichChainLabels(row);
+        }
         return PageResult.of(rows, total != null ? total : 0, query.getPage(), query.getSize());
     }
 
@@ -79,17 +113,47 @@ public class PurchaseBizChainService {
                 """ + SoftDeleteSupport.notDeletedClause(jdbc, CHAIN, "c"), id);
         if (rows.isEmpty()) throw new BizException(404, "业务链不存在");
         Map<String, Object> chain = new LinkedHashMap<>(rows.get(0));
-        chain.put("attempts", listAttempts(id));
+        enrichChainLabels(chain);
+        List<Map<String, Object>> attempts = listAttempts(id);
+        chain.put("attempts", attempts);
+        chain.put("interrupt_count", attempts.stream().filter(a -> Boolean.TRUE.equals(a.get("interrupted"))).count());
         return chain;
     }
 
     public List<Map<String, Object>> listAttempts(UUID chainId) {
-        return jdbc.queryForList("""
+        var rows = jdbc.queryForList("""
                 SELECT * FROM purchase_biz_attempt
                 WHERE chain_id = ?::uuid
                 """ + SoftDeleteSupport.notDeletedClause(jdbc, ATTEMPT, null) + """
                 ORDER BY attempt_no
                 """, chainId);
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> a : rows) {
+            Map<String, Object> n = new LinkedHashMap<>(a);
+            enrichAttemptLabels(n);
+            out.add(n);
+        }
+        return out;
+    }
+
+    private void enrichChainLabels(Map<String, Object> chain) {
+        String status = String.valueOf(chain.get("status"));
+        chain.put("status_label", CHAIN_STATUS_LABEL.getOrDefault(status, status));
+        Object ic = chain.get("interrupt_count");
+        long count = ic instanceof Number n ? n.longValue() : 0L;
+        chain.put("has_interrupt", count > 0 || "cancelled".equals(status));
+    }
+
+    private void enrichAttemptLabels(Map<String, Object> a) {
+        String fork = String.valueOf(a.get("fork_reason"));
+        String result = String.valueOf(a.get("result"));
+        String status = String.valueOf(a.get("status"));
+        a.put("fork_reason_label", FORK_LABEL.getOrDefault(fork, fork));
+        a.put("result_label", RESULT_LABEL.getOrDefault(result, result));
+        a.put("status_label", ATTEMPT_STATUS_LABEL.getOrDefault(status, status));
+        boolean interrupted = INTERRUPT_RESULTS.contains(result);
+        a.put("interrupted", interrupted);
+        a.put("interrupt_label", interrupted ? "中断" : null);
     }
 
     /** 按 chain_no 确保链与第 1 次 Attempt 存在，返回链行。 */
@@ -225,23 +289,32 @@ public class PurchaseBizChainService {
         chainNode.put("chain_no", chain.get("chain_no"));
         nodes.add(chainNode);
 
+        int interruptCount = 0;
+        String lastInterruptLabel = null;
         for (Map<String, Object> a : attempts) {
             String aid = "attempt:" + a.get("id");
             Map<String, Object> n = new LinkedHashMap<>();
             n.put("id", aid);
             n.put("kind", "attempt");
             n.put("label", "第" + a.get("attempt_no") + "次 · "
-                    + FORK_LABEL.getOrDefault(String.valueOf(a.get("fork_reason")), String.valueOf(a.get("fork_reason"))));
+                    + Objects.toString(a.get("fork_reason_label"), String.valueOf(a.get("fork_reason"))));
             n.put("attempt_id", a.get("id"));
             n.put("attempt_no", a.get("attempt_no"));
             n.put("fork_reason", a.get("fork_reason"));
-            n.put("fork_reason_label", FORK_LABEL.getOrDefault(String.valueOf(a.get("fork_reason")), null));
+            n.put("fork_reason_label", a.get("fork_reason_label"));
             n.put("status", a.get("status"));
+            n.put("status_label", a.get("status_label"));
             n.put("result", a.get("result"));
-            n.put("result_label", RESULT_LABEL.getOrDefault(String.valueOf(a.get("result")), String.valueOf(a.get("result"))));
+            n.put("result_label", a.get("result_label"));
+            n.put("interrupted", a.get("interrupted"));
+            n.put("interrupt_label", a.get("interrupt_label"));
             n.put("parent_attempt_id", a.get("parent_attempt_id"));
             n.put("remark", a.get("remark"));
             nodes.add(n);
+            if (Boolean.TRUE.equals(a.get("interrupted"))) {
+                interruptCount++;
+                lastInterruptLabel = String.valueOf(a.get("result_label"));
+            }
             // 链 → 首次 attempt；后续 parent → child
             if (a.get("parent_attempt_id") == null) {
                 edges.add(edge("chain:" + chainId, aid, "contains"));
@@ -311,6 +384,9 @@ public class PurchaseBizChainService {
         out.put("edges", edges);
         out.put("child_chains", childChains);
         out.put("device_link_count", deviceLinks != null ? deviceLinks : 0);
+        out.put("interrupt_count", interruptCount);
+        out.put("has_interrupt", interruptCount > 0 || "cancelled".equals(String.valueOf(chain.get("status"))));
+        out.put("last_interrupt_label", lastInterruptLabel);
         return out;
     }
 

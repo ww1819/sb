@@ -172,9 +172,17 @@ class ApiService {
     }
   }
 
-  Future<void> deleteData(String path, {Map<String, dynamic>? query}) async {
+  Future<void> deleteData(
+    String path, {
+    Map<String, dynamic>? query,
+    Map<String, dynamic>? data,
+  }) async {
     try {
-      final res = await dio.delete<Map<String, dynamic>>(path, queryParameters: query);
+      final res = await dio.delete<Map<String, dynamic>>(
+        path,
+        queryParameters: query,
+        data: data,
+      );
       _unwrap(res.data);
     } on DioException catch (e) {
       await _handleUnauthorized(e);

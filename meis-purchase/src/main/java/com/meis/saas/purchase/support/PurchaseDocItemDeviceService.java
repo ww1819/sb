@@ -20,6 +20,7 @@ public class PurchaseDocItemDeviceService {
     private static final String TABLE = "purchase_doc_item_device";
 
     private final JdbcTemplate jdbc;
+    private final PurchaseDocArchiveService archiveService;
 
     public List<Map<String, Object>> listByDoc(String docEntityType, UUID docId) {
         return jdbc.queryForList("""
@@ -74,6 +75,9 @@ public class PurchaseDocItemDeviceService {
         Map<String, Object> item = loadItem(meta, itemId);
         UUID docId = UUID.fromString(item.get(meta.docIdColumn).toString());
         assertDocWritable(meta.docEntityType, docId);
+        if ("purchase_acceptance_device".equals(itemEntityType)) {
+            assertNoOpenPreDevice(itemId);
+        }
         int qty = toInt(item.get("quantity"), 1);
         int existing = countByItem(itemEntityType, itemId);
         List<Map<String, Object>> created = new ArrayList<>();
@@ -104,8 +108,8 @@ public class PurchaseDocItemDeviceService {
     @Transactional
     public Map<String, Object> fromDevices(String docEntityType, UUID docId, List<UUID> deviceIds,
                                            Map<String, Object> channelBody) {
-        if (!"purchase_plan".equals(docEntityType)) {
-            throw new BizException(400, "本期「从台账新增」仅支持采购申请/计划（purchase_plan）");
+        if (!"purchase_plan".equals(docEntityType) && !"purchase_contract".equals(docEntityType)) {
+            throw new BizException(400, "「从台账新增」当前支持采购申请/计划与合同");
         }
         assertDocWritable(docEntityType, docId);
         List<Map<String, Object>> createdItems = new ArrayList<>();
@@ -120,16 +124,32 @@ public class PurchaseDocItemDeviceService {
             Map<String, Object> device = loadDevice(deviceId);
             UUID itemId = UUID.randomUUID();
             String name = firstNonBlank(str(device.get("device_name")), "未命名设备");
-            jdbc.update("""
-                    INSERT INTO purchase_plan_item (id, plan_id, device_name, quantity, estimated_price, total_price,
-                      specification, category_id, brand_intent, priority)
-                    VALUES (?::uuid, ?::uuid, ?, 1, 0, 0, ?, ?::uuid, ?, 1)
-                    """,
-                    itemId, docId, name,
-                    blankToNull(device.get("specification")),
-                    uuidOrNull(device.get("category_id")),
-                    blankToNull(device.get("brand")));
-            Map<String, Object> link = insertLink("purchase_plan_item", itemId, docEntityType, docId,
+            String itemEntityType;
+            if ("purchase_contract".equals(docEntityType)) {
+                itemEntityType = "purchase_contract_item";
+                jdbc.update("""
+                        INSERT INTO purchase_contract_item (
+                          id, contract_id, device_name, specification, brand, quantity, unit_price, amount,
+                          manufacturer_id
+                        ) VALUES (?::uuid, ?::uuid, ?, ?, ?, 1, 0, 0, ?::uuid)
+                        """,
+                        itemId, docId, name,
+                        blankToNull(device.get("specification")),
+                        blankToNull(device.get("brand")),
+                        uuidOrNull(device.get("manufacturer_id")));
+            } else {
+                itemEntityType = "purchase_plan_item";
+                jdbc.update("""
+                        INSERT INTO purchase_plan_item (id, plan_id, device_name, quantity, estimated_price, total_price,
+                          specification, category_id, brand_intent, priority)
+                        VALUES (?::uuid, ?::uuid, ?, 1, 0, 0, ?, ?::uuid, ?, 1)
+                        """,
+                        itemId, docId, name,
+                        blankToNull(device.get("specification")),
+                        uuidOrNull(device.get("category_id")),
+                        blankToNull(device.get("brand")));
+            }
+            Map<String, Object> link = insertLink(itemEntityType, itemId, docEntityType, docId,
                     bizNoOf(docEntityType, docId), device, channelBody);
             Map<String, Object> itemRow = new LinkedHashMap<>();
             itemRow.put("id", itemId.toString());
@@ -183,6 +203,14 @@ public class PurchaseDocItemDeviceService {
                 blankToNull(device.get("device_name")),
                 userId, userName, userId, userName,
                 channelBody != null ? blankToNull(channelBody.getOrDefault("client", "web")) : "web");
+        // PUR-FILE-01：关联台账后履历深度归档（幂等；失败不阻断关联）
+        try {
+            String client = channelBody != null
+                    ? String.valueOf(channelBody.getOrDefault("client", "web")) : "web";
+            archiveService.archiveForDevice(UUID.fromString(device.get("id").toString()), client);
+        } catch (Exception ignored) {
+            // 附件归档失败不影响台账关联主路径
+        }
         return loadLink(id);
     }
 
@@ -205,7 +233,7 @@ public class PurchaseDocItemDeviceService {
 
     private Map<String, Object> loadDevice(UUID deviceId) {
         var rows = jdbc.queryForList(
-                "SELECT id, device_code, device_name, specification, category_id, brand FROM medical_device WHERE id = ?::uuid"
+                "SELECT id, device_code, device_name, specification, category_id, brand, manufacturer_id FROM medical_device WHERE id = ?::uuid"
                         + SoftDeleteSupport.notDeletedClause(jdbc, "medical_device", null),
                 deviceId);
         if (rows.isEmpty()) throw new BizException(404, "设备台账不存在");
@@ -249,6 +277,14 @@ public class PurchaseDocItemDeviceService {
             var rows = jdbc.queryForList("SELECT plan_code FROM purchase_plan WHERE id = ?::uuid", docId);
             return rows.isEmpty() ? null : str(rows.get(0).get("plan_code"));
         }
+        if ("purchase_acceptance".equals(docEntityType)) {
+            var rows = jdbc.queryForList("SELECT acceptance_no FROM purchase_acceptance WHERE id = ?::uuid", docId);
+            return rows.isEmpty() ? null : str(rows.get(0).get("acceptance_no"));
+        }
+        if ("purchase_contract".equals(docEntityType)) {
+            var rows = jdbc.queryForList("SELECT contract_code FROM purchase_contract WHERE id = ?::uuid", docId);
+            return rows.isEmpty() ? null : str(rows.get(0).get("contract_code"));
+        }
         return null;
     }
 
@@ -258,9 +294,22 @@ public class PurchaseDocItemDeviceService {
         return m;
     }
 
+    private void assertNoOpenPreDevice(UUID acceptanceDeviceId) {
+        Integer n = jdbc.queryForObject("""
+                SELECT COUNT(*)::int FROM purchase_pre_device
+                WHERE acceptance_device_id = ?::uuid
+                  AND status IN ('draft','pending_review','approved')
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_pre_device", null),
+                Integer.class, acceptanceDeviceId);
+        if (n != null && n > 0) {
+            throw new BizException(400, "该验收明细已有未转正预台账，请先转正或作废后再关联已有台账");
+        }
+    }
+
     private static final Map<String, ItemMeta> ITEM_META = Map.of(
             "purchase_plan_item", new ItemMeta("purchase_plan_item", "purchase_plan", "plan_id"),
-            "purchase_contract_item", new ItemMeta("purchase_contract_item", "purchase_contract", "contract_id")
+            "purchase_contract_item", new ItemMeta("purchase_contract_item", "purchase_contract", "contract_id"),
+            "purchase_acceptance_device", new ItemMeta("purchase_acceptance_device", "purchase_acceptance", "acceptance_id")
     );
 
     private record ItemMeta(String itemTable, String docEntityType, String docIdColumn) {}

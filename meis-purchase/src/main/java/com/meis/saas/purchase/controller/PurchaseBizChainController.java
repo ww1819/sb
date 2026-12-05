@@ -23,7 +23,13 @@ public class PurchaseBizChainController {
     private final PurchaseBizChainService chainService;
 
     @GetMapping("/page")
-    public Result<PageResult<Map<String, Object>>> page(PageQuery query) {
+    public Result<PageResult<Map<String, Object>>> page(
+            PageQuery query,
+            @RequestParam(value = "interrupt_only", required = false) String interruptOnly) {
+        if (interruptOnly != null && !interruptOnly.isBlank()) {
+            if (query.getFilters() == null) query.setFilters(new java.util.HashMap<>());
+            query.getFilters().put("interrupt_only", interruptOnly);
+        }
         return Result.ok(chainService.page(query));
     }
 

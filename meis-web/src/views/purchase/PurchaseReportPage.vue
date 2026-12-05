@@ -22,7 +22,11 @@
         <el-table-column prop="contract_amount" label="合同金额" width="100" />
         <el-table-column prop="paid_amount" label="已付" width="90" />
         <el-table-column prop="execution_rate" label="执行率%" width="90" />
-        <el-table-column prop="approval_status" label="审批" width="90" />
+        <el-table-column label="审批" width="90">
+          <template #default="{ row }">
+            {{ resolveCodedLabel({ dictType: 'approval_status', value: row.approval_status }) }}
+          </template>
+        </el-table-column>
       </el-table>
     </el-card>
 
@@ -44,6 +48,7 @@
 import { onMounted, ref } from 'vue'
 import http from '@/api/http'
 import { formatDisplayDateTime } from '@/utils/datetime'
+import { resolveCodedLabel } from '@/i18n/resolveCodedLabel'
 
 const planYear = ref(new Date().getFullYear())
 const summary = ref({ totalBudget: 0, totalContract: 0, totalPaid: 0, executionRate: 0 })
