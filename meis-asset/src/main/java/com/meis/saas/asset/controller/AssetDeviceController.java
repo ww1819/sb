@@ -882,7 +882,11 @@ public class AssetDeviceController {
                            WHEN 'manual_backfill' THEN '手工补录'
                            WHEN 'system' THEN '系统生成'
                            WHEN 'manual_transfer' THEN '手工真变更'
-                           ELSE COALESCE(r.source_mode, '手工补录')
+                           WHEN 'external' THEN '外部/财务'
+                           WHEN 'from_workorder' THEN '维修工单'
+                           WHEN 'excel_import' THEN 'Excel导入'
+                           WHEN 'manual' THEN '手动登记'
+                           ELSE '未知(' || COALESCE(r.source_mode, 'manual_backfill') || ')'
                          END AS source_mode_label
                   FROM device_part_replacement r
                   WHERE r.device_id = ?::uuid

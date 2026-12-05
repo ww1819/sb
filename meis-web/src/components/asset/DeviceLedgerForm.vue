@@ -439,10 +439,11 @@ const editTabs = [
   { key: 'part_replace_edit', label: '非维修配件更换' }
 ]
 
-/** AST-UI-24：查看态左侧导航顺序——台账核对 → 证照合规 → 运维闭环 → 流转处置 → 监测 */
+/** AST-UI-24 + AST-LC-UX-01：台账核对（含生命周期总览）→ 证照合规 → 运维闭环 → 流转处置 → 监测 */
 const viewTabs = [
   { key: 'basic', label: '基本信息' },
   { key: 'card', label: '资产卡片' },
+  { key: 'lifecycle', label: '生命周期' },
   { key: 'license', label: '设备证照' },
   { key: 'training_auth', label: '培训授权' },
   { key: 'accessory', label: '附属低值品' },
@@ -457,16 +458,15 @@ const viewTabs = [
   { key: 'maintain_plan', label: '保养计划' },
   { key: 'inspection', label: '巡检记录' },
   { key: 'inspection_plan', label: '巡检计划' },
-  { key: 'metrology', label: '计量记录' },
-  { key: 'metrology_plan', label: '计量计划' },
   { key: 'pm', label: 'PM维护记录' },
   { key: 'pm_plan', label: 'PM维护计划' },
+  { key: 'metrology', label: '计量记录' },
+  { key: 'metrology_plan', label: '计量计划' },
   { key: 'inventory', label: '盘点记录' },
   { key: 'ownership', label: '归属历史' },
   { key: 'location_hist', label: '位置历史' },
   { key: 'person_hist', label: '责任人历史' },
   { key: 'disposition', label: '处置记录' },
-  { key: 'lifecycle', label: '生命周期' },
   { key: 'shared_hist', label: '公用标志历史' },
   { key: 'lock_bind', label: '绑锁历史' },
   { key: 'shared_loan', label: '借调记录' },

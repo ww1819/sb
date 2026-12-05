@@ -551,7 +551,7 @@ class _DeviceLookupDetailPageState extends ConsumerState<_DeviceLookupDetailPage
                             (r) => Padding(
                               padding: const EdgeInsets.only(bottom: 10),
                               child: Text(
-                                '${_text(r['part_name'] ?? r['spare_part_name'])} · ${_text(r['part_code'] ?? r['spare_part_code'])}\n${_text(r['replaced_at'] ?? r['created_at'])} · ${_text(r['source_mode'] ?? r['row_kind'])}',
+                                '${_text(r['part_name'] ?? r['spare_part_name'])} · ${_text(r['part_code'] ?? r['spare_part_code'])}\n${_text(r['replaced_at'] ?? r['created_at'])} · ${resolveStatusLabel('source_mode', r['source_mode'] ?? r['row_kind'])}',
                                 style: const TextStyle(fontSize: 13, height: 1.4),
                               ),
                             ),

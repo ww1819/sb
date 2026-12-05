@@ -57,7 +57,7 @@
         <view v-if="spareReplacements.length === 0" class="sub-empty">暂无换件记录</view>
         <view v-for="(row, i) in spareReplacements" :key="row.id || i" class="sub-row">
           <text class="sub-main">{{ text(row.part_name || row.spare_part_name) }} · {{ text(row.part_code || row.spare_part_code) }}</text>
-          <text class="sub-meta">{{ text(row.replaced_at || row.created_at) }} · {{ text(row.source_mode || row.row_kind) }}</text>
+          <text class="sub-meta">{{ text(row.replaced_at || row.created_at) }} · {{ resolveStatusLabel('source_mode', row.source_mode || row.row_kind) }}</text>
         </view>
       </view>
 

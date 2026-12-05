@@ -34,6 +34,14 @@ public class DeviceLifecycleService {
             Map.entry("entry", "入库"),
             Map.entry("issue", "出库"),
             Map.entry("in_use", "使用期事件"),
+            Map.entry("repair", "维修"),
+            Map.entry("maintain", "保养"),
+            Map.entry("inspect", "巡检"),
+            Map.entry("pm", "PM"),
+            Map.entry("metrology", "计量"),
+            Map.entry("loan", "借调"),
+            Map.entry("inventory", "盘点"),
+            Map.entry("adverse", "不良事件"),
             Map.entry("scrap", "报废"),
             Map.entry("link", "关联采购链")
     );
@@ -44,7 +52,22 @@ public class DeviceLifecycleService {
             Map.entry("failed_bid", "流标"),
             Map.entry("cancelled", "已取消"),
             Map.entry("completed", "已完成"),
-            Map.entry("repacked", "已重新组包")
+            Map.entry("repacked", "已重新组包"),
+            Map.entry("formal", "入库正式关联"),
+            Map.entry("backfill", "事后补关联"),
+            Map.entry("draft", "草稿"),
+            Map.entry("pending", "待处理"),
+            Map.entry("approved", "已审批"),
+            Map.entry("closed", "已关闭"),
+            Map.entry("returned", "已归还"),
+            Map.entry("on_loan", "借出中"),
+            Map.entry("reported", "已上报"),
+            Map.entry("handling", "处理中"),
+            Map.entry("reviewed", "已审核"),
+            Map.entry("repairing", "维修中"),
+            Map.entry("verified", "已验收"),
+            Map.entry("submitted", "已提交"),
+            Map.entry("planning", "计划中")
     );
 
     private final JdbcTemplate jdbc;
@@ -337,7 +360,7 @@ public class DeviceLifecycleService {
                 ORDER BY COALESCE(report_time, created_at)
                 """, deviceId);
         for (Map<String, Object> w : wos) {
-            nodes.add(node("in_use", String.valueOf(w.get("status")),
+            nodes.add(node("repair", String.valueOf(w.get("status")),
                     "维修 " + nz(w.get("wo_no"), ""),
                     w.get("wo_no"), "repair_workorder", w.get("id"),
                     firstNonNull(w.get("report_time"), w.get("created_at")),
@@ -356,10 +379,11 @@ public class DeviceLifecycleService {
                     firstNonNull(s.get("scrap_date"), s.get("created_at")),
                     null, null, null));
         }
-        // 使用期扩展：保养 / 巡检 / PM / 借调 / 盘点 / 不良事件（批量 IN，禁止行级 N+1）
-        appendExecNodes(nodes, deviceId, "maintenance_execution", "maintenance_execution_item", "保养");
-        appendExecNodes(nodes, deviceId, "inspection_execution", "inspection_execution_item", "巡检");
-        appendExecNodes(nodes, deviceId, "pm_execution", "pm_execution_item", "PM");
+        // 使用期扩展：保养 / 巡检 / PM / 计量 / 借调 / 盘点 / 不良事件（批量 IN，禁止行级 N+1）
+        appendExecNodes(nodes, deviceId, "maintenance_execution", "maintenance_execution_item", "maintain", "保养");
+        appendExecNodes(nodes, deviceId, "inspection_execution", "inspection_execution_item", "inspect", "巡检");
+        appendExecNodes(nodes, deviceId, "pm_execution", "pm_execution_item", "pm", "PM");
+        appendExecNodes(nodes, deviceId, "metrology_execution", "metrology_execution_item", "metrology", "计量");
         var loans = jdbc.queryForList("""
                 SELECT id, loan_no, status, created_at, loan_start
                 FROM shared_device_loan WHERE device_id = ?::uuid
@@ -367,7 +391,7 @@ public class DeviceLifecycleService {
                 ORDER BY created_at
                 """, deviceId);
         for (Map<String, Object> l : loans) {
-            nodes.add(node("in_use", String.valueOf(l.get("status")),
+            nodes.add(node("loan", String.valueOf(l.get("status")),
                     "借调 " + nz(l.get("loan_no"), ""),
                     l.get("loan_no"), "shared_device_loan", l.get("id"),
                     firstNonNull(l.get("loan_start"), l.get("created_at")),
@@ -383,7 +407,7 @@ public class DeviceLifecycleService {
                 ORDER BY COALESCE(i.check_date, c.created_at)
                 """, deviceId);
         for (Map<String, Object> r : inv) {
-            nodes.add(node("in_use", String.valueOf(r.get("status")),
+            nodes.add(node("inventory", String.valueOf(r.get("status")),
                     "盘点 " + nz(r.get("check_no"), ""),
                     r.get("check_no"), "inventory_check", r.get("id"),
                     firstNonNull(r.get("check_date"), r.get("created_at")),
@@ -396,7 +420,7 @@ public class DeviceLifecycleService {
                 ORDER BY created_at
                 """, deviceId);
         for (Map<String, Object> a : adverse) {
-            nodes.add(node("in_use", String.valueOf(a.get("status")),
+            nodes.add(node("adverse", String.valueOf(a.get("status")),
                     "不良事件 " + nz(a.get("event_no"), ""),
                     a.get("event_no"), "adverse_event", a.get("id"),
                     firstNonNull(a.get("report_time"), a.get("created_at")),
@@ -406,27 +430,26 @@ public class DeviceLifecycleService {
     }
 
     private void appendExecNodes(List<Map<String, Object>> nodes, UUID deviceId,
-                                 String headTable, String itemTable, String label) {
-        try {
-            var rows = jdbc.queryForList("""
-                    SELECT DISTINCT h.id, h.execution_no, h.status, h.created_at, h.started_at
-                    FROM %s h
-                    INNER JOIN %s i ON i.execution_id = h.id
-                    WHERE i.device_id = ?::uuid
-                    """.formatted(headTable, itemTable)
-                    + SoftDeleteSupport.notDeletedClause(jdbc, headTable, "h")
-                    + SoftDeleteSupport.notDeletedClause(jdbc, itemTable, "i") + """
-                    ORDER BY COALESCE(h.started_at, h.created_at)
-                    """, deviceId);
-            for (Map<String, Object> r : rows) {
-                nodes.add(node("in_use", String.valueOf(r.get("status")),
-                        label + " " + nz(r.get("execution_no"), ""),
-                        r.get("execution_no"), headTable, r.get("id"),
-                        firstNonNull(r.get("started_at"), r.get("created_at")),
-                        null, null, null));
-            }
-        } catch (Exception ignored) {
-            // 表结构差异时跳过，避免整段生命周期失败
+                                 String headTable, String itemTable, String stage, String label) {
+        // 运维/计量执行单时间为 execute_start_time；AST-LC-UX-01：禁 DISTINCT+ORDER BY 表达式（PG 非法）
+        var rows = jdbc.queryForList("""
+                SELECT h.id, h.execution_no, h.status, h.created_at,
+                       h.execute_start_time AS started_at
+                FROM %s h
+                INNER JOIN %s i ON i.execution_id = h.id
+                WHERE i.device_id = ?::uuid
+                """.formatted(headTable, itemTable)
+                + SoftDeleteSupport.notDeletedClause(jdbc, headTable, "h")
+                + SoftDeleteSupport.notDeletedClause(jdbc, itemTable, "i") + """
+                GROUP BY h.id, h.execution_no, h.status, h.created_at, h.execute_start_time
+                ORDER BY COALESCE(h.execute_start_time, h.created_at)
+                """, deviceId);
+        for (Map<String, Object> r : rows) {
+            nodes.add(node(stage, String.valueOf(r.get("status")),
+                    label + " " + nz(r.get("execution_no"), ""),
+                    r.get("execution_no"), headTable, r.get("id"),
+                    firstNonNull(r.get("started_at"), r.get("created_at")),
+                    null, null, null));
         }
     }
 

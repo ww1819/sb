@@ -164,6 +164,17 @@ const ZH: Record<string, Record<string, string>> = {
     correct: '纠错',
     import: '导入'
   },
+  source_mode: {
+    biz_doc: '业务单据',
+    biz_op: '业务操作写回',
+    manual_backfill: '手工补录',
+    system: '系统生成',
+    manual_transfer: '手工真变更',
+    external: '外部/财务',
+    from_workorder: '维修工单',
+    excel_import: 'Excel导入',
+    manual: '手动登记'
+  },
   device_person_role: {
     clinical_owner: '临床责任人',
     asset_manager: '资产管理员',
