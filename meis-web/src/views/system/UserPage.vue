@@ -162,7 +162,7 @@
           <div class="table-actions">
             <el-button link type="primary" @click="openChangeLog(row)">变更记录</el-button>
             <el-button link type="primary" @click="openWxBind(row)">微信账号</el-button>
-            <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
+            <el-button link type="primary" @click="openEdit(row)">修改</el-button>
             <el-button link type="primary" @click="openRole(row)">分配角色</el-button>
             <el-dropdown trigger="click" @command="(cmd: string) => onUserAction(cmd, row)">
               <el-button link type="primary">

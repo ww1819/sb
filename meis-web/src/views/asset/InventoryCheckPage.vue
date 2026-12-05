@@ -9,6 +9,7 @@
       :can-edit="canModify"
       :can-delete="canModify"
       @detail="openDetail"
+      @view="openDetail"
       @add="createNew"
       @deleted="onDeleted"
     >
@@ -66,7 +67,7 @@
             >
               <template #default="{ row }">
                 <el-switch
-                  v-if="f.prop === 'need_reprint_label' && row.id"
+                  v-if="f.prop === 'need_reprint_label' && row.id && editable"
                   :model-value="!!row.need_reprint_label"
                   @change="(v: string | number | boolean) => onNeedReprintChange(row, !!v)"
                 />
@@ -291,6 +292,7 @@ async function completeRow(row: Record<string, unknown>) {
 }
 
 async function onNeedReprintChange(row: Record<string, unknown>, value: boolean) {
+  if (!editable.value) return
   if (!master.value?.id || !row.id) {
     row.need_reprint_label = value
     return

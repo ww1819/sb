@@ -52,12 +52,13 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="200" fixed="right">
+        <el-table-column label="操作" width="280" fixed="right">
           <template #default="{ row }">
             <div class="table-actions">
-              <el-button link type="primary" @click="openChangeLog(row)">变更记录</el-button>
-              <el-button link type="primary" @click="openForm(row)">编辑</el-button>
+              <el-button link type="primary" @click="openForm(row, 'view')">查看</el-button>
+              <el-button link type="primary" @click="openForm(row, 'edit')">修改</el-button>
               <el-button link type="danger" @click="remove(row)">删除</el-button>
+              <el-button link type="primary" @click="openChangeLog(row)">变更记录</el-button>
             </div>
           </template>
         </el-table-column>
@@ -83,12 +84,12 @@
 
     <AppModal
       v-model="visible"
-      :title="form.id ? '编辑院区' : '新增院区'"
+      :title="modalTitle"
       size="sm"
       placement="right"
       variant="report"
     >
-      <el-form :model="form" class="filter-form" label-width="100px">
+      <el-form :model="form" class="filter-form" label-width="100px" :disabled="formMode === 'view'">
         <el-form-item label="院区编码" required>
           <el-input v-model="form.campus_code" maxlength="1" placeholder="A-Z 单字母" />
         </el-form-item>
@@ -106,8 +107,9 @@
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="visible = false">取消</el-button>
-        <el-button type="primary" @click="save">保存</el-button>
+        <el-button v-if="formMode === 'view' && form.id" type="primary" link @click="openChangeLog(form)">变更记录</el-button>
+        <el-button @click="visible = false">{{ formMode === 'view' ? '关闭' : '取消' }}</el-button>
+        <el-button v-if="formMode !== 'view'" type="primary" @click="save">保存</el-button>
       </template>
     </AppModal>
     <EntityChangeHistoryDrawer v-model="changeLogVisible" entity-type="campus" :entity-id="changeLogId" />
@@ -125,11 +127,18 @@ const list = ref<any[]>([])
 const keyword = ref('')
 const loading = ref(false)
 const visible = ref(false)
+const formMode = ref<'create' | 'edit' | 'view'>('create')
 const changeLogVisible = ref(false)
 const changeLogId = ref('')
 const form = ref<any>({ is_active: true })
 const page = ref(1)
 const pageSize = ref(20)
+
+const modalTitle = computed(() => {
+  if (formMode.value === 'view') return '查看院区'
+  if (formMode.value === 'edit') return '修改院区'
+  return '新增院区'
+})
 
 function openChangeLog(row: any) {
   changeLogId.value = String(row.id)
@@ -176,8 +185,14 @@ function resetFilter() {
   page.value = 1
 }
 
-function openForm(row?: any) {
-  form.value = row ? { ...row } : { campus_code: '', campus_name: '', is_active: true }
+function openForm(row?: any, mode: 'create' | 'edit' | 'view' = 'create') {
+  if (row) {
+    formMode.value = mode === 'view' ? 'view' : 'edit'
+    form.value = { ...row }
+  } else {
+    formMode.value = 'create'
+    form.value = { campus_code: '', campus_name: '', is_active: true }
+  }
   visible.value = true
 }
 

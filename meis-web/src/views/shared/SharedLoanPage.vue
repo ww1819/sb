@@ -5,7 +5,7 @@
         <el-button type="primary" @click="openCreate">新增借调</el-button>
       </template>
       <template #row-actions="{ row }">
-        <el-button v-if="['draft','pending'].includes(String(row.status))" link type="primary" @click="openDetail(row)">编辑</el-button>
+        <el-button v-if="['draft','pending'].includes(String(row.status))" link type="primary" @click="openDetail(row)">修改</el-button>
         <el-button v-if="row.status === 'draft'" link type="warning" @click="submit(row)">提交</el-button>
         <el-button v-if="row.status === 'approved'" link type="success" @click="lend(row)">借出</el-button>
       </template>

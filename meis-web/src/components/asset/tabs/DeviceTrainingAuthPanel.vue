@@ -29,7 +29,7 @@
             <template #default="{ row }">
               <el-button link type="primary" @click="openChangeLog(row)">变更</el-button>
               <template v-if="!readonly">
-                <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
+                <el-button link type="primary" @click="openEdit(row)">修改</el-button>
                 <el-button link type="danger" @click="onDelete(row)">删除</el-button>
               </template>
             </template>

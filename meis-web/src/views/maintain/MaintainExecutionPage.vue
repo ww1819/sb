@@ -15,9 +15,9 @@
             <el-button link type="primary" @click="openView(row)">查看</el-button>
           </template>
         </el-table-column>
-        <el-table-column label="编辑" width="70" fixed="right" align="center" header-align="center">
+        <el-table-column label="修改" width="70" fixed="right" align="center" header-align="center">
           <template #default="{ row }">
-            <el-button v-if="canEditRow(row)" link type="primary" @click="openEdit(row)">编辑</el-button>
+            <el-button v-if="canEditRow(row)" link type="primary" @click="openEdit(row)">修改</el-button>
             <span v-else class="op-muted">—</span>
           </template>
         </el-table-column>

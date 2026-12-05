@@ -152,6 +152,21 @@ const displayRows = computed(() => {
         hasField: false
       })
     }
+    // PLT-SNAP-01：有精简快照时追加一行便于查看当时态
+    const snapText = formatSnapshot(row.snapshot_json ?? row.snapshotJson)
+    if (snapText) {
+      out.push({
+        created_at: row.created_at,
+        action: row.action,
+        operator_name: row.operator_name,
+        client: row.client,
+        remark: row.remark,
+        fieldLabel: '精简快照',
+        oldText: '—',
+        newText: snapText,
+        hasField: true
+      })
+    }
   }
   return out
 })
@@ -242,6 +257,30 @@ function fieldList(row: Record<string, unknown>): FieldChange[] {
   const raw = row.changed_fields ?? row.changedFields
   const parsed = coerceJsonArray(raw)
   return parsed.filter((x) => x && typeof x === 'object' && (x as FieldChange).field) as FieldChange[]
+}
+
+function formatSnapshot(raw: unknown): string {
+  if (raw == null || raw === '') return ''
+  let obj: Record<string, unknown> | null = null
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw)
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) obj = parsed as Record<string, unknown>
+    } catch {
+      return ''
+    }
+  } else if (typeof raw === 'object' && !Array.isArray(raw)) {
+    obj = raw as Record<string, unknown>
+  }
+  if (!obj) return ''
+  const parts: string[] = []
+  for (const [k, v] of Object.entries(obj)) {
+    if (HIDDEN_FIELDS.has(k)) continue
+    const label = resolveLabel(k)
+    const text = formatPlainValue(k, v)
+    parts.push(`${label}=${text}`)
+  }
+  return parts.join('；')
 }
 
 function coerceJsonArray(raw: unknown): unknown[] {

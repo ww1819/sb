@@ -5,7 +5,7 @@
         <el-checkbox v-model="expiringOnly" @change="reload">仅显示30天内证照到期</el-checkbox>
       </template>
       <template #row-actions="{ row }">
-        <el-button link type="primary" @click="openDetail(row)">编辑</el-button>
+        <el-button link type="primary" @click="openDetail(row)">修改</el-button>
       </template>
     </CrudPage>
 

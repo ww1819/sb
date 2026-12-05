@@ -45,7 +45,7 @@
             <el-button link type="primary" @click="openDevices(row)">包内设备</el-button>
             <template v-if="!readonly">
               <el-button link type="primary" @click="openAppend(row)">追加设备</el-button>
-              <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
+              <el-button link type="primary" @click="openEdit(row)">修改</el-button>
               <el-button link type="primary" @click="openHeaderLog(row)">变更记录</el-button>
               <el-button link type="danger" @click="onLeave(row)">移出</el-button>
             </template>

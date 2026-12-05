@@ -37,6 +37,7 @@ public class TenantSchemaMigrator {
     private final SchemaTableEnsuring schemaTableEnsuring;
     private final SchemaCommentFiller schemaCommentFiller;
     private final TenantSchemaShadowGuard schemaShadowGuard;
+    private final SchemaStructureVersionSupport structureVersionSupport;
 
     @Value("${meis.flyway.tenant-locations:classpath:db/migrations/tenant}")
     private String tenantLocations;
@@ -56,6 +57,13 @@ public class TenantSchemaMigrator {
     }
 
     public void migrate(String schemaName) {
+        migrate(schemaName, false, "startup", "tenant");
+    }
+
+    /**
+     * @param forceStructure 为 true 时忽略结构版本一致，强制跑 {@link SchemaTableEnsuring}
+     */
+    public void migrate(String schemaName, boolean forceStructure, String operator, String channel) {
         validateSchemaName(schemaName);
         jdbcTemplate.execute("CREATE SCHEMA IF NOT EXISTS " + schemaName);
         Flyway flyway = Flyway.configure()
@@ -70,15 +78,23 @@ public class TenantSchemaMigrator {
             log.info("dev profile: Flyway repair + migrate (tenant schema {})", schemaName);
             flyway.repair();
         }
-        // 1) 幂等建表与索引：V1/V2（老租户缺表时创建；已有表跳过）
-        schemaTableEnsuring.ensureFromMigrations(schemaName);
+        boolean structureCurrent = !forceStructure && structureVersionSupport.isStructureCurrent(schemaName);
+        if (structureCurrent) {
+            log.info("Schema {}: structure version {} current — skip SchemaTableEnsuring",
+                    schemaName, structureVersionSupport.backendVersion());
+        } else {
+            // 1) 幂等建表与索引：V1/V2（老租户缺表时创建；已有表跳过）
+            schemaTableEnsuring.ensureFromMigrations(schemaName);
+        }
         // 2) Flyway 补列与数据修正：R__columns_audit / R__columns_biz / R__data_fix
         flyway.migrate();
         // 3) 仅补空注释
         schemaCommentFiller.fillEmptyComments(schemaName);
         // 4) 缺表串写检测：租户无表但 public 有时，运行时 search_path 会写入 public
         schemaShadowGuard.ensureNoShadowGaps(schemaName);
-        log.info("Flyway migrated tenant schema {}", schemaName);
+        // 5) 写回结构版本（成功迁库后）
+        structureVersionSupport.writeAppliedVersion(schemaName, operator, channel);
+        log.info("Flyway migrated tenant schema {} (structureSkipped={})", schemaName, structureCurrent);
     }
 
     private boolean isDevProfile() {

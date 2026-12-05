@@ -42,9 +42,9 @@
           <span v-else class="op-muted">—</span>
         </template>
       </el-table-column>
-      <el-table-column label="编辑" width="70" fixed="right" align="center" header-align="center">
+      <el-table-column label="修改" width="70" fixed="right" align="center" header-align="center">
         <template #default="{ row }">
-          <el-button v-if="isDraft(row)" link type="primary" @click="pageRef?.openDetail(row)">编辑</el-button>
+          <el-button v-if="isDraft(row)" link type="primary" @click="pageRef?.openDetail(row)">修改</el-button>
           <span v-else class="op-muted">—</span>
         </template>
       </el-table-column>

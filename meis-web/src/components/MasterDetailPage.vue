@@ -6,7 +6,8 @@
       detail-mode
       :can-edit="canEditRow"
       :can-delete="canDeleteRow"
-      @detail="loadDetail"
+      @detail="(row) => openDetail(row, 'edit')"
+      @view="(row) => openDetail(row, 'view')"
       @add="openCreate"
     >
       <template #actions-after>
@@ -46,7 +47,7 @@
       :title="progressTitle"
     />
 
-    <AppModal v-model="detailVisible" :title="config.title + ' 编辑'" size="xl">
+    <AppModal v-model="detailVisible" :title="detailModalTitle" size="xl">
       <template #header-actions>
         <slot
           name="detail-header-actions"
@@ -55,25 +56,28 @@
           :replace-items="replaceItems"
           :visible="detailVisible"
           :reload="reloadMaster"
+          :editor-mode="editorMode"
         />
       </template>
       <template v-if="master">
         <GroupedFormFields
           :table="config.table"
           :model="master"
-          :fields="basicFormFields"
+          :fields="displayBasicFields"
           :group-columns="config.formGroupColumns"
           :highlight-labels="formHighlightLabels"
         />
         <MasterDetailForm
           :items="items"
           :show-add-button="false"
-          :show-row-selection="showDetailRowSelection"
+          :show-operations="!isViewMode"
+          :allow-delete="!isViewMode"
+          :show-row-selection="showDetailRowSelection && !isViewMode"
           @add-item="addItem"
         >
           <template #detail-columns>
             <el-table-column
-              v-for="f in detailFields"
+              v-for="f in displayDetailFields"
               :key="f.prop"
               :prop="f.prop"
               :label="f.label"
@@ -83,11 +87,11 @@
               show-overflow-tooltip
             >
               <template #header>
-                <span :class="{ 'detail-col-required': f.required }">{{ f.label }}</span>
+                <span :class="{ 'detail-col-required': f.required && !isViewMode }">{{ f.label }}</span>
               </template>
               <template #default="{ row }">
                 <WarehouseStockDeviceSelect
-                  v-if="isStockSelectField(f.prop)"
+                  v-if="isStockSelectField(f.prop) && !isViewMode"
                   :model-value="String(row[f.prop] ?? '')"
                   :scope="isDeviceReturn ? 'dept' : 'warehouse'"
                   :warehouse-id="stockWarehouseId"
@@ -104,7 +108,7 @@
                   :value="row[f.prop]"
                 />
                 <TableCellValue
-                  v-else-if="f.readonly"
+                  v-else-if="f.readonly || isViewMode"
                   :field="f"
                   :value="row[f.prop]"
                 />
@@ -129,18 +133,18 @@
           </template>
         </MasterDetailForm>
         <GroupedFormFields
-          v-if="extraFormFields.length"
+          v-if="displayExtraFields.length"
           :table="config.table"
           :model="master"
-          :fields="extraFormFields"
+          :fields="displayExtraFields"
         />
       </template>
       <template #footer>
-        <el-button type="primary" plain :disabled="saving" @click="addItem">添加明细</el-button>
-        <el-button :disabled="saving" @click="detailVisible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="saveMaster">保存</el-button>
-        <el-button v-if="canApprove" type="success" :loading="approving" :disabled="saving" @click="approvePlan">通过</el-button>
-        <el-button v-if="canApprove" type="danger" :loading="rejecting" :disabled="saving" @click="rejectPlan">驳回</el-button>
+        <el-button v-if="!isViewMode" type="primary" plain :disabled="saving" @click="addItem">添加明细</el-button>
+        <el-button :disabled="saving" @click="detailVisible = false">{{ isViewMode ? '关闭' : '取消' }}</el-button>
+        <el-button v-if="!isViewMode" type="primary" :loading="saving" @click="saveMaster">保存</el-button>
+        <el-button v-if="!isViewMode && canApprove" type="success" :loading="approving" :disabled="saving" @click="approvePlan">通过</el-button>
+        <el-button v-if="!isViewMode && canApprove" type="danger" :loading="rejecting" :disabled="saving" @click="rejectPlan">驳回</el-button>
       </template>
     </AppModal>
   </div>
@@ -173,6 +177,13 @@ const props = defineProps<{
 const auth = useAuthStore()
 const crudRef = ref<InstanceType<typeof CrudPage> | null>(null)
 const detailVisible = ref(false)
+const editorMode = ref<'edit' | 'view'>('edit')
+const creating = ref(false)
+const isViewMode = computed(() => editorMode.value === 'view')
+const detailModalTitle = computed(() => {
+  if (isViewMode.value) return `${props.config.title} 查看`
+  return `${props.config.title} ${creating.value ? '新增' : '修改'}`
+})
 const master = ref<Record<string, unknown> | null>(null)
 const items = ref<Record<string, unknown>[]>([])
 const selectedId = ref('')
@@ -201,6 +212,15 @@ const extraFormFields = computed(() =>
     const g = f.group ?? 'other'
     return g !== 'basic' && g !== 'approval'
   })
+)
+const displayBasicFields = computed(() =>
+  isViewMode.value ? basicFormFields.value.map((f) => ({ ...f, readonly: true })) : basicFormFields.value
+)
+const displayExtraFields = computed(() =>
+  isViewMode.value ? extraFormFields.value.map((f) => ({ ...f, readonly: true })) : extraFormFields.value
+)
+const displayDetailFields = computed(() =>
+  isViewMode.value ? detailFields.value.map((f) => ({ ...f, readonly: true })) : detailFields.value
 )
 const canApprove = computed(
   () => !!selectedId.value && !!props.businessType && !!approvalInstanceId.value && master.value?.approval_status === 'pending'
@@ -486,11 +506,13 @@ async function loadApprovalState() {
   }
 }
 
-async function loadDetail(row: Record<string, unknown>) {
+async function openDetail(row: Record<string, unknown>, mode: 'edit' | 'view' = 'edit') {
+  editorMode.value = mode
+  creating.value = false
   selectedId.value = String(row.id)
   const { data } = await http.get(`${props.saveUrl}/${row.id}`)
   const plan = (data.data ?? {}) as Record<string, unknown>
-  applyCurrentUserDefaults(plan)
+  if (mode === 'edit') applyCurrentUserDefaults(plan)
   master.value = plan
   items.value = ((data.data?.items as Record<string, unknown>[]) ?? []).map((it) => {
     const rowItem = { ...it }
@@ -503,6 +525,8 @@ async function loadDetail(row: Record<string, unknown>) {
 }
 
 async function openCreate() {
+  editorMode.value = 'edit'
+  creating.value = true
   selectedId.value = ''
   approvalInstanceId.value = ''
   const defaults: Record<string, unknown> = {
@@ -620,6 +644,7 @@ async function openCreate() {
 }
 
 function addItem() {
+  if (isViewMode.value) return
   if (isWarehouseStockDoc.value && !stockWarehouseId.value) {
     ElMessage.warning('请先选择仓库')
     return
@@ -656,7 +681,7 @@ function openProgress(row: Record<string, unknown>) {
 }
 
 async function saveMaster() {
-  if (!master.value || saving.value) return
+  if (!master.value || saving.value || isViewMode.value) return
   applyCurrentUserDefaults(master.value)
   const missing = basicFormFields.value.filter((f) => {
     if (!f.required) return false
@@ -840,7 +865,7 @@ async function reloadMaster() {
   if (!selectedId.value) return
   const { data } = await http.get(`${props.saveUrl}/${selectedId.value}`)
   const plan = (data.data ?? {}) as Record<string, unknown>
-  applyCurrentUserDefaults(plan)
+  if (!isViewMode.value) applyCurrentUserDefaults(plan)
   master.value = plan
   items.value = ((data.data?.items as Record<string, unknown>[]) ?? []).map((it) => {
     const rowItem = { ...it }

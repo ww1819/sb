@@ -16,7 +16,7 @@
         <template #default="{ row }">
           <div class="table-actions">
             <el-button link type="primary" @click="loadNodes(row)">节点</el-button>
-            <el-button link @click="openFlowForm(row)">编辑</el-button>
+            <el-button link @click="openFlowForm(row)">修改</el-button>
             <el-button link type="danger" @click="removeFlow(row)">删除</el-button>
           </div>
         </template>

@@ -5,7 +5,7 @@
         <el-button type="primary" @click="openCreate">新增上报</el-button>
       </template>
       <template #row-actions="{ row }">
-        <el-button v-if="row.status === 'reported'" link type="warning" @click="openDetail(row)">编辑</el-button>
+        <el-button v-if="row.status === 'reported'" link type="warning" @click="openDetail(row)">修改</el-button>
         <el-button v-if="row.status === 'reported'" link type="primary" @click="transition(row, 'handling')">受理</el-button>
         <el-button v-if="row.status === 'handling'" link type="primary" @click="transition(row, 'reviewed')">审核</el-button>
         <el-button v-if="row.status === 'reviewed'" link type="success" @click="transition(row, 'closed')">结案</el-button>

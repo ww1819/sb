@@ -145,7 +145,8 @@ public class AuthService {
                         "platform_tenant",
                         "platform_tenant_menu",
                         "platform_package",
-                        "platform_service_health"),
+                        "platform_service_health",
+                        "platform_schema_structure"),
                 "buttons", List.of("*"),
                 "dataScope", "all");
         List<String> roles = List.of("platform_admin");

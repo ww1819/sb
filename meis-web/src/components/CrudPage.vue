@@ -182,17 +182,25 @@
               type="primary"
               @click="onEdit(row)"
             >
-              编辑
+              修改
             </el-button>
             <el-button
               v-else-if="detailMode && !viewEnabled"
               link
               type="primary"
-              @click="onEdit(row)"
+              @click="onView(row)"
             >
               查看
             </el-button>
             <el-button v-if="canDeleteRow(row)" link type="danger" @click="remove(row)">删除</el-button>
+            <el-button
+              v-if="changeLogEnabled && row?.id"
+              link
+              type="primary"
+              @click="openChangeLogForRow(row)"
+            >
+              变更记录
+            </el-button>
             <slot name="row-actions" :row="row" />
           </div>
         </template>
@@ -281,7 +289,7 @@ const props = defineProps<{
   detailMode?: boolean
   hideAdd?: boolean
   deleteUrl?: string
-  /** 启用「查看」操作（编辑与删除之间） */
+  /** 启用「查看」操作（查看 → 修改 → 删除 → 变更记录） */
   enableView?: boolean
   canEdit?: (row: Record<string, unknown>) => boolean
   canDelete?: (row: Record<string, unknown>) => boolean
@@ -368,9 +376,11 @@ const operationWidth = computed(() => {
   if (props.operationColumnWidth) return props.operationColumnWidth
   const hasRowPrint = !!slots['row-actions']
   const hasBefore = !!slots['row-actions-before']
-  if (viewEnabled.value) return hasRowPrint || hasBefore ? 260 : 200
+  // 查看+修改+删除+变更记录 约需 280；另有自定义槽再加宽
+  if (viewEnabled.value) return hasRowPrint || hasBefore ? 320 : 280
   return hasRowPrint || hasBefore ? 220 : 168
 })
+
 const changeLogEnabled = computed(() => props.config.enableChangeLog !== false && viewEnabled.value)
 const showRowIndex = computed(() => props.config.showRowIndex === true)
 /** 默认固定；显式 `rowIndexFixed: false` 时随表格横滚 */
@@ -606,7 +616,7 @@ async function openForm(row?: Record<string, unknown>, mode: 'create' | 'edit' |
   formMode.value = mode
   formTitle.value =
     props.config.formTitles?.[mode] ??
-    (mode === 'view' ? '查看' : mode === 'edit' ? '编辑' : '新增')
+    (mode === 'view' ? '查看' : mode === 'edit' ? '修改' : '新增')
   if (row?.id && props.config.loadFormDetail && props.config.saveUrl) {
     try {
       const { data } = await http.get(`${props.config.saveUrl}/${row.id}`)
@@ -677,7 +687,7 @@ async function save() {
     }
     if (!id && form.value.id) {
       formMode.value = 'edit'
-      formTitle.value = props.config.formTitles?.edit ?? '编辑'
+      formTitle.value = props.config.formTitles?.edit ?? '修改'
     }
     if (!props.config.keepFormOpenAfterSave) {
       formVisible.value = false
@@ -713,6 +723,11 @@ function onView(row: Record<string, unknown>) {
 
 function openChangeLog() {
   changeLogEntityId.value = String(form.value.id ?? '')
+  changeLogVisible.value = true
+}
+
+function openChangeLogForRow(row: Record<string, unknown>) {
+  changeLogEntityId.value = String(row.id ?? '')
   changeLogVisible.value = true
 }
 
@@ -828,7 +843,16 @@ async function exportCsv() {
 }
 
 function onRowDblClick(row: Record<string, unknown>) {
-  emit('detail', row)
+  if (props.detailMode) {
+    if (canEditRow(row)) emit('detail', row)
+    else emit('view', row)
+    return
+  }
+  if (viewEnabled.value && canViewRow(row) && !canEditRow(row)) {
+    onView(row)
+    return
+  }
+  if (canEditRow(row)) onEdit(row)
 }
 
 watch(() => props.config, load, { deep: true })

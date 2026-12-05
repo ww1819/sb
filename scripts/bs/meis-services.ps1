@@ -160,9 +160,14 @@ function Get-MeisFrontendBuildActions {
 }
 
 function Invoke-MeisPackageFieldPack {
-    $packPs1 = Join-Path $script:MeisRoot 'package\pack.ps1'
+    # 完整打包入口已迁到 package\bs\pack.ps1（package\打包.bat / 完整打包.bat 转调）
+    $packPs1 = Join-Path $script:MeisRoot 'package\bs\pack.ps1'
     if (-not (Test-Path $packPs1)) {
-        throw "Missing package\pack.ps1: $packPs1"
+        $legacy = Join-Path $script:MeisRoot 'package\pack.ps1'
+        if (Test-Path $legacy) { $packPs1 = $legacy }
+    }
+    if (-not (Test-Path $packPs1)) {
+        throw "Missing package\bs\pack.ps1 (and legacy package\pack.ps1)"
     }
     $envFile = Join-Path $script:MeisRoot 'package\env.txt'
     if (-not (Test-Path $envFile)) {
@@ -170,7 +175,7 @@ function Invoke-MeisPackageFieldPack {
     }
     & $packPs1
     if ($LASTEXITCODE -ne 0) {
-        throw "package\pack.ps1 failed, exit=$LASTEXITCODE"
+        throw "package\bs\pack.ps1 failed, exit=$LASTEXITCODE"
     }
     return @{ ok = $true; message = 'package field-pack OK (jars\ + www\)' }
 }
@@ -338,24 +343,55 @@ function Get-MeisServicesStartList {
 }
 
 function Invoke-MeisTenantSchemaEnsure {
-    param([switch]$Quiet)
+    param(
+        [switch]$Quiet,
+        [switch]$Force,
+        # 兼容旧时间窗；主跳过逻辑已改为 EnsureTenant 按结构版本（PLT-SCHEMA-VER-01）
+        [int]$SkipIfFreshMinutes = 0
+    )
     $scriptPath = Join-Path $script:MeisScriptsBs 'ensure-tenant-tables.ps1'
     if (-not (Test-Path -LiteralPath $scriptPath)) {
         Write-Host "  Warn: missing ensure-tenant-tables.ps1 — skip schema ensure" -ForegroundColor Yellow
         return
     }
+    $stamp = Join-Path $script:MeisRoot 'logs\.schema-ensure-ok'
+    if (-not $Force -and $SkipIfFreshMinutes -gt 0 -and (Test-Path -LiteralPath $stamp)) {
+        try {
+            $ageMin = ((Get-Date) - (Get-Item -LiteralPath $stamp).LastWriteTime).TotalMinutes
+            if ($ageMin -ge 0 -and $ageMin -lt $SkipIfFreshMinutes) {
+                if (-not $Quiet) {
+                    Write-Host ("  Skip schema ensure (fresh {0:N0} min ago, threshold {1} min)." -f $ageMin, $SkipIfFreshMinutes) -ForegroundColor DarkGray
+                }
+                Add-MeisPanelEvent ('SCHEMA ENSURE skipped (fresh ' + [int]$ageMin + ' min)')
+                return
+            }
+        } catch { }
+    }
     try {
-        if ($Quiet) {
-            & $scriptPath -Quiet
+        Add-MeisPanelEvent $(if ($Force) {
+            'SCHEMA ENSURE start (FORCE, may take minutes on remote DB)'
         } else {
-            & $scriptPath
-        }
+            'SCHEMA ENSURE start (version gate; skip if applied==backend)'
+        })
+        $ensureArgs = @{}
+        if ($Quiet) { $ensureArgs['Quiet'] = $true }
+        if ($Force) { $ensureArgs['Force'] = $true }
+        & $scriptPath @ensureArgs
         if ($LASTEXITCODE -ne 0) {
             throw "ensure-tenant-tables.ps1 exit $LASTEXITCODE"
         }
+        try {
+            $logDir = Split-Path $stamp -Parent
+            if (-not (Test-Path -LiteralPath $logDir)) {
+                New-Item -ItemType Directory -Path $logDir -Force | Out-Null
+            }
+            Set-Content -LiteralPath $stamp -Value ((Get-Date).ToString('o')) -Encoding UTF8
+        } catch { }
+        Add-MeisPanelEvent 'SCHEMA ENSURE done'
     } catch {
         Write-Host "  WARN schema ensure failed: $($_.Exception.Message)" -ForegroundColor Yellow
         Write-Host "  Continue starting services; meis-tenant Flyway may still repair." -ForegroundColor Yellow
+        Add-MeisPanelEvent ('SCHEMA ENSURE FAILED: ' + $_.Exception.Message)
     }
 }
 
@@ -383,12 +419,14 @@ function Start-MeisServices {
         Invoke-MeisTenantSchemaEnsure
     } else {
         Write-Host "Skip tenant schema ensure (-SkipSchemaEnsure)." -ForegroundColor DarkGray
+        Add-MeisPanelEvent 'SCHEMA ENSURE skipped (-SkipSchemaEnsure)'
     }
 
     $targets = Get-MeisServicesStartList -CoreOnly:$CoreOnly -ServiceNames $ServiceNames
     $scopeLabel = if ($CoreOnly) { 'core backend' } else { 'all backend' }
     $modeLabel = if ($EnableJdwp) { 'debug' } else { 'normal' }
     Write-Host "Starting MEIS $scopeLabel services ($modeLabel, profile: $Profile) ..."
+    Add-MeisPanelEvent ("LAUNCH $scopeLabel ($modeLabel), targets=" + $targets.Count)
     $redisOk = Ensure-MeisRedis
 
     $skipped = @()

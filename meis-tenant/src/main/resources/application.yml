@@ -28,6 +28,9 @@ meis:
     secret: meis-saas-jwt-secret-change-in-production-256bits
   flyway:
     tenant-locations: classpath:db/migrations/tenant
+  # PLT-SCHEMA-VER-01：与 meis-schema-structure.properties 保持一致；改结构脚本后 +1
+  schema:
+    structure-version: 1
   cache:
     enabled: true
 management:

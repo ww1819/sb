@@ -11,6 +11,7 @@
       :can-edit="canEditRow"
       :can-delete="canDeleteRow"
       @detail="openDetail"
+      @view="openView"
       @add="openCreate"
     >
       <template #toolbar-extra>
@@ -165,14 +166,14 @@
               </div>
             </div>
             <div v-else class="muted">配件：无</div>
-            <template v-if="pageMode !== 'apply'">
+            <template v-if="pageMode !== 'apply' && !detailReadonly">
               <el-button
                 v-if="canEditSegment(seg)"
                 text
                 type="primary"
                 size="small"
                 @click="openEditSegment(seg)"
-              >编辑</el-button>
+              >修改</el-button>
               <el-button
                 v-if="canEditSegment(seg)"
                 text
@@ -237,7 +238,7 @@
       </template>
       <template #footer>
         <el-button @click="visible = false">关闭</el-button>
-        <template v-if="wo?.id && (pageMode === 'handle' || pageMode === 'all')">
+        <template v-if="!detailReadonly && wo?.id && (pageMode === 'handle' || pageMode === 'all')">
           <el-button v-if="can('grab')" type="primary" @click="doGrab">抢单</el-button>
           <el-button v-if="can('start')" type="success" plain @click="doStartRepair">开始维修</el-button>
           <el-button v-if="can('accept')" @click="doAccept">接单</el-button>
@@ -248,7 +249,7 @@
           <el-button v-if="can('suspend')" @click="doSuspend">挂起</el-button>
           <el-button v-if="can('resume')" @click="doResume">恢复</el-button>
         </template>
-        <template v-if="pageMode === 'verify' && wo?.id">
+        <template v-if="!detailReadonly && pageMode === 'verify' && wo?.id">
           <el-button v-if="can('verify')" type="success" @click="openVerify()">验收</el-button>
           <el-button v-if="can('verify')" type="danger" @click="openRejectVerify()">拒绝验收</el-button>
         </template>
@@ -808,7 +809,11 @@ const subOptions = [
 ]
 
 const status = computed(() => String(wo.value?.status ?? ''))
-const editable = computed(() => !wo.value?.id || status.value === 'draft')
+/** 列表「查看」打开时强制只读（报修申请非草稿等）；处理/验收分列「查看」仍走 openDetail 工作台 */
+const detailReadonly = ref(false)
+const editable = computed(
+  () => !detailReadonly.value && (!wo.value?.id || status.value === 'draft')
+)
 const selectedAddableType = computed(() =>
   addableTypes.value.find((t) => String(t.id) === actionForm.processTypeId)
 )
@@ -1092,6 +1097,7 @@ function canConfirmSegment() {
 }
 
 function canEditSegment(seg: Record<string, unknown>) {
+  if (detailReadonly.value) return false
   return segmentConfirmStatus(seg) === 'pending' && can('segment')
 }
 
@@ -1366,6 +1372,16 @@ async function doDeletePart(seg: Record<string, unknown>, part: Record<string, u
 }
 
 async function openDetail(row: Record<string, unknown>) {
+  detailReadonly.value = false
+  await loadWorkorderDetail(row)
+}
+
+async function openView(row: Record<string, unknown>) {
+  detailReadonly.value = true
+  await loadWorkorderDetail(row)
+}
+
+async function loadWorkorderDetail(row: Record<string, unknown>) {
   const { data } = await http.get(`/repair/workorder/${row.id}`)
   wo.value = data.data ?? { ...row }
   visible.value = true

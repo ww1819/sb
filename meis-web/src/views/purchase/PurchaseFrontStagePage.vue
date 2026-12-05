@@ -46,7 +46,7 @@
       <el-table-column prop="occurred_at" label="发生时间" min-width="150" />
       <el-table-column label="操作" width="220" fixed="right">
         <template #default="{ row }">
-          <el-button link type="primary" @click="openForm(row)">编辑</el-button>
+          <el-button link type="primary" @click="openForm(row)">修改</el-button>
           <el-button
             v-if="editable(row)"
             link

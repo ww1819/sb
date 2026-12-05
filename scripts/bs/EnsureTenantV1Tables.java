@@ -11,9 +11,12 @@ import java.util.regex.*;
  * 阶段：V1 建表 → V2 索引 → R__columns_audit → R__columns_biz。
  * 不跑 R__data_fix（字典/回填仍由 meis-tenant Flyway 负责）。
  * <p>
+ * PLT-SCHEMA-VER-01：比对 {@code meis-schema-structure.properties} 与租户
+ * {@code sys_config.meis.schema.structure.applied_version}，一致则跳过（{@code --force} 除外）。
+ * <p>
  * 用法:
- *   java EnsureTenantV1Tables [schema ...]
- * 环境变量（可选）: MEIS_ROOT, POSTGRES_HOST, POSTGRES_PORT, POSTGRES_DB, POSTGRES_USER, POSTGRES_PASSWORD
+ *   java EnsureTenantV1Tables [--force] [schema ...]
+ * 环境变量（可选）: MEIS_ROOT, POSTGRES_*, MEIS_SCHEMA_ENSURE_FORCE=1
  */
 public class EnsureTenantV1Tables {
     private static final Pattern CREATE_TABLE =
@@ -23,14 +26,30 @@ public class EnsureTenantV1Tables {
     private static final Pattern CREATE_INDEX =
             Pattern.compile("(?i)^CREATE\\s+INDEX\\s+(?!IF\\s+NOT\\s+EXISTS)");
 
+    private static final String CONFIG_KEY_APPLIED = "meis.schema.structure.applied_version";
+    private static final String CONFIG_KEY_LAST_RUN = "meis.schema.structure.last_run";
+    private static final String PROP_KEY = "meis.schema.structure-version";
+
     public static void main(String[] args) throws Exception {
         Path repo = resolveRepoRoot();
+        boolean force = "1".equals(env("MEIS_SCHEMA_ENSURE_FORCE", ""))
+                || "true".equalsIgnoreCase(env("MEIS_SCHEMA_ENSURE_FORCE", ""));
+        List<String> schemaArgs = new ArrayList<>();
+        for (String a : args) {
+            if ("--force".equalsIgnoreCase(a) || "-force".equalsIgnoreCase(a)) {
+                force = true;
+            } else if (a != null && !a.isBlank()) {
+                schemaArgs.add(a.trim());
+            }
+        }
+
         String host = env("POSTGRES_HOST", "localhost");
         String port = env("POSTGRES_PORT", "5432");
         String db = firstNonBlank(System.getenv("POSTGRES_DB"), System.getenv("POSTGRES_DATABASE"), "meis");
         String user = firstNonBlank(System.getenv("POSTGRES_USER"), System.getenv("DB_USER"), "med");
         String pass = firstNonBlank(System.getenv("POSTGRES_PASSWORD"), System.getenv("DB_PASSWORD"), "med123456");
         String url = "jdbc:postgresql://" + host + ":" + port + "/" + db;
+        String backendVersion = loadBackendVersion(repo);
 
         List<String> structureStmts = new ArrayList<>();
         structureStmts.addAll(loadCreateStatements(repo.resolve(
@@ -45,7 +64,9 @@ public class EnsureTenantV1Tables {
 
         System.out.println("Repo: " + repo.toAbsolutePath());
         System.out.println("DB: " + url + " user=" + user);
+        System.out.println("Structure version (backend)=" + backendVersion + " force=" + force);
 
+        int ensured = 0, skipped = 0;
         try (Connection c = DriverManager.getConnection(url, user, pass)) {
             c.setAutoCommit(true);
             try (Statement st = c.createStatement()) {
@@ -53,13 +74,22 @@ public class EnsureTenantV1Tables {
                 st.execute("CREATE EXTENSION IF NOT EXISTS \"pgcrypto\"");
             }
 
-            List<String> schemas = args.length > 0 ? List.of(args) : activeTenants(c);
+            List<String> schemas = schemaArgs.isEmpty() ? activeTenants(c) : schemaArgs;
             if (schemas.isEmpty()) {
                 System.out.println("No active tenants / schemas to ensure.");
                 return;
             }
             for (String schema : schemas) {
                 System.out.println("=== ensure " + schema + " ===");
+                String applied = readAppliedVersion(c, schema);
+                if (!force && backendVersion.equals(applied)) {
+                    System.out.println("  SKIP structure (applied=" + applied + " == backend)");
+                    skipped++;
+                    continue;
+                }
+                if (applied != null && !backendVersion.equals(applied)) {
+                    System.out.println("  version drift applied=" + applied + " backend=" + backendVersion);
+                }
                 try (Statement st = c.createStatement()) {
                     st.execute("SET search_path TO " + schema + ", public");
                 }
@@ -77,9 +107,81 @@ public class EnsureTenantV1Tables {
                             + " skipped=" + cnt[1] + " (stmts=" + stmts.size() + ")");
                 }
                 reportGaps(c, schema, repo);
+                writeAppliedVersion(c, schema, backendVersion);
+                ensured++;
             }
         }
-        System.out.println("Schema ensure done.");
+        System.out.println("Schema ensure done. ensured=" + ensured + " skipped=" + skipped);
+    }
+
+    private static String loadBackendVersion(Path repo) {
+        Path p = repo.resolve("meis-tenant/src/main/resources/meis-schema-structure.properties");
+        try {
+            if (Files.exists(p)) {
+                Properties props = new Properties();
+                try (Reader r = Files.newBufferedReader(p, StandardCharsets.UTF_8)) {
+                    props.load(r);
+                }
+                String v = props.getProperty(PROP_KEY, "1");
+                return (v == null || v.isBlank()) ? "1" : v.trim();
+            }
+        } catch (Exception ignored) { }
+        return "1";
+    }
+
+    private static String readAppliedVersion(Connection c, String schema) {
+        try {
+            if (!tableExists(c, schema, "sys_config")) return null;
+            try (PreparedStatement ps = c.prepareStatement(
+                    "SELECT config_value FROM " + schema + ".sys_config WHERE config_key = ? LIMIT 1")) {
+                ps.setString(1, CONFIG_KEY_APPLIED);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (!rs.next()) return null;
+                    String v = rs.getString(1);
+                    return (v == null || v.isBlank()) ? null : v.trim();
+                }
+            }
+        } catch (SQLException e) {
+            return null;
+        }
+    }
+
+    private static void writeAppliedVersion(Connection c, String schema, String version) throws SQLException {
+        if (!tableExists(c, schema, "sys_config")) {
+            System.out.println("  WARN no sys_config — cannot stamp version");
+            return;
+        }
+        String now = java.time.OffsetDateTime.now().toString();
+        upsertConfig(c, schema, CONFIG_KEY_APPLIED, version, "租户库结构版本（PLT-SCHEMA-VER-01）");
+        upsertConfig(c, schema, CONFIG_KEY_LAST_RUN, "at=" + now + ";channel=ensure-cli", "最近一次结构补全");
+        System.out.println("  stamped applied_version=" + version);
+    }
+
+    private static void upsertConfig(Connection c, String schema, String key, String value, String desc)
+            throws SQLException {
+        try (PreparedStatement chk = c.prepareStatement(
+                "SELECT 1 FROM " + schema + ".sys_config WHERE config_key = ? LIMIT 1")) {
+            chk.setString(1, key);
+            try (ResultSet rs = chk.executeQuery()) {
+                if (rs.next()) {
+                    try (PreparedStatement up = c.prepareStatement(
+                            "UPDATE " + schema + ".sys_config SET config_value = ?, updated_at = CURRENT_TIMESTAMP WHERE config_key = ?")) {
+                        up.setString(1, value);
+                        up.setString(2, key);
+                        up.executeUpdate();
+                    }
+                } else {
+                    try (PreparedStatement ins = c.prepareStatement(
+                            "INSERT INTO " + schema + ".sys_config (config_key, config_value, config_type, description, is_system) "
+                                    + "VALUES (?, ?, 'string', ?, TRUE)")) {
+                        ins.setString(1, key);
+                        ins.setString(2, value);
+                        ins.setString(3, desc);
+                        ins.executeUpdate();
+                    }
+                }
+            }
+        }
     }
 
     private static Path resolveRepoRoot() {

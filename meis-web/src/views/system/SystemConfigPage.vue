@@ -51,7 +51,7 @@
             <template #default="{ row }">
               <div class="table-actions">
                 <el-button link type="primary" @click="openForm(row, true)">查看</el-button>
-                <el-button link type="primary" @click="openForm(row)">编辑</el-button>
+                <el-button link type="primary" @click="openForm(row)">修改</el-button>
                 <el-button link type="danger" :disabled="row.is_system" @click="remove(row)">删除</el-button>
               </div>
             </template>

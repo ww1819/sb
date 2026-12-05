@@ -189,7 +189,9 @@ public class EntityChangeLogService {
     public void recordCreate(String entityType, Object entityId, Map<String, Object> after, String client) {
         if (!tracks(entityType)) return;
         List<Map<String, Object>> fields = diff(null, sanitize(after));
-        write(entityType, entityId, "create", fields, null, null, client);
+        // PLT-SNAP-01：主数据 create 亦落精简快照（附录 T.5）
+        Map<String, Object> snap = compactSnapshot(entityType, sanitize(after));
+        write(entityType, entityId, "create", fields, snap, null, client);
     }
 
     public void recordUpdate(String entityType, Object entityId,
@@ -202,7 +204,9 @@ public class EntityChangeLogService {
         if (!tracks(entityType)) return;
         List<Map<String, Object>> fields = diff(sanitize(before), sanitize(after));
         if (fields.isEmpty()) return;
-        write(entityType, entityId, "update", fields, null, null, client);
+        // PLT-SNAP-01：主数据 update 亦落精简快照（改后态）
+        Map<String, Object> snap = compactSnapshot(entityType, sanitize(after));
+        write(entityType, entityId, "update", fields, snap, null, client);
     }
 
     public void recordDelete(String entityType, Object entityId, Map<String, Object> before) {

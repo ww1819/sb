@@ -181,7 +181,8 @@ public class MenuService {
                 "platform_tenant",
                 "platform_tenant_menu",
                 "platform_package",
-                "platform_service_health");
+                "platform_service_health",
+                "platform_schema_structure");
         List<Map<String, Object>> allMenus = jdbc.queryForList(
                 "SELECT * FROM public.sys_menu WHERE is_active = true ORDER BY sort_order");
         List<Map<String, Object>> modules = allMenus.stream()

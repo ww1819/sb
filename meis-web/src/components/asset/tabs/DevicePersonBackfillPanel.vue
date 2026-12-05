@@ -36,7 +36,7 @@
         <el-table-column label="操作" width="200" fixed="right">
           <template #default="{ row }">
             <template v-if="row.confirm_status === 'draft'">
-              <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
+              <el-button link type="primary" @click="openEdit(row)">修改</el-button>
               <el-button link type="success" @click="onConfirm(row)">确认</el-button>
               <el-button link type="danger" @click="onDelete(row)">删除</el-button>
             </template>

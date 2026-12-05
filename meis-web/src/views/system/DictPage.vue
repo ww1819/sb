@@ -32,7 +32,7 @@
           <el-table-column label="操作" width="140">
             <template #default="{ row }">
               <div class="table-actions">
-                <el-button link type="primary" @click="openForm(row)">编辑</el-button>
+                <el-button link type="primary" @click="openForm(row)">修改</el-button>
                 <el-button link type="danger" @click="remove(row)">删除</el-button>
               </div>
             </template>

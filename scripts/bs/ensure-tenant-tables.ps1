@@ -3,7 +3,9 @@
 # 由 Start-MeisServices / start.ps1 自动调用，无需再单独执行 apply-tenant-patches.ps1
 param(
     [string[]]$Schema = @(),
-    [switch]$Quiet
+    [switch]$Quiet,
+    # PLT-SCHEMA-VER-01：忽略库内 applied_version，强制全量结构补齐
+    [switch]$Force
 )
 
 $ErrorActionPreference = "Stop"
@@ -52,8 +54,11 @@ Push-Location $script:MeisScriptsBs
 try {
     javac -encoding UTF-8 -cp $jar EnsureTenantV1Tables.java
     if ($LASTEXITCODE -ne 0) { throw "javac EnsureTenantV1Tables failed" }
-    if ($Schema.Count -gt 0) {
-        java -cp ".;$jar" EnsureTenantV1Tables @Schema
+    $javaArgs = @()
+    if ($Force) { $javaArgs += '--force' }
+    if ($Schema.Count -gt 0) { $javaArgs += $Schema }
+    if ($javaArgs.Count -gt 0) {
+        java -cp ".;$jar" EnsureTenantV1Tables @javaArgs
     } else {
         java -cp ".;$jar" EnsureTenantV1Tables
     }

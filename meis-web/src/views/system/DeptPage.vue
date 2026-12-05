@@ -43,12 +43,13 @@
           <el-tag :type="row.is_active ? 'success' : 'info'" size="small">{{ row.is_active ? '是' : '否' }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="200">
+      <el-table-column label="操作" width="280">
         <template #default="{ row }">
           <div class="table-actions">
-            <el-button link type="primary" @click="openChangeLog(row)">变更记录</el-button>
-            <el-button link type="primary" @click="openForm(row)">编辑</el-button>
+            <el-button link type="primary" @click="openForm(row, 'view')">查看</el-button>
+            <el-button link type="primary" @click="openForm(row, 'edit')">修改</el-button>
             <el-button link type="danger" @click="remove(row)">删除</el-button>
+            <el-button link type="primary" @click="openChangeLog(row)">变更记录</el-button>
           </div>
         </template>
       </el-table-column>
@@ -56,11 +57,11 @@
 
     <AppModal
       v-model="visible"
-      :title="form.id ? '编辑科室' : '新增科室'"
+      :title="modalTitle"
       size="sm"
       placement="right"
     >
-      <el-form :model="form" label-width="100px">
+      <el-form :model="form" label-width="100px" :disabled="formMode === 'view'">
         <el-form-item label="科室编码" required><el-input v-model="form.dept_code" maxlength="3" /></el-form-item>
         <el-form-item label="科室名称" required><el-input v-model="form.dept_name" /></el-form-item>
         <el-form-item label="拼音简码"><el-input v-model="form.pinyin_code" placeholder="留空则按名称自动生成" /></el-form-item>
@@ -79,8 +80,9 @@
         <el-form-item label="启用"><el-switch v-model="form.is_active" /></el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="visible = false">取消</el-button>
-        <el-button type="primary" @click="save">保存</el-button>
+        <el-button v-if="formMode === 'view' && form.id" type="primary" link @click="openChangeLog(form)">变更记录</el-button>
+        <el-button @click="visible = false">{{ formMode === 'view' ? '关闭' : '取消' }}</el-button>
+        <el-button v-if="formMode !== 'view'" type="primary" @click="save">保存</el-button>
       </template>
     </AppModal>
 
@@ -118,6 +120,7 @@ const keyword = ref('')
 const loading = ref(false)
 const campuses = ref<any[]>([])
 const visible = ref(false)
+const formMode = ref<'create' | 'edit' | 'view'>('create')
 const importVisible = ref(false)
 const changeLogVisible = ref(false)
 const changeLogId = ref('')
@@ -125,6 +128,12 @@ const form = ref<any>({ is_active: true, is_clinical: false, sort_order: 0 })
 const tableRef = ref()
 const page = ref(1)
 const size = ref(20)
+
+const modalTitle = computed(() => {
+  if (formMode.value === 'view') return '查看科室'
+  if (formMode.value === 'edit') return '修改科室'
+  return '新增科室'
+})
 
 const {
   selectedCount,
@@ -193,8 +202,14 @@ function resetFilter() {
   clearAll(tableRef.value)
 }
 
-function openForm(row?: any) {
-  form.value = row ? { ...row } : { dept_code: '', dept_name: '', is_active: true, is_clinical: false, sort_order: 0 }
+function openForm(row?: any, mode: 'create' | 'edit' | 'view' = 'create') {
+  if (row) {
+    formMode.value = mode === 'view' ? 'view' : 'edit'
+    form.value = { ...row }
+  } else {
+    formMode.value = 'create'
+    form.value = { dept_code: '', dept_name: '', is_active: true, is_clinical: false, sort_order: 0 }
+  }
   visible.value = true
 }
 

@@ -3,7 +3,7 @@
     <CrudPage ref="crudRef" :config="config" detail-mode @detail="openDetail" @add="openCreate">
       <template #row-actions="{ row }">
         <el-button v-if="row.paid_status === 'unpaid'" link type="primary" @click="pay(row)">确认收费</el-button>
-        <el-button link @click="openDetail(row)">编辑</el-button>
+        <el-button link @click="openDetail(row)">修改</el-button>
       </template>
     </CrudPage>
     <AppModal v-model="visible" :title="modalTitle" size="md">

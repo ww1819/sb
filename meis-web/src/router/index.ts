@@ -9,7 +9,8 @@ const PLATFORM_PATHS = [
   '/tenant/list',
   '/platform/tenant-menu',
   '/platform/package',
-  '/platform/service-health'
+  '/platform/service-health',
+  '/platform/schema-structure'
 ]
 
 let isFirstAuthenticatedNav = true
@@ -32,6 +33,7 @@ const router = createRouter({
         { path: 'platform/tenant-menu', component: () => import('@/views/platform/TenantMenuAuth.vue') },
         { path: 'platform/package', component: () => import('@/views/platform/PackagePage.vue') },
         { path: 'platform/service-health', component: () => import('@/views/platform/ServiceHealthPage.vue') },
+        { path: 'platform/schema-structure', component: () => import('@/views/platform/SchemaStructurePage.vue') },
         { path: 'platform/integration', component: () => import('@/views/platform/IntegrationPage.vue') },
         { path: 'analytics/reports', component: () => import('@/views/Reports.vue') },
         { path: 'analytics/benefit', redirect: '/analytics/summary' },

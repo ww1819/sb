@@ -149,7 +149,7 @@
       </template>
     </AppModal>
 
-    <AppModal v-model="visible" title="采购申请 编辑" size="xl">
+    <AppModal v-model="visible" title="采购申请 查看" size="xl">
       <div v-loading="planLoading">
         <template v-if="planMaster">
           <GroupedFormFields

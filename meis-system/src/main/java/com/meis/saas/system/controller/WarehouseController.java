@@ -1,5 +1,6 @@
 package com.meis.saas.system.controller;
 
+import com.meis.saas.common.audit.EntityChangeLogService;
 import com.meis.saas.common.audit.OperationLog;
 import com.meis.saas.common.exception.BizException;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
@@ -15,6 +16,7 @@ import java.util.*;
 @RequiredArgsConstructor
 public class WarehouseController {
     private final JdbcTemplate jdbc;
+    private final EntityChangeLogService changeLog;
 
     @GetMapping
     public Result<List<Map<String, Object>>> list() {
@@ -41,6 +43,7 @@ public class WarehouseController {
         var softDeletedId = SoftDeleteSupport.prepareCreate(jdbc, "warehouse", body);
         if (softDeletedId.isPresent()) {
             UUID existingId = UUID.fromString(softDeletedId.get());
+            Map<String, Object> before = changeLog.loadRow("warehouse", existingId);
             jdbc.update("""
                     UPDATE warehouse SET warehouse_code=?, warehouse_name=?, campus_id=?::uuid, dept_id=?::uuid,
                     address=?, manager_id=?::uuid, is_active=?, sort_order=?,
@@ -50,6 +53,8 @@ public class WarehouseController {
                     body.get("dept_id"), body.get("address"), body.get("manager_id"),
                     body.getOrDefault("is_active", true), body.getOrDefault("sort_order", 0),
                     SoftDeleteSupport.currentUserId(), existingId);
+            Map<String, Object> after = changeLog.loadRow("warehouse", existingId);
+            changeLog.recordUpdate("warehouse", existingId, before, after);
             return get(existingId);
         }
         UUID id = UUID.randomUUID();
@@ -61,12 +66,15 @@ public class WarehouseController {
                 body.get("dept_id"), body.get("address"), body.get("manager_id"),
                 body.getOrDefault("is_active", true), body.getOrDefault("sort_order", 0),
                 SoftDeleteSupport.currentUserId(), 0);
+        Map<String, Object> created = changeLog.loadRow("warehouse", id);
+        changeLog.recordCreate("warehouse", id, created);
         return get(id);
     }
 
     @PutMapping("/{id}")
     @OperationLog(module = "system", description = "更新库房")
     public Result<Map<String, Object>> update(@PathVariable UUID id, @RequestBody Map<String, Object> body) {
+        Map<String, Object> before = changeLog.loadRow("warehouse", id);
         jdbc.update("""
                 UPDATE warehouse SET warehouse_code=?, warehouse_name=?, campus_id=?::uuid, dept_id=?::uuid,
                 address=?, manager_id=?::uuid, is_active=?, sort_order=?, updated_at=NOW(), updated_by=?::uuid
@@ -75,13 +83,17 @@ public class WarehouseController {
                 body.get("dept_id"), body.get("address"), body.get("manager_id"),
                 body.getOrDefault("is_active", true), body.getOrDefault("sort_order", 0),
                 SoftDeleteSupport.currentUserId(), id);
+        Map<String, Object> after = changeLog.loadRow("warehouse", id);
+        changeLog.recordUpdate("warehouse", id, before, after);
         return get(id);
     }
 
     @DeleteMapping("/{id}")
     @OperationLog(module = "system", description = "删除库房")
     public Result<Void> delete(@PathVariable UUID id) {
+        Map<String, Object> before = changeLog.loadRow("warehouse", id);
         SoftDeleteSupport.softDelete(jdbc, "warehouse", id.toString());
+        changeLog.recordDelete("warehouse", id, before);
         return Result.ok();
     }
 }

@@ -36,6 +36,7 @@ $script:PanelLibraryReloadResults = @{}
 $script:PanelBackgroundJobs = @{}
 $script:PanelAutoHotReloadEnabled = $true
 $script:PanelAutoReloadCooldown = @{}
+$script:PanelLastJobResult = $null
 $Global:MeisPanelSourceDirty = @{}
 $script:PanelSourceWatcherRegistrations = @()
 
@@ -322,7 +323,287 @@ function Write-JsonResponse {
     Write-HttpResponse -Response $Response -StatusCode $StatusCode -ContentType 'application/json; charset=utf-8' -Body $json
 }
 
+function Get-PanelJobErrorText {
+    param($Job)
+    if ($null -eq $Job) { return '' }
+    $parts = [System.Collections.ArrayList]@()
+    try {
+        foreach ($child in @($Job.ChildJobs)) {
+            foreach ($err in @($child.Error)) {
+                if ($err) { [void]$parts.Add([string]$err) }
+            }
+            if ($child.JobStateInfo -and $child.JobStateInfo.Reason) {
+                [void]$parts.Add([string]$child.JobStateInfo.Reason.Message)
+            }
+        }
+        if ($Job.JobStateInfo -and $Job.JobStateInfo.Reason) {
+            [void]$parts.Add([string]$Job.JobStateInfo.Reason.Message)
+        }
+    } catch { }
+    return (($parts | Where-Object { $_ -and $_.Trim() } | Select-Object -Unique) -join '; ')
+}
+
+function Set-PanelLastJobResult {
+    param(
+        [Parameter(Mandatory = $true)][string]$Label,
+        [Parameter(Mandatory = $true)][bool]$Ok,
+        [string]$Message = ''
+    )
+    $script:PanelLastJobResult = [ordered]@{
+        label   = $Label
+        ok      = $Ok
+        message = if ($Message) { $Message } else { if ($Ok) { ($Label + ' 完成') } else { ($Label + ' 失败') } }
+        at      = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
+        atSort  = [DateTimeOffset]::Now.ToUnixTimeMilliseconds()
+    }
+}
+
+function Get-PanelJobMaxMinutes {
+    param([string]$Label)
+    if ($Label -eq 'field-pack') { return 90 }
+    if ($Label -eq 'schema-ensure') { return 90 }
+    if ($Label -eq 'build-backend' -or $Label -eq 'maven-install') { return 60 }
+    if ($Label -eq 'reactor-clean') { return 20 }
+    if ($Label -like 'frontend-build-*') { return 45 }
+    if ($Label -like 'start-*-backend' -or $Label -eq 'restart-all-backend') { return 25 }
+    if ($Label -like 'hotreload-*') { return 15 }
+    if ($Label -match '^(meis-[a-z0-9-]+) (start|start-debug|restart|build)$') { return 20 }
+    return 45
+}
+
+function Get-PanelJobElapsedMinutes {
+    param($Job)
+    if ($null -eq $Job) { return 0 }
+    try {
+        if ($Job.PSBeginTime) {
+            return [math]::Max(0, ((Get-Date) - [datetime]$Job.PSBeginTime).TotalMinutes)
+        }
+    } catch { }
+    return 0
+}
+
+function Stop-PanelSchemaEnsureOrphans {
+    # 启停 Job 被 Stop-Job 后，EnsureTenant*.java 常成孤儿，继续占库连接且让面板「像还在启动」
+    try {
+        $procs = @(Get-CimInstance Win32_Process -Filter "Name='java.exe'" -ErrorAction SilentlyContinue)
+        foreach ($p in $procs) {
+            $cmd = [string]$p.CommandLine
+            if ($cmd -match 'EnsureTenant') {
+                Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue
+            }
+        }
+    } catch { }
+}
+
+function Stop-PanelTrackedJob {
+    param(
+        [Parameter(Mandatory = $true)][string]$Label,
+        [string]$Reason = 'cleared'
+    )
+    if (-not $script:PanelBackgroundJobs.ContainsKey($Label)) {
+        return @{ ok = $false; message = ($Label + ' 不存在') }
+    }
+    $job = $script:PanelBackgroundJobs[$Label]
+    $isStart = ($Label -like 'start-*-backend' -or $Label -eq 'restart-all-backend' -or
+        $Label -match '^(meis-[a-z0-9-]+) (start|start-debug|restart)$')
+    try { if ($job) { Stop-Job $job -Force -ErrorAction SilentlyContinue } } catch { }
+    try { if ($job) { Remove-Job $job -Force -ErrorAction SilentlyContinue } } catch { }
+    $script:PanelBackgroundJobs.Remove($Label) | Out-Null
+    if ($isStart) { Stop-PanelSchemaEnsureOrphans }
+    if ($Label -eq 'field-pack' -or $Label -like 'frontend-build-*') {
+        $script:PanelBuildPending.Remove('meis-web') | Out-Null
+    }
+    if ($Label -match '^(.+) build$') {
+        $script:PanelBuildPending.Remove($Matches[1]) | Out-Null
+    }
+    $msg = $Label + ' 已清除（' + $Reason + '）'
+    Add-MeisPanelEvent $msg
+    Set-PanelLastJobResult -Label $Label -Ok $false -Message $msg
+    return @{ ok = $true; message = $msg }
+}
+
+function Test-PanelPackOrMavenProcessAlive {
+    try {
+        $procs = @(Get-CimInstance Win32_Process -Filter "Name='java.exe' OR Name='powershell.exe' OR Name='mvn.cmd' OR Name='cmd.exe'" -ErrorAction SilentlyContinue)
+        foreach ($p in $procs) {
+            $cmd = [string]$p.CommandLine
+            if ([string]::IsNullOrWhiteSpace($cmd)) { continue }
+            if ($cmd -match 'pack\.ps1|完整打包|package\\bs\\pack|maven|org\.apache\.maven') {
+                # 排除开发面板自身
+                if ($cmd -match 'dev-panel\.ps1') { continue }
+                return $true
+            }
+        }
+    } catch { }
+    return $false
+}
+
+function Test-PanelSchemaEnsureProcessAlive {
+    try {
+        $procs = @(Get-CimInstance Win32_Process -Filter "Name='java.exe'" -ErrorAction SilentlyContinue)
+        foreach ($p in $procs) {
+            if ([string]$p.CommandLine -match 'EnsureTenant') { return $true }
+        }
+    } catch { }
+    return $false
+}
+
+function Get-PanelBackgroundJobHints {
+    # 给前端「后台任务」更具体的阶段说明（尤其 schema ensure 数分钟 0/15 易误判卡住）
+    $hints = [ordered]@{}
+    $schemaAlive = Test-PanelSchemaEnsureProcessAlive
+    foreach ($label in (Get-PanelRunningJobLabels)) {
+        if ($label -like 'start-*-backend' -or $label -eq 'restart-all-backend') {
+            if ($schemaAlive) {
+                $hints[$label] = '库结构补全中（远程库可达数分钟，期间在线仍为 0）'
+            } else {
+                $hints[$label] = '正在拉起服务'
+            }
+        } elseif ($label -eq 'field-pack') {
+            $hints[$label] = '生产构建进行中'
+        } elseif ($label -eq 'schema-ensure') {
+            if ($schemaAlive) {
+                $hints[$label] = '强制结构补全中（远程库可达数分钟）'
+            } else {
+                $hints[$label] = '结构补全进行中'
+            }
+        }
+    }
+    return $hints
+}
+
+function Clear-PanelStuckJobs {
+    param(
+        [switch]$AllRunning,
+        [switch]$BuildOnly,
+        [int]$StaleMinutes = 0
+    )
+    $cleared = [System.Collections.ArrayList]@()
+    $packAlive = $null
+    foreach ($label in @($script:PanelBackgroundJobs.Keys)) {
+        $job = $script:PanelBackgroundJobs[$label]
+        if ($null -eq $job) {
+            $script:PanelBackgroundJobs.Remove($label) | Out-Null
+            continue
+        }
+        $state = [string]$job.State
+        $elapsed = Get-PanelJobElapsedMinutes -Job $job
+        $maxMin = Get-PanelJobMaxMinutes -Label $label
+        $isBuild = ($label -eq 'field-pack' -or $label -eq 'reactor-clean' -or $label -eq 'build-backend' -or
+            $label -eq 'maven-install' -or $label -eq 'schema-ensure' -or $label -like 'frontend-build-*')
+        if ($BuildOnly -and -not $isBuild) { continue }
+
+        $stale = ($StaleMinutes -gt 0 -and $elapsed -ge $StaleMinutes) -or ($elapsed -ge $maxMin)
+        # 生产构建 Job 仍显示 Running，但本机已无 mvn/pack 进程 → 视为僵尸（常见于 Job 未正确收尾）
+        $zombiePack = $false
+        if ($state -eq 'Running' -and $isBuild -and $elapsed -ge 2) {
+            if ($label -eq 'schema-ensure') {
+                if (-not (Test-PanelSchemaEnsureProcessAlive)) { $zombiePack = $true }
+            } else {
+                if ($null -eq $packAlive) { $packAlive = Test-PanelPackOrMavenProcessAlive }
+                if (-not $packAlive) { $zombiePack = $true }
+            }
+        }
+
+        if ($AllRunning -and $state -eq 'Running') {
+            $r = Stop-PanelTrackedJob -Label $label -Reason 'manual clear'
+            if ($r.ok) { [void]$cleared.Add($label) }
+            continue
+        }
+        if ($state -eq 'Running' -and ($stale -or $zombiePack)) {
+            $why = if ($zombiePack) { 'zombie no mvn/pack process' } else { ("timeout {0:N0}min" -f $elapsed) }
+            $r = Stop-PanelTrackedJob -Label $label -Reason $why
+            if ($r.ok) { [void]$cleared.Add($label) }
+            continue
+        }
+    }
+    return @{
+        ok = $true
+        cleared = @($cleared)
+        message = if ($cleared.Count -gt 0) {
+            ('已清除卡住任务: ' + ($cleared -join '、'))
+        } else {
+            '没有需要清除的卡住任务'
+        }
+    }
+}
+
+function Test-PanelJobLabelRunning {
+    param([Parameter(Mandatory = $true)][string]$Label)
+    if (-not $script:PanelBackgroundJobs.ContainsKey($Label)) { return $false }
+    $job = $script:PanelBackgroundJobs[$Label]
+    if ($null -eq $job) { return $false }
+    if ($job.State -ne 'Running') { return $false }
+    $elapsed = Get-PanelJobElapsedMinutes -Job $job
+    $maxMin = Get-PanelJobMaxMinutes -Label $Label
+    if ($elapsed -ge $maxMin) {
+        Stop-PanelTrackedJob -Label $Label -Reason ("timeout {0:N0}min" -f $elapsed) | Out-Null
+        return $false
+    }
+    return $true
+}
+
+function Get-PanelRunningJobLabels {
+    # 先清超时僵尸，再返回仍 Running 的标签
+    Clear-PanelStuckJobs | Out-Null
+    $list = [System.Collections.ArrayList]@()
+    foreach ($label in @($script:PanelBackgroundJobs.Keys)) {
+        $job = $script:PanelBackgroundJobs[$label]
+        if ($null -ne $job -and $job.State -eq 'Running') {
+            [void]$list.Add([string]$label)
+        }
+    }
+    return @($list)
+}
+
+function Test-PanelBuildBusy {
+    foreach ($label in (Get-PanelRunningJobLabels)) {
+        if ($label -eq 'field-pack' -or $label -eq 'reactor-clean' -or $label -eq 'build-backend' -or
+            $label -eq 'maven-install' -or $label -eq 'schema-ensure' -or $label -like 'frontend-build-*') {
+            return $true
+        }
+    }
+    return $false
+}
+
+function Test-PanelStartBusy {
+    foreach ($label in (Get-PanelRunningJobLabels)) {
+        if ($label -like 'start-*-backend' -or $label -eq 'restart-all-backend' -or
+            $label -like '*-start' -or $label -like '*-start-debug' -or $label -like '*-restart' -or
+            $label -like 'hotreload-*') {
+            return $true
+        }
+        # 单服务 "meis-xxx start" / "meis-xxx start-debug"
+        if ($label -match '^(meis-[a-z0-9-]+) (start|start-debug|restart)$') { return $true }
+    }
+    return $false
+}
+
+function Assert-PanelCanStartBackend {
+    param([string]$ActionLabel = '启动/调试')
+    if (Test-PanelJobLabelRunning -Label $ActionLabel) {
+        return @{ ok = $false; message = ($ActionLabel + ' 已在进行中，请等待完成（勿重复点击）') }
+    }
+    if (Test-PanelBuildBusy) {
+        $busy = ((Get-PanelRunningJobLabels) -join '、')
+        return @{
+            ok = $false
+            message = ('构建任务进行中（' + $busy + '），会 clean/占用 JAR，无法同时' + $ActionLabel + '。请等待构建结束或先停止构建。')
+        }
+    }
+    if (Test-PanelStartBusy) {
+        $busy = ((Get-PanelRunningJobLabels) -join '、')
+        return @{
+            ok = $false
+            message = ('已有启动类任务进行中（' + $busy + '），请等待完成后再点' + $ActionLabel)
+        }
+    }
+    return @{ ok = $true }
+}
+
 function Sync-PanelBackgroundJobs {
+    # 先清僵尸（无 mvn/pack 进程却仍 Running 的构建任务），避免「构建中」假状态挡启停
+    Clear-PanelStuckJobs | Out-Null
     $running = [System.Collections.ArrayList]@()
     foreach ($label in @($script:PanelBackgroundJobs.Keys)) {
         $job = $script:PanelBackgroundJobs[$label]
@@ -332,31 +613,44 @@ function Sync-PanelBackgroundJobs {
         }
         $state = $job.State
         if ($state -eq 'Running') {
+            $elapsed = Get-PanelJobElapsedMinutes -Job $job
+            $maxMin = Get-PanelJobMaxMinutes -Label $label
+            if ($elapsed -ge $maxMin) {
+                Stop-PanelTrackedJob -Label $label -Reason ("timeout {0:N0}min" -f $elapsed) | Out-Null
+                continue
+            }
             [void]$running.Add([string]$label)
             continue
         }
         try {
+            $errText = Get-PanelJobErrorText -Job $job
             $output = Receive-Job $job -ErrorAction SilentlyContinue
             if ($label -like 'hotreload-*') {
                 $svcName = $label.Substring(10)
                 if ($state -eq 'Failed') {
-                    Add-MeisPanelEvent ($label + ' FAILED (background job)')
+                    $msg = if ($errText) { $errText } else { 'hot-reload failed' }
+                    Add-MeisPanelEvent ($label + ' FAILED: ' + $msg)
                     Set-PanelHotReloadResult -ServiceName $svcName -Result @{
-                        ok = $false; message = 'hot-reload failed'; steps = @()
+                        ok = $false; message = $msg; steps = @()
                     }
+                    Set-PanelLastJobResult -Label $label -Ok $false -Message $msg
                 } else {
                     Add-MeisPanelEvent ($label + ' -> done')
                     if ($output) {
                         Set-PanelHotReloadResult -ServiceName $svcName -Result $output
                     }
+                    Set-PanelLastJobResult -Label $label -Ok $true -Message ($label + ' 完成')
                 }
             } elseif ($state -eq 'Failed') {
-                Add-MeisPanelEvent ($label + ' FAILED (background job)')
+                $msg = if ($errText) { $errText } else { 'background job failed' }
+                Add-MeisPanelEvent ($label + ' FAILED: ' + $msg)
+                Set-PanelLastJobResult -Label $label -Ok $false -Message ($label + ' 失败: ' + $msg)
                 if ($label -match '^(.+) build$') {
                     $script:PanelBuildPending.Remove($Matches[1]) | Out-Null
                 }
             } else {
                 Add-MeisPanelEvent ($label + ' -> done')
+                Set-PanelLastJobResult -Label $label -Ok $true -Message ($label + ' 完成')
                 if ($label -match '^(.+) build$') {
                     $script:PanelBuildPending.Remove($Matches[1]) | Out-Null
                 }
@@ -372,6 +666,7 @@ function Sync-PanelBackgroundJobs {
             }
         } catch {
             Add-MeisPanelEvent ($label + ' FAILED: ' + $_.Exception.Message)
+            Set-PanelLastJobResult -Label $label -Ok $false -Message $_.Exception.Message
             if ($label -like 'hotreload-*') {
                 $svcName = $label.Substring(10)
                 Set-PanelHotReloadResult -ServiceName $svcName -Result @{
@@ -402,9 +697,36 @@ function Test-PanelFrontendBuildRunning {
 function Start-PanelBackgroundJob {
     param(
         [Parameter(Mandatory = $true)][string]$Label,
-        [Parameter(Mandatory = $true)][ValidateSet('start-all', 'start-core', 'start-debug-all', 'start-debug-core', 'restart-all', 'stop-all', 'build-backend', 'build-install', 'build-compile', 'build-clean', 'build-field-pack')]
+        [Parameter(Mandatory = $true)][ValidateSet('start-all', 'start-core', 'start-debug-all', 'start-debug-core', 'restart-all', 'stop-all', 'build-backend', 'build-install', 'build-compile', 'build-clean', 'build-field-pack', 'schema-ensure')]
         [string]$Action
     )
+    if (Test-PanelJobLabelRunning -Label $Label) {
+        return @{ ok = $false; message = ($Label + ' 已在进行中，请勿重复点击') }
+    }
+    $isStartAction = $Action -in @('start-all', 'start-core', 'start-debug-all', 'start-debug-core', 'restart-all')
+    $isBuildAction = $Action -in @('build-field-pack', 'build-backend', 'build-install', 'build-compile', 'build-clean')
+    $isSchemaEnsure = ($Action -eq 'schema-ensure')
+    if ($isStartAction) {
+        $gate = Assert-PanelCanStartBackend -ActionLabel $Label
+        if (-not $gate.ok) { return $gate }
+    }
+    if (($isBuildAction -or $isSchemaEnsure) -and (Test-PanelStartBusy)) {
+        $busy = ((Get-PanelRunningJobLabels) -join '、')
+        return @{
+            ok = $false
+            message = ('启动/调试任务进行中（' + $busy + '），请先等待结束再构建/结构补全，避免 JAR 被占用或 clean 掉')
+        }
+    }
+    if ($isBuildAction -and (Test-PanelBuildBusy) -and $Action -ne 'build-clean') {
+        # 允许 Clean 打断感（仍拒绝与 field-pack 并行）
+        if (Test-PanelJobLabelRunning -Label 'field-pack') {
+            return @{ ok = $false; message = '生产构建进行中，请等待完成后再执行其他构建' }
+        }
+    }
+    if ($isSchemaEnsure -and (Test-PanelJobLabelRunning -Label 'schema-ensure')) {
+        return @{ ok = $false; message = '结构补全已在进行中' }
+    }
+
     $scriptsDir = $PSScriptRoot
     $root = $script:MeisRoot
     if ($Action -eq 'build-field-pack') {
@@ -441,11 +763,12 @@ function Start-PanelBackgroundJob {
                 'build-field-pack' {
                     Invoke-MeisPackageFieldPack | Out-Null
                 }
+                'schema-ensure' {
+                    Invoke-MeisTenantSchemaEnsure -Force
+                }
             }
         } catch {
-            if ($ActionName -eq 'build-field-pack') {
-                Add-MeisPanelEvent ('FIELD-PACK FAILED: ' + $_.Exception.Message)
-            }
+            Add-MeisPanelEvent (($ActionName.ToUpper() + ' FAILED: ' + $_.Exception.Message))
             throw
         }
     } -ArgumentList $Action, $scriptsDir, $root
@@ -461,6 +784,33 @@ function Start-PanelServiceBackgroundJob {
         [string]$BuildMode = '',
         [bool]$DoEnableJdwp = $false
     )
+    $jobLabel = if ($Action -eq 'reload-classes') {
+        "hotreload-$ServiceName"
+    } else {
+        "$ServiceName $Action"
+    }
+    if (Test-PanelJobLabelRunning -Label $jobLabel) {
+        return @{ ok = $false; message = ($jobLabel + ' 已在进行中，请勿重复点击') }
+    }
+    if ($Action -in @('start', 'start-debug', 'restart', 'reload-classes')) {
+        if (Test-PanelBuildBusy) {
+            $busy = ((Get-PanelRunningJobLabels) -join '、')
+            return @{
+                ok = $false
+                message = ('构建任务进行中（' + $busy + '），请等待结束后再启动/调试单服务')
+            }
+        }
+        if (Test-PanelStartBusy -and $Action -ne 'reload-classes') {
+            # 允许热加载与「已调试运行」并存；禁止叠多个 start
+            $busy = ((Get-PanelRunningJobLabels) | Where-Object { $_ -notlike 'hotreload-*' }) -join '、'
+            if ($busy) {
+                return @{
+                    ok = $false
+                    message = ('已有启动类任务（' + $busy + '），请等待完成')
+                }
+            }
+        }
+    }
     $scriptsDir = $PSScriptRoot
     $root = $script:MeisRoot
     if ($Action -eq 'build') {
@@ -514,11 +864,6 @@ function Start-PanelServiceBackgroundJob {
         }
     } -ArgumentList $Action, $ServiceName, $scriptsDir, $root, $BuildMode, [bool]$DoEnableJdwp
     # 必须登记：否则 Job 孤立、状态栏看不到、热加载/构建无法结算
-    $jobLabel = if ($Action -eq 'reload-classes') {
-        "hotreload-$ServiceName"
-    } else {
-        "$ServiceName $Action"
-    }
     $script:PanelBackgroundJobs[$jobLabel] = $job
     $verb = switch ($Action) {
         'start' { 'starting' }
@@ -784,6 +1129,8 @@ function Handle-PanelRequest {
             panelPort = $Port
             redisUp = Test-MeisRedisAvailable
             backgroundJobs = $backgroundJobs
+            backgroundJobHints = (Get-PanelBackgroundJobHints)
+            lastJobResult = $script:PanelLastJobResult
             autoHotReload = [bool]$script:PanelAutoHotReloadEnabled
             frontend = Get-PanelFrontendStatus
             mobile = Get-MeisMobileStatus
@@ -856,24 +1203,36 @@ function Handle-PanelRequest {
         if ($path -eq '/api/backend/start-all') {
             Add-MeisPanelEvent 'START all backend (background, skip running)'
             $r = Start-PanelBackgroundJob -Label 'start-all-backend' -Action 'start-all'
+            if ($r.ok) {
+                $r.message = '已提交启动全部后端：先补全库结构（远程库可能数分钟），再拉起服务。请看「后台任务」，勿重复点击'
+            }
             Write-JsonResponse -Response $res -Data $r
             return
         }
         if ($path -eq '/api/backend/start-core') {
             Add-MeisPanelEvent 'START core backend (background, skip running)'
             $r = Start-PanelBackgroundJob -Label 'start-core-backend' -Action 'start-core'
+            if ($r.ok) {
+                $r.message = '已提交启动核心后端：先补全库结构，再拉起服务。请看「后台任务」'
+            }
             Write-JsonResponse -Response $res -Data $r
             return
         }
         if ($path -eq '/api/backend/start-debug-all') {
             Add-MeisPanelEvent 'START all backend with JDWP (background, skip running)'
             $r = Start-PanelBackgroundJob -Label 'start-debug-all-backend' -Action 'start-debug-all'
+            if ($r.ok) {
+                $r.message = '已提交调试全部后端（JDWP）：先补全库结构（可能数分钟），再拉起。请看「后台任务」，勿与生产构建并行'
+            }
             Write-JsonResponse -Response $res -Data $r
             return
         }
         if ($path -eq '/api/backend/start-debug-core') {
             Add-MeisPanelEvent 'START core backend with JDWP (background, skip running)'
             $r = Start-PanelBackgroundJob -Label 'start-debug-core-backend' -Action 'start-debug-core'
+            if ($r.ok) {
+                $r.message = '已提交调试核心后端（JDWP）：先补全库结构，再拉起。请看「后台任务」'
+            }
             Write-JsonResponse -Response $res -Data $r
             return
         }
@@ -967,6 +1326,35 @@ function Handle-PanelRequest {
                     '已关闭自动热加载'
                 }
             }
+            return
+        }
+        if ($path -eq '/api/panel/schema-ensure') {
+            Add-MeisPanelEvent 'SCHEMA ENSURE (manual FORCE, background)'
+            $r = Start-PanelBackgroundJob -Label 'schema-ensure' -Action 'schema-ensure'
+            if ($r.ok) {
+                $r.message = '已提交强制结构补全（PLT-SCHEMA-VER-01）：忽略版本一致也会全量跑，远程库可达数分钟。请看「后台任务」'
+            }
+            Write-JsonResponse -Response $res -Data $r
+            return
+        }
+        if ($path -eq '/api/panel/clear-jobs') {
+            $all = [string]$req.QueryString.Get('all')
+            $buildOnly = [string]$req.QueryString.Get('buildOnly')
+            # 默认清构建类卡住任务；all=1 清全部 Running
+            $r = if ($all -eq '1' -or $all -eq 'true') {
+                Clear-PanelStuckJobs -AllRunning
+            } elseif ($buildOnly -eq '0' -or $buildOnly -eq 'false') {
+                Clear-PanelStuckJobs -AllRunning
+            } else {
+                Clear-PanelStuckJobs -AllRunning -BuildOnly
+            }
+            # 再扫一遍超时/僵尸
+            $r2 = Clear-PanelStuckJobs
+            if ($r2.cleared -and $r2.cleared.Count -gt 0) {
+                $r.cleared = @($r.cleared + $r2.cleared | Select-Object -Unique)
+                $r.message = '已清除卡住任务: ' + ($r.cleared -join '、')
+            }
+            Write-JsonResponse -Response $res -Data $r
             return
         }
         if ($path -eq '/api/panel/shutdown') {

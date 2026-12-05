@@ -375,7 +375,7 @@
 - [x] DICT-UI-06 设备分类 Excel 导入：两列编码/名称即可；自动推导上级与层级（68 码 4/6/8 位）；支持无表头、编码补前导零；可重导更新；已种子入库国标 68 分类全文
 - [x] DICT-UI-07 设备分类树：默认仅展开「全部」（子级收起）；同级手风琴展开；列表分类编码/名称/上级编码可排序；上级编码后展示上级分类名称
 - [x] DICT-UI-08 资产分类：左侧多级树（`parent_id`）+ 右侧本级/直接下级联动；默认仅展开「全部」、同级手风琴；新增默认挂当前节点；上级可清空为一级
-- [ ] DICT-F-01 字典数据全院共享，变更需审计
+- [x] DICT-F-01 字典数据全院共享，变更需审计（DICT-VIEW-LOG-01：基础字典查看/变更记录通检）
 - [ ] DICT-F-02 拼音简码批量生成
 - [ ] DICT-B-01 已被业务引用的字典项不可物理删除
 
@@ -858,6 +858,9 @@
 - [x] AST-LOC-01 楼层/房间位置区间 + 按钮真变更/纠错 + 「位置历史」Sheet + 编辑「补录位置历史」
 - [x] AST-SNJ-FIELD-01 / AST-PERSON-01 神农架对照字段补齐 + 责任人区间历史（真变更/纠错/补录）
 - [x] AST-SNJ-DEMO-UI-01 演示种子充实 + App/小程序字段补齐 + 布局防错乱
+- [x] AST-SNJ-DEMO-DATA-02 远程演示库履历/区间/审批种子（tenant_demo 已灌）
+- [x] PLT-SCHEMA-VER-01 租户库结构版本比对跳过 + 面板/API 手动结构补全
+- [x] PLT-SCHEMA-VER-02 Web 平台「库结构补全」运维页
 - [x] AST-DISP-01 处置记录聚合 Sheet
 - [x] AST-UI-22 资产登记业务 Sheet 状态/字典列中文
 - [x] AST-UI-23 编辑态「变更所属科室」按钮（真变更 / 纠错）
@@ -2726,6 +2729,14 @@ standby_current_min_ma DECIMAL(10,2)  -- 待机电流下限(mA)
 
 | 版本 | 日期 | 作者 | 变更说明 |
 |------|------|------|----------|
+| 2.287 | 2026-12-05 | — | PLT-UI-VIEW-01：列表「查看」真只读（采购主从/盘点/报修申请）；约定包 §5.22 |
+| 2.286 | 2026-12-05 | — | PLT-SCHEMA-VER-02：Web 平台「库结构补全」运维页（不只开发面板） |
+| 2.285 | 2026-12-05 | — | PLT-UI-ACT-01/SNAP-01：操作列查看-修改-删除-变更记录；主数据增改快照；采购仅关键节点 |
+| 2.284 | 2026-12-05 | — | DICT-VIEW-LOG-01：基础字典查看/变更记录通检（仓库打点+院区科室查看） |
+| 2.283 | 2026-12-05 | — | PLT-SCHEMA-VER-01：租户库结构版本比对跳过 + 手动结构补全（仿 SPD） |
+| 2.282 | 2026-12-05 | — | DEV-PANEL-START-04：库结构补全非卡死（远程逐条 DDL）；跳过窗口 30→120 分 |
+| 2.281 | 2026-12-05 | — | AST-SNJ-DEMO-DATA-02：远程演示库充实历史区间/审批环节演示数据 |
+| 2.280 | 2026-12-05 | — | DEV-PANEL-START-03：调试「进行中」卡在库结构补全；清除任务改为可中止启停 Job |
 | 2.279 | 2026-12-05 | — | DEV-PANEL-UX-01：开发面板顶栏分组/确认；热加载改后台不堵面板 |
 | 2.278 | 2026-12-05 | — | DEV-BATCH-02：配件导入/Word模板台/HIGH挂采购/PUR附件通检 |
 | 2.277 | 2026-12-05 | — | AST-SNJ-DEMO-UI-01：演示种子充实+多端字段补齐+布局防错乱 |
@@ -4294,7 +4305,8 @@ powershell -File scripts/bs/ensure-tenant-tables.ps1
 
 | 主题 | 位置 |
 |------|------|
-| **跨项目可复用约定全集** | [reusable-engineering-conventions.md](reusable-engineering-conventions.md)（**v1.54**） |
+| **跨项目可复用约定全集** | [reusable-engineering-conventions.md](reusable-engineering-conventions.md)（**v1.55**） |
+| 列表「查看」真只读 | [PLT-UI-VIEW-01](#plt-ui-view-01-列表查看必须真只读定稿2026-12-05)、约定包 **§5.22** |
 | 数据库迁移双轨 / **固定槽位** / 串库防护 | [附录 D](#附录-d数据库迁移规范必读)（含 D.5 / D.6） |
 | 开发完成验收清单 | [附录 E](#附录-e开发完成验收清单必读) |
 | public schema 迁移 / **菜单唯一脚本** | [附录 F](#附录-fpublic-schema-迁移规范2026-07-11)、[PLT-MENU-01](#plt-menu-01-菜单唯一维护脚本2026-07-24) |
@@ -4626,7 +4638,7 @@ powershell -File scripts/bs/ensure-tenant-tables.ps1
 
 | 动作 | 记录内容 |
 |---|---|
-| create / update | 字段级 `changed_fields`：`[{field, label, oldValue, newValue}]` |
+| create / update | 字段级 `changed_fields`：`[{field, label, oldValue, newValue}]`；**PLT-SNAP-01**：TRACKED 主数据同时写 `snapshot_json` 精简快照（T.5） |
 | delete / submit / withdraw | 字段 diff（如有）+ `snapshot_json` 精简快照 |
 | 敏感字段 | 不落库（如 `password`/`password_hash`/`token` 等） |
 
@@ -9226,6 +9238,166 @@ otate_angle 持久化（对齐 device_archive_file）。
 | **热加载** | 手动「热加载」与自动热加载一致：**后台 Job**，禁止同步堵死 HttpListener（否则状态刷新超时） |
 | **Job 登记** | 单服务 start/debug/restart/build/热加载均写入 `PanelBackgroundJobs`（此前仅热加载登记，Job 会孤立） |
 | **库编译** | 公共库「快速编译」纳入 busy 锁，避免与顶栏构建并发踩踏 |
+| **生产构建路径** | `Invoke-MeisPackageFieldPack` 调用 `package\bs\pack.ps1`（勿再找已搬家的 `package\pack.ps1`）；缺脚本/env 时中文提示 |
 | **不做** | 重写面板架构；小程序启停；改 Maven/服务启停底层语义 |
 
-**状态**：同批落地；改 `scripts/bs/dev-panel.ps1` 后需**重启开发面板**；仅 HTML 刷新即可。
+| **启停互斥** | 构建（Clean/打包/生产构建）与启动/调试互斥；同名任务进行中禁止重复点击；失败原因写入事件日志并 toast |
+| **现象说明** | 「调试/启动像没生效」多为生产构建仍在跑时连点启停，Job 互踩/日志文件锁，界面只见后台任务转圈、服务 0/15 |
+
+**状态**：同批落地；改 `scripts/bs/dev-panel.ps1` / `meis-services.ps1` 后需**重启开发面板**；仅 HTML 刷新即可。
+
+### DEV-PANEL-START-01 启动/调试按钮未生效（定稿·2026-12-05）
+
+> 来源：用户「调试和启动按钮好像没有生效」。
+
+| 项 | 定稿 |
+|----|------|
+| **根因** | ① 生产构建未结束时连点启停，Job 互踩；② 每次启动先跑远程库 `schema ensure`（可达数分钟），期间 0/15 像「没生效」；③ 失败/进度未 toast |
+| **修复** | 启停↔构建互斥；防重入；`lastJobResult` toast；schema ensure 30 分钟内跳过；事件写入 SCHEMA/LAUNCH 进度 |
+| **操作** | 重启面板清空卡住 Job → 勿与生产构建并行 → 点一次启动/调试后看「后台任务」等待 |
+
+**状态**：已修复；需重启面板后验证。
+
+### DEV-PANEL-START-02 构建已结束仍无法调试（定稿·2026-12-05）
+
+> 来源：用户「已经构建完毕了，为何还是无法调试启动」。
+
+| 项 | 定稿 |
+|----|------|
+| **根因** | `field-pack` Start-Job 已无 mvn/pack 进程，但面板仍记 Running → 互斥继续拦截调试 |
+| **修复** | ① 无构建进程且 Running≥2 分钟视为僵尸并自动清除；② 顶栏「清除卡住任务」；③ 超时上限兜底 |
+| **操作** | 硬刷新后点「清除卡住任务」，再点「调试核心/全部」 |
+
+**状态**：同批落地；改 ps1 后需重启开发面板。
+
+### DEV-PANEL-BUILD-01 前端仍显示「构建中」是否异常（定稿·2026-12-05）
+
+> 来源：用户「前端还在构建中，这个是异常吗」。
+
+| 情况 | 判定 |
+|------|------|
+| 后台确有 `mvn` / `pack.ps1` / `npm run build`，`package\jars` 或 `www` 持续更新 | **正常**（完整生产构建含后端+前端，可达数分钟～十几分钟） |
+| 无上述进程，但面板仍「生产构建进行中 / 构建中…」，`www` 时间戳不新 | **异常**（Job 僵尸未结算）；点「清除卡住任务」或等自动清僵尸后再操作 |
+
+**状态**：已加强 status 同步时清僵尸；改 ps1 需重启面板。
+
+### DEV-PANEL-START-03 调试全部后端一直「进行中」（定稿·2026-12-05）
+
+> 来源：用户「一直卡在了调试全部后端 进行中…」（在线仍 0/15）。
+
+| 项 | 定稿 |
+|----|------|
+| **判定** | 多数情况**不是假状态**：启动前跑远程库 `SCHEMA ENSURE`（`EnsureTenantV1Tables`），可达数分钟，期间尚未拉起服务 → 在线保持 0/15，后台任务显示「进行中」属正常 |
+| **次因** | 顶栏「清除卡住任务」原先只清**构建** Job（`buildOnly=1`），清不掉启动/调试，用户无法主动中止 |
+| **修复** | ①「清除卡住任务」改为 `all=1`（启停+构建一并清），并结束残留 EnsureTenant 进程；② status 返回 `backgroundJobHints`，UI 标明「库结构补全中」；③ 成功 ensure 后 30 分钟内跳过（既有） |
+| **操作** | 硬刷新面板；若确认要放弃本次调试 → 点「清除卡住任务」；若要等库补全完成则耐心等待，出现 LAUNCH/服务在线后再挂调试器。勿与生产构建并行 |
+
+**状态**：同批落地；改 `dev-panel.ps1` 后需重启开发面板，HTML 刷新即可。
+
+### AST-SNJ-DEMO-DATA-02 远程演示库履历/区间/审批种子（定稿·2026-12-05）
+
+> 来源：用户「之前连不上远程库，现在可连；结合神农架与新增功能为演示库生成演示数据，重点历史记录、时间区间、申请单审批环节」。
+
+| 项 | 定稿 |
+|----|------|
+| **范围** | 仅 **`tenant_demo`**；幂等扩展 `R__demo_history_seed.sql`（固定 UUID / `NOT EXISTS`）；**不**从神农架旧库迁真实台账，只按 AST-SNJ-FIELD-01 / PERSON-01 / DEV-BATCH 能力造可演示样例 |
+| **历史/区间** | DEMO-HIST-002/003 补多段归属+位置+责任人；001 补公用区间 `device_shared_period`；三台补若干 `sys_entity_change_log` 变更轨迹；锁主档补齐当前 `device_id` |
+| **审批环节** | 高额维修：保留草稿 RH-DEMO-0001，新增**已确认** RH-DEMO-0002（完整手工审核链）、**已作废** RH-DEMO-0003；采购计划：自建 PP-DEMO-PENDING / PP-DEMO-APPROVED，各挂多级 `biz_manual_audit_process`（含 draft/confirmed） |
+| **不做** | 神农架 `T_SB_INFO` 全量导入；效益率；RFID 定位大屏；覆盖非 DEMO 前缀业务单 |
+| **部署** | 改 R__ 后重启 meis-tenant（Flyway 重跑 checksum 变化的 R__），或对远程库 `SET search_path TO tenant_demo` 后执行该脚本 |
+
+**状态**：同批落地并灌入远程 `tenant_demo`。
+
+### DEV-PANEL-START-04 「库结构补全中」像卡住但库已通（定稿·2026-12-05）
+
+> 来源：用户「为什么卡住了？目前远程库连接是通的」。
+
+| 项 | 定稿 |
+|----|------|
+| **判定** | **未卡死**：`EnsureTenantV1Tables` 已连上远程库，正对活跃租户逐条执行 V1/V2 + `R__columns_audit/biz`（合计约 **1800+** 条 `ALTER … IF NOT EXISTS`）。通库 ≠ 瞬间跑完；WAN 往返使总耗时常为数分钟～十几分钟，期间在线仍 0/15 |
+| **旁证** | 进程有到 `:5432` 的 ESTABLISHED；`pg_stat_activity` 中 SQL 在推进（如不同表的 `ADD COLUMN`）；CPU 低属正常（等网络/库） |
+| **易误判** | 上次 ensure 成功戳超过跳过窗口后又点调试 → 全量重跑；公共库「构建中 0/15」是编译待同步计数，**不是** Maven 卡死 |
+| **改善** | `SkipIfFreshMinutes` **30→120**：成功 ensure 后两小时内启停跳过全量补全；仍可用「清除卡住任务」中止 |
+| **操作** | 一般继续等至「SCHEMA ENSURE done / LAUNCH」；确信结构已新且等不及 → 清除任务后等下次跳过窗口或重启面板再启 |
+
+**状态**：同批调整跳过窗口；改 `meis-services.ps1` 后新提交的启停 Job 生效（当前已在跑的 ensure 仍需等完或手动清除）。
+
+### PLT-SCHEMA-VER-01 租户库结构版本与手动补全（定稿·2026-12-05）
+
+> 来源：用户「仿 SPD 给设备库结构上版本号；启动比对低于后端则补齐、一致则跳过；并提供手动结构补全」。对照 `d:\aspt_project\spd` 的 `SqlInitRunner`（`schema-version` ↔ `sys_config.applied_version` + `/monitor/sqlInit`）。
+
+| 项 | 定稿 |
+|----|------|
+| **后端版本** | 单一真源 `meis-tenant/src/main/resources/meis-schema-structure.properties` → `meis.schema.structure-version`（改 V1/`R__columns_audit|biz` 时人工 +1） |
+| **库内 applied** | **每个** `tenant_*` 的 `sys_config`：`meis.schema.structure.applied_version` + `meis.schema.structure.last_run`（多租户不得用 public 单值） |
+| **启动比对** | `applied == backend` → 跳过 `SchemaTableEnsuring` / 离线 `EnsureTenantV1Tables`；`applied` 空或更低 → 跑结构补齐后写回 applied；后端 < applied 仅告警不自动降级 |
+| **Flyway** | 版本一致时仍 `migrate`（`R__data_*` / checksum 变化）；结构大开销由版本门禁挡住 |
+| **手动补全** | ① **Web 平台管理「库结构补全」**（PLT-SCHEMA-VER-02）；② 开发面板「结构补全」；③ API `GET/POST /api/tenant/schema-structure/status|ensure` |
+| **不做** | 不把 `R__demo_*` 绑进结构版本；不引入 SPD 式 full/upgrade 双脚本清单；不替代 public Flyway |
+
+**状态**：同批落地。
+
+
+### DICT-VIEW-LOG-01 基础字典查看与变更记录通检（定稿·2026-12-05）
+
+> 来源：用户「基础字典好多没有变更记录和查看功能，请扫描并补充」。对齐附录 T.4。
+
+| 菜单 | 现状 | 本批动作 |
+|------|------|----------|
+| 仓库维护 | 无查看、无变更记录；TRACKED 但 `WarehouseController` 未打点 | 后端打点 + 列表查看/变更记录 + 查看态只读 |
+| 院区管理 | 有变更记录，无查看 | 补查看（只读抽屉） |
+| 科室维护 | 有变更记录，无查看 | 补查看（只读抽屉） |
+| 供应商/生产厂商/设备·资产·财务分类/单位 | CrudPage 已有查看 + 查看态变更记录 | **不改** |
+
+**约定**：自定义字典页操作列顺序「查看 → 变更记录 → 编辑 → 删除」；查看态禁用表单，footer「变更记录」+「关闭」。
+
+**状态**：同批落地。
+
+### PLT-UI-ACT-01 操作列顺序与「编辑→修改」（定稿·2026-12-05）
+
+> 来源：用户「操作按查看/修改/删除/变更记录；系统编辑改为修改」。
+
+| 项 | 定稿 |
+|----|------|
+| **操作列顺序** | **查看 → 修改 → 删除 → 变更记录**（有则显示；无权限/未启用则隐藏） |
+| **文案** | 列表/抽屉用户可见「编辑」统一改为「修改」（含 CrudPage 标题「修改」）；代码方法名可保留 edit |
+| **范围** | 优先 CrudPage + 基础字典自定义页（院区/仓库/科室）；其余列表行「编辑」按钮同批改为「修改」 |
+
+### PLT-SNAP-01 主数据精简快照与采购是否快照（定稿·2026-12-05）
+
+> 来源：用户「院区/仓库/科室/供应商/厂家/资产分类/财务分类等需快照；采购含审批是否也要」。
+
+| 项 | 定稿 |
+|----|------|
+| **主数据快照** | 复用 `sys_entity_change_log.snapshot_json` + 附录 T.5；对 TRACKED 主数据 **create/update 亦写入精简快照**（原先多仅 delete 有）；变更记录抽屉可展开查看当时快照 |
+| **覆盖对象** | campus / warehouse / department / supplier / manufacturer / asset_category / finance_category / medical_device_category / unit_dict（及已有 T.5 清单内主数据） |
+| **采购等流程单据** | **不**对每次草稿修改做全量快照。保留字段级变更/手工审核进程；仅在 **提交、确认、审批通过/驳回、作废** 等关键节点用 `recordAction` 写快照（与 T.2 submit/withdraw 一致）。逐级审批中间态以 `biz_manual_audit_process` 为准 |
+| **不做** | 另建独立快照表；采购每个审批级复制整单 |
+
+**状态**：同批落地 UI 顺序/改名 + 主数据 create/update 快照；采购关键节点快照按对象逐步挂（本批先定原则）。
+
+### PLT-SCHEMA-VER-02 库结构补全 Web 运维页（定稿·2026-12-05）
+
+> 来源：用户「结构补齐是做到了前端吗？不要只做到开发面板」。
+
+| 项 | 定稿 |
+|----|------|
+| **此前缺口** | PLT-SCHEMA-VER-01 仅有启动比对 + 开发面板 + `meis-tenant` API，**无** meis-web 页面 |
+| **本批** | 平台管理菜单「库结构补全」`/platform/schema-structure`：展示各租户 backend/applied、按版本补全 / 强制全量 / 单租户强制；仅平台管理员 |
+| **保留** | 开发面板「结构补全」仍可用（本地运维）；与 Web 共用同一 API |
+
+**状态**：已落地 Web 页 + 路由 + `R__menus` + Auth/MenuService 双白名单；重启 meis-auth / meis-system / meis-tenant 后，用平台账号进入「平台管理 → 库结构补全」。
+
+### PLT-UI-VIEW-01 列表「查看」必须真只读（定稿·2026-12-05）
+
+> 来源：用户截图采购申请操作列「查看」仍可改删明细；要求排查其他功能同类问题。
+
+| 项 | 定稿 |
+|----|------|
+| **原则** | 文案为「查看」的入口必须 **真只读**：头表字段只读、明细禁止增删改、底栏无「添加明细/保存」；不得与「修改」共用可写弹窗 |
+| **根因** | `CrudPage` 在 `detailMode && !enableView && !canEdit` 时把「查看」绑到 `onEdit`→`detail`；`MasterDetailPage` 无 view 态 |
+| **本批修** | ① `CrudPage` 假「查看」改发 `view`；不可编行双击走 `view` ② `MasterDetailPage` 增加 `edit\|view`，查看态字段只读 + 藏明细操作/添加/保存/审批按钮，标题「… 查看」 ③ 盘点已审查看态「需补打」开关只读 ④ 报修申请非草稿「查看」锁进程/配件写操作 |
+| **覆盖** | 采购申请/计划、入出退库退货（MasterDetail）；盘点；报修申请列表查看。处理/验收页「查看」为详情工作台，写操作仍按状态/权限门禁（不在本批改成纯只读） |
+| **约定** | 双写约定包 **§5.22**；禁止再出现「按钮写查看、实际可写」 |
+
+**状态**：同批落地。

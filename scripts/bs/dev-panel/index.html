@@ -651,6 +651,8 @@
       <div class="toolbar-group" title="面板自身">
         <span class="toolbar-group-label">面板</span>
         <button onclick="refresh()">刷新状态</button>
+        <button class="warn" onclick="runSchemaEnsure()" title="PLT-SCHEMA-VER-01：强制结构补全（忽略 applied==backend），等同 ensure-tenant-tables -Force">结构补全</button>
+        <button class="warn" onclick="clearStuckJobs()" title="清除全部卡住的后台任务（含启动/调试假「进行中」、僵尸构建）">清除卡住任务</button>
         <button class="danger" onclick="shutdownPanel()" title="关闭面板进程并释放 5099 端口，不影响已启动的前后端服务">关闭面板</button>
       </div>
     </div>
@@ -1609,6 +1611,15 @@
 
     function localizePanelMessage(msg) {
       const m = String(msg || '')
+      if (/failed to fetch|networkerror|load failed|无法连接|ECONNREFUSED/i.test(m)) {
+        return '面板无响应（Failed to fetch）。请确认开发面板仍在运行，或执行 scripts\\dev-panel.ps1 重启后再试'
+      }
+      if (m.includes('Missing package\\bs\\pack.ps1') || m.includes('Missing package\\pack.ps1')) {
+        return '找不到生产构建脚本 package\\bs\\pack.ps1，请检查仓库 package 目录'
+      }
+      if (m.includes('Missing package\\env.txt')) {
+        return '缺少 package\\env.txt，请先复制 package\\env.example.txt 为 env.txt'
+      }
       if (m.includes('JAR too small')) return 'JAR 异常偏小，快速更新可能已损坏产物，请改选「完整打包」后编译再启动'
       if (m.includes('Missing JAR')) return '缺少 JAR，请先选「完整打包」并编译'
       if (m.includes('Run full package')) return 'JAR 需要完整打包，请将构建模式改为「完整打包」后点编译'
@@ -1673,6 +1684,10 @@
         if (e.name === 'AbortError') {
           throw new Error('请求超时（面板可能正忙），请稍后重试')
         }
+        const raw = String(e && e.message ? e.message : e)
+        if (/failed to fetch|networkerror|load failed/i.test(raw)) {
+          throw new Error('Failed to fetch')
+        }
         throw e
       } finally {
         clearTimeout(timerId)
@@ -1701,18 +1716,51 @@
       if (!tryAcquireBusy()) return
       try {
         const data = await api('/api/' + path + buildQuery, 'POST', 60000)
-        showToast(data.message || (data.ok ? '完成' : '失败'), data.ok !== false)
+        const ok = data.ok !== false
+        showToast(localizePanelMessage(data.message || (ok ? '完成' : '失败')), ok)
         await refresh()
         await refreshLogs()
-        if (path === 'backend/stop-all' || path === 'backend/restart-all') {
-          setTimeout(refresh, 3000)
-          setTimeout(refresh, 8000)
+        if (path === 'backend/stop-all' || path === 'backend/restart-all' ||
+            path === 'backend/start-all' || path === 'backend/start-core' ||
+            path === 'backend/start-debug-all' || path === 'backend/start-debug-core') {
+          pollServiceStatus()
         }
         if (path === 'build/clean' || path === 'build/backend' || path === 'build/install') {
           pollServiceStatus()
         }
       } catch (e) {
-        showToast(e.message, false)
+        showToast(localizePanelMessage(e.message), false)
+      } finally {
+        releaseBusy()
+      }
+    }
+
+    async function clearStuckJobs() {
+      if (!confirm('清除全部卡住的后台任务（含启动/调试与构建）？\n会中止面板登记的 Job，并结束残留的库结构补全进程；不会停止已拉起的业务服务。')) return
+      if (!tryAcquireBusy()) return
+      try {
+        // all=1：启动/调试假「进行中」与僵尸构建一并清（仅 buildOnly 清不掉调试卡住）
+        const data = await api('/api/panel/clear-jobs?all=1', 'POST', 20000)
+        showToast(localizePanelMessage(data.message || (data.ok ? '已清除' : '失败')), data.ok !== false)
+        await refresh()
+        await refreshLogs()
+      } catch (e) {
+        showToast(localizePanelMessage(e.message), false)
+      } finally {
+        releaseBusy()
+      }
+    }
+
+    async function runSchemaEnsure() {
+      if (!confirm('强制执行租户库结构补全？\n会忽略「版本已一致」跳过逻辑，远程库可能需数分钟。\n勿与启动/调试并行。')) return
+      if (!tryAcquireBusy()) return
+      try {
+        const data = await api('/api/panel/schema-ensure', 'POST', 20000)
+        showToast(localizePanelMessage(data.message || (data.ok ? '已提交结构补全' : '失败')), data.ok !== false)
+        await refresh()
+        await refreshLogs()
+      } catch (e) {
+        showToast(localizePanelMessage(e.message), false)
       } finally {
         releaseBusy()
       }
@@ -2010,6 +2058,16 @@
       return '<span class="dot ' + (up ? 'up' : 'down') + '"></span>' + (up ? '运行中' : '已停止')
     }
 
+    let lastSeenJobResultAt = ''
+
+    function notifyLastJobResult(data) {
+      const r = data && data.lastJobResult
+      if (!r || !r.at || r.at === lastSeenJobResultAt) return
+      lastSeenJobResultAt = r.at
+      const ok = r.ok !== false
+      showToast(localizePanelMessage(r.message || (ok ? '后台任务完成' : '后台任务失败')), ok)
+    }
+
     function renderStats(data) {
       const up = (data.services || []).filter(s => s.httpUp).length
       const total = (data.services || []).length
@@ -2020,10 +2078,22 @@
         'reactor-clean': '整体 Clean',
         'maven-install': 'Maven Install',
         'build-backend': '打包后端',
-        'field-pack': '生产构建'
+        'field-pack': '生产构建',
+        'start-all-backend': '启动全部后端',
+        'start-core-backend': '启动核心后端',
+        'start-debug-all-backend': '调试全部后端',
+        'start-debug-core-backend': '调试核心后端',
+        'restart-all-backend': '重启全部后端',
+        'stop-all-backend': '停止全部后端',
+        'schema-ensure': '结构补全'
       }
+      const hints = data.backgroundJobHints || {}
       const buildHint = bg.length
-        ? bg.map(j => buildLabels[j] || j).join('、') + ' 进行中…'
+        ? bg.map(j => {
+            const name = buildLabels[j] || j
+            const phase = hints[j] ? ' · ' + hints[j] : ''
+            return name + phase
+          }).join('、') + (Object.keys(hints).length ? '' : ' 进行中…')
         : ''
       const staleHint = statusRefreshFailed
         ? '<div class="stat"><div class="label">状态</div><div class="value" style="font-size:0.9rem;color:var(--warn)">刷新失败，显示可能过期</div></div>'
@@ -2392,6 +2462,7 @@
         loadLogFilter(names)
         loadBuildOpts(names)
         renderStats(data)
+        notifyLastJobResult(data)
         renderFrontend(data.frontend)
         renderMobile(data.mobile)
         if (data.frontend?.httpUp) clearFrontendPending()
