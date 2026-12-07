@@ -514,7 +514,9 @@ public class ApprovalInstanceService {
 
     private void createPurchaseAcceptance(UUID contractId) {
         var existing = jdbc.queryForList(
-                "SELECT id FROM purchase_acceptance WHERE contract_id = ? LIMIT 1", contractId);
+                "SELECT id FROM purchase_acceptance WHERE contract_id = ? "
+                        + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_acceptance", null) + " LIMIT 1",
+                contractId);
         if (!existing.isEmpty()) return;
         var contracts = jdbc.queryForList("SELECT * FROM purchase_contract WHERE id = ?", contractId);
         if (contracts.isEmpty()) return;
@@ -524,37 +526,14 @@ public class ApprovalInstanceService {
         UUID projectId = toUuidOrNull(contract.get("project_id"));
         UUID supplierId = toUuidOrNull(contract.get("supplier_id"));
         jdbc.update("""
-            INSERT INTO purchase_acceptance (id, acceptance_no, contract_id, project_id, supplier_id, acceptance_status, business_chain_no)
-            VALUES (?, ?, ?, ?, ?, 'pending', ?)
+            INSERT INTO purchase_acceptance (
+                id, acceptance_no, contract_id, project_id, supplier_id,
+                acceptance_status, acceptance_result, business_chain_no
+            ) VALUES (?, ?, ?, ?, ?, 'pending', 'in_progress', ?)
             """,
                 id, "AC" + System.currentTimeMillis(), contractId, projectId, supplierId, chainNo);
         jdbc.update("UPDATE purchase_contract SET acceptance_status = 'pending', updated_at = NOW() WHERE id = ?", contractId);
-        // 尽量回写合同设备明细到验收设备明细（表可能尚未迁库时静默跳过）
-        try {
-            var items = jdbc.queryForList("""
-                    SELECT device_name, specification, brand, quantity, unit_price, amount,
-                           manufacturer_id, manufacturer_name, sort_order
-                    FROM purchase_contract_item
-                    WHERE contract_id = ? AND COALESCE(is_deleted, 0) = 0
-                    ORDER BY sort_order ASC NULLS LAST, created_at ASC NULLS LAST
-                    """, contractId);
-            int order = 1;
-            for (Map<String, Object> row : items) {
-                if (row.get("device_name") == null || row.get("device_name").toString().isBlank()) continue;
-                jdbc.update("""
-                        INSERT INTO purchase_acceptance_device (
-                            id, acceptance_id, device_name, specification, brand, quantity, unit_price, amount,
-                            manufacturer_id, manufacturer_name, sort_order, is_deleted
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
-                        """,
-                        UUID.randomUUID(), id, row.get("device_name"), row.get("specification"), row.get("brand"),
-                        row.get("quantity"), row.get("unit_price"), row.get("amount"),
-                        toUuidOrNull(row.get("manufacturer_id")), row.get("manufacturer_name"),
-                        row.getOrDefault("sort_order", order++));
-            }
-        } catch (Exception ignored) {
-            // 老租户未迁 purchase_acceptance_device 时不影响合同审批通过
-        }
+        // PUR-ACCEPT-PROC-01：不再整表拷贝合同明细。到货后在验收单勾选追加，同一合同可多张验收单。
     }
 
     private static UUID toUuidOrNull(Object v) {

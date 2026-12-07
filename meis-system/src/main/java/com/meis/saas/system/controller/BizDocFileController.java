@@ -169,6 +169,23 @@ public class BizDocFileController {
             }
             return;
         }
+        if ("purchase_plan_item".equals(entityType)) {
+            var rows = jdbc.queryForList("""
+                    SELECT p.apply_confirm_status
+                    FROM purchase_plan_item i
+                    JOIN purchase_plan p ON p.id = i.plan_id
+                    WHERE i.id = ?::uuid
+                    """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan_item", "i")
+                    + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", "p"),
+                    entityId);
+            if (rows.isEmpty()) {
+                throw new BizException(404, "明细不存在或未保存，请先保存申请单后再上传证照");
+            }
+            if ("confirmed".equals(String.valueOf(rows.get(0).get("apply_confirm_status")))) {
+                throw new BizException(400, "申请单已确认，不可再改附件");
+            }
+            return;
+        }
         if ("repair_high_apply".equals(entityType)) {
             var rows = jdbc.queryForList(
                     "SELECT status FROM repair_high_apply WHERE id = ?::uuid"

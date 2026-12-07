@@ -141,6 +141,7 @@ function buildGroups(schema: FieldSchema[]) {
   }
   const order: FieldGroup[] = [
     'basic',
+    'budget',
     'finance',
     'location',
     'vendor',

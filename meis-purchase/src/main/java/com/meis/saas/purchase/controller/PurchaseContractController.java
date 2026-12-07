@@ -5,7 +5,9 @@ import com.meis.saas.common.exception.BizException;
 import com.meis.saas.common.page.PageQuery;
 import com.meis.saas.common.page.PageResult;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
+import com.meis.saas.common.persistence.TableColumnCache;
 import com.meis.saas.common.result.Result;
+import com.meis.saas.common.tenant.TenantContext;
 import com.meis.saas.common.workflow.ApprovalInstanceService;
 import com.meis.saas.purchase.support.PurchaseComplianceSupport;
 import com.meis.saas.purchase.support.PurchasePageQueries;
@@ -27,14 +29,16 @@ public class PurchaseContractController {
     @GetMapping("/page")
     public Result<PageResult<Map<String, Object>>> page(PageQuery query,
             @RequestParam(required = false) String approval_status,
-            @RequestParam(required = false) String acceptance_status) {
-        return Result.ok(PurchasePageQueries.contractPage(jdbc, query, approval_status, acceptance_status));
+            @RequestParam(required = false) String acceptance_status,
+            @RequestParam(required = false) String status) {
+        return Result.ok(PurchasePageQueries.contractPage(jdbc, query, approval_status, acceptance_status, status));
     }
 
-    /** 验收「引入合同」：已审批合同的设备明细 */
+    /** 验收「引入合同」：已审批合同中尚未占满的设备明细 */
     @GetMapping("/ref-items")
-    public Result<PageResult<Map<String, Object>>> refItems(PageQuery query) {
-        return Result.ok(PurchasePageQueries.contractRefItemPage(jdbc, query));
+    public Result<PageResult<Map<String, Object>>> refItems(PageQuery query,
+            @RequestParam(required = false) UUID contract_id) {
+        return Result.ok(PurchasePageQueries.contractRefItemPage(jdbc, query, contract_id));
     }
 
     @GetMapping("/{id:[0-9a-fA-F\\-]{36}}")
@@ -72,12 +76,24 @@ public class PurchaseContractController {
         boolean exists = !jdbc.queryForList(
                 "SELECT 1 FROM purchase_contract WHERE id = ?::uuid"
                         + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_contract", null), id).isEmpty();
+        boolean paymentsOnly = Boolean.TRUE.equals(body.get("payments_only"))
+                || "true".equalsIgnoreCase(String.valueOf(body.getOrDefault("payments_only", "")));
         if (exists) {
             var st = jdbc.queryForList(
-                    "SELECT approval_status FROM purchase_contract WHERE id = ?::uuid"
+                    "SELECT approval_status, status FROM purchase_contract WHERE id = ?::uuid"
                             + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_contract", null), id);
-            if (!st.isEmpty() && "approved".equals(String.valueOf(st.get(0).get("approval_status")))) {
-                throw new BizException(400, "已审批的合同不可修改，请生成变更版本");
+            if (!st.isEmpty()) {
+                String bizStatus = String.valueOf(st.get(0).get("status"));
+                if ("completed".equals(bizStatus) || "terminated".equals(bizStatus)) {
+                    throw new BizException(400, "合同已完结或终止，不可修改");
+                }
+                if ("approved".equals(String.valueOf(st.get(0).get("approval_status")))) {
+                    if (!paymentsOnly) {
+                        throw new BizException(400, "已审批的合同不可修改，请生成变更版本；付款执行请用付款计划保存");
+                    }
+                    // PUR-PAY-CONFIRM / Q-F5：已审批未完结合同仅允许登记付款执行
+                    return savePaymentsOnly(id, body);
+                }
             }
         }
         Object chainNo = blankToNull(body.get("business_chain_no"));
@@ -151,22 +167,28 @@ public class PurchaseContractController {
         for (Map<String, Object> p : payments) {
             if (isBlankPayment(p)) continue;
             UUID paymentId = parseUuid(p.get("id"));
-            boolean exists = false;
+            Map<String, Object> existingPay = null;
             if (paymentId != null) {
-                exists = !jdbc.queryForList(
-                        "SELECT 1 FROM contract_payment WHERE id = ? AND contract_id = ?"
+                var found = jdbc.queryForList(
+                        "SELECT * FROM contract_payment WHERE id = ? AND contract_id = ?"
                                 + SoftDeleteSupport.notDeletedClause(jdbc, "contract_payment", null),
-                        paymentId, id).isEmpty();
+                        paymentId, id);
+                if (!found.isEmpty()) existingPay = found.get(0);
             } else {
                 paymentId = UUID.randomUUID();
             }
             keepPaymentIds.add(paymentId);
-            if (exists) {
+            // PUR-PAY-CONFIRM-01：已确认行不可改（误录用红冲/追加更正行）
+            if (existingPay != null && "confirmed".equals(String.valueOf(existingPay.get("confirm_status")))) {
+                continue;
+            }
+            if (existingPay != null) {
                 jdbc.update("""
                     UPDATE contract_payment SET
                       payment_no=?, payment_stage=?, payment_amount=?, payment_ratio=?, payment_condition=?,
                       payment_date=?, invoice_no=?, invoice_url=?, payee_account=?, status=?, approval_status=?,
                       finance_auditor_id=?, finance_audit_date=?, invoice_type=?, tax_amount=?, voucher_no=?, remark=?,
+                      actual_payment_date=?, paid_flag=?,
                       is_deleted=0, deleted_at=NULL, deleted_by=NULL, updated_at=NOW()
                     WHERE id=?
                     """,
@@ -179,14 +201,18 @@ public class PurchaseContractController {
                         p.getOrDefault("approval_status", "draft"), parseUuid(p.get("finance_auditor_id")),
                         toDateOrNull(p.get("finance_audit_date")), blankToNull(p.get("invoice_type")),
                         toDecimalOrNull(p.get("tax_amount")), blankToNull(p.get("voucher_no")),
-                        blankToNull(p.get("remark")), paymentId);
+                        blankToNull(p.get("remark")),
+                        toDateOrNull(p.get("actual_payment_date")),
+                        toPaidFlag(p.get("paid_flag")),
+                        paymentId);
                 SoftDeleteSupport.applyChannels(jdbc, "contract_payment", paymentId, body, "update_channel");
             } else {
                 jdbc.update("""
                     INSERT INTO contract_payment (id, contract_id, payment_no, payment_stage, payment_amount,
                     payment_ratio, payment_condition, payment_date, invoice_no, invoice_url, payee_account, status, approval_status,
-                    finance_auditor_id, finance_audit_date, invoice_type, tax_amount, voucher_no, remark, is_deleted)
-                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)
+                    finance_auditor_id, finance_audit_date, invoice_type, tax_amount, voucher_no, remark,
+                    actual_payment_date, paid_flag, confirm_status, is_deleted)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'draft',0)
                     """,
                         paymentId,
                         id, p.getOrDefault("payment_no", "PAY" + System.nanoTime()),
@@ -198,18 +224,23 @@ public class PurchaseContractController {
                         p.getOrDefault("approval_status", "draft"), parseUuid(p.get("finance_auditor_id")),
                         toDateOrNull(p.get("finance_audit_date")), blankToNull(p.get("invoice_type")),
                         toDecimalOrNull(p.get("tax_amount")), blankToNull(p.get("voucher_no")),
-                        blankToNull(p.get("remark")));
+                        blankToNull(p.get("remark")),
+                        toDateOrNull(p.get("actual_payment_date")),
+                        toPaidFlag(p.get("paid_flag")));
                 SoftDeleteSupport.applyChannels(jdbc, "contract_payment", paymentId, body, "create_channel");
             }
         }
         String client = com.meis.saas.common.ops.OpsClientChannel.of(body);
         var oldPays = jdbc.queryForList(
-                "SELECT id FROM contract_payment WHERE contract_id = ?"
+                "SELECT id, confirm_status FROM contract_payment WHERE contract_id = ?"
                         + SoftDeleteSupport.notDeletedClause(jdbc, "contract_payment", null), id);
         for (Map<String, Object> old : oldPays) {
             if (old.get("id") == null) continue;
             UUID oid = UUID.fromString(String.valueOf(old.get("id")));
             if (keepPaymentIds.contains(oid)) continue;
+            if ("confirmed".equals(String.valueOf(old.get("confirm_status")))) {
+                throw new BizException(400, "已确认的付款行不可删除，请保留或以更正行说明");
+            }
             SoftDeleteSupport.softDelete(jdbc, "contract_payment", oid.toString(), client);
         }
         saveContractItems(id, body);
@@ -229,6 +260,102 @@ public class PurchaseContractController {
             }
         }
         return get(id).withWarnings(warnings);
+    }
+
+    /** 已审批未完结合同：仅同步付款计划（Q-F5 / PUR-PAY-CONFIRM）。 */
+    private Result<Map<String, Object>> savePaymentsOnly(UUID id, Map<String, Object> body) {
+        var heads = jdbc.queryForList(
+                "SELECT contract_amount FROM purchase_contract WHERE id = ?::uuid"
+                        + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_contract", null), id);
+        if (heads.isEmpty()) throw new BizException(404, "合同不存在");
+        Object contractAmount = heads.get(0).get("contract_amount");
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> payments = (List<Map<String, Object>>) body.getOrDefault("payments", List.of());
+        enrichPaymentAmounts(contractAmount, payments);
+        PurchaseValidators.validatePaymentTotal(jdbc, id, payments);
+        PurchaseValidators.validatePaymentRatioTotal(payments);
+        java.util.Set<UUID> keepPaymentIds = new java.util.HashSet<>();
+        for (Map<String, Object> p : payments) {
+            if (isBlankPayment(p)) continue;
+            UUID paymentId = parseUuid(p.get("id"));
+            Map<String, Object> existingPay = null;
+            if (paymentId != null) {
+                var found = jdbc.queryForList(
+                        "SELECT * FROM contract_payment WHERE id = ? AND contract_id = ?"
+                                + SoftDeleteSupport.notDeletedClause(jdbc, "contract_payment", null),
+                        paymentId, id);
+                if (!found.isEmpty()) existingPay = found.get(0);
+            } else {
+                paymentId = UUID.randomUUID();
+            }
+            keepPaymentIds.add(paymentId);
+            if (existingPay != null && "confirmed".equals(String.valueOf(existingPay.get("confirm_status")))) {
+                continue;
+            }
+            if (existingPay != null) {
+                jdbc.update("""
+                    UPDATE contract_payment SET
+                      payment_no=?, payment_stage=?, payment_amount=?, payment_ratio=?, payment_condition=?,
+                      payment_date=?, invoice_no=?, invoice_url=?, payee_account=?, status=?, approval_status=?,
+                      finance_auditor_id=?, finance_audit_date=?, invoice_type=?, tax_amount=?, voucher_no=?, remark=?,
+                      actual_payment_date=?, paid_flag=?,
+                      updated_at=NOW()
+                    WHERE id=?
+                    """,
+                        p.getOrDefault("payment_no", "PAY" + System.nanoTime()),
+                        blankToNull(p.get("payment_stage")), toDecimalOrNull(p.get("payment_amount")),
+                        toDecimalOrNull(p.get("payment_ratio")), blankToNull(p.get("payment_condition")),
+                        toDateOrNull(p.get("payment_date")), blankToNull(p.get("invoice_no")),
+                        blankToNull(p.get("invoice_url")), blankToNull(p.get("payee_account")),
+                        p.getOrDefault("status", "pending"),
+                        p.getOrDefault("approval_status", "draft"), parseUuid(p.get("finance_auditor_id")),
+                        toDateOrNull(p.get("finance_audit_date")), blankToNull(p.get("invoice_type")),
+                        toDecimalOrNull(p.get("tax_amount")), blankToNull(p.get("voucher_no")),
+                        blankToNull(p.get("remark")),
+                        toDateOrNull(p.get("actual_payment_date")),
+                        toPaidFlag(p.get("paid_flag")),
+                        paymentId);
+                SoftDeleteSupport.applyChannels(jdbc, "contract_payment", paymentId, body, "update_channel");
+            } else {
+                jdbc.update("""
+                    INSERT INTO contract_payment (id, contract_id, payment_no, payment_stage, payment_amount,
+                    payment_ratio, payment_condition, payment_date, invoice_no, invoice_url, payee_account, status, approval_status,
+                    finance_auditor_id, finance_audit_date, invoice_type, tax_amount, voucher_no, remark,
+                    actual_payment_date, paid_flag, confirm_status, is_deleted)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'draft',0)
+                    """,
+                        paymentId,
+                        id, p.getOrDefault("payment_no", "PAY" + System.nanoTime()),
+                        blankToNull(p.get("payment_stage")), toDecimalOrNull(p.get("payment_amount")),
+                        toDecimalOrNull(p.get("payment_ratio")), blankToNull(p.get("payment_condition")),
+                        toDateOrNull(p.get("payment_date")), blankToNull(p.get("invoice_no")),
+                        blankToNull(p.get("invoice_url")), blankToNull(p.get("payee_account")),
+                        p.getOrDefault("status", "pending"),
+                        p.getOrDefault("approval_status", "draft"), parseUuid(p.get("finance_auditor_id")),
+                        toDateOrNull(p.get("finance_audit_date")), blankToNull(p.get("invoice_type")),
+                        toDecimalOrNull(p.get("tax_amount")), blankToNull(p.get("voucher_no")),
+                        blankToNull(p.get("remark")),
+                        toDateOrNull(p.get("actual_payment_date")),
+                        toPaidFlag(p.get("paid_flag")));
+                SoftDeleteSupport.applyChannels(jdbc, "contract_payment", paymentId, body, "create_channel");
+            }
+        }
+        String client = com.meis.saas.common.ops.OpsClientChannel.of(body);
+        var oldPays = jdbc.queryForList(
+                "SELECT id, confirm_status FROM contract_payment WHERE contract_id = ?"
+                        + SoftDeleteSupport.notDeletedClause(jdbc, "contract_payment", null), id);
+        for (Map<String, Object> old : oldPays) {
+            if (old.get("id") == null) continue;
+            UUID oid = UUID.fromString(String.valueOf(old.get("id")));
+            if (keepPaymentIds.contains(oid)) continue;
+            if ("confirmed".equals(String.valueOf(old.get("confirm_status")))) {
+                throw new BizException(400, "已确认的付款行不可删除，请保留或以更正行说明");
+            }
+            SoftDeleteSupport.softDelete(jdbc, "contract_payment", oid.toString(), client);
+        }
+        PurchaseValidators.recalcContractPaymentProgress(jdbc, id);
+        SoftDeleteSupport.applyChannels(jdbc, "purchase_contract", id, body, "update_channel");
+        return get(id);
     }
 
     /** PUR-DOC-D6：生成合同变更版本（复制头/明细/付款计划为新草稿）。 */
@@ -312,10 +439,12 @@ public class PurchaseContractController {
             jdbc.update("""
                     INSERT INTO contract_payment (
                       id, contract_id, payment_no, payment_stage, payment_amount, payment_ratio, payment_condition,
-                      payment_date, invoice_no, invoice_url, payee_account, status, approval_status, remark
+                      payment_date, invoice_no, invoice_url, payee_account, status, approval_status, remark,
+                      confirm_status, paid_flag
                     ) VALUES (
                       ?::uuid, ?::uuid, ?, ?, ?, ?, ?,
-                      ?, ?, ?, ?, 'pending', 'draft', ?
+                      ?, ?, ?, ?, 'pending', 'draft', ?,
+                      'draft', 0
                     )
                     """,
                     payId, newId,
@@ -561,9 +690,72 @@ public class PurchaseContractController {
     @OperationLog(module = "purchase", description = "提交合同审批")
     public Result<Map<String, Object>> submit(@PathVariable UUID id, @RequestBody Map<String, Object> body) {
         Map<String, Object> c = get(id).getData();
+        String bizStatus = String.valueOf(c.get("status"));
+        if ("completed".equals(bizStatus) || "terminated".equals(bizStatus)) {
+            throw new BizException(400, "合同已完结或终止，不可提交审批");
+        }
         approvalService.submit("purchase_contract", id, c.get("contract_code").toString(),
                 "采购合同 " + c.get("contract_code"), UUID.fromString(body.get("applicantId").toString()),
                 c.get("contract_amount") != null ? ((Number) c.get("contract_amount")).doubleValue() : 0);
+        return get(id);
+    }
+
+    /** PUR-CONTRACT-CLOSE-01：合同完结（锁定） */
+    @PostMapping("/{id}/complete")
+    @Transactional
+    @OperationLog(module = "purchase", description = "合同完结")
+    public Result<Map<String, Object>> complete(@PathVariable UUID id,
+                                                @RequestBody(required = false) Map<String, Object> body) {
+        return closeContract(id, "completed", body == null ? null : blankToNull(body.get("reason")), body);
+    }
+
+    /** PUR-CONTRACT-CLOSE-01：合同终止（须原因，锁定） */
+    @PostMapping("/{id}/terminate")
+    @Transactional
+    @OperationLog(module = "purchase", description = "合同终止")
+    public Result<Map<String, Object>> terminate(@PathVariable UUID id,
+                                                 @RequestBody(required = false) Map<String, Object> body) {
+        String reason = body == null ? null : blankToNull(body.get("reason") != null ? body.get("reason") : body.get("close_reason"));
+        if (reason == null) {
+            throw new BizException(400, "终止合同须填写原因");
+        }
+        return closeContract(id, "terminated", reason, body);
+    }
+
+    private Result<Map<String, Object>> closeContract(UUID id, String targetStatus, String reason,
+                                                      Map<String, Object> body) {
+        var rows = jdbc.queryForList(
+                "SELECT status, approval_status FROM purchase_contract WHERE id = ?::uuid"
+                        + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_contract", null), id);
+        if (rows.isEmpty()) throw new BizException(404, "合同不存在");
+        String st = String.valueOf(rows.get(0).get("status"));
+        if ("completed".equals(st) || "terminated".equals(st)) {
+            if (targetStatus.equals(st)) return get(id);
+            throw new BizException(400, "合同已完结或终止，不可再变更");
+        }
+        if (!"approved".equals(String.valueOf(rows.get(0).get("approval_status")))) {
+            throw new BizException(400, "仅已审批合同可完结/终止");
+        }
+        UUID userId = currentUserUuid();
+        List<String> sets = new ArrayList<>();
+        List<Object> args = new ArrayList<>();
+        sets.add("status = ?");
+        args.add(targetStatus);
+        sets.add("closed_at = NOW()");
+        sets.add("close_reason = ?");
+        args.add(reason);
+        if (userId != null) {
+            sets.add("closed_by = ?::uuid");
+            args.add(userId);
+            sets.add("closed_by_name = ?");
+            args.add(SoftDeleteSupport.resolveUserDisplayName(jdbc, userId));
+        }
+        SoftDeleteSupport.appendUpdateAuditSets(jdbc, TableColumnCache.columns(jdbc, "purchase_contract"), sets, args);
+        args.add(id);
+        jdbc.update("UPDATE purchase_contract SET " + String.join(", ", sets)
+                + " WHERE id = ?::uuid"
+                + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_contract", null), args.toArray());
+        SoftDeleteSupport.applyChannels(jdbc, "purchase_contract", id, body, "update_channel");
         return get(id);
     }
 
@@ -576,6 +768,9 @@ public class PurchaseContractController {
                         + SoftDeleteSupport.notDeletedClause(jdbc, "contract_payment", null), paymentId, contractId);
         if (rows.isEmpty()) throw new BizException(404, "payment not found");
         Map<String, Object> payment = rows.get(0);
+        if (!"confirmed".equals(String.valueOf(payment.get("confirm_status")))) {
+            throw new BizException(400, "请先确认付款行后再提交审批");
+        }
         approvalService.submit("contract_payment", paymentId,
                 payment.get("payment_no").toString(),
                 "合同付款 " + payment.get("payment_no"),
@@ -584,5 +779,58 @@ public class PurchaseContractController {
         jdbc.update("UPDATE contract_payment SET approval_status = 'pending', updated_at = NOW() WHERE id = ?::uuid", paymentId);
         SoftDeleteSupport.applyChannels(jdbc, "contract_payment", paymentId, body, "update_channel");
         return get(contractId);
+    }
+
+    /** PUR-PAY-CONFIRM-01：付款行确认固化（确认后不可改删） */
+    @PostMapping("/{contractId}/payments/{paymentId}/confirm")
+    @Transactional
+    @OperationLog(module = "purchase", description = "确认合同付款行")
+    public Result<Map<String, Object>> confirmPayment(@PathVariable UUID contractId, @PathVariable UUID paymentId,
+            @RequestBody(required = false) Map<String, Object> body) {
+        var rows = jdbc.queryForList(
+                "SELECT * FROM contract_payment WHERE id = ?::uuid AND contract_id = ?::uuid"
+                        + SoftDeleteSupport.notDeletedClause(jdbc, "contract_payment", null), paymentId, contractId);
+        if (rows.isEmpty()) throw new BizException(404, "付款行不存在");
+        Map<String, Object> payment = rows.get(0);
+        if ("confirmed".equals(String.valueOf(payment.get("confirm_status")))) {
+            return get(contractId);
+        }
+        UUID userId = currentUserUuid();
+        List<String> sets = new ArrayList<>();
+        List<Object> args = new ArrayList<>();
+        sets.add("confirm_status = 'confirmed'");
+        sets.add("confirmed_at = NOW()");
+        if (userId != null) {
+            sets.add("confirmed_by = ?::uuid");
+            args.add(userId);
+            sets.add("confirmed_by_name = ?");
+            args.add(SoftDeleteSupport.resolveUserDisplayName(jdbc, userId));
+        }
+        SoftDeleteSupport.appendUpdateAuditSets(jdbc, TableColumnCache.columns(jdbc, "contract_payment"), sets, args);
+        args.add(paymentId);
+        jdbc.update("UPDATE contract_payment SET " + String.join(", ", sets)
+                + " WHERE id = ?::uuid"
+                + SoftDeleteSupport.notDeletedClause(jdbc, "contract_payment", null), args.toArray());
+        SoftDeleteSupport.applyChannels(jdbc, "contract_payment", paymentId, body, "update_channel");
+        return get(contractId);
+    }
+
+    private static UUID currentUserUuid() {
+        String uid = TenantContext.getUserId();
+        if (uid == null || uid.isBlank()) return null;
+        try {
+            return UUID.fromString(uid);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static int toPaidFlag(Object v) {
+        if (v == null) return 0;
+        if (v instanceof Boolean b) return b ? 1 : 0;
+        if (v instanceof Number n) return n.intValue() != 0 ? 1 : 0;
+        String s = String.valueOf(v).trim();
+        if ("1".equals(s) || "true".equalsIgnoreCase(s) || "yes".equalsIgnoreCase(s) || "是".equals(s)) return 1;
+        return 0;
     }
 }

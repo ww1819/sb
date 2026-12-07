@@ -1,8 +1,10 @@
 package com.meis.saas.purchase.support;
 
+import com.meis.saas.common.exception.BizException;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import java.time.LocalDate;
 import java.util.*;
 
 /** PUR-DOC-GAP D2/D5/D8：在途重复、控制价/集采预警（非硬拦）。 */
@@ -194,6 +196,86 @@ public final class PurchaseComplianceSupport {
         return warnings;
     }
 
+    public static final String LICENSE_BIDDING_GATE_KEY = "purchase.license.bidding_gate";
+
+    /** 大型设备：勾选大型，或已填大型设备分类。 */
+    public static boolean isLargeEquipmentRow(Object flag, Object equipmentClass) {
+        if (isTruthy(flag)) return true;
+        return equipmentClass != null && !equipmentClass.toString().isBlank();
+    }
+
+    public static String licenseHandleLabel(Object status) {
+        String s = status == null ? "" : status.toString().trim();
+        return switch (s) {
+            case "processing" -> "办理中";
+            case "certified" -> "已获证";
+            case "expired" -> "已过期";
+            case "na" -> "不适用";
+            case "pending", "" -> "未办理";
+            default -> s;
+        };
+    }
+
+    /**
+     * 大型且非已获证（或已获证但有效期已过）时的说明；否则 null。
+     * 不含「预警/硬拦」后缀。
+     */
+    public static String licenseBiddingGapCore(Map<String, Object> item) {
+        if (item == null) return null;
+        if (!isLargeEquipmentRow(item.get("is_large_equipment"), item.get("large_equipment_class"))) return null;
+        Object nameObj = item.get("device_name");
+        String name = nameObj == null || nameObj.toString().isBlank() ? "未命名设备" : nameObj.toString().trim();
+        String status = item.get("license_handle_status") == null ? "" : item.get("license_handle_status").toString().trim();
+        if (status.isEmpty()) status = "pending";
+        LocalDate until = parseDate(item.get("license_valid_until"));
+        boolean certified = "certified".equals(status);
+        if (certified && (until == null || !until.isBefore(LocalDate.now()))) return null;
+        if (certified) {
+            return "设备「" + name + "」为大型设备，配置许可有效期已过（" + until + "）";
+        }
+        return "设备「" + name + "」为大型设备，配置许可当前为「" + licenseHandleLabel(status) + "」";
+    }
+
+    /**
+     * 进入招标/项目转招标。默认 warn 只收集文案；sys_config=block 时抛业务异常。
+     */
+    public static List<String> applyLicenseBiddingGate(JdbcTemplate jdbc, List<Map<String, Object>> items) {
+        boolean block = licenseBiddingBlocks(jdbc);
+        List<String> warnings = new ArrayList<>();
+        if (items == null) return warnings;
+        for (Map<String, Object> item : items) {
+            String core = licenseBiddingGapCore(item);
+            if (core == null) continue;
+            if (block) throw new BizException(400, core + "，不能进入招标");
+            warnings.add(core + "，进入招标仅预警");
+        }
+        return warnings;
+    }
+
+    public static List<String> applyLicenseBiddingGateForItem(JdbcTemplate jdbc, UUID itemId) {
+        var rows = jdbc.queryForList("""
+                SELECT device_name, is_large_equipment, large_equipment_class,
+                       license_handle_status, license_valid_until
+                FROM purchase_plan_item WHERE id = ?::uuid
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan_item", null), itemId);
+        return applyLicenseBiddingGate(jdbc, rows);
+    }
+
+    public static List<String> applyLicenseBiddingGateForPlan(JdbcTemplate jdbc, UUID planId) {
+        if (planId == null) return List.of();
+        var rows = jdbc.queryForList("""
+                SELECT device_name, is_large_equipment, large_equipment_class,
+                       license_handle_status, license_valid_until
+                FROM purchase_plan_item WHERE plan_id = ?::uuid
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan_item", null), planId);
+        return applyLicenseBiddingGate(jdbc, rows);
+    }
+
+    public static boolean licenseBiddingBlocks(JdbcTemplate jdbc) {
+        String v = configText(jdbc, LICENSE_BIDDING_GATE_KEY);
+        return v != null && "block".equalsIgnoreCase(v.trim());
+    }
+
     /** D7：验收不通过时提示可能触发合同违约条款。 */
     public static List<String> acceptanceFailedBreachWarnings(Object acceptanceStatus) {
         List<String> warnings = new ArrayList<>();
@@ -202,6 +284,34 @@ public final class PurchaseComplianceSupport {
             warnings.add("验收结果为「验收不通过」，请按合同约定评估违约/整改责任（仅提示，不自动变更合同状态）");
         }
         return warnings;
+    }
+
+    private static LocalDate parseDate(Object v) {
+        if (v == null) return null;
+        if (v instanceof LocalDate d) return d;
+        if (v instanceof java.sql.Date d) return d.toLocalDate();
+        String s = v.toString().trim();
+        if (s.isEmpty()) return null;
+        if (s.length() >= 10) s = s.substring(0, 10);
+        try {
+            return LocalDate.parse(s);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static String configText(JdbcTemplate jdbc, String key) {
+        try {
+            var rows = jdbc.queryForList(
+                    "SELECT config_value, value1 FROM sys_config WHERE config_key = ? LIMIT 1", key);
+            if (rows.isEmpty()) return null;
+            Object v = rows.get(0).get("config_value");
+            if (v == null || String.valueOf(v).isBlank()) v = rows.get(0).get("value1");
+            if (v == null || String.valueOf(v).isBlank()) return null;
+            return String.valueOf(v).trim();
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private static Double configNumber(JdbcTemplate jdbc, String key) {

@@ -17,6 +17,7 @@ export type FieldGroup =
   | 'event'
   | 'authority'
   | 'rule'
+  | 'budget'
   | 'other'
 
 export interface FieldSchema {
@@ -55,6 +56,11 @@ export interface FieldSchema {
   form?: boolean
   /** textarea 行数，默认 3 */
   rows?: number
+  /**
+   * 明细行条件展示：任一列为真，或任一列非空，才可编辑。
+   * 整列在没有任何命中行时隐藏。
+   */
+  visibleWhen?: { anyTruthy?: string[]; anyNotBlank?: string[] }
 }
 
 export const tableSchemas: Record<string, FieldSchema[]> = {
@@ -155,6 +161,7 @@ export function getGroupedFields(table: string): { group: FieldGroup; fields: Fi
   }
   const order: FieldGroup[] = [
     'basic',
+    'budget',
     'finance',
     'location',
     'vendor',
@@ -176,6 +183,7 @@ export function getGroupedFields(table: string): { group: FieldGroup; fields: Fi
 
 const groupTitleMap: Record<FieldGroup, string> = {
   basic: '基本信息',
+  budget: '预算情况',
   finance: '财务信息',
   location: '位置信息',
   vendor: '厂家信息',

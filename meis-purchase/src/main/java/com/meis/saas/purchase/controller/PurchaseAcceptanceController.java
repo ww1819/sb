@@ -29,12 +29,19 @@ public class PurchaseAcceptanceController {
     @GetMapping("/page")
     public Result<PageResult<Map<String, Object>>> page(PageQuery query,
             @RequestParam(required = false) String acceptance_status,
-            @RequestParam(required = false) String approval_status) {
-        return Result.ok(PurchasePageQueries.acceptancePage(jdbc, query, acceptance_status, approval_status));
+            @RequestParam(required = false) String approval_status,
+            @RequestParam(required = false) String acceptance_result) {
+        return Result.ok(PurchasePageQueries.acceptancePage(
+                jdbc, query, acceptance_status, approval_status, acceptance_result));
     }
 
-    /** 列表快捷审核：验收状态→已经验收，审批状态→已审核，并记录审核人/日期 */
+    /**
+     * 列表快捷审核（PUR-ACCEPT-GATE-01）：须有效进程齐套确认、无未消解不通过；
+     * 整单结果须为合格/部分合格/不合格（非进行中）；行结果齐全；
+     * acceptance_status 与 acceptance_result 对齐，禁止无条件写成已验收。
+     */
     @PostMapping("/review")
+    @Transactional
     @OperationLog(module = "purchase", description = "安装验收列表审核")
     public Result<Map<String, Object>> review(@RequestBody Map<String, Object> body) {
         Object raw = body.get("ids");
@@ -50,20 +57,34 @@ public class PurchaseAcceptanceController {
         }
         int ok = 0;
         int skipped = 0;
+        List<String> failMsgs = new ArrayList<>();
         for (Object o : list) {
             if (o == null || o.toString().isBlank()) continue;
             UUID id = UUID.fromString(o.toString());
             var rows = jdbc.queryForList(
-                    "SELECT acceptance_status, approval_status FROM purchase_acceptance WHERE id = ?"
+                    "SELECT acceptance_status, approval_status, acceptance_result, contract_id, acceptance_no FROM purchase_acceptance WHERE id = ?"
                             + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_acceptance", null), id);
             if (rows.isEmpty()) continue;
-            if ("approved".equals(String.valueOf(rows.get(0).get("approval_status")))) {
+            Map<String, Object> acc = rows.get(0);
+            if ("approved".equals(String.valueOf(acc.get("approval_status")))) {
                 skipped++;
                 continue;
             }
+            try {
+                assertAcceptanceReviewReady(id, acc);
+            } catch (BizException ex) {
+                failMsgs.add((acc.get("acceptance_no") != null ? acc.get("acceptance_no") + "：" : "") + ex.getMessage());
+                continue;
+            }
+            String result = String.valueOf(acc.getOrDefault("acceptance_result", "in_progress"));
+            String accStatus = switch (result) {
+                case "passed", "partial_passed" -> "passed";
+                case "failed" -> "failed";
+                default -> "pending";
+            };
             int updated = jdbc.update("""
                     UPDATE purchase_acceptance
-                    SET acceptance_status = 'passed',
+                    SET acceptance_status = ?,
                         approval_status = 'approved',
                         acceptance_date = COALESCE(acceptance_date, CURRENT_DATE),
                         approved_by = ?,
@@ -71,30 +92,21 @@ public class PurchaseAcceptanceController {
                         approved_at = CURRENT_DATE,
                         updated_at = NOW()
                     WHERE id = ? AND COALESCE(approval_status, '') <> 'approved'
-                    """, actorId, actorName, id);
+                    """, accStatus, actorId, actorName, id);
             if (updated <= 0) {
                 skipped++;
                 continue;
             }
             SoftDeleteSupport.applyChannels(jdbc, "purchase_acceptance", id, body, "update_channel");
-            try {
-                jdbc.update("""
-                        UPDATE purchase_contract c
-                        SET acceptance_status = 'passed', updated_at = NOW()
-                        FROM purchase_acceptance a
-                        WHERE a.id = ? AND a.contract_id = c.id AND a.contract_id IS NOT NULL
-                        """, id);
-                var acc = jdbc.queryForList(
-                        "SELECT contract_id FROM purchase_acceptance WHERE id = ?"
-                                + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_acceptance", null), id);
-                if (!acc.isEmpty() && acc.get(0).get("contract_id") != null) {
-                    SoftDeleteSupport.applyChannels(jdbc, "purchase_contract",
-                            UUID.fromString(String.valueOf(acc.get(0).get("contract_id"))), body, "update_channel");
-                }
-            } catch (Exception ignored) {
-                // ignore
+            UUID contractId = parseUuid(acc.get("contract_id"));
+            if (contractId != null
+                    && AcceptanceChecklistService.refreshContractAcceptanceStatus(jdbc, contractId)) {
+                SoftDeleteSupport.applyChannels(jdbc, "purchase_contract", contractId, body, "update_channel");
             }
             ok++;
+        }
+        if (ok == 0 && !failMsgs.isEmpty()) {
+            throw new BizException(400, failMsgs.get(0));
         }
         if (ok == 0 && skipped > 0) {
             throw new BizException(400, "勾选的验收单均已审核，无需重复审核");
@@ -102,7 +114,89 @@ public class PurchaseAcceptanceController {
         if (ok == 0) {
             throw new BizException(400, "没有可审核的验收单");
         }
-        return Result.ok(Map.of("approved", ok, "skipped", skipped));
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("approved", ok);
+        data.put("skipped", skipped);
+        if (!failMsgs.isEmpty()) data.put("failures", failMsgs);
+        return Result.ok(data);
+    }
+
+    /** PUR-ACCEPT-GATE-01 */
+    private void assertAcceptanceReviewReady(UUID acceptanceId, Map<String, Object> acc) {
+        String result = String.valueOf(acc.getOrDefault("acceptance_result", "in_progress"));
+        if ("in_progress".equals(result) || result.isBlank() || "null".equalsIgnoreCase(result)) {
+            throw new BizException(400, "请先确定整单验收结果（合格/部分合格/不合格）后再审核");
+        }
+        if (!Set.of("passed", "failed", "partial_passed").contains(result)) {
+            throw new BizException(400, "整单验收结果无效");
+        }
+        var devices = jdbc.queryForList("""
+                SELECT line_accept_result, line_accept_reason FROM purchase_acceptance_device
+                WHERE acceptance_id = ?::uuid
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_acceptance_device", null), acceptanceId);
+        if (devices.isEmpty()) {
+            throw new BizException(400, "请先引入验收明细后再审核");
+        }
+        int passed = 0;
+        int failed = 0;
+        int pending = 0;
+        for (Map<String, Object> d : devices) {
+            String lr = String.valueOf(d.getOrDefault("line_accept_result", "pending"));
+            if ("passed".equals(lr)) passed++;
+            else if ("failed".equals(lr)) {
+                failed++;
+                Object reason = d.get("line_accept_reason");
+                if (reason == null || String.valueOf(reason).isBlank()) {
+                    throw new BizException(400, "不合格明细须填写原因后再审核");
+                }
+            } else pending++;
+        }
+        if (pending > 0) {
+            throw new BizException(400, "仍有待验明细，不可审核");
+        }
+        if ("passed".equals(result) && failed > 0) {
+            throw new BizException(400, "存在不合格明细时整单不可为「合格」");
+        }
+        if ("passed".equals(result) && passed < devices.size()) {
+            throw new BizException(400, "整单「合格」要求全部明细合格");
+        }
+        if ("failed".equals(result) && failed < 1) {
+            throw new BizException(400, "整单「不合格」须至少一行不合格");
+        }
+        if ("partial_passed".equals(result) && (passed < 1 || failed < 1)) {
+            throw new BizException(400, "「部分合格」须同时存在合格与不合格明细");
+        }
+        Integer total = jdbc.queryForObject("""
+                SELECT COUNT(*)::int FROM biz_manual_audit_process m
+                WHERE m.entity_type = 'purchase_acceptance' AND m.entity_id = ?::uuid
+                  AND COALESCE(m.confirm_status, 'draft') NOT IN ('aborted', 'superseded')
+                  AND m.acceptance_device_id IS NULL
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "biz_manual_audit_process", "m"),
+                Integer.class, acceptanceId);
+        if (total == null || total < 1) {
+            throw new BizException(400, "请先添加整单审核进程并确认后再审核");
+        }
+        Integer confirmed = jdbc.queryForObject("""
+                SELECT COUNT(*)::int FROM biz_manual_audit_process m
+                WHERE m.entity_type = 'purchase_acceptance' AND m.entity_id = ?::uuid
+                  AND m.confirm_status = 'confirmed'
+                  AND m.acceptance_device_id IS NULL
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "biz_manual_audit_process", "m"),
+                Integer.class, acceptanceId);
+        if (confirmed == null || confirmed < total) {
+            throw new BizException(400, "整单审核进程未全部确认，不可审核");
+        }
+        Integer rejected = jdbc.queryForObject("""
+                SELECT COUNT(*)::int FROM biz_manual_audit_process m
+                WHERE m.entity_type = 'purchase_acceptance' AND m.entity_id = ?::uuid
+                  AND COALESCE(m.audit_result, 'passed') = 'rejected'
+                  AND COALESCE(m.confirm_status, 'draft') NOT IN ('aborted', 'superseded')
+                  AND m.acceptance_device_id IS NULL
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "biz_manual_audit_process", "m"),
+                Integer.class, acceptanceId);
+        if (rejected != null && rejected > 0) {
+            throw new BizException(400, "存在整单「不通过」进程，不可审核通过");
+        }
     }
 
     @GetMapping("/{id}")
@@ -123,6 +217,8 @@ public class PurchaseAcceptanceController {
         acc.put("devices", jdbc.queryForList("""
                 SELECT d.id, d.acceptance_id, d.device_name, d.specification, d.brand, d.quantity, d.unit_price, d.amount,
                        d.manufacturer_id, d.manufacturer_name, d.sort_order,
+                       d.contract_item_id, d.contract_id, d.contract_code, d.acceptance_no,
+                       d.line_accept_result, d.line_accept_reason,
                        (SELECT COUNT(*)::int FROM purchase_doc_item_device l
                          WHERE l.item_entity_type = 'purchase_acceptance_device' AND l.item_id = d.id
                 """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_doc_item_device", "l") + """
@@ -172,16 +268,19 @@ public class PurchaseAcceptanceController {
         boolean exists = !jdbc.queryForList(
                 "SELECT 1 FROM purchase_acceptance WHERE id = ?::uuid"
                         + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_acceptance", null), id).isEmpty();
+        UUID previousContractId = null;
+        String acceptanceResult = AcceptanceChecklistService.normalizeAcceptanceResult(body.get("acceptance_result"));
         if (exists) {
             var st = jdbc.queryForList(
-                    "SELECT approval_status FROM purchase_acceptance WHERE id = ?"
+                    "SELECT approval_status, contract_id FROM purchase_acceptance WHERE id = ?"
                             + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_acceptance", null), id);
             if (!st.isEmpty() && "approved".equals(String.valueOf(st.get(0).get("approval_status")))) {
                 throw new BizException(400, "已审核的验收单不可编辑");
             }
+            if (!st.isEmpty()) previousContractId = parseUuid(st.get(0).get("contract_id"));
             jdbc.update("""
                 UPDATE purchase_acceptance SET contract_id=?, project_id=?, supplier_id=?,
-                acceptance_date=?, acceptance_status=?, quality_check_passed=?,
+                acceptance_date=?, acceptance_status=?, acceptance_result=?, quality_check_passed=?,
                 quality_checker_id=?, quality_check_date=?, quality_check_report_url=?,
                 installation_completed=?, installer_id=?, installation_date=?, installation_report_url=?,
                 clinical_checker_id=?, argument_summary=?, report_url=?, remark=?,
@@ -192,6 +291,7 @@ public class PurchaseAcceptanceController {
                     contractId, projectId, supplierId,
                     toDateOrNull(body.get("acceptance_date")),
                     body.getOrDefault("acceptance_status", "pending"),
+                    acceptanceResult,
                     body.get("quality_check_passed"),
                     parseUuid(body.get("quality_checker_id")), toDateOrNull(body.get("quality_check_date")),
                     blankToNull(body.get("quality_check_report_url")),
@@ -208,16 +308,18 @@ public class PurchaseAcceptanceController {
             jdbc.update("""
                 INSERT INTO purchase_acceptance (
                     id, acceptance_no, contract_id, project_id, supplier_id, acceptance_date, acceptance_status,
+                    acceptance_result,
                     quality_check_passed, quality_checker_id, quality_check_date, quality_check_report_url,
                     installation_completed, installer_id, installation_date, installation_report_url,
                     clinical_checker_id, argument_summary, report_url, remark,
                     trial_run_days, rectify_count, rectify_deadline, rectify_note,
                     approval_status, business_chain_no
-                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'draft',?)
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'draft',?)
                 """,
                     id, acceptanceNo, contractId, projectId, supplierId,
                     toDateOrNull(body.get("acceptance_date")),
                     body.getOrDefault("acceptance_status", "pending"),
+                    acceptanceResult,
                     body.get("quality_check_passed"),
                     parseUuid(body.get("quality_checker_id")), toDateOrNull(body.get("quality_check_date")),
                     blankToNull(body.get("quality_check_report_url")),
@@ -242,6 +344,13 @@ public class PurchaseAcceptanceController {
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> devices = (List<Map<String, Object>>) body.get("devices");
         if (devices != null) AcceptanceChecklistService.saveDevices(jdbc, id, devices);
+        AcceptanceChecklistService.assertWholeOrderResult(jdbc, id);
+        if (previousContractId != null && (contractId == null || !previousContractId.equals(contractId))) {
+            AcceptanceChecklistService.refreshContractAcceptanceStatus(jdbc, previousContractId);
+        }
+        if (contractId != null && AcceptanceChecklistService.refreshContractAcceptanceStatus(jdbc, contractId)) {
+            SoftDeleteSupport.applyChannels(jdbc, "purchase_contract", contractId, body, "update_channel");
+        }
         List<String> warnings = PurchaseComplianceSupport.acceptanceFailedBreachWarnings(
                 body.getOrDefault("acceptance_status", "pending"));
         return get(id).withWarnings(warnings);
@@ -253,16 +362,30 @@ public class PurchaseAcceptanceController {
     public Result<Void> delete(@PathVariable UUID id,
                                @RequestBody(required = false) Map<String, Object> body) {
         var rows = jdbc.queryForList(
-                "SELECT approval_status FROM purchase_acceptance WHERE id = ?"
+                "SELECT approval_status, contract_id FROM purchase_acceptance WHERE id = ?"
                         + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_acceptance", null), id);
         if (rows.isEmpty()) throw new BizException(404, "not found");
         if ("approved".equals(String.valueOf(rows.get(0).get("approval_status")))) {
             throw new BizException(400, "已审核的验收单不可删除");
         }
+        UUID contractId = parseUuid(rows.get(0).get("contract_id"));
+        var linked = jdbc.queryForList("""
+                SELECT DISTINCT contract_item_id FROM purchase_acceptance_device
+                WHERE acceptance_id = ? AND contract_item_id IS NOT NULL
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_acceptance_device", null), id);
+        java.util.Set<UUID> itemIds = new java.util.HashSet<>();
+        for (Map<String, Object> row : linked) {
+            UUID itemId = parseUuid(row.get("contract_item_id"));
+            if (itemId != null) itemIds.add(itemId);
+        }
         Map<String, Object> channelBody = body != null ? body : Map.of("client", "web");
         SoftDeleteSupport.applyChannels(jdbc, "purchase_acceptance", id, channelBody, "delete_channel");
         SoftDeleteSupport.softDelete(jdbc, "purchase_acceptance", id.toString(),
                 com.meis.saas.common.ops.OpsClientChannel.of(channelBody));
+        AcceptanceChecklistService.refreshOccupiedQty(jdbc, itemIds);
+        if (contractId != null) {
+            AcceptanceChecklistService.refreshContractAcceptanceStatus(jdbc, contractId);
+        }
         return Result.ok();
     }
 
@@ -310,6 +433,10 @@ public class PurchaseAcceptanceController {
         if (!"approved".equals(String.valueOf(acc.get("approval_status")))) {
             throw new BizException(400, "请先完成验收审批再生成入库单");
         }
+        String headerResult = String.valueOf(acc.get("acceptance_result"));
+        if (!"passed".equals(headerResult) && !"partial_passed".equals(headerResult)) {
+            throw new BizException(400, "请先将整单验收结果置为合格或部分合格");
+        }
 
         UUID contractId = parseUuid(acc.get("contract_id"));
         UUID supplierId = parseUuid(acc.get("supplier_id"));
@@ -343,6 +470,19 @@ public class PurchaseAcceptanceController {
             if (chainNo == null) chainNo = traceNo;
         }
 
+        var devices = jdbc.queryForList("""
+            SELECT device_name, specification, brand, quantity, unit_price, amount,
+                   manufacturer_id, manufacturer_name
+            FROM purchase_acceptance_device
+            WHERE acceptance_id = ?
+              AND line_accept_result = 'passed'
+            """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_acceptance_device", null) + """
+            ORDER BY sort_order ASC NULLS LAST, created_at ASC NULLS LAST
+            """, id);
+        if (devices.isEmpty()) {
+            throw new BizException(400, "没有合格明细可生成入库单");
+        }
+
         UUID entryId = UUID.randomUUID();
         String entryNo = "EN" + System.currentTimeMillis();
         jdbc.update("""
@@ -352,44 +492,10 @@ public class PurchaseAcceptanceController {
             """,
                 entryId, entryNo, contractId, supplierId, id, projectId, planId,
                 traceNo, chainNo, LocalDate.now(), "purchase", "draft");
-
-        var devices = jdbc.queryForList("""
-            SELECT device_name, specification, brand, quantity, unit_price, amount,
-                   manufacturer_id, manufacturer_name
-            FROM purchase_acceptance_device
-            WHERE acceptance_id = ?
-            """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_acceptance_device", null) + """
-            ORDER BY sort_order ASC NULLS LAST, created_at ASC NULLS LAST
-            """, id);
-
-        if (!devices.isEmpty()) {
-            for (Map<String, Object> item : devices) {
-                insertGeneratedEntryItem(entryId, entryNo, item.get("device_name"), item.get("brand"),
-                        item.get("specification"), item.get("quantity"), item.get("unit_price"), item.get("amount"),
-                        item.get("manufacturer_id"), item.get("manufacturer_name"));
-            }
-        } else if (contractId != null && contract != null) {
-            var planItems = jdbc.queryForList("""
-                SELECT pi.device_name, pi.specification, pi.quantity, pi.estimated_price
-                FROM purchase_plan_item pi
-                JOIN purchase_project pp ON pp.plan_id = pi.plan_id
-                JOIN purchase_contract pc ON pc.project_id = pp.id
-                WHERE pc.id = ?
-                """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan_item", "pi")
-                    + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_project", "pp")
-                    + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_contract", "pc"), contractId);
-            if (planItems.isEmpty()) {
-                insertGeneratedEntryItem(entryId, entryNo, contract.get("contract_name"), null,
-                        null, 1, contract.get("contract_amount"), contract.get("contract_amount"), null, null);
-            } else {
-                for (Map<String, Object> item : planItems) {
-                    insertGeneratedEntryItem(entryId, entryNo, item.get("device_name"), null,
-                            item.get("specification"), item.get("quantity"), item.get("estimated_price"),
-                            null, null, null);
-                }
-            }
-        } else {
-            throw new BizException(400, "请先维护验收设备明细后再生成入库单");
+        for (Map<String, Object> item : devices) {
+            insertGeneratedEntryItem(entryId, entryNo, item.get("device_name"), item.get("brand"),
+                    item.get("specification"), item.get("quantity"), item.get("unit_price"), item.get("amount"),
+                    item.get("manufacturer_id"), item.get("manufacturer_name"));
         }
 
         jdbc.update("""
@@ -397,7 +503,7 @@ public class PurchaseAcceptanceController {
             WHERE id=?
             """, entryId, id);
         if (contractId != null) {
-            jdbc.update("UPDATE purchase_contract SET acceptance_status='passed', updated_at=NOW() WHERE id=?", contractId);
+            AcceptanceChecklistService.refreshContractAcceptanceStatus(jdbc, contractId);
         }
         Map<String, Object> result = get(id).getData();
         result.put("entry_id", entryId);

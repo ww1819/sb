@@ -31,16 +31,28 @@ public class BizManualAuditProcessController {
     @GetMapping
     public Result<List<Map<String, Object>>> list(
             @RequestParam String entity_type,
-            @RequestParam String entity_id) {
+            @RequestParam String entity_id,
+            @RequestParam(required = false) String acceptance_device_id,
+            @RequestParam(required = false, defaultValue = "false") boolean header_only) {
         UUID entityId = requireUuid(entity_id, "entity_id");
         String type = requireText(entity_type, "entity_type");
-        List<Map<String, Object>> rows = jdbc.queryForList("""
+        UUID deviceId = parseUuid(acceptance_device_id);
+        StringBuilder sql = new StringBuilder("""
                 SELECT * FROM biz_manual_audit_process
                 WHERE entity_type = ? AND entity_id = ?::uuid
-                """ + SoftDeleteSupport.notDeletedClause(jdbc, TABLE, null)
-                + " ORDER BY signed_at ASC NULLS LAST, created_at ASC NULLS LAST, id",
-                type, entityId);
-        return Result.ok(rows);
+                """);
+        sql.append(SoftDeleteSupport.notDeletedClause(jdbc, TABLE, null));
+        List<Object> args = new ArrayList<>();
+        args.add(type);
+        args.add(entityId);
+        if (deviceId != null) {
+            sql.append(" AND acceptance_device_id = ?::uuid ");
+            args.add(deviceId);
+        } else if (header_only) {
+            sql.append(" AND acceptance_device_id IS NULL ");
+        }
+        sql.append(" ORDER BY signed_at ASC NULLS LAST, created_at ASC NULLS LAST, id");
+        return Result.ok(jdbc.queryForList(sql.toString(), args.toArray()));
     }
 
     @PostMapping
@@ -65,22 +77,43 @@ public class BizManualAuditProcessController {
         if (auditorName == null || auditorName.isBlank()) {
             throw new BizException(400, "审核人姓名无效");
         }
+        String auditResult = normalizeAuditResult(body.get("audit_result"));
+        if ("rejected".equals(auditResult) && blank(body.get("opinion"))) {
+            throw new BizException(400, "结果为不通过时须填写意见");
+        }
+        UUID acceptanceDeviceId = parseUuid(body.get("acceptance_device_id"));
+        if (acceptanceDeviceId != null) {
+            if (!"purchase_acceptance".equals(entityType)) {
+                throw new BizException(400, "明细进程仅能挂在验收单");
+            }
+            var dev = jdbc.queryForList("""
+                    SELECT 1 FROM purchase_acceptance_device
+                    WHERE id = ?::uuid AND acceptance_id = ?::uuid
+                    """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_acceptance_device", null),
+                    acceptanceDeviceId, entityId);
+            if (dev.isEmpty()) throw new BizException(400, "验收明细不存在或不属于本验收单");
+        }
         jdbc.update("""
                 INSERT INTO biz_manual_audit_process (
                   id, entity_type, entity_id, biz_no, audit_level, auditor_id, auditor_name,
-                  signed_at, opinion, signature_file_url, confirm_status,
+                  signed_at, opinion, signature_file_url, audit_result, confirm_status,
+                  acceptance_device_id,
                   created_by, created_by_name, is_deleted
                 ) VALUES (
                   ?::uuid, ?, ?::uuid, ?, ?, ?::uuid, ?,
-                  ?::timestamptz, ?, ?, 'draft',
+                  ?::timestamptz, ?, ?, ?, 'draft',
+                  ?::uuid,
                   ?::uuid, ?, 0
                 )
                 """,
                 id, entityType, entityId, str(body.get("biz_no")),
                 str(body.get("audit_level")), auditorId, auditorName,
                 signedAt == null ? null : Timestamp.from(signedAt),
-                body.get("opinion"), str(body.get("signature_file_url")),
+                body.get("opinion"), str(body.get("signature_file_url")), auditResult,
+                acceptanceDeviceId,
                 row.get("created_by"), row.get("created_by_name"));
+        SoftDeleteSupport.applyChannels(jdbc, TABLE, id, body, "create_channel");
+        markPurchasePlanInReview(entityType, entityId);
         return Result.ok(load(id));
     }
 
@@ -130,22 +163,40 @@ public class BizManualAuditProcessController {
             sets.add("signature_file_url = ?");
             args.add(str(body.get("signature_file_url")));
         }
+        if (body.containsKey("audit_result")) {
+            String auditResult = normalizeAuditResult(body.get("audit_result"));
+            sets.add("audit_result = ?");
+            args.add(auditResult);
+        }
         if (sets.isEmpty()) return Result.ok(existing);
+        String nextResult = body.containsKey("audit_result")
+                ? normalizeAuditResult(body.get("audit_result"))
+                : String.valueOf(existing.getOrDefault("audit_result", "passed"));
+        Object nextOpinion = body.containsKey("opinion") ? body.get("opinion") : existing.get("opinion");
+        if ("rejected".equals(nextResult) && blank(nextOpinion)) {
+            throw new BizException(400, "结果为不通过时须填写意见");
+        }
         SoftDeleteSupport.appendUpdateAuditSets(jdbc, TableColumnCache.columns(jdbc, TABLE), sets, args);
         args.add(id);
         jdbc.update("UPDATE biz_manual_audit_process SET " + String.join(", ", sets)
                 + " WHERE id = ?::uuid"
                 + SoftDeleteSupport.notDeletedClause(jdbc, TABLE, null), args.toArray());
+        SoftDeleteSupport.applyChannels(jdbc, TABLE, id, body, "update_channel");
         return Result.ok(load(id));
     }
 
     @PostMapping("/{id}/confirm")
     @Transactional
     @OperationLog(module = "system", description = "确认手工审核进程")
-    public Result<Map<String, Object>> confirm(@PathVariable UUID id) {
+    public Result<Map<String, Object>> confirm(@PathVariable UUID id,
+                                               @RequestBody(required = false) Map<String, Object> body) {
         Map<String, Object> existing = load(id);
         assertDraft(existing);
         assertParentWritable(String.valueOf(existing.get("entity_type")), parseUuid(existing.get("entity_id")));
+        String auditResult = normalizeAuditResult(existing.get("audit_result"));
+        if ("rejected".equals(auditResult) && blank(existing.get("opinion"))) {
+            throw new BizException(400, "结果为不通过时须填写意见后再确认");
+        }
         UUID userId = currentUserUuid();
         List<String> sets = new ArrayList<>();
         List<Object> args = new ArrayList<>();
@@ -160,6 +211,7 @@ public class BizManualAuditProcessController {
         jdbc.update("UPDATE biz_manual_audit_process SET " + String.join(", ", sets)
                 + " WHERE id = ?::uuid"
                 + SoftDeleteSupport.notDeletedClause(jdbc, TABLE, null), args.toArray());
+        SoftDeleteSupport.applyChannels(jdbc, TABLE, id, body, "confirm_channel", "update_channel");
         return Result.ok(load(id));
     }
 
@@ -175,10 +227,69 @@ public class BizManualAuditProcessController {
         return Result.ok();
     }
 
+    /**
+     * PUR-PROC-ABORT-01：中止进程（草稿或已确认均可）。
+     * body.mode = aborted（默认，人工中止）| superseded（驳回重提消解）。
+     */
+    @PostMapping("/{id}/abort")
+    @Transactional
+    @OperationLog(module = "system", description = "中止手工审核进程")
+    public Result<Map<String, Object>> abort(@PathVariable UUID id,
+                                             @RequestBody(required = false) Map<String, Object> body) {
+        Map<String, Object> existing = load(id);
+        String st = String.valueOf(existing.get("confirm_status"));
+        if ("aborted".equals(st) || "superseded".equals(st)) {
+            return Result.ok(existing);
+        }
+        if (!"draft".equals(st) && !"confirmed".equals(st)) {
+            throw new BizException(400, "当前进程状态不可中止");
+        }
+        assertParentWritable(String.valueOf(existing.get("entity_type")), parseUuid(existing.get("entity_id")));
+        String mode = body != null && body.get("mode") != null
+                ? String.valueOf(body.get("mode")).trim() : "aborted";
+        if (!"aborted".equals(mode) && !"superseded".equals(mode)) {
+            throw new BizException(400, "中止模式无效（aborted/superseded）");
+        }
+        String reason = body != null ? str(body.get("reason") != null ? body.get("reason") : body.get("abort_reason")) : null;
+        if ("aborted".equals(mode) && (reason == null || reason.isBlank())) {
+            throw new BizException(400, "中止须填写原因");
+        }
+        if (reason == null || reason.isBlank()) {
+            reason = "superseded".equals(mode) ? "驳回重提后被取代" : null;
+        }
+        UUID userId = currentUserUuid();
+        List<String> sets = new ArrayList<>();
+        List<Object> args = new ArrayList<>();
+        sets.add("confirm_status = ?");
+        args.add(mode);
+        sets.add("abort_reason = ?");
+        args.add(reason);
+        sets.add("aborted_at = NOW()");
+        if (userId != null) {
+            sets.add("aborted_by = ?::uuid");
+            args.add(userId);
+            sets.add("aborted_by_name = ?");
+            args.add(SoftDeleteSupport.resolveUserDisplayName(jdbc, userId));
+        }
+        SoftDeleteSupport.appendUpdateAuditSets(jdbc, TableColumnCache.columns(jdbc, TABLE), sets, args);
+        args.add(id);
+        jdbc.update("UPDATE biz_manual_audit_process SET " + String.join(", ", sets)
+                + " WHERE id = ?::uuid"
+                + SoftDeleteSupport.notDeletedClause(jdbc, TABLE, null), args.toArray());
+        SoftDeleteSupport.applyChannels(jdbc, TABLE, id, body, "update_channel");
+        return Result.ok(load(id));
+    }
+
     private static void assertDraft(Map<String, Object> row) {
         if (!"draft".equals(String.valueOf(row.get("confirm_status")))) {
             throw new BizException(400, "已确认的审核进程不可改删");
         }
+    }
+
+    /** 有效进程：非中止、非被取代 */
+    public static String activeProcessClause(String alias) {
+        String a = alias == null || alias.isBlank() ? "" : alias + ".";
+        return " AND COALESCE(" + a + "confirm_status, 'draft') NOT IN ('aborted', 'superseded') ";
     }
 
     /** 申请单已确认固化 / 高额申请已确认后，禁止再改手工会签进程 */
@@ -186,7 +297,7 @@ public class BizManualAuditProcessController {
         if (entityId == null || entityType == null || entityType.isBlank()) return;
         if ("purchase_plan".equals(entityType)) {
             var rows = jdbc.queryForList(
-                    "SELECT apply_confirm_status, void_status FROM purchase_plan WHERE id = ?::uuid"
+                    "SELECT apply_confirm_status, void_status, approval_status FROM purchase_plan WHERE id = ?::uuid"
                             + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", null),
                     entityId);
             if (!rows.isEmpty()) {
@@ -195,6 +306,9 @@ public class BizManualAuditProcessController {
                 }
                 if ("confirmed".equals(String.valueOf(rows.get(0).get("apply_confirm_status")))) {
                     throw new BizException(400, "申请单已确认，不可再改审核进程");
+                }
+                if ("approved".equals(String.valueOf(rows.get(0).get("approval_status")))) {
+                    throw new BizException(400, "申请单已审核完成，不可再改审核进程");
                 }
             }
             return;
@@ -206,6 +320,15 @@ public class BizManualAuditProcessController {
                     entityId);
             if (!rows.isEmpty() && "confirmed".equals(String.valueOf(rows.get(0).get("status")))) {
                 throw new BizException(400, "申请单已确认，不可再改审核进程");
+            }
+        }
+        if ("purchase_acceptance".equals(entityType)) {
+            var rows = jdbc.queryForList(
+                    "SELECT approval_status FROM purchase_acceptance WHERE id = ?::uuid"
+                            + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_acceptance", null),
+                    entityId);
+            if (!rows.isEmpty() && "approved".equals(String.valueOf(rows.get(0).get("approval_status")))) {
+                throw new BizException(400, "验收单已审核，不可再改审核进程");
             }
         }
     }
@@ -278,5 +401,26 @@ public class BizManualAuditProcessController {
         if (v == null) return null;
         String s = String.valueOf(v).trim();
         return s.isEmpty() || "null".equalsIgnoreCase(s) ? null : s;
+    }
+
+    private static boolean blank(Object v) {
+        return str(v) == null;
+    }
+
+    /** PUR-APPLY-REJECT-01：进程结果 passed|rejected|record_only，缺省 passed 兼容旧数据 */
+    private static String normalizeAuditResult(Object raw) {
+        String s = str(raw);
+        if (s == null) return "passed";
+        if ("passed".equals(s) || "rejected".equals(s) || "record_only".equals(s)) return s;
+        throw new BizException(400, "审核结果无效（通过/不通过/仅记录）");
+    }
+
+    /** 首次添加进程时，头表 draft → in_review（手工会签口径） */
+    private void markPurchasePlanInReview(String entityType, UUID entityId) {
+        if (!"purchase_plan".equals(entityType) || entityId == null) return;
+        jdbc.update("""
+                UPDATE purchase_plan SET approval_status = 'in_review', updated_at = NOW()
+                WHERE id = ?::uuid AND COALESCE(approval_status, 'draft') IN ('draft', 'pending')
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", null), entityId);
     }
 }

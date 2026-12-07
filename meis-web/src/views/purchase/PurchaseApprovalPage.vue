@@ -22,6 +22,7 @@
               @change="onSearch"
             >
               <el-option v-if="businessType === 'purchase_plan'" label="未提交" value="draft" />
+              <el-option v-if="businessType === 'purchase_plan'" label="审批中" value="in_review" />
               <el-option label="待审批" value="pending" />
               <el-option label="已通过" value="approved" />
               <el-option label="已驳回" value="rejected" />
@@ -211,6 +212,15 @@
               </el-table-column>
             </template>
           </MasterDetailForm>
+          <div v-if="planMaster.id" class="approval-view-files">
+            <h4 class="approval-view-files__title">申请附件</h4>
+            <BizDocFilesPanel
+              entity-type="purchase_plan"
+              :entity-id="String(planMaster.id)"
+              :biz-no="String(planMaster.plan_code || '')"
+              readonly
+            />
+          </div>
         </template>
         <el-empty v-else-if="!planLoading" description="暂无单据数据" :image-size="64" />
       </div>
@@ -228,6 +238,7 @@ import AppModal from '@/components/AppModal.vue'
 import ApprovalProgressDrawer from '@/components/ApprovalProgressDrawer.vue'
 import MasterDetailForm from '@/components/MasterDetailForm.vue'
 import GroupedFormFields from '@/components/form/GroupedFormFields.vue'
+import BizDocFilesPanel from '@/components/biz/BizDocFilesPanel.vue'
 import StatusTag from '@/components/table/StatusTag.vue'
 import TableCellValue from '@/components/table/TableCellValue.vue'
 import TableFileCell from '@/components/table/TableFileCell.vue'
@@ -272,7 +283,10 @@ const masterFormFields = computed(() =>
 )
 const viewBasicFields = computed(() =>
   masterFormFields.value
-    .filter((f) => (f.group ?? 'other') === 'basic')
+    .filter((f) => {
+      const g = f.group ?? 'other'
+      return g === 'basic' || g === 'budget' || g === 'compliance'
+    })
     .map((f) => ({ ...f, readonly: true }))
 )
 const viewDetailFields = computed(() =>
@@ -335,12 +349,12 @@ function onFileUpdated(row: Record<string, unknown>, prop: string, url: string) 
   row[prop] = url
 }
 
-/** 申请类：draft/pending 待处理；其它类型：仅 pending（PUR-APPROVAL-01） */
+/** 申请类：draft/pending/in_review 待处理；其它类型：仅 pending（PUR-APPROVAL-01） */
 function isPending(row: Record<string, unknown> | undefined) {
   if (!row) return false
   const s = String(row.approval_status ?? row.status ?? '')
   const bt = String(row.business_type ?? businessType.value ?? '')
-  if (bt === 'purchase_plan') return s === 'pending' || s === 'draft'
+  if (bt === 'purchase_plan') return s === 'pending' || s === 'draft' || s === 'in_review'
   return s === 'pending'
 }
 
@@ -656,5 +670,12 @@ onMounted(async () => {
   content: '*';
   color: var(--el-color-danger);
   margin-right: 2px;
+}
+.approval-view-files {
+  margin-top: 16px;
+}
+.approval-view-files__title {
+  margin: 0 0 8px;
+  font-size: 14px;
 }
 </style>

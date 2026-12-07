@@ -70,6 +70,13 @@
           :group-columns="config.formGroupColumns"
           :highlight-labels="formHighlightLabels"
         />
+        <GroupedFormFields
+          v-if="displayBudgetFields.length"
+          :table="config.table"
+          :model="master"
+          :fields="displayBudgetFields"
+          :group-columns="config.formGroupColumns"
+        />
         <MasterDetailForm
           :items="items"
           :show-add-button="false"
@@ -102,8 +109,9 @@
                 <span :class="{ 'detail-col-required': f.required && !isViewMode }">{{ f.label }}</span>
               </template>
               <template #default="{ row }">
+                <span v-if="f.visibleWhen && !detailFieldActive(row, f)" class="cell-muted">—</span>
                 <WarehouseStockDeviceSelect
-                  v-if="isStockSelectField(f.prop) && !isViewMode"
+                  v-else-if="isStockSelectField(f.prop) && !isViewMode"
                   :model-value="String(row[f.prop] ?? '')"
                   :scope="isDeviceReturn ? 'dept' : 'warehouse'"
                   :warehouse-id="stockWarehouseId"
@@ -240,21 +248,28 @@ const masterFormFields = computed(() =>
   })
 )
 const basicFormFields = computed(() => masterFormFields.value.filter((f) => (f.group ?? 'other') === 'basic'))
+const budgetFormFields = computed(() => masterFormFields.value.filter((f) => f.group === 'budget'))
 const extraFormFields = computed(() =>
   masterFormFields.value.filter((f) => {
     const g = f.group ?? 'other'
-    return g !== 'basic' && g !== 'approval'
+    return g !== 'basic' && g !== 'approval' && g !== 'budget'
   })
 )
 const displayBasicFields = computed(() =>
   isViewMode.value ? basicFormFields.value.map((f) => ({ ...f, readonly: true })) : basicFormFields.value
 )
+const displayBudgetFields = computed(() =>
+  isViewMode.value ? budgetFormFields.value.map((f) => ({ ...f, readonly: true })) : budgetFormFields.value
+)
 const displayExtraFields = computed(() =>
   isViewMode.value ? extraFormFields.value.map((f) => ({ ...f, readonly: true })) : extraFormFields.value
 )
-const displayDetailFields = computed(() =>
-  isViewMode.value ? detailFields.value.map((f) => ({ ...f, readonly: true })) : detailFields.value
-)
+const displayDetailFields = computed(() => {
+  const fields = isViewMode.value
+    ? detailFields.value.map((f) => ({ ...f, readonly: true }))
+    : detailFields.value
+  return fields.filter((f) => !f.visibleWhen || items.value.some((row) => detailFieldActive(row, f)))
+})
 const canApprove = computed(
   () => !!selectedId.value && !!props.businessType && !!approvalInstanceId.value && master.value?.approval_status === 'pending'
 )
@@ -480,12 +495,45 @@ function syncTotalBudget() {
   const rounded = Math.round(sum * 100) / 100
   master.value.total_budget = rounded
   master.value.total_amount = rounded
+  const hasOccupied = masterFormFields.value.some((f) => f.prop === 'budget_occupied_amount')
+  const occ = master.value.budget_occupied_amount
+  if (hasOccupied && (occ == null || occ === '')) {
+    master.value.budget_occupied_amount = rounded
+  }
+}
+
+function detailFieldActive(row: Record<string, unknown>, f: FieldSchema) {
+  const rule = f.visibleWhen
+  if (!rule) return true
+  for (const p of rule.anyTruthy ?? []) {
+    const v = row[p]
+    if (v === true || v === 1 || v === '1' || v === 'true') return true
+  }
+  for (const p of rule.anyNotBlank ?? []) {
+    if (row[p] != null && String(row[p]).trim() !== '') return true
+  }
+  return false
+}
+
+const LARGE_ITEM_RULE: FieldSchema = {
+  prop: '_large',
+  label: '',
+  visibleWhen: { anyTruthy: ['is_large_equipment'], anyNotBlank: ['large_equipment_class'] }
 }
 
 function onDetailFieldChange(row: Record<string, unknown>, prop: string) {
   if (prop === 'quantity' || prop === 'estimated_price' || prop === 'unit_price') {
     recalcLineAmount(row)
     syncTotalBudget()
+  }
+  if (prop === 'is_large_equipment' || prop === 'large_equipment_class') {
+    const large = detailFieldActive(row, LARGE_ITEM_RULE)
+    const st = String(row.license_handle_status ?? '')
+    if (large) {
+      if (!st || st === 'na') row.license_handle_status = 'pending'
+    } else if (!st || st === 'pending') {
+      row.license_handle_status = 'na'
+    }
   }
 }
 
@@ -521,8 +569,16 @@ function validateDetailItems(rows: Record<string, unknown>[]): string | null {
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i]
     const line = i + 1
+    if (
+      detailFieldActive(row, LARGE_ITEM_RULE) &&
+      String(row.license_handle_status ?? '') === 'certified' &&
+      isBlank(row.config_license_no)
+    ) {
+      return `第 ${line} 行已获证，请填写配置许可证号`
+    }
     for (const f of detailFields.value) {
       if (!f.required) continue
+      if (f.visibleWhen && !detailFieldActive(row, f)) continue
       const v = row[f.prop]
       if (f.type === 'number') {
         const n = toNumber(v)
@@ -585,6 +641,7 @@ async function openCreate() {
   if (props.config.table === 'purchase_plan') {
     // 计划年度默认当前自然年；计划编号由后端按 CG-日期+流水生成
     defaults.plan_year = new Date().getFullYear()
+    defaults.in_annual_budget = 'unknown'
     try {
       const { data } = await http.get(`${props.saveUrl}/next-code`)
       if (data.data?.plan_code) defaults.plan_code = data.data.plan_code
@@ -592,6 +649,7 @@ async function openCreate() {
     } catch {
       // 编号接口失败时仍可打开表单，保存时后端会兜底生成
     }
+    defaults.budget_year = defaults.plan_year
   }
   if (props.config.table === 'device_entry') {
     defaults.entry_date = todayStr()
@@ -975,5 +1033,8 @@ defineExpose({ selectedId, resolveTargetRow, getSelectedRows, reloadList, reload
   content: '*';
   color: var(--el-color-danger);
   margin-right: 4px;
+}
+.cell-muted {
+  color: var(--el-text-color-placeholder);
 }
 </style>

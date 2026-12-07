@@ -90,7 +90,10 @@ public class PurchaseApprovalController {
                        COALESCE(p.approved_by_name, au.real_name) AS approved_by_name,
                        p.approved_at,
                        p.approval_status,
-                       CAST(NULL AS text) AS approval_comment,
+                       COALESCE(NULLIF(TRIM(p.reject_reason), ''), CAST(NULL AS text)) AS approval_comment,
+                       p.reject_reason,
+                       p.rejected_at,
+                       p.rejected_by_name,
                        p.benefit_analysis_url, p.dept_argument_url,
                        p.apply_confirm_status, p.void_status
                 """ + from + where + """
@@ -190,7 +193,7 @@ public class PurchaseApprovalController {
             long n;
             if ("purchase_plan".equals(type)) {
                 StringBuilder where = new StringBuilder(
-                        " WHERE approval_status IN ('draft','pending') ");
+                        " WHERE approval_status IN ('draft','pending','in_review') ");
                 where.append(SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", null));
                 List<Object> args = new ArrayList<>();
                 com.meis.saas.common.rbac.DataScopeHelper.append(where, args, jdbc, "applicant_id", "dept_id");

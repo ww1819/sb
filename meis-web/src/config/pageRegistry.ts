@@ -123,6 +123,10 @@ export const pageRegistry: Record<string, PageConfig> = {
       'applicant_name',
       'fill_date',
       'total_budget',
+      'in_annual_budget',
+      'budget_occupied_amount',
+      'budget_subject',
+      'license_summary',
       'plan_year',
       'plan_type',
       'approved_by_name',
@@ -137,7 +141,7 @@ export const pageRegistry: Record<string, PageConfig> = {
       { key: 'plan_type', label: '计划类型', dictType: 'plan_type', multiple: true },
       { key: 'dept_id', label: '科室', linkTable: 'department', multiple: true }
     ],
-    formGroupColumns: { basic: 6 }
+    formGroupColumns: { basic: 6, budget: 4 }
   },
   '/purchase/apply': {
     title: '采购申请',
@@ -157,10 +161,17 @@ export const pageRegistry: Record<string, PageConfig> = {
       'applicant_name',
       'fill_date',
       'total_budget',
+      'in_annual_budget',
+      'budget_occupied_amount',
+      'budget_subject',
+      'license_summary',
       'plan_year',
       'plan_type',
       'approved_at',
       'approval_status',
+      'reject_reason',
+      'rejected_by_name',
+      'rejected_at',
       'apply_confirm_status',
       'void_status',
       'create_channel',
@@ -175,7 +186,7 @@ export const pageRegistry: Record<string, PageConfig> = {
       { key: 'plan_type', label: '计划类型', dictType: 'plan_type', multiple: true },
       { key: 'dept_id', label: '科室', linkTable: 'department', multiple: true }
     ],
-    formGroupColumns: { basic: 6 }
+    formGroupColumns: { basic: 6, budget: 4 }
   },
   '/purchase/approval': {
     title: '采购审批',
@@ -221,7 +232,8 @@ export const pageRegistry: Record<string, PageConfig> = {
           { value: 'approved', label: '已审批' }
         ]
       },
-      { key: 'acceptance_status', label: '验收状态', dictType: 'acceptance_status', multiple: true }
+      { key: 'acceptance_status', label: '验收状态', dictType: 'acceptance_status', multiple: true },
+      { key: 'status', label: '合同状态', dictType: 'contract_status', multiple: true }
     ]
   },
   '/purchase/acceptance': {
@@ -240,7 +252,10 @@ export const pageRegistry: Record<string, PageConfig> = {
       edit: '编辑(设备验收)',
       view: '查看(设备验收)'
     },
-    listFilters: [{ key: 'approval_status', label: '审批状态', dictType: 'acceptance_review_status', multiple: true }]
+    listFilters: [
+      { key: 'approval_status', label: '审批状态', dictType: 'acceptance_review_status', multiple: true },
+      { key: 'acceptance_result', label: '整单结果', dictType: 'acceptance_result', multiple: true }
+    ]
   },
   '/purchase/supplier': {
     title: '供应商管理',

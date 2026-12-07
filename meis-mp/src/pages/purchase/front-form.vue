@@ -715,11 +715,15 @@ async function save() {
 }
 .sheet {
   width: 100%;
-  max-height: 70vh;
+  max-height: 75vh;
   background: #fff;
   border-radius: 24rpx 24rpx 0 0;
   padding: 24rpx;
+  padding-bottom: calc(24rpx + env(safe-area-inset-bottom));
   box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
 .sheet-title {
   font-size: 30rpx;
@@ -740,6 +744,8 @@ async function save() {
   font-size: 26rpx;
 }
 .sheet-list {
+  flex: 1;
+  min-height: 200rpx;
   max-height: 48vh;
   margin-bottom: 12rpx;
 }

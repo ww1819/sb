@@ -166,9 +166,24 @@ function formatTime(v: unknown) {
   return v ? String(v).replace('T', ' ').slice(0, 19) : ''
 }
 
+function manualResultLabel(v: unknown) {
+  const s = String(v ?? 'passed')
+  if (s === 'rejected') return '不通过'
+  if (s === 'record_only') return '仅记录'
+  return '通过'
+}
+
 function mapManualRows(rows: Record<string, unknown>[]): Record<string, unknown>[] {
   return rows.map((r, i) => {
     const confirmed = String(r.confirm_status ?? '') === 'confirmed'
+    const result = String(r.audit_result ?? 'passed')
+    const resultLabel = manualResultLabel(result)
+    let nodeStatus = confirmed ? 'approved' : 'current'
+    let statusLabel = confirmed ? `已确认·${resultLabel}` : `草稿·${resultLabel}`
+    if (confirmed && result === 'rejected') {
+      nodeStatus = 'rejected'
+      statusLabel = `已确认·不通过`
+    }
     return {
       id: r.id,
       node_order: i + 1,
@@ -176,8 +191,8 @@ function mapManualRows(rows: Record<string, unknown>[]): Record<string, unknown>
       approver_name: r.auditor_name,
       acted_at: r.signed_at,
       comment: r.opinion,
-      node_status: confirmed ? 'approved' : 'current',
-      node_status_label: confirmed ? '已确认' : '草稿'
+      node_status: nodeStatus,
+      node_status_label: statusLabel
     }
   })
 }

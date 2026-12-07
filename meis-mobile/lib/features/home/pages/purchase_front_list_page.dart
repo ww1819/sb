@@ -169,7 +169,7 @@ class _PurchaseFrontListPageState extends ConsumerState<PurchaseFrontListPage> {
     final result = row['result']?.toString() ?? '';
     final stage = row['stage']?.toString() ?? '';
     return MeisListCard(
-      onTap: editable(row) ? () => openForm(id: row['id']?.toString()) : null,
+      onTap: () => openForm(id: row['id']?.toString()),
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

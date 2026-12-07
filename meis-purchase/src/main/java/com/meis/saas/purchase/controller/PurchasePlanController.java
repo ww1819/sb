@@ -181,6 +181,11 @@ public class PurchasePlanController {
             Map<String, Object> existingRow = loadPlanRow(id);
             assertNotVoided(existingRow);
             assertNotApplyConfirmed(existingRow);
+            // PUR-APPLY-REJECT-01：已驳回再编辑 → 回草稿，清驳回快照，允许重提
+            if ("rejected".equals(String.valueOf(existingRow.get("approval_status")))) {
+                body.put("approval_status", "draft");
+                body.put("_clear_reject", true);
+            }
             // 编辑保留原编号
             Object existingCode = jdbc.queryForList(
                     "SELECT plan_code FROM purchase_plan WHERE id = ?::uuid", id).stream()
@@ -226,6 +231,39 @@ public class PurchasePlanController {
                     body.get("unit_budget_price"), uuidOrNull(body.get("category_id")), body.get("demand_nature"),
                     body.getOrDefault("prefer_import", false), blankToNull(body.get("expected_arrival_date")),
                     body.getOrDefault("approval_status", "draft"), id);
+            if (Boolean.TRUE.equals(body.get("_clear_reject"))) {
+                jdbc.update("""
+                        UPDATE purchase_plan SET reject_reason = NULL, rejected_at = NULL,
+                        rejected_by = NULL, rejected_by_name = NULL, updated_at = NOW()
+                        WHERE id = ?::uuid
+                        """, id);
+                // 消解上一轮「不通过」进程：标 superseded，保留审计（PUR-PROC-ABORT-01）
+                UUID actor = currentUserUuid();
+                String actorName = SoftDeleteSupport.resolveUserDisplayName(jdbc, actor);
+                var superseded = jdbc.queryForList("""
+                        SELECT id FROM biz_manual_audit_process
+                        WHERE entity_type = 'purchase_plan' AND entity_id = ?::uuid
+                          AND COALESCE(audit_result, 'passed') = 'rejected'
+                          AND COALESCE(confirm_status, 'draft') NOT IN ('aborted', 'superseded')
+                        """ + SoftDeleteSupport.notDeletedClause(jdbc, "biz_manual_audit_process", null), id);
+                jdbc.update("""
+                        UPDATE biz_manual_audit_process SET
+                          confirm_status = 'superseded',
+                          abort_reason = COALESCE(abort_reason, '驳回重提后被取代'),
+                          aborted_at = NOW(),
+                          aborted_by = COALESCE(aborted_by, ?::uuid),
+                          aborted_by_name = COALESCE(aborted_by_name, ?),
+                          updated_at = NOW()
+                        WHERE entity_type = 'purchase_plan' AND entity_id = ?::uuid
+                          AND COALESCE(audit_result, 'passed') = 'rejected'
+                          AND COALESCE(confirm_status, 'draft') NOT IN ('aborted', 'superseded')
+                        """ + SoftDeleteSupport.notDeletedClause(jdbc, "biz_manual_audit_process", null),
+                        actor, actorName, id);
+                for (var row : superseded) {
+                    SoftDeleteSupport.applyChannels(jdbc, "biz_manual_audit_process",
+                            String.valueOf(row.get("id")), body, "update_channel");
+                }
+            }
         } else {
             // 并发兜底：编号冲突则重取
             for (int attempt = 0; attempt < 5; attempt++) {
@@ -294,7 +332,9 @@ public class PurchasePlanController {
                       similar_device_count=?, demand_level=?, product_attribute_req=?, fund_source=?, demand_nature=?,
                       existing_device_status=?, existing_device_usage_freq=?, other_condition_confirm=?,
                       is_large_equipment=?, large_equipment_class=?,
-                      expected_arrival_date=?::date, config_license_no=?, is_centralized=?, dept_argument_conclusion=?
+                      expected_arrival_date=?::date, config_license_no=?, is_centralized=?, dept_argument_conclusion=?,
+                      license_type=?, license_issuing_authority=?, license_issue_date=?::date,
+                      license_valid_until=?::date, license_handle_status=?
                     WHERE id=?::uuid
                     """,
                         item.get("device_name"), uuidOrNull(item.get("category_id")),
@@ -316,6 +356,11 @@ public class PurchasePlanController {
                         blankToNull(item.get("config_license_no")),
                         boolOrDefault(item.get("is_centralized"), false),
                         blankToNull(item.get("dept_argument_conclusion")),
+                        blankToNull(item.get("license_type")),
+                        blankToNull(item.get("license_issuing_authority")),
+                        blankToNull(item.get("license_issue_date")),
+                        blankToNull(item.get("license_valid_until")),
+                        blankToNull(item.get("license_handle_status")),
                         itemId);
                 SoftDeleteSupport.applyChannels(jdbc, "purchase_plan_item", itemId, body, "update_channel");
             } else {
@@ -326,8 +371,9 @@ public class PurchasePlanController {
                     similar_device_count, demand_level, product_attribute_req, fund_source, demand_nature,
                     existing_device_status, existing_device_usage_freq, other_condition_confirm,
                     is_large_equipment, large_equipment_class,
-                    expected_arrival_date, config_license_no, is_centralized, dept_argument_conclusion)
-                    VALUES (?::uuid,?::uuid,?,?::uuid,?,?,?,?,?,?,?::uuid,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?::date,?,?,?)
+                    expected_arrival_date, config_license_no, is_centralized, dept_argument_conclusion,
+                    license_type, license_issuing_authority, license_issue_date, license_valid_until, license_handle_status)
+                    VALUES (?::uuid,?::uuid,?,?::uuid,?,?,?,?,?,?,?::uuid,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?::date,?,?,?,?,?,?::date,?::date,?)
                     """,
                         itemId, id,
                         item.get("device_name"), uuidOrNull(item.get("category_id")),
@@ -348,7 +394,12 @@ public class PurchasePlanController {
                         blankToNull(item.get("expected_arrival_date")),
                         blankToNull(item.get("config_license_no")),
                         boolOrDefault(item.get("is_centralized"), false),
-                        blankToNull(item.get("dept_argument_conclusion")));
+                        blankToNull(item.get("dept_argument_conclusion")),
+                        blankToNull(item.get("license_type")),
+                        blankToNull(item.get("license_issuing_authority")),
+                        blankToNull(item.get("license_issue_date")),
+                        blankToNull(item.get("license_valid_until")),
+                        blankToNull(item.get("license_handle_status")));
                 SoftDeleteSupport.applyChannels(jdbc, "purchase_plan_item", itemId, body, "create_channel");
             }
         }
@@ -364,7 +415,22 @@ public class PurchasePlanController {
                 SoftDeleteSupport.softDelete(jdbc, "purchase_plan_item", rid.toString(), itemClient);
             }
         }
-        jdbc.update("UPDATE purchase_plan SET total_budget = ?, updated_at = NOW() WHERE id = ?::uuid", totalBudget, id);
+        Double occupied = nullableDouble(body.get("budget_occupied_amount"));
+        if (occupied == null) occupied = totalBudget;
+        jdbc.update("""
+                UPDATE purchase_plan SET total_budget = ?, in_annual_budget = ?, budget_year = ?,
+                  budget_occupied_amount = ?, budget_subject = ?, budget_remark = ?, license_summary = ?,
+                  updated_at = NOW()
+                WHERE id = ?::uuid
+                """,
+                totalBudget,
+                normalizeAnnualBudget(body.get("in_annual_budget")),
+                intOrNull(body.get("budget_year")),
+                occupied,
+                blankToNull(body.get("budget_subject")),
+                blankToNull(body.get("budget_remark")),
+                buildLicenseSummary(items),
+                id);
         // PUR-PLAN-W5-01：申请人姓名快照 + 插入/更新审计与途径
         stampPlanApplicantAndAudit(id, body, !exists);
         if (!exists) {
@@ -449,6 +515,10 @@ public class PurchasePlanController {
         List<Object> args = new ArrayList<>();
         sets.add("approval_status = 'approved'");
         sets.add("approved_at = NOW()");
+        sets.add("reject_reason = NULL");
+        sets.add("rejected_at = NULL");
+        sets.add("rejected_by = NULL");
+        sets.add("rejected_by_name = NULL");
         if (userId != null) {
             sets.add("approved_by = ?::uuid");
             args.add(userId);
@@ -464,7 +534,7 @@ public class PurchasePlanController {
         return get(id);
     }
 
-    /** PUR-APPROVAL-01：采购审批中心驳回申请类单据 */
+    /** PUR-APPROVAL-01 / PUR-APPLY-REJECT-01：整单审核不通过 */
     @PostMapping("/{id}/reject-audit")
     @Transactional
     @OperationLog(module = "purchase", description = "采购申请审核驳回")
@@ -479,15 +549,26 @@ public class PurchasePlanController {
         if ("rejected".equals(String.valueOf(existing.get("approval_status")))) {
             return get(id);
         }
+        String reason = body == null ? null : (body.get("comment") != null
+                ? String.valueOf(body.get("comment")).trim()
+                : (body.get("reject_reason") != null ? String.valueOf(body.get("reject_reason")).trim() : null));
+        if (reason == null || reason.isBlank() || "null".equalsIgnoreCase(reason)) {
+            throw new BizException(400, "整单不通过须填写审核意见");
+        }
         UUID userId = currentUserUuid();
         List<String> sets = new ArrayList<>();
         List<Object> args = new ArrayList<>();
         sets.add("approval_status = 'rejected'");
-        sets.add("approved_at = NOW()");
+        sets.add("reject_reason = ?");
+        args.add(reason);
+        sets.add("rejected_at = NOW()");
+        sets.add("approved_at = NULL");
+        sets.add("approved_by = NULL");
+        sets.add("approved_by_name = NULL");
         if (userId != null) {
-            sets.add("approved_by = ?::uuid");
+            sets.add("rejected_by = ?::uuid");
             args.add(userId);
-            sets.add("approved_by_name = ?");
+            sets.add("rejected_by_name = ?");
             args.add(SoftDeleteSupport.resolveUserDisplayName(jdbc, userId));
         }
         SoftDeleteSupport.appendUpdateAuditSets(jdbc, TableColumnCache.columns(jdbc, "purchase_plan"), sets, args);
@@ -802,10 +883,69 @@ public class PurchasePlanController {
             item.put("quantity", qty);
             item.put("estimated_price", price);
             item.put("total_price", lineTotal);
-            if (boolOrDefault(item.get("is_large_equipment"), false) && isBlank(item.get("config_license_no"))) {
-                throw new BizException(400, "第 " + line + " 行为大型设备，请填写配置许可证号");
+            boolean large = PurchaseComplianceSupport.isLargeEquipmentRow(
+                    item.get("is_large_equipment"), item.get("large_equipment_class"));
+            String status = blankToNull(item.get("license_handle_status")) == null
+                    ? null : item.get("license_handle_status").toString().trim();
+            if (status == null) status = large ? "pending" : "na";
+            if (!Set.of("pending", "processing", "certified", "expired", "na").contains(status)) {
+                throw new BizException(400, "第 " + line + " 行配置许可办理状态无效");
+            }
+            item.put("license_handle_status", status);
+            String licType = blankToNull(item.get("license_type")) == null
+                    ? null : item.get("license_type").toString().trim();
+            if (licType != null && !Set.of("class_a", "class_b", "other").contains(licType)) {
+                throw new BizException(400, "第 " + line + " 行许可类型无效");
+            }
+            if (licType != null) item.put("license_type", licType);
+            if (large && "certified".equals(status) && isBlank(item.get("config_license_no"))) {
+                throw new BizException(400, "第 " + line + " 行已获证，请填写配置许可证号");
+            }
+            String issue = blankToNull(item.get("license_issue_date")) == null
+                    ? null : item.get("license_issue_date").toString().trim();
+            String until = blankToNull(item.get("license_valid_until")) == null
+                    ? null : item.get("license_valid_until").toString().trim();
+            if (issue != null && until != null && issue.length() >= 10 && until.length() >= 10
+                    && issue.substring(0, 10).compareTo(until.substring(0, 10)) > 0) {
+                throw new BizException(400, "第 " + line + " 行发证日不能晚于有效期至");
             }
         }
+    }
+
+    private static String normalizeAnnualBudget(Object value) {
+        if (isBlank(value)) return "unknown";
+        String s = value.toString().trim();
+        if ("yes".equals(s) || "no".equals(s) || "unknown".equals(s)) return s;
+        if ("是".equals(s) || "true".equalsIgnoreCase(s) || "1".equals(s)) return "yes";
+        if ("否".equals(s) || "false".equalsIgnoreCase(s) || "0".equals(s)) return "no";
+        return "unknown";
+    }
+
+    private static String buildLicenseSummary(List<Map<String, Object>> items) {
+        int gap = 0;
+        int large = 0;
+        StringBuilder names = new StringBuilder();
+        for (Map<String, Object> item : items) {
+            if (isBlank(item.get("device_name"))) continue;
+            if (!PurchaseComplianceSupport.isLargeEquipmentRow(
+                    item.get("is_large_equipment"), item.get("large_equipment_class"))) {
+                continue;
+            }
+            large++;
+            String status = String.valueOf(item.getOrDefault("license_handle_status", "pending"));
+            if ("certified".equals(status)) continue;
+            gap++;
+            if (names.length() > 0 && names.length() < 180) names.append("、");
+            if (names.length() < 180) {
+                names.append(item.get("device_name")).append("：")
+                        .append(PurchaseComplianceSupport.licenseHandleLabel(status));
+            }
+        }
+        if (large == 0) return null;
+        if (gap == 0) return "大型设备均已获证";
+        String text = "大型设备 " + gap + " 行未获证";
+        if (names.length() > 0) text = text + "（" + names + "）";
+        return text.length() > 500 ? text.substring(0, 500) : text;
     }
 
     private static double toDouble(Object value, double defaultValue) {
@@ -912,7 +1052,7 @@ public class PurchasePlanController {
         }
     }
 
-    /** ≥1 条手工进程且全部条级已确认（点「审核完成」前置） */
+    /** ≥1 条有效手工进程且全部条级已确认；无「不通过」行（点「审核完成」前置） */
     private void assertManualAuditProcessesReady(UUID planId) {
         int total = manualAuditProcessCount(planId);
         if (total < 1) {
@@ -922,10 +1062,21 @@ public class PurchasePlanController {
                 SELECT COUNT(*)::int FROM biz_manual_audit_process m
                 WHERE m.entity_type = 'purchase_plan' AND m.entity_id = ?::uuid
                   AND m.confirm_status = 'confirmed'
-                """ + SoftDeleteSupport.notDeletedClause(jdbc, "biz_manual_audit_process", "m"),
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "biz_manual_audit_process", "m")
+                + " AND COALESCE(m.confirm_status, 'draft') NOT IN ('aborted', 'superseded') ",
                 Integer.class, planId);
         if (confirmed == null || confirmed < total) {
             throw new BizException(400, "审核进程未全部条级确认，不可审核完成");
+        }
+        Integer rejected = jdbc.queryForObject("""
+                SELECT COUNT(*)::int FROM biz_manual_audit_process m
+                WHERE m.entity_type = 'purchase_plan' AND m.entity_id = ?::uuid
+                  AND COALESCE(m.audit_result, 'passed') = 'rejected'
+                  AND COALESCE(m.confirm_status, 'draft') NOT IN ('aborted', 'superseded')
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "biz_manual_audit_process", "m"),
+                Integer.class, planId);
+        if (rejected != null && rejected > 0) {
+            throw new BizException(400, "存在审核「不通过」进程，请改用「整单不通过」，不可点审核完成");
         }
     }
 
@@ -933,6 +1084,7 @@ public class PurchasePlanController {
         Integer n = jdbc.queryForObject("""
                 SELECT COUNT(*)::int FROM biz_manual_audit_process m
                 WHERE m.entity_type = 'purchase_plan' AND m.entity_id = ?::uuid
+                  AND COALESCE(m.confirm_status, 'draft') NOT IN ('aborted', 'superseded')
                 """ + SoftDeleteSupport.notDeletedClause(jdbc, "biz_manual_audit_process", "m"),
                 Integer.class, planId);
         return n == null ? 0 : n;

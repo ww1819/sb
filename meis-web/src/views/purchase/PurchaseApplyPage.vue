@@ -4,12 +4,11 @@
     :config="config"
     save-url="/purchase/plan"
     business-type="purchase_plan"
-    :operation-column-width="280"
+    :operation-column-width="200"
     :before-save="onBeforeSave"
     :before-submit="onBeforeSubmit"
   >
     <template #row-actions-before="{ row }">
-      <el-button link type="primary" @click.stop="openExtras(row)">审核进程</el-button>
       <el-button
         v-if="canConfirmApply(row)"
         link
@@ -22,6 +21,7 @@
         <el-button link type="primary" @click.stop>更多</el-button>
         <template #dropdown>
           <el-dropdown-menu>
+            <el-dropdown-item command="extras">审核进程</el-dropdown-item>
             <el-dropdown-item command="print">打印</el-dropdown-item>
             <el-dropdown-item command="export">导出 Word</el-dropdown-item>
             <el-dropdown-item v-if="isApplyConfirmed(row)" command="param">设备参数</el-dropdown-item>
@@ -40,19 +40,39 @@
         从台账添加
       </el-button>
     </template>
-    <template #detail-row-actions="{ row, readonly, reload }">
+    <template #detail-row-actions="{ row, readonly, reload, master }">
       <PurchaseItemDeviceLink
         :item-id="row.id ? String(row.id) : null"
         :readonly="readonly"
         @changed="reload"
       />
+      <el-button
+        v-if="isLargePlanItem(row)"
+        link
+        type="primary"
+        @click.stop="openItemLicense(row, master, readonly)"
+      >
+        证照
+      </el-button>
     </template>
   </MasterDetailPage>
 
   <AssetDevicePicker v-model="fromDevicesVisible" multiple @confirm-many="onFromDevices" />
 
-  <el-drawer v-model="extrasVisible" title="申请单附件与审核进程" size="520px" destroy-on-close>
-    <template v-if="activeId">
+  <el-drawer v-model="licenseVisible" title="配置许可证照" size="480px" destroy-on-close append-to-body class="purchase-extras-drawer">
+    <div class="purchase-extras-drawer__body">
+      <BizDocFilesPanel
+        v-if="licenseItemId"
+        entity-type="purchase_plan_item"
+        :entity-id="licenseItemId"
+        :biz-no="licenseBizNo"
+        :readonly="licenseReadonly"
+      />
+    </div>
+  </el-drawer>
+
+  <el-drawer v-model="extrasVisible" title="申请单附件与审核进程" size="520px" destroy-on-close class="purchase-extras-drawer">
+    <div v-if="activeId" class="purchase-extras-drawer__body">
       <h4 class="extras-title">签字 / 扫描件附件</h4>
       <BizDocFilesPanel
         entity-type="purchase_plan"
@@ -60,6 +80,19 @@
         :biz-no="activeNo"
         :readonly="extrasReadonly"
       />
+      <h4 class="extras-title">配置许可证照（大型设备明细）</h4>
+      <template v-if="largeLicenseItems.length">
+        <div v-for="it in largeLicenseItems" :key="it.id" class="license-block">
+          <div class="license-block__name">{{ it.device_name }}</div>
+          <BizDocFilesPanel
+            entity-type="purchase_plan_item"
+            :entity-id="it.id"
+            :biz-no="activeNo"
+            :readonly="extrasReadonly"
+          />
+        </div>
+      </template>
+      <el-empty v-else description="本单无大型设备明细" :image-size="64" />
       <h4 class="extras-title">手工审核进程</h4>
       <BizManualAuditPanel
         entity-type="purchase_plan"
@@ -68,11 +101,22 @@
         :readonly="extrasReadonly"
         show-complete-audit
         :audit-completed="activeAuditCompleted"
+        :audit-rejected="activeAuditRejected"
         :complete-audit-url="activeId ? `/purchase/plan/${activeId}/complete-audit` : ''"
+        :reject-audit-url="activeId ? `/purchase/plan/${activeId}/reject-audit` : ''"
         @completed="onAuditCompleted"
+        @rejected="onAuditRejected"
         @changed="onAuditChanged"
       />
-    </template>
+      <el-alert
+        v-if="activeRejectReason"
+        type="error"
+        :closable="false"
+        show-icon
+        class="reject-alert"
+        :title="`整单不通过意见：${activeRejectReason}`"
+      />
+    </div>
     <el-empty v-else description="请先选择一条申请单" />
   </el-drawer>
 </template>
@@ -99,9 +143,23 @@ const extrasReadonly = ref(false)
 const activeId = ref('')
 const activeNo = ref('')
 const activeApprovalStatus = ref('')
+const activeRejectReason = ref('')
 const fromDevicesVisible = ref(false)
+const licenseVisible = ref(false)
+const licenseItemId = ref('')
+const licenseBizNo = ref('')
+const licenseReadonly = ref(false)
+const largeLicenseItems = ref<{ id: string; device_name: string }[]>([])
+
+function isLargePlanItem(row: Record<string, unknown> | null | undefined) {
+  if (!row) return false
+  const flag = row.is_large_equipment
+  if (flag === true || flag === 1 || flag === '1' || flag === 'true') return true
+  return row.large_equipment_class != null && String(row.large_equipment_class).trim() !== ''
+}
 
 const activeAuditCompleted = computed(() => activeApprovalStatus.value === 'approved')
+const activeAuditRejected = computed(() => activeApprovalStatus.value === 'rejected')
 
 function openFromDevices() {
   const master = pageRef.value?.master as Record<string, unknown> | undefined
@@ -148,7 +206,8 @@ function goDeviceParam(row: Record<string, unknown>) {
 }
 
 function onApplyMore(cmd: string, row: Record<string, unknown>) {
-  if (cmd === 'print') printPlan(row)
+  if (cmd === 'extras') openExtras(row)
+  else if (cmd === 'print') printPlan(row)
   else if (cmd === 'export') void exportWord(row)
   else if (cmd === 'param') goDeviceParam(row)
   else if (cmd === 'void') void voidApply(row)
@@ -189,18 +248,54 @@ async function exportWord(row: Record<string, unknown>) {
   }
 }
 
-function openExtras(row: Record<string, unknown>) {
+function openItemLicense(
+  row: Record<string, unknown>,
+  master: Record<string, unknown> | null | undefined,
+  readonly: boolean
+) {
+  if (!master?.id) {
+    ElMessage.warning('请先保存申请单后再上传配置许可证照')
+    return
+  }
+  if (!row?.id) {
+    ElMessage.warning('请先保存明细后再上传配置许可证照')
+    return
+  }
+  licenseItemId.value = String(row.id)
+  licenseBizNo.value = String(master.plan_code || master.plan_no || '')
+  licenseReadonly.value = readonly
+  licenseVisible.value = true
+}
+
+async function openExtras(row: Record<string, unknown>) {
   if (!row?.id) return
   activeId.value = String(row.id)
   activeNo.value = String(row.plan_no || row.plan_code || '')
   activeApprovalStatus.value = String(row.approval_status ?? '')
+  activeRejectReason.value = String(row.reject_reason ?? '')
   extrasReadonly.value = isApplyConfirmed(row) || isVoided(row) || isAuditComplete(row)
+  largeLicenseItems.value = []
   extrasVisible.value = true
+  try {
+    const { data } = await http.get(`/purchase/plan/${row.id}`)
+    const items = (data.data?.items ?? []) as Record<string, unknown>[]
+    largeLicenseItems.value = items
+      .filter((it) => isLargePlanItem(it) && it.id)
+      .map((it) => ({ id: String(it.id), device_name: String(it.device_name ?? '未命名设备') }))
+  } catch {
+    largeLicenseItems.value = []
+  }
 }
 
 function onAuditCompleted() {
   activeApprovalStatus.value = 'approved'
+  activeRejectReason.value = ''
   extrasReadonly.value = true
+  pageRef.value?.reloadList?.()
+}
+
+function onAuditRejected() {
+  activeApprovalStatus.value = 'rejected'
   pageRef.value?.reloadList?.()
 }
 
@@ -332,5 +427,30 @@ async function voidApply(row: Record<string, unknown>) {
 .extras-title {
   margin: 12px 0 8px;
   font-size: 14px;
+}
+.license-block {
+  margin-bottom: 12px;
+}
+.license-block__name {
+  margin-bottom: 4px;
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+}
+.reject-alert {
+  margin-top: 12px;
+}
+.purchase-extras-drawer :deep(.el-drawer__body) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-height: 0;
+  padding-bottom: 12px;
+}
+.purchase-extras-drawer__body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding-right: 12px;
+  scrollbar-gutter: stable;
 }
 </style>

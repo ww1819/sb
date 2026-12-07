@@ -2241,6 +2241,50 @@ COMMENT ON COLUMN biz_manual_audit_process.signature_file_url IS '签字件附�
 ALTER TABLE biz_manual_audit_process ADD COLUMN IF NOT EXISTS auditor_id UUID;
 COMMENT ON COLUMN biz_manual_audit_process.auditor_id IS '审核人用户ID（选择，姓名冗余 auditor_name）';
 
+-- PUR-APPLY-REJECT-01：进程行审核结果 + 申请头驳回意见
+ALTER TABLE biz_manual_audit_process ADD COLUMN IF NOT EXISTS audit_result VARCHAR(20) NOT NULL DEFAULT 'passed';
+COMMENT ON COLUMN biz_manual_audit_process.audit_result IS '审核结果 passed|rejected|record_only（PUR-APPLY-REJECT-01）';
+
+-- PUR-PROC-ABORT-01：进程旁路态 aborted/superseded（confirm_status 扩展）+ 中止快照
+ALTER TABLE biz_manual_audit_process ADD COLUMN IF NOT EXISTS abort_reason TEXT;
+ALTER TABLE biz_manual_audit_process ADD COLUMN IF NOT EXISTS aborted_at TIMESTAMPTZ;
+ALTER TABLE biz_manual_audit_process ADD COLUMN IF NOT EXISTS aborted_by UUID;
+ALTER TABLE biz_manual_audit_process ADD COLUMN IF NOT EXISTS aborted_by_name VARCHAR(100);
+COMMENT ON COLUMN biz_manual_audit_process.confirm_status IS '确认状态 draft|confirmed|aborted|superseded（PUR-PROC-ABORT-01）';
+COMMENT ON COLUMN biz_manual_audit_process.abort_reason IS '中止/被取代原因';
+COMMENT ON COLUMN biz_manual_audit_process.aborted_at IS '中止/被取代时间';
+COMMENT ON COLUMN biz_manual_audit_process.aborted_by IS '中止操作人';
+COMMENT ON COLUMN biz_manual_audit_process.aborted_by_name IS '中止操作人姓名快照';
+
+-- PUR-QA-LAYOUT-02 / MOB-CHANNEL：手工审核进程途径
+ALTER TABLE biz_manual_audit_process ADD COLUMN IF NOT EXISTS create_channel VARCHAR(20);
+ALTER TABLE biz_manual_audit_process ADD COLUMN IF NOT EXISTS update_channel VARCHAR(20);
+ALTER TABLE biz_manual_audit_process ADD COLUMN IF NOT EXISTS confirm_channel VARCHAR(20);
+ALTER TABLE biz_manual_audit_process ADD COLUMN IF NOT EXISTS delete_channel VARCHAR(20);
+COMMENT ON COLUMN biz_manual_audit_process.create_channel IS '制单途径 web/app/mp';
+COMMENT ON COLUMN biz_manual_audit_process.update_channel IS '修改/中止途径 web/app/mp';
+COMMENT ON COLUMN biz_manual_audit_process.confirm_channel IS '确认途径 web/app/mp';
+COMMENT ON COLUMN biz_manual_audit_process.delete_channel IS '删除途径 web/app/mp';
+
+-- PUR-CONTRACT-CLOSE-01：合同完结/终止快照
+ALTER TABLE purchase_contract ADD COLUMN IF NOT EXISTS closed_at TIMESTAMPTZ;
+ALTER TABLE purchase_contract ADD COLUMN IF NOT EXISTS closed_by UUID;
+ALTER TABLE purchase_contract ADD COLUMN IF NOT EXISTS closed_by_name VARCHAR(100);
+ALTER TABLE purchase_contract ADD COLUMN IF NOT EXISTS close_reason TEXT;
+COMMENT ON COLUMN purchase_contract.closed_at IS '完结/终止时间（PUR-CONTRACT-CLOSE-01）';
+COMMENT ON COLUMN purchase_contract.closed_by IS '完结/终止操作人';
+COMMENT ON COLUMN purchase_contract.closed_by_name IS '完结/终止操作人姓名快照';
+COMMENT ON COLUMN purchase_contract.close_reason IS '终止原因（完结可空）';
+
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS reject_reason TEXT;
+COMMENT ON COLUMN purchase_plan.reject_reason IS '整单审核不通过意见（PUR-APPLY-REJECT-01）';
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS rejected_at TIMESTAMPTZ;
+COMMENT ON COLUMN purchase_plan.rejected_at IS '整单不通过时间';
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS rejected_by UUID;
+COMMENT ON COLUMN purchase_plan.rejected_by IS '整单不通过操作人';
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS rejected_by_name VARCHAR(100);
+COMMENT ON COLUMN purchase_plan.rejected_by_name IS '整单不通过操作人姓名快照';
+
 CREATE TABLE IF NOT EXISTS repair_high_apply (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     apply_no VARCHAR(30) NOT NULL,
@@ -2906,3 +2950,70 @@ ALTER TABLE contract_payment ADD COLUMN IF NOT EXISTS delete_channel VARCHAR(20)
 COMMENT ON COLUMN contract_payment.create_channel IS '制单途径 web/app/mp（PUR-CH-01）';
 COMMENT ON COLUMN contract_payment.update_channel IS '修改途径 web/app/mp（PUR-CH-01）';
 COMMENT ON COLUMN contract_payment.delete_channel IS '删除途径 web/app/mp（PUR-CH-01）';
+
+-- PUR-PAY-CONFIRM-01：付款行确认固化
+ALTER TABLE contract_payment ADD COLUMN IF NOT EXISTS confirm_status VARCHAR(20) NOT NULL DEFAULT 'draft';
+ALTER TABLE contract_payment ADD COLUMN IF NOT EXISTS confirmed_at TIMESTAMPTZ;
+ALTER TABLE contract_payment ADD COLUMN IF NOT EXISTS confirmed_by UUID;
+ALTER TABLE contract_payment ADD COLUMN IF NOT EXISTS confirmed_by_name VARCHAR(100);
+ALTER TABLE contract_payment ADD COLUMN IF NOT EXISTS actual_payment_date DATE;
+ALTER TABLE contract_payment ADD COLUMN IF NOT EXISTS paid_flag SMALLINT NOT NULL DEFAULT 0;
+COMMENT ON COLUMN contract_payment.confirm_status IS '付款确认状态 draft|confirmed（PUR-PAY-CONFIRM-01）';
+COMMENT ON COLUMN contract_payment.confirmed_at IS '付款确认时间';
+COMMENT ON COLUMN contract_payment.confirmed_by IS '付款确认人';
+COMMENT ON COLUMN contract_payment.confirmed_by_name IS '付款确认人姓名快照';
+COMMENT ON COLUMN contract_payment.actual_payment_date IS '实际支付日';
+COMMENT ON COLUMN contract_payment.paid_flag IS '是否已支付 0/1';
+
+-- PUR-ACCEPT-PROC-01：部分引入合同明细、行结果、整单结果、进程可挂明细
+ALTER TABLE purchase_contract_item ADD COLUMN IF NOT EXISTS occupied_qty DECIMAL(15,2) NOT NULL DEFAULT 0;
+COMMENT ON COLUMN purchase_contract_item.occupied_qty IS '已引入验收数量（PUR-ACCEPT-PROC-01）';
+
+ALTER TABLE purchase_acceptance ADD COLUMN IF NOT EXISTS acceptance_result VARCHAR(20) NOT NULL DEFAULT 'in_progress';
+COMMENT ON COLUMN purchase_acceptance.acceptance_result IS '整单验收结果 in_progress|passed|failed|partial_passed（PUR-ACCEPT-PROC-01）';
+
+ALTER TABLE purchase_acceptance_device ADD COLUMN IF NOT EXISTS contract_item_id UUID;
+ALTER TABLE purchase_acceptance_device ADD COLUMN IF NOT EXISTS contract_id UUID;
+ALTER TABLE purchase_acceptance_device ADD COLUMN IF NOT EXISTS contract_code VARCHAR(50);
+ALTER TABLE purchase_acceptance_device ADD COLUMN IF NOT EXISTS acceptance_no VARCHAR(30);
+ALTER TABLE purchase_acceptance_device ADD COLUMN IF NOT EXISTS line_accept_result VARCHAR(20) NOT NULL DEFAULT 'pending';
+ALTER TABLE purchase_acceptance_device ADD COLUMN IF NOT EXISTS line_accept_reason TEXT;
+COMMENT ON COLUMN purchase_acceptance_device.contract_item_id IS '来源合同明细';
+COMMENT ON COLUMN purchase_acceptance_device.contract_id IS '来源合同';
+COMMENT ON COLUMN purchase_acceptance_device.contract_code IS '合同编号快照（W.6）';
+COMMENT ON COLUMN purchase_acceptance_device.acceptance_no IS '验收单号快照（W.6）';
+COMMENT ON COLUMN purchase_acceptance_device.line_accept_result IS '行验收结果 pending|passed|failed（PUR-ACCEPT-PROC-01）';
+COMMENT ON COLUMN purchase_acceptance_device.line_accept_reason IS '行验收原因/整改';
+CREATE INDEX IF NOT EXISTS idx_acc_device_contract_item
+  ON purchase_acceptance_device(contract_item_id) WHERE is_deleted = 0;
+
+ALTER TABLE biz_manual_audit_process ADD COLUMN IF NOT EXISTS acceptance_device_id UUID;
+COMMENT ON COLUMN biz_manual_audit_process.acceptance_device_id IS '验收设备明细；空=整单进程（PUR-ACCEPT-PROC-01）';
+CREATE INDEX IF NOT EXISTS idx_manual_audit_acc_device
+  ON biz_manual_audit_process(acceptance_device_id) WHERE is_deleted = 0 AND acceptance_device_id IS NOT NULL;
+
+-- ---------- PUR-BUDGET-01：申请头预算情况（形态 A） ----------
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS in_annual_budget VARCHAR(20);
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS budget_year INTEGER;
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS budget_occupied_amount DECIMAL(15,2);
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS budget_subject VARCHAR(200);
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS budget_remark TEXT;
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS license_summary VARCHAR(500);
+COMMENT ON COLUMN purchase_plan.in_annual_budget IS '是否已列入年度预算 yes/no/unknown（PUR-BUDGET-01）';
+COMMENT ON COLUMN purchase_plan.budget_year IS '预算年度（PUR-BUDGET-01）';
+COMMENT ON COLUMN purchase_plan.budget_occupied_amount IS '申报占用金额，默认同总预算（PUR-BUDGET-01）';
+COMMENT ON COLUMN purchase_plan.budget_subject IS '预算科目/项目名称（文本，PUR-BUDGET-01）';
+COMMENT ON COLUMN purchase_plan.budget_remark IS '预算情况备注（PUR-BUDGET-01）';
+COMMENT ON COLUMN purchase_plan.license_summary IS '大型设备配置许可汇总提示（PUR-LICENSE-UI-01）';
+
+-- ---------- PUR-LICENSE-UI-01：明细配置许可（大型设备行） ----------
+ALTER TABLE purchase_plan_item ADD COLUMN IF NOT EXISTS license_type VARCHAR(20);
+ALTER TABLE purchase_plan_item ADD COLUMN IF NOT EXISTS license_issuing_authority VARCHAR(200);
+ALTER TABLE purchase_plan_item ADD COLUMN IF NOT EXISTS license_issue_date DATE;
+ALTER TABLE purchase_plan_item ADD COLUMN IF NOT EXISTS license_valid_until DATE;
+ALTER TABLE purchase_plan_item ADD COLUMN IF NOT EXISTS license_handle_status VARCHAR(20);
+COMMENT ON COLUMN purchase_plan_item.license_type IS '配置许可类型 class_a/class_b/other（PUR-LICENSE-UI-01）';
+COMMENT ON COLUMN purchase_plan_item.license_issuing_authority IS '配置许可发证机关（PUR-LICENSE-UI-01）';
+COMMENT ON COLUMN purchase_plan_item.license_issue_date IS '配置许可发证日（PUR-LICENSE-UI-01）';
+COMMENT ON COLUMN purchase_plan_item.license_valid_until IS '配置许可有效期至（PUR-LICENSE-UI-01）';
+COMMENT ON COLUMN purchase_plan_item.license_handle_status IS '办理状态 pending/processing/certified/expired/na（PUR-LICENSE-UI-01）';

@@ -14,9 +14,16 @@
         <el-button v-if="mode !== 'view'" type="primary" plain @click="openContractRef(form)">
           引入合同
         </el-button>
-        <el-button v-if="form.id" type="primary" plain @click="submitApproval(form)">提交验收审批</el-button>
         <el-button
-          v-if="form.id && form.approval_status === 'approved' && !form.entry_id"
+          v-if="form.id && mode !== 'view'"
+          type="primary"
+          plain
+          @click="submitApproval(form)"
+        >
+          提交验收审批
+        </el-button>
+        <el-button
+          v-if="form.id && mode !== 'view' && form.approval_status === 'approved' && !form.entry_id && canGenerateEntry(form)"
           type="success"
           plain
           @click="passAcceptance(form)"
@@ -118,6 +125,29 @@
                   />
                 </template>
               </el-table-column>
+              <el-table-column label="行结果" width="120">
+                <template #default="{ row }">
+                  <el-select
+                    v-if="mode !== 'view'"
+                    v-model="row.line_accept_result"
+                    size="small"
+                  >
+                    <el-option label="待验" value="pending" />
+                    <el-option label="合格" value="passed" />
+                    <el-option label="不合格" value="failed" />
+                  </el-select>
+                  <StatusTag v-else :value="row.line_accept_result || 'pending'" dict-type="line_accept_result" />
+                </template>
+              </el-table-column>
+              <el-table-column label="原因" min-width="140">
+                <template #default="{ row }">
+                  <el-input
+                    v-model="row.line_accept_reason"
+                    :disabled="mode === 'view'"
+                    :placeholder="row.line_accept_result === 'failed' ? '不合格须填写原因' : '原因'"
+                  />
+                </template>
+              </el-table-column>
               <el-table-column label="台账" width="180" align="center" fixed="right">
                 <template #default="{ row }">
                   <PurchaseItemDeviceLink
@@ -127,12 +157,25 @@
                     :readonly="mode === 'view'"
                   />
                   <el-button
-                    v-if="row.id && Number(row.linked_device_count || 0) === 0 && mode !== 'view'"
+                    v-if="row.id && Number(row.linked_device_count || 0) === 0 && mode !== 'view' && row.line_accept_result === 'passed' && form.acceptance_result !== 'failed'"
                     link
                     type="primary"
                     @click="createPreDevice(row)"
                   >生成预台账</el-button>
                   <span v-if="Number(row.open_pre_count || 0) > 0" class="pre-hint">已有预台账</span>
+                </template>
+              </el-table-column>
+              <el-table-column label="进程" width="70" align="center" fixed="right">
+                <template #default="{ row }">
+                  <!-- 原生按钮：避免 el-form disabled 挡住查看态打开进程 -->
+                  <button
+                    type="button"
+                    class="link-btn"
+                    :disabled="!row.id"
+                    @click="openLineProcess(form, row, mode)"
+                  >
+                    进程
+                  </button>
                 </template>
               </el-table-column>
               <el-table-column v-if="mode !== 'view'" label="操作" width="70" align="center" fixed="right">
@@ -212,10 +255,23 @@
             show-icon
             class="entry-alert"
           />
+          <div v-if="form.id" class="acceptance-items">
+            <div class="acceptance-items__head">
+              <span class="acceptance-items__title">整单审核进程</span>
+            </div>
+            <BizManualAuditPanel
+              entity-type="purchase_acceptance"
+              :entity-id="String(form.id)"
+              :biz-no="String(form.acceptance_no || '')"
+              header-only
+              :readonly="mode === 'view'"
+            />
+          </div>
           <ApprovalPanel
             v-if="form.id"
             business-type="purchase_acceptance"
             :business-id="String(form.id)"
+            :readonly="mode === 'view'"
             @changed="() => crudRef?.load()"
           />
         </el-form>
@@ -223,6 +279,16 @@
     </CrudPage>
 
     <AppModal v-model="contractRefVisible" title="引入合同" size="xl">
+      <p class="contract-ref-tip">勾选后追加到本验收单，不会清空已有明细。同一合同可分多张验收单引入，不能超过剩余数量。</p>
+      <div class="contract-ref-bar">
+        <el-input
+          v-model="contractRefKeyword"
+          placeholder="合同号 / 设备名称"
+          clearable
+          @keyup.enter="loadContractRef"
+        />
+        <el-button @click="loadContractRef">查询</el-button>
+      </div>
       <el-table
         v-loading="contractRefLoading"
         :data="contractRefRows"
@@ -234,21 +300,41 @@
       >
         <el-table-column type="selection" width="48" align="center" />
         <el-table-column type="index" label="序号" width="64" align="center" />
-        <el-table-column prop="contract_code" label="单号" min-width="150" show-overflow-tooltip />
+        <el-table-column prop="contract_code" label="单号" min-width="140" show-overflow-tooltip />
         <el-table-column prop="device_name" label="设备名称" min-width="140" show-overflow-tooltip />
         <el-table-column prop="specification" label="设备规格型号" min-width="140" show-overflow-tooltip />
-        <el-table-column prop="quantity" label="数量" width="90" align="right" />
-        <el-table-column label="单价" width="110" align="right">
-          <template #default="{ row }">{{ formatAmount(row.unit_price) }}</template>
-        </el-table-column>
-        <el-table-column label="总金额" width="120" align="right">
-          <template #default="{ row }">{{ formatAmount(row.amount) }}</template>
+        <el-table-column prop="quantity" label="合同数量" width="90" align="right" />
+        <el-table-column prop="occupied_qty" label="已引入" width="90" align="right" />
+        <el-table-column prop="remaining_qty" label="剩余" width="90" align="right" />
+        <el-table-column label="本次引入" width="140">
+          <template #default="{ row }">
+            <el-input-number
+              v-model="row.import_qty"
+              :min="0"
+              :max="Number(row.remaining_qty) || 0"
+              :precision="2"
+              :step="1"
+              size="small"
+              controls-position="right"
+            />
+          </template>
         </el-table-column>
       </el-table>
       <template #footer>
         <el-button @click="contractRefVisible = false">取消</el-button>
-        <el-button type="primary" @click="confirmContractRef">确认</el-button>
+        <el-button type="primary" @click="confirmContractRef">追加到明细</el-button>
       </template>
+    </AppModal>
+
+    <AppModal v-model="lineProcessVisible" title="明细审核进程" size="lg">
+      <BizManualAuditPanel
+        v-if="lineProcessRow?.id && lineProcessForm?.id"
+        entity-type="purchase_acceptance"
+        :entity-id="String(lineProcessForm.id)"
+        :biz-no="String(lineProcessForm.acceptance_no || '')"
+        :acceptance-device-id="String(lineProcessRow.id)"
+        :readonly="lineProcessReadonly"
+      />
     </AppModal>
   </div>
 </template>
@@ -267,6 +353,8 @@ import FieldRenderer from '@/components/FieldRenderer.vue'
 import ApprovalPanel from '@/components/ApprovalPanel.vue'
 import RefSelect from '@/components/form/RefSelect.vue'
 import PurchaseItemDeviceLink from '@/components/purchase/PurchaseItemDeviceLink.vue'
+import BizManualAuditPanel from '@/components/biz/BizManualAuditPanel.vue'
+import StatusTag from '@/components/table/StatusTag.vue'
 import { getPageConfig } from '@/config/pageRegistry'
 import { getSchema } from '@/config/pageSchemas'
 import { printAcceptanceDoc } from '@/utils/printDoc'
@@ -286,6 +374,11 @@ type DeviceRow = {
   amount: string | number
   manufacturer_id: string
   manufacturer_name: string
+  contract_item_id?: string
+  contract_id?: string
+  contract_code?: string
+  line_accept_result?: string
+  line_accept_reason?: string
   linked_device_count?: number
   open_pre_count?: number
 }
@@ -309,9 +402,14 @@ const manufacturerCache = ref<Map<string, string>>(new Map())
 
 const contractRefVisible = ref(false)
 const contractRefLoading = ref(false)
+const contractRefKeyword = ref('')
 const contractRefRows = ref<Record<string, unknown>[]>([])
 const contractRefSelected = ref<Record<string, unknown>[]>([])
 const contractRefTargetForm = ref<Record<string, unknown> | null>(null)
+const lineProcessVisible = ref(false)
+const lineProcessReadonly = ref(false)
+const lineProcessForm = ref<Record<string, unknown> | null>(null)
+const lineProcessRow = ref<DeviceRow | null>(null)
 
 const schemaFields = computed(() => getSchema(config.table).filter((f) => f.form !== false))
 const attachPropSet = new Set<string>(ATTACH_PROPS)
@@ -322,16 +420,57 @@ const attachFormFields = computed(() =>
   )
 )
 
+function ensureAcceptanceResult(form: Record<string, unknown>) {
+  if (!form.acceptance_result) form.acceptance_result = 'in_progress'
+}
+
+function canGenerateEntry(form: Record<string, unknown>) {
+  const result = String(form.acceptance_result || '')
+  return result === 'passed' || result === 'partial_passed'
+}
+
+function openLineProcess(form: Record<string, unknown>, row: DeviceRow, mode: string) {
+  if (!row.id) {
+    ElMessage.warning('请先保存验收单后再挂明细进程')
+    return
+  }
+  lineProcessForm.value = form
+  lineProcessRow.value = row
+  lineProcessReadonly.value = mode === 'view' || String(form.approval_status || '') === 'approved'
+  lineProcessVisible.value = true
+}
+
 async function openContractRef(form: Record<string, unknown>) {
   contractRefTargetForm.value = form
   contractRefSelected.value = []
+  contractRefKeyword.value = ''
   contractRefVisible.value = true
+  await loadContractRef()
+}
+
+async function loadContractRef() {
+  const form = contractRefTargetForm.value
   contractRefLoading.value = true
   try {
-    const { data } = await http.get('/purchase/contract/ref-items', {
-      params: { page: 1, size: 500 }
-    })
-    contractRefRows.value = data.data?.records ?? []
+    const params: Record<string, unknown> = { page: 1, size: 500 }
+    if (contractRefKeyword.value.trim()) params.keyword = contractRefKeyword.value.trim()
+    if (form?.contract_id) params.contract_id = form.contract_id
+    const { data } = await http.get('/purchase/contract/ref-items', { params })
+    const records = (data.data?.records ?? []) as Record<string, unknown>[]
+    const unsaved = new Map<string, number>()
+    if (form) {
+      for (const d of ensureDevices(form)) {
+        if (d.id || !d.contract_item_id) continue
+        const key = String(d.contract_item_id)
+        unsaved.set(key, (unsaved.get(key) || 0) + Number(d.quantity || 0))
+      }
+    }
+    contractRefRows.value = records
+      .map((row) => {
+        const remain = Math.max(0, Number(row.remaining_qty ?? 0) - (unsaved.get(String(row.id)) || 0))
+        return { ...row, remaining_qty: remain, import_qty: remain }
+      })
+      .filter((row) => Number(row.remaining_qty) > 0)
   } catch {
     contractRefRows.value = []
     ElMessage.error('加载合同明细失败')
@@ -351,33 +490,62 @@ function confirmContractRef() {
     ElMessage.warning('请至少选择一条合同明细')
     return
   }
-  form.devices = contractRefSelected.value.map((row) => {
-    const quantity = (row.quantity ?? '') as string | number
-    const unitPrice = (row.unit_price ?? '') as string | number
-    let amount: string | number = (row.amount ?? '') as string | number
-    if ((amount === '' || amount == null) && quantity !== '' && unitPrice !== '') {
-      const q = Number(quantity)
-      const p = Number(unitPrice)
-      if (Number.isFinite(q) && Number.isFinite(p)) {
-        amount = Math.round(q * p * 100) / 100
-      }
+  const contractIds = new Set(contractRefSelected.value.map((row) => String(row.contract_id ?? '')))
+  if (contractIds.size > 1) {
+    ElMessage.warning('一次只能引入同一合同的明细')
+    return
+  }
+  const contractId = [...contractIds][0]
+  if (form.contract_id && String(form.contract_id) !== contractId) {
+    ElMessage.warning('本验收单已关联其他合同，不能混入')
+    return
+  }
+  const kept = ensureDevices(form).filter((d) => d.device_name || d.contract_item_id)
+  let added = 0
+  for (const row of contractRefSelected.value) {
+    const itemId = String(row.id ?? '')
+    if (kept.some((d) => d.contract_item_id && String(d.contract_item_id) === itemId)) {
+      ElMessage.warning(`${row.device_name || '该明细'}已在本单中，请直接改数量`)
+      continue
     }
-    return {
+    const importQty = Number(row.import_qty)
+    const remaining = Number(row.remaining_qty ?? 0)
+    if (!Number.isFinite(importQty) || importQty <= 0) {
+      ElMessage.warning(`${row.device_name || '明细'}引入数量须大于 0`)
+      return
+    }
+    if (importQty - remaining > 0.0001) {
+      ElMessage.warning(`${row.device_name || '明细'}超过剩余可引入数量`)
+      return
+    }
+    const unitPrice = (row.unit_price ?? '') as string | number
+    const amount = Number.isFinite(importQty) && unitPrice !== '' && Number.isFinite(Number(unitPrice))
+      ? Math.round(importQty * Number(unitPrice) * 100) / 100
+      : ''
+    kept.push({
       device_name: String(row.device_name ?? ''),
       specification: String(row.specification ?? ''),
       brand: String(row.brand ?? ''),
-      quantity,
+      quantity: importQty,
       unit_price: unitPrice,
       amount,
       manufacturer_id: row.manufacturer_id != null ? String(row.manufacturer_id) : '',
-      manufacturer_name: String(row.manufacturer_name ?? '')
-    } satisfies DeviceRow
-  })
+      manufacturer_name: String(row.manufacturer_name ?? ''),
+      contract_item_id: itemId,
+      contract_id: contractId,
+      contract_code: row.contract_code != null ? String(row.contract_code) : '',
+      line_accept_result: 'pending',
+      line_accept_reason: ''
+    })
+    added++
+  }
+  form.devices = kept.length ? kept : [emptyDevice()]
+  if (contractId) form.contract_id = contractId
   const first = contractRefSelected.value[0]
-  if (first?.contract_id != null) form.contract_id = first.contract_id
   if (first?.supplier_id != null) form.supplier_id = first.supplier_id
+  ensureAcceptanceResult(form)
   contractRefVisible.value = false
-  ElMessage.success(`已引入 ${contractRefSelected.value.length} 条合同明细`)
+  if (added > 0) ElMessage.success(`已追加 ${added} 条合同明细`)
 }
 
 const DEFAULT_PARAMS: MemberRow[] = [
@@ -422,7 +590,9 @@ function emptyDevice(): DeviceRow {
     unit_price: '',
     amount: '',
     manufacturer_id: '',
-    manufacturer_name: ''
+    manufacturer_name: '',
+    line_accept_result: 'pending',
+    line_accept_reason: ''
   }
 }
 
@@ -430,6 +600,10 @@ function ensureDevices(form: Record<string, unknown>) {
   if (!Array.isArray(form.devices)) {
     form.devices = [emptyDevice()]
   }
+  for (const row of form.devices as DeviceRow[]) {
+    if (!row.line_accept_result) row.line_accept_result = 'pending'
+  }
+  ensureAcceptanceResult(form)
   return form.devices as DeviceRow[]
 }
 
@@ -458,6 +632,10 @@ function addDevice(form: Record<string, unknown>) {
 async function createPreDevice(row: DeviceRow) {
   if (!row.id) {
     ElMessage.warning('请先保存验收单生成明细后再生成预台账')
+    return
+  }
+  if (row.line_accept_result !== 'passed') {
+    ElMessage.warning('仅验收合格的明细可生成预台账')
     return
   }
   if (Number(row.linked_device_count || 0) > 0) {
@@ -547,10 +725,14 @@ async function reviewSelected() {
     return
   }
   try {
-    await ElMessageBox.confirm(`确认审核通过选中的 ${ids.length} 条验收单？（已审核的将自动跳过）`, '验收审核', {
-      type: 'warning',
-      confirmButtonText: '确认审核'
-    })
+    await ElMessageBox.confirm(
+      `确认审核选中的 ${ids.length} 条验收单？须已确定整单/行结果且整单进程已确认；已审核的将自动跳过。`,
+      '验收审核',
+      {
+        type: 'warning',
+        confirmButtonText: '确认审核'
+      }
+    )
   } catch {
     return
   }
@@ -562,7 +744,21 @@ async function reviewSelected() {
     }
     const approved = data?.data?.approved ?? 0
     const skipped = data?.data?.skipped ?? 0
-    ElMessage.success(`已审核 ${approved} 条` + (skipped ? `，跳过 ${skipped} 条` : ''))
+    const failures = Array.isArray(data?.data?.failures) ? data.data.failures : []
+    if (failures.length) {
+      const detail = failures
+        .map((f: { id?: string; message?: string; reason?: string }) =>
+          String(f.message || f.reason || f.id || '未知原因')
+        )
+        .join('\n')
+      await ElMessageBox.alert(
+        `成功 ${approved} 条，跳过 ${skipped} 条，失败 ${failures.length} 条：\n${detail}`,
+        '验收审核结果',
+        { type: 'warning', confirmButtonText: '知道了' }
+      )
+    } else {
+      ElMessage.success(`已审核 ${approved} 条` + (skipped ? `，跳过 ${skipped} 条` : ''))
+    }
     crudRef.value?.clearSelection?.()
     crudRef.value?.load()
   } catch (e: unknown) {
@@ -617,6 +813,18 @@ function printDoc(form: Record<string, unknown>) {
 </script>
 
 <style scoped>
+.link-btn {
+  border: none;
+  background: transparent;
+  color: var(--el-color-primary);
+  cursor: pointer;
+  padding: 0;
+  font-size: 13px;
+}
+.link-btn:disabled {
+  color: var(--el-text-color-disabled);
+  cursor: not-allowed;
+}
 .acceptance-basic {
   display: flex;
   gap: 16px;
@@ -745,6 +953,19 @@ function printDoc(form: Record<string, unknown>) {
 .pre-hint {
   color: var(--el-text-color-secondary);
   font-size: 12px;
+}
+.contract-ref-tip {
+  margin: 0 0 8px;
+  color: var(--el-text-color-secondary);
+  font-size: 13px;
+}
+.contract-ref-bar {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.contract-ref-bar .el-input {
+  max-width: 280px;
 }
 .mt-12 {
   margin-top: 12px;

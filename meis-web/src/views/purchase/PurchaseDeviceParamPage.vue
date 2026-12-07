@@ -35,14 +35,21 @@
         </template>
       </el-table-column>
       <el-table-column prop="submitted_by_name" label="提交人" width="100" />
-      <el-table-column label="操作" width="280" fixed="right">
+      <el-table-column label="操作" width="180" fixed="right">
         <template #default="{ row }">
           <el-button link type="primary" @click="openEdit(row, true)">查看</el-button>
           <el-button v-if="row.status === 'draft'" link type="primary" @click="openEdit(row, false)">编辑</el-button>
-          <el-button v-if="row.status === 'draft'" link type="success" @click="submit(row)">提交</el-button>
-          <el-button v-if="row.status === 'submitted'" link type="warning" @click="revertDraft(row)">撤回草稿</el-button>
-          <el-button link type="primary" @click="exportWord(row)">导出 Word</el-button>
-          <el-button v-if="row.status === 'draft'" link type="danger" @click="remove(row)">删除</el-button>
+          <el-dropdown trigger="click" @command="(cmd: string) => onParamMore(cmd, row)">
+            <el-button link type="primary">更多</el-button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item v-if="row.status === 'draft'" command="submit">提交</el-dropdown-item>
+                <el-dropdown-item v-if="row.status === 'submitted'" command="revert">撤回草稿</el-dropdown-item>
+                <el-dropdown-item command="export">导出 Word</el-dropdown-item>
+                <el-dropdown-item v-if="row.status === 'draft'" divided command="remove">删除</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
         </template>
       </el-table-column>
     </el-table>
@@ -408,6 +415,13 @@ async function save() {
   } finally {
     saving.value = false
   }
+}
+
+function onParamMore(cmd: string, row: Record<string, unknown>) {
+  if (cmd === 'submit') void submit(row)
+  else if (cmd === 'revert') void revertDraft(row)
+  else if (cmd === 'export') void exportWord(row)
+  else if (cmd === 'remove') void remove(row)
 }
 
 async function submit(row: Record<string, unknown>) {

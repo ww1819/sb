@@ -12,6 +12,8 @@ export const PROP_TO_DICT_TYPE: Record<string, string> = {
   apply_confirm_status: 'apply_confirm_status',
   void_status: 'void_status',
   acceptance_status: 'acceptance_status',
+  acceptance_result: 'acceptance_result',
+  line_accept_result: 'line_accept_result',
   entry_status: 'entry_status',
   outbound_status: 'outbound_status',
   transfer_status: 'transfer_status',
@@ -32,6 +34,9 @@ export const PROP_TO_DICT_TYPE: Record<string, string> = {
   bidding_status: 'bidding_status',
   is_centralized: 'yes_no',
   dept_argument_conclusion: 'dept_argument_conclusion',
+  license_type: 'config_license_type',
+  license_handle_status: 'license_handle_status',
+  in_annual_budget: 'annual_budget_listed',
   demo_level: 'demo_level',
   expert_recommend: 'expert_recommend',
   chk_param_ok: 'check_flag',
@@ -91,9 +96,25 @@ const ZH: Record<string, Record<string, string>> = {
   approval_status: {
     draft: '未提交',
     pending: '审批中',
+    in_review: '审批中',
     approved: '已通过',
     rejected: '已驳回',
     withdrawn: '已撤回',
+  },
+  manual_audit_result: {
+    passed: '通过',
+    rejected: '不通过',
+    record_only: '仅记录',
+  },
+  payment_confirm_status: {
+    draft: '草稿',
+    confirmed: '已确认',
+  },
+  manual_audit_confirm_status: {
+    draft: '草稿',
+    confirmed: '已确认',
+    aborted: '已中止',
+    superseded: '已取代',
   },
   apply_confirm_status: {
     draft: '未确认',
@@ -142,6 +163,17 @@ const ZH: Record<string, Record<string, string>> = {
     passed: '已经验收',
     failed: '验收不通过',
   },
+  acceptance_result: {
+    in_progress: '进行中',
+    passed: '合格',
+    failed: '不合格',
+    partial_passed: '部分合格',
+  },
+  line_accept_result: {
+    pending: '待验',
+    passed: '合格',
+    failed: '不合格',
+  },
   entry_status: {
     draft: '草稿',
     pending: '待验收',
@@ -187,6 +219,12 @@ const ZH: Record<string, Record<string, string>> = {
   payment_status: {
     pending: '待付款',
     paid: '已付款',
+  },
+  payment_stage: {
+    advance: '预付款',
+    delivery: '到货款',
+    acceptance: '验收款',
+    warranty: '质保金',
   },
   project_status: {
     draft: '草稿',
@@ -653,6 +691,23 @@ const ZH: Record<string, Record<string, string>> = {
     done: '已论证通过',
     pending: '待论证',
     na: '不适用',
+  },
+  config_license_type: {
+    class_a: '甲类',
+    class_b: '乙类',
+    other: '其他',
+  },
+  license_handle_status: {
+    pending: '未办理',
+    processing: '办理中',
+    certified: '已获证',
+    expired: '已过期',
+    na: '不适用',
+  },
+  annual_budget_listed: {
+    yes: '是',
+    no: '否',
+    unknown: '未知',
   },
   yes_no: {
     true: '是',

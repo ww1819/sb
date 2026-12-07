@@ -380,7 +380,7 @@ public class PurchaseProjectController {
     @OperationLog(module = "purchase", description = "采购项目状态流转")
     public Result<Map<String, Object>> transition(@PathVariable UUID id, @RequestBody Map<String, String> body) {
         var rows = jdbc.queryForList(
-                "SELECT status, approval_status FROM purchase_project WHERE id = ?::uuid"
+                "SELECT status, approval_status, plan_id FROM purchase_project WHERE id = ?::uuid"
                         + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_project", null), id);
         if (rows.isEmpty()) throw new BizException(404, "not found");
         String cur = rows.get(0).get("status").toString();
@@ -391,8 +391,13 @@ public class PurchaseProjectController {
         if ("bidding".equals(target) && !"approved".equals(String.valueOf(rows.get(0).get("approval_status")))) {
             throw new BizException(400, "请先完成项目审批再启动招标");
         }
+        List<String> licenseWarnings = List.of();
+        if ("bidding".equals(target) && rows.get(0).get("plan_id") != null) {
+            licenseWarnings = PurchaseComplianceSupport.applyLicenseBiddingGateForPlan(
+                    jdbc, UUID.fromString(rows.get(0).get("plan_id").toString()));
+        }
         jdbc.update("UPDATE purchase_project SET status = ?, updated_at = NOW() WHERE id = ?::uuid", target, id);
-        return get(id);
+        return get(id).withWarnings(licenseWarnings);
     }
 
     @PostMapping("/{id}/create-contract")

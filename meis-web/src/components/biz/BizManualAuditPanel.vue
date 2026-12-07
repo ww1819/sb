@@ -9,18 +9,33 @@
         v-if="showCompleteAudit"
         type="success"
         size="small"
-        :disabled="auditCompleted || !canCompleteAudit || completing"
+        :disabled="auditCompleted || auditRejected || !canCompleteAudit || completing"
         :loading="completing"
         :title="
           auditCompleted
             ? '已审核完成'
-            : processesReady
-              ? '写入审核完成时间并将单据置为已审核'
-              : '请先添加进程并全部条级确认'
+            : auditRejected
+              ? '已整单不通过'
+              : hasRejectedProcess
+                ? '存在不通过进程，请改用整单不通过'
+                : processesReady
+                  ? '写入审核完成时间并将单据置为已审核'
+                  : '请先添加进程并全部条级确认'
         "
         @click="completeAudit"
       >
         {{ auditCompleted ? '已审核完成' : '审核完成' }}
+      </el-button>
+      <el-button
+        v-if="showCompleteAudit && rejectAuditUrl"
+        type="danger"
+        plain
+        size="small"
+        :disabled="auditCompleted || auditRejected || rejecting"
+        :loading="rejecting"
+        @click="rejectAudit"
+      >
+        {{ auditRejected ? '已不通过' : '整单不通过' }}
       </el-button>
     </div>
     <el-alert
@@ -28,7 +43,7 @@
       :closable="false"
       show-icon
       class="hint"
-      title="审批级别不限层数，可按实际会签多次添加（如科室主任 → 设备科 → 分管院长）。各条确认后点「审核完成」写入完成时间并置已审核；之后才可单据确认。"
+      title="审批级别不限层数，可按实际会签多次添加。进程结果可选通过/不通过/仅记录；全部确认且无「不通过」后点「审核完成」。若有不通过须点「整单不通过」。"
     />
 
     <div v-if="adding" class="add-form">
@@ -55,8 +70,20 @@
             style="width: 100%"
           />
         </el-form-item>
-        <el-form-item label="意见">
-          <el-input v-model="form.opinion" type="textarea" :rows="2" />
+        <el-form-item label="审核结果" required>
+          <el-radio-group v-model="form.audit_result">
+            <el-radio value="passed">通过</el-radio>
+            <el-radio value="rejected">不通过</el-radio>
+            <el-radio value="record_only">仅记录</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item label="意见" :required="form.audit_result === 'rejected'">
+          <el-input
+            v-model="form.opinion"
+            type="textarea"
+            :rows="2"
+            :placeholder="form.audit_result === 'rejected' ? '不通过须填写意见' : '可选'"
+          />
         </el-form-item>
         <el-form-item label="签字件">
           <FileUploadField v-model="form.signature_file_url" />
@@ -73,16 +100,30 @@
       <el-table-column prop="audit_level" label="审批级别" min-width="100" />
       <el-table-column prop="auditor_name" label="审核人" width="110" />
       <el-table-column prop="signed_at" label="签字时间" width="160" />
-      <el-table-column prop="opinion" label="意见" min-width="120" show-overflow-tooltip />
-      <el-table-column label="状态" width="90">
+      <el-table-column label="结果" width="100">
         <template #default="{ row }">
-          {{ row.confirm_status === 'confirmed' ? '已确认' : '草稿' }}
+          <StatusTag :value="row.audit_result || 'passed'" dict-type="manual_audit_result" />
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="160" fixed="right">
+      <el-table-column prop="opinion" label="意见" min-width="120" show-overflow-tooltip />
+      <el-table-column label="状态" width="100">
+        <template #default="{ row }">
+          <StatusTag
+            :value="row.confirm_status || 'draft'"
+            dict-type="manual_audit_confirm_status"
+          />
+        </template>
+      </el-table-column>
+      <el-table-column label="中止原因" min-width="140" show-overflow-tooltip>
+        <template #default="{ row }">
+          <span v-if="row.abort_reason">{{ row.abort_reason }}</span>
+          <span v-else class="muted">—</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="操作" width="200" fixed="right">
         <template #default="{ row }">
           <el-button
-            v-if="!readonly && row.confirm_status !== 'confirmed'"
+            v-if="!readonly && row.confirm_status === 'draft'"
             link
             type="success"
             @click="confirmRow(row)"
@@ -90,14 +131,25 @@
             确认
           </el-button>
           <el-button
-            v-if="!readonly && row.confirm_status !== 'confirmed'"
+            v-if="!readonly && row.confirm_status === 'draft'"
             link
             type="danger"
             @click="remove(row)"
           >
             删除
           </el-button>
+          <el-button
+            v-if="!readonly && (row.confirm_status === 'draft' || row.confirm_status === 'confirmed')"
+            link
+            type="warning"
+            @click="abortRow(row)"
+          >
+            中止
+          </el-button>
           <span v-if="row.confirm_status === 'confirmed'" class="muted">已锁定</span>
+          <span v-if="row.confirm_status === 'aborted' || row.confirm_status === 'superseded'" class="muted">
+            已失效
+          </span>
         </template>
       </el-table-column>
     </el-table>
@@ -110,6 +162,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import http from '@/api/http'
 import FileUploadField from '@/components/form/FileUploadField.vue'
 import RefSelect from '@/components/form/RefSelect.vue'
+import StatusTag from '@/components/table/StatusTag.vue'
 import { refSelectConfig } from '@/config/refSelectConfig'
 import { formatRefRowLabel } from '@/utils/refLabel'
 
@@ -122,31 +175,58 @@ const props = defineProps<{
   showCompleteAudit?: boolean
   /** 已点过审核完成（approval_status=approved） */
   auditCompleted?: boolean
+  /** 已整单不通过（approval_status=rejected） */
+  auditRejected?: boolean
   /** 完成 API，如 /purchase/plan/{id}/complete-audit */
   completeAuditUrl?: string
+  /** 整单不通过 API，如 /purchase/plan/{id}/reject-audit */
+  rejectAuditUrl?: string
+  /** 验收明细进程；空表示整单或非验收单据 */
+  acceptanceDeviceId?: string
+  /** 只列出未挂明细的整单进程 */
+  headerOnly?: boolean
 }>()
 
 const emit = defineEmits<{
   completed: []
+  rejected: []
   changed: []
 }>()
 
-type Row = Record<string, unknown> & { id?: string; confirm_status?: string }
+type Row = Record<string, unknown> & {
+  id?: string
+  confirm_status?: string
+  audit_result?: string
+  opinion?: string
+}
 
 const rows = ref<Row[]>([])
 const loading = ref(false)
 const saving = ref(false)
 const completing = ref(false)
+const rejecting = ref(false)
 const adding = ref(false)
 
+function isActiveProcess(r: Row) {
+  const s = String(r.confirm_status ?? 'draft')
+  return s !== 'aborted' && s !== 'superseded'
+}
+
+const activeRows = computed(() => rows.value.filter(isActiveProcess))
+
 const processesReady = computed(() => {
-  if (!rows.value.length) return false
-  return rows.value.every((r) => r.confirm_status === 'confirmed')
+  if (!activeRows.value.length) return false
+  return activeRows.value.every((r) => r.confirm_status === 'confirmed')
 })
+
+const hasRejectedProcess = computed(() =>
+  activeRows.value.some((r) => String(r.audit_result ?? 'passed') === 'rejected')
+)
 
 const canCompleteAudit = computed(() => {
   if (!props.showCompleteAudit || !props.entityId || !props.completeAuditUrl) return false
-  if (props.readonly || props.auditCompleted) return false
+  if (props.readonly || props.auditCompleted || props.auditRejected) return false
+  if (hasRejectedProcess.value) return false
   return processesReady.value
 })
 const form = reactive({
@@ -155,7 +235,8 @@ const form = reactive({
   auditor_name: '',
   signed_at: '',
   opinion: '',
-  signature_file_url: ''
+  signature_file_url: '',
+  audit_result: 'passed' as 'passed' | 'rejected' | 'record_only'
 })
 
 async function load() {
@@ -165,9 +246,13 @@ async function load() {
   }
   loading.value = true
   try {
-    const { data } = await http.get('/system/biz-manual-audit', {
-      params: { entity_type: props.entityType, entity_id: props.entityId }
-    })
+    const params: Record<string, unknown> = {
+      entity_type: props.entityType,
+      entity_id: props.entityId
+    }
+    if (props.acceptanceDeviceId) params.acceptance_device_id = props.acceptanceDeviceId
+    else if (props.headerOnly) params.header_only = true
+    const { data } = await http.get('/system/biz-manual-audit', { params })
     rows.value = (data.code === 0 ? data.data : []) || []
   } catch {
     rows.value = []
@@ -183,6 +268,7 @@ function resetForm() {
   form.signed_at = ''
   form.opinion = ''
   form.signature_file_url = ''
+  form.audit_result = 'passed'
 }
 
 function openAdd() {
@@ -236,6 +322,10 @@ async function save() {
     ElMessage.warning('无法解析审核人姓名，请重新选择')
     return
   }
+  if (form.audit_result === 'rejected' && !form.opinion.trim()) {
+    ElMessage.warning('结果为不通过时须填写意见')
+    return
+  }
   saving.value = true
   try {
     const { data } = await http.post('/system/biz-manual-audit', {
@@ -248,7 +338,9 @@ async function save() {
       signed_at: form.signed_at || null,
       opinion: form.opinion,
       signature_file_url: form.signature_file_url || null,
-      confirm_status: 'draft'
+      audit_result: form.audit_result,
+      confirm_status: 'draft',
+      acceptance_device_id: props.acceptanceDeviceId || null
     })
     if (data.code === 0) {
       ElMessage.success('已添加')
@@ -265,14 +357,91 @@ async function save() {
 
 async function confirmRow(row: Row) {
   if (!row.id) return
-  await ElMessageBox.confirm('确认后不可修改删除，是否继续？', '确认进程', { type: 'warning' })
-  const { data } = await http.post(`/system/biz-manual-audit/${row.id}/confirm`, {})
+  if (String(row.audit_result ?? 'passed') === 'rejected' && !String(row.opinion ?? '').trim()) {
+    ElMessage.warning('结果为不通过时须填写意见后再确认')
+    return
+  }
+  const tip =
+    String(row.audit_result ?? 'passed') === 'rejected'
+      ? '确认「不通过」后不可改删；整单须再点「整单不通过」。是否继续？'
+      : '确认后不可修改删除，是否继续？'
+  await ElMessageBox.confirm(tip, '确认进程', { type: 'warning' })
+  const { data } = await http.post(`/system/biz-manual-audit/${row.id}/confirm`, { client: 'web' })
   if (data.code === 0) {
     ElMessage.success('已确认')
     await load()
     emit('changed')
   } else {
     ElMessage.error(data.message || '确认失败')
+  }
+}
+
+async function rejectAudit() {
+  if (!props.rejectAuditUrl || props.auditCompleted || props.auditRejected) return
+  let comment = ''
+  try {
+    const { value } = await ElMessageBox.prompt('请填写整单不通过意见', '整单不通过', {
+      inputType: 'textarea',
+      inputPlaceholder: '必填',
+      confirmButtonText: '确认不通过',
+      cancelButtonText: '取消',
+      type: 'warning',
+      inputValidator: (v) => (!!v && !!String(v).trim()) || '须填写意见'
+    })
+    comment = String(value ?? '').trim()
+  } catch {
+    return
+  }
+  rejecting.value = true
+  try {
+    const { data } = await http.post(props.rejectAuditUrl, { client: 'web', comment })
+    if (data.code !== 0 && data.code !== 200) {
+      ElMessage.error(data.message || '整单不通过失败')
+      return
+    }
+    ElMessage.success('已整单不通过')
+    emit('rejected')
+    emit('changed')
+  } catch (e: unknown) {
+    const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message
+    ElMessage.error(msg || '整单不通过失败')
+  } finally {
+    rejecting.value = false
+  }
+}
+
+async function abortRow(row: Row) {
+  if (!row.id) return
+  let reason = ''
+  try {
+    const { value } = await ElMessageBox.prompt('中止后该进程不再参与齐套校验，须填写原因', '中止进程', {
+      inputType: 'textarea',
+      inputPlaceholder: '必填',
+      confirmButtonText: '确认中止',
+      cancelButtonText: '取消',
+      type: 'warning',
+      inputValidator: (v) => (!!v && !!String(v).trim()) || '须填写原因'
+    })
+    reason = String(value ?? '').trim()
+  } catch {
+    return
+  }
+  try {
+    const { data } = await http.post(`/system/biz-manual-audit/${row.id}/abort`, {
+      mode: 'aborted',
+      reason,
+      client: 'web'
+    })
+    if (data.code !== 0 && data.code !== 200) {
+      ElMessage.error(data.message || '中止失败')
+      return
+    }
+    ElMessage.success('已中止')
+    await load()
+    emit('changed')
+  } catch (e: unknown) {
+    const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message
+    ElMessage.error(msg || '中止失败')
   }
 }
 
@@ -319,7 +488,7 @@ async function completeAudit() {
 }
 
 watch(
-  () => [props.entityType, props.entityId],
+  () => [props.entityType, props.entityId, props.acceptanceDeviceId, props.headerOnly],
   () => {
     cancelAdd()
     load()

@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 
 public final class PurchasePageQueries {
     private PurchasePageQueries() {}
@@ -247,6 +248,8 @@ public final class PurchasePageQueries {
                 i.id, i.plan_id, i.device_name, i.specification, i.estimated_price, i.quantity, i.total_price,
                 i.order_no, i.bidding_no, i.bargain_review_result, i.bargain_reviewed_at,
                 i.bidding_review_result, i.bidding_review_comment, i.bidding_reviewed_at, i.bidding_reviewed_by_name,
+                i.is_large_equipment, i.large_equipment_class, i.license_handle_status, i.license_valid_until,
+                i.config_license_no,
                 p.plan_code, p.created_at, p.fill_date,
                 d.dept_name
                 """);
@@ -267,12 +270,18 @@ public final class PurchasePageQueries {
 
     public static PageResult<Map<String, Object>> contractPage(JdbcTemplate jdbc, PageQuery q,
             String approvalStatus, String acceptanceStatus) {
+        return contractPage(jdbc, q, approvalStatus, acceptanceStatus, null);
+    }
+
+    public static PageResult<Map<String, Object>> contractPage(JdbcTemplate jdbc, PageQuery q,
+            String approvalStatus, String acceptanceStatus, String status) {
         StringBuilder where = new StringBuilder(" WHERE 1=1 ");
         where.append(SoftDeleteSupport.notDeletedClause(jdbc, "purchase_contract", "c"));
         List<Object> args = new ArrayList<>();
         appendKeyword(where, args, q.getKeyword(), "c.contract_code", "c.contract_name", "pj.project_name", "s.supplier_name");
         appendContractApprovalFilter(where, args, approvalStatus);
         FilterCsvSupport.appendStrIn(where, args, "c.acceptance_status", acceptanceStatus);
+        FilterCsvSupport.appendStrIn(where, args, "c.status", status);
         PurchaseDataScope.applyContractFilter(where, args, jdbc);
         String from = """
             FROM purchase_contract c
@@ -280,8 +289,15 @@ public final class PurchasePageQueries {
             """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_project", "pj") + """
             LEFT JOIN supplier s ON s.id = c.supplier_id
             """ + SoftDeleteSupport.notDeletedClause(jdbc, "supplier", "s") + """
-            LEFT JOIN purchase_acceptance pa ON pa.contract_id = c.id
-            """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_acceptance", "pa");
+            LEFT JOIN LATERAL (
+              SELECT pa.acceptance_no, pa.acceptance_status, pa.entry_id
+              FROM purchase_acceptance pa
+              WHERE pa.contract_id = c.id
+            """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_acceptance", "pa") + """
+              ORDER BY pa.created_at DESC NULLS LAST
+              LIMIT 1
+            ) pa ON TRUE
+            """;
         PageResult<Map<String, Object>> result = page(jdbc, from, where, args, q, "c.created_at DESC NULLS LAST",
                 "c.*, pj.project_name, s.supplier_name, pa.acceptance_no, pa.acceptance_status AS acc_status, pa.entry_id");
         for (Map<String, Object> row : result.getRecords()) {
@@ -293,12 +309,33 @@ public final class PurchasePageQueries {
         return result;
     }
 
-    /** 已审批合同设备明细（验收引入合同） */
+    /** 已审批合同设备明细（验收引入合同）；仅剩余数量大于 0 */
     public static PageResult<Map<String, Object>> contractRefItemPage(JdbcTemplate jdbc, PageQuery q) {
+        return contractRefItemPage(jdbc, q, null);
+    }
+
+    public static PageResult<Map<String, Object>> contractRefItemPage(JdbcTemplate jdbc, PageQuery q, UUID contractId) {
+        String occupiedSql = """
+                COALESCE((
+                  SELECT SUM(COALESCE(d.quantity, 0))
+                  FROM purchase_acceptance_device d
+                  JOIN purchase_acceptance a ON a.id = d.acceptance_id
+                  WHERE d.contract_item_id = ci.id
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_acceptance_device", "d")
+                + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_acceptance", "a") + """
+                ), 0)
+                """;
         StringBuilder where = new StringBuilder(" WHERE c.approval_status = 'approved' ");
+        // 完结/终止合同不可再引入验收（PUR-CONTRACT-CLOSE / PUR-QA-LAYOUT-02）
+        where.append(" AND COALESCE(c.status, 'active') NOT IN ('completed', 'terminated') ");
         where.append(SoftDeleteSupport.notDeletedClause(jdbc, "purchase_contract", "c"));
         where.append(SoftDeleteSupport.notDeletedClause(jdbc, "purchase_contract_item", "ci"));
+        where.append(" AND COALESCE(ci.quantity, 0) > ").append(occupiedSql);
         List<Object> args = new ArrayList<>();
+        if (contractId != null) {
+            where.append(" AND ci.contract_id = ?::uuid ");
+            args.add(contractId);
+        }
         appendKeyword(where, args, q.getKeyword(),
                 "c.contract_code", "c.contract_name", "ci.device_name", "ci.specification");
         PurchaseDataScope.applyContractFilter(where, args, jdbc);
@@ -311,8 +348,8 @@ public final class PurchasePageQueries {
                 """
                 ci.id, ci.contract_id, c.contract_code, c.contract_name, c.supplier_id,
                 ci.device_name, ci.specification, ci.brand, ci.quantity, ci.unit_price, ci.amount,
-                ci.manufacturer_id, ci.manufacturer_name, ci.sort_order
-                """);
+                ci.manufacturer_id, ci.manufacturer_name, ci.sort_order,
+                """ + occupiedSql + " AS occupied_qty");
         for (Map<String, Object> row : result.getRecords()) {
             if (row.get("amount") == null) {
                 Double qn = toDouble(row.get("quantity"));
@@ -321,6 +358,10 @@ public final class PurchasePageQueries {
                     row.put("amount", Math.round(qn * pn * 100.0) / 100.0);
                 }
             }
+            double qty = toDouble(row.get("quantity")) == null ? 0 : toDouble(row.get("quantity"));
+            double occupied = toDouble(row.get("occupied_qty")) == null ? 0 : toDouble(row.get("occupied_qty"));
+            double remain = Math.max(0, qty - occupied);
+            row.put("remaining_qty", Math.round(remain * 100.0) / 100.0);
         }
         return result;
     }
@@ -337,12 +378,18 @@ public final class PurchasePageQueries {
 
     public static PageResult<Map<String, Object>> acceptancePage(JdbcTemplate jdbc, PageQuery q,
             String acceptanceStatus, String approvalStatus) {
+        return acceptancePage(jdbc, q, acceptanceStatus, approvalStatus, null);
+    }
+
+    public static PageResult<Map<String, Object>> acceptancePage(JdbcTemplate jdbc, PageQuery q,
+            String acceptanceStatus, String approvalStatus, String acceptanceResult) {
         StringBuilder where = new StringBuilder(" WHERE 1=1 ");
         where.append(SoftDeleteSupport.notDeletedClause(jdbc, "purchase_acceptance", "a"));
         List<Object> args = new ArrayList<>();
         appendKeyword(where, args, q.getKeyword(), "a.acceptance_no", "c.contract_code", "s.supplier_name");
         FilterCsvSupport.appendStrIn(where, args, "a.acceptance_status", acceptanceStatus);
         FilterCsvSupport.appendStrIn(where, args, "a.approval_status", approvalStatus);
+        FilterCsvSupport.appendStrIn(where, args, "a.acceptance_result", acceptanceResult);
         PurchaseDataScope.applyAcceptanceFilter(where, args, jdbc);
         String from = """
             FROM purchase_acceptance a

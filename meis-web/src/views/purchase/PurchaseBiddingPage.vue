@@ -35,6 +35,11 @@
         <el-table-column type="index" label="序号" width="64" align="center" :index="rowSerial" />
         <el-table-column prop="bidding_no" label="单号" min-width="150" show-overflow-tooltip />
         <el-table-column prop="device_name" label="设备名称" min-width="160" show-overflow-tooltip />
+        <el-table-column prop="license_handle_status" label="配置许可" width="110" align="center">
+          <template #default="{ row }">
+            {{ licenseStatusText(row) }}
+          </template>
+        </el-table-column>
         <el-table-column prop="dept_name" label="申请科室" min-width="140" show-overflow-tooltip />
         <el-table-column prop="order_no" label="订单号" min-width="150" show-overflow-tooltip />
         <el-table-column prop="plan_code" label="计划单号" min-width="140" show-overflow-tooltip />
@@ -263,7 +268,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import type { TableInstance, UploadRequestOptions } from 'element-plus'
 import http from '@/api/http'
 import SystemPageCard from '@/components/system/SystemPageCard.vue'
@@ -495,8 +500,41 @@ function onReset() {
   onSearch()
 }
 
+function isLargeBidRow(row: Record<string, unknown>) {
+  const flag = row.is_large_equipment
+  if (flag === true || flag === 1 || flag === '1' || flag === 'true') return true
+  return row.large_equipment_class != null && String(row.large_equipment_class).trim() !== ''
+}
+
+function licenseStatusText(row: Record<string, unknown>) {
+  if (!isLargeBidRow(row)) return '—'
+  return resolveCodedLabel({ dictType: 'license_handle_status', value: row.license_handle_status || 'pending' })
+}
+
+function licenseGapText(row: Record<string, unknown>) {
+  if (!isLargeBidRow(row)) return ''
+  const status = String(row.license_handle_status || 'pending')
+  const name = String(row.device_name || '未命名设备')
+  const until = String(row.license_valid_until || '').slice(0, 10)
+  const today = new Date().toISOString().slice(0, 10)
+  if (status === 'certified' && until && until < today) {
+    return `设备「${name}」为大型设备，配置许可有效期已过（${until}），进入招标仅预警`
+  }
+  if (status === 'certified') return ''
+  const label = resolveCodedLabel({ dictType: 'license_handle_status', value: status })
+  return `设备「${name}」为大型设备，配置许可当前为「${label}」，进入招标仅预警`
+}
+
+async function showApiWarnings(data: { warnings?: string[] }) {
+  const warnings = Array.isArray(data?.warnings) ? data.warnings : []
+  if (!warnings.length) return
+  await ElMessageBox.alert(warnings.join('\n'), '配置许可预警', { type: 'warning' })
+}
+
 async function openBid(row: Record<string, unknown>) {
   if (!row.id) return
+  const gap = licenseGapText(row)
+  if (gap) ElMessage.warning(gap)
   bidRow.value = row
   bidVisible.value = true
   supplierRows.value = []
@@ -589,8 +627,9 @@ async function submitBid() {
   }
   bidSubmitting.value = true
   try {
-    await http.put(`/purchase/bidding/approved-items/${row.id}/suppliers`, { items })
+    const { data } = await http.put(`/purchase/bidding/approved-items/${row.id}/suppliers`, { items })
     ElMessage.success('招标供应商已保存')
+    await showApiWarnings(data)
     bidVisible.value = false
     load()
   } catch (e: unknown) {
@@ -615,6 +654,8 @@ async function openBiddingReview(row: Record<string, unknown>) {
     ElMessage.warning('该明细已招标审核，不能重复审核')
     return
   }
+  const gap = licenseGapText(row)
+  if (gap) ElMessage.warning(gap)
   biddingReviewRow.value = row
   biddingReviewResult.value = 'passed'
   biddingReviewComment.value = '招标通过'
@@ -655,6 +696,7 @@ async function submitBiddingReview() {
     const saved = data.data ?? {}
     Object.assign(row, saved)
     ElMessage.success('招标审核已保存')
+    await showApiWarnings(data)
     biddingReviewVisible.value = false
     load()
   } catch (e: unknown) {

@@ -10,6 +10,7 @@ import com.meis.saas.common.rbac.PermissionContext;
 import com.meis.saas.common.rbac.PermissionInterceptor;
 import com.meis.saas.common.result.Result;
 import com.meis.saas.purchase.support.PurchaseBizChainService;
+import com.meis.saas.purchase.support.PurchaseComplianceSupport;
 import com.meis.saas.purchase.support.PurchasePageQueries;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -68,6 +69,7 @@ public class PurchaseBiddingController {
         if (winnerCount > 1) {
             throw new BizException(400, "同一明细只能选择一个中标供应商");
         }
+        List<String> licenseWarnings = PurchaseComplianceSupport.applyLicenseBiddingGateForItem(jdbc, itemId);
         PermissionContext ctx = PermissionInterceptor.CTX.get();
         UUID actorId = null;
         String actorName = null;
@@ -133,7 +135,7 @@ public class PurchaseBiddingController {
                     winner, order++,
                     actorId, actorName, actorId, actorName);
         }
-        return listSuppliers(itemId);
+        return listSuppliers(itemId).withWarnings(licenseWarnings);
     }
 
     /** PUR-UI-21：招标审核 */
@@ -152,6 +154,7 @@ public class PurchaseBiddingController {
         if (comment == null) {
             throw new BizException(400, "请填写招标建议");
         }
+        List<String> licenseWarnings = PurchaseComplianceSupport.applyLicenseBiddingGateForItem(jdbc, itemId);
         if ("passed".equals(result)) {
             assertReadyForBiddingReview(itemId);
         }
@@ -195,7 +198,7 @@ public class PurchaseBiddingController {
         String br = String.valueOf(row.get("bidding_review_result"));
         row.put("bidding_status", "passed".equals(br) ? "已招标"
                 : ("failed_bid".equals(br) ? "流标" : "未招标"));
-        return Result.ok(row);
+        return Result.ok(row).withWarnings(licenseWarnings);
     }
 
     private void assertBargainPassed(UUID itemId) {

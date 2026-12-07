@@ -15,16 +15,58 @@
           引用招标计划
         </el-button>
         <el-button
-          v-if="form.id && mode !== 'create'"
-          type="warning"
+          v-if="form.id && mode !== 'view'"
+          type="primary"
           plain
-          :loading="amending"
-          @click="createAmend(form)"
+          @click="submitContract(form)"
         >
-          生成变更版本
+          提交审批
         </el-button>
-        <el-button v-if="form.id" type="primary" plain @click="submitContract(form)">提交审批</el-button>
-        <el-button v-if="form.id" plain @click="printContract(form)">打印合同</el-button>
+        <el-button
+          v-if="form.id && isContractApproved(form) && !isContractClosed(form)"
+          type="success"
+          plain
+          @click="completeContract(form)"
+        >
+          完结
+        </el-button>
+        <el-button
+          v-if="form.id && canEditPayments(form, mode)"
+          type="primary"
+          plain
+          :loading="savingPayments"
+          @click="savePaymentsOnly(form)"
+        >
+          保存付款
+        </el-button>
+        <el-dropdown
+          v-if="form.id"
+          trigger="click"
+          @command="(cmd: string) => onContractMore(cmd, form, mode)"
+        >
+          <el-button plain>
+            更多
+            <span class="more-caret">▾</span>
+          </el-button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item
+                v-if="mode !== 'view' && mode !== 'create'"
+                command="amend"
+                :disabled="amending"
+              >
+                生成变更版本
+              </el-dropdown-item>
+              <el-dropdown-item
+                v-if="isContractApproved(form) && !isContractClosed(form)"
+                command="terminate"
+              >
+                终止
+              </el-dropdown-item>
+              <el-dropdown-item command="print">打印合同</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
       </template>
       <template #form="{ form, mode }">
         <el-form label-width="110px" :disabled="mode === 'view'">
@@ -142,46 +184,109 @@
               </el-table-column>
             </el-table>
           </div>
+        </el-form>
           <div class="contract-items">
             <div class="contract-items__head">
               <span class="contract-items__title">付款计划</span>
-              <el-button v-if="mode !== 'view'" type="primary" link @click="addPaymentRow(form)">
+              <el-button
+                v-if="canEditPayments(form, mode)"
+                type="primary"
+                link
+                @click="addPaymentRow(form)"
+              >
                 新增行
               </el-button>
             </div>
             <el-table :data="ensurePayments(form)" border size="small">
               <el-table-column type="index" label="序号" width="56" align="center" />
-              <el-table-column label="付款日期" width="160">
+              <el-table-column label="付款阶段" width="120">
+                <template #default="{ row }">
+                  <FieldRenderer
+                    v-model="row.payment_stage"
+                    :field="{
+                      prop: 'payment_stage',
+                      label: '付款阶段',
+                      dictType: 'payment_stage',
+                      readonly: !canEditPaymentRow(form, mode, row)
+                    }"
+                    :model="row"
+                  />
+                </template>
+              </el-table-column>
+              <el-table-column label="计划付款日" width="150">
                 <template #default="{ row }">
                   <el-date-picker
                     v-model="row.payment_date"
                     type="date"
                     value-format="YYYY-MM-DD"
-                    placeholder="付款日期"
+                    placeholder="计划付款日"
                     style="width: 100%"
-                    :disabled="mode === 'view'"
+                    :disabled="!canEditPaymentRow(form, mode, row)"
                   />
                 </template>
               </el-table-column>
-              <el-table-column label="支付比例(%)" width="130">
+              <el-table-column label="支付比例(%)" width="110">
                 <template #default="{ row }">
                   <el-input
                     v-model="row.payment_ratio"
                     placeholder="比例"
-                    :disabled="mode === 'view'"
+                    :disabled="!canEditPaymentRow(form, mode, row)"
                   />
                 </template>
               </el-table-column>
-              <el-table-column label="付款条件" min-width="180">
+              <el-table-column label="付款金额" width="110" align="right">
+                <template #default="{ row }">{{ formatAmount(row.payment_amount) }}</template>
+              </el-table-column>
+              <el-table-column label="付款条件" min-width="120">
                 <template #default="{ row }">
                   <el-input
                     v-model="row.payment_condition"
                     placeholder="付款条件"
-                    :disabled="mode === 'view'"
+                    :disabled="!canEditPaymentRow(form, mode, row)"
                   />
                 </template>
               </el-table-column>
-              <el-table-column label="付款状态" width="140">
+              <el-table-column label="发票号" width="120">
+                <template #default="{ row }">
+                  <el-input
+                    v-model="row.invoice_no"
+                    placeholder="发票号"
+                    :disabled="!canEditPaymentRow(form, mode, row)"
+                  />
+                </template>
+              </el-table-column>
+              <el-table-column label="备注" min-width="100">
+                <template #default="{ row }">
+                  <el-input
+                    v-model="row.remark"
+                    placeholder="备注"
+                    :disabled="!canEditPaymentRow(form, mode, row)"
+                  />
+                </template>
+              </el-table-column>
+              <el-table-column label="已支付" width="80" align="center">
+                <template #default="{ row }">
+                  <el-checkbox
+                    v-model="row.paid_flag"
+                    :true-value="1"
+                    :false-value="0"
+                    :disabled="!canEditPaymentRow(form, mode, row)"
+                  />
+                </template>
+              </el-table-column>
+              <el-table-column label="实际支付日" width="150">
+                <template #default="{ row }">
+                  <el-date-picker
+                    v-model="row.actual_payment_date"
+                    type="date"
+                    value-format="YYYY-MM-DD"
+                    placeholder="实际支付日"
+                    style="width: 100%"
+                    :disabled="!canEditPaymentRow(form, mode, row)"
+                  />
+                </template>
+              </el-table-column>
+              <el-table-column label="付款状态" width="110">
                 <template #default="{ row }">
                   <FieldRenderer
                     v-model="row.status"
@@ -189,16 +294,35 @@
                       prop: 'status',
                       label: '付款状态',
                       dictType: 'payment_status',
-                      readonly: mode === 'view'
+                      readonly: !canEditPaymentRow(form, mode, row)
                     }"
                     :model="row"
                   />
                 </template>
               </el-table-column>
-              <el-table-column label="操作" width="140" align="center" fixed="right">
+              <el-table-column label="确认" width="100" align="center">
+                <template #default="{ row }">
+                  <StatusTag
+                    :value="row.confirm_status || 'draft'"
+                    dict-type="payment_confirm_status"
+                  />
+                </template>
+              </el-table-column>
+              <el-table-column label="确认人" width="90" show-overflow-tooltip>
+                <template #default="{ row }">{{ row.confirmed_by_name || '—' }}</template>
+              </el-table-column>
+              <el-table-column label="操作" width="180" align="center" fixed="right">
                 <template #default="{ row, $index }">
                   <el-button
-                    v-if="mode !== 'view' && form.id && row.id && (!row.approval_status || row.approval_status === 'draft')"
+                    v-if="canEditPayments(form, mode) && form.id && row.id && !isPaymentConfirmed(row)"
+                    link
+                    type="success"
+                    @click="confirmPayment(form, row)"
+                  >
+                    确认
+                  </el-button>
+                  <el-button
+                    v-if="canEditPayments(form, mode) && form.id && row.id && isPaymentConfirmed(row) && (!row.approval_status || row.approval_status === 'draft')"
                     link
                     type="primary"
                     @click="submitPayment(form, row)"
@@ -206,13 +330,14 @@
                     提交审批
                   </el-button>
                   <el-button
-                    v-if="mode !== 'view'"
+                    v-if="canEditPayments(form, mode) && !isPaymentConfirmed(row)"
                     link
                     type="danger"
                     @click="removePaymentRow(form, $index)"
                   >
                     删除
                   </el-button>
+                  <span v-if="isPaymentConfirmed(row) && canEditPayments(form, mode)" class="pay-locked">已锁定</span>
                 </template>
               </el-table-column>
             </el-table>
@@ -232,9 +357,9 @@
             v-if="form.id"
             business-type="purchase_contract"
             :business-id="String(form.id)"
+            :readonly="mode === 'view'"
             @changed="() => crudRef?.load()"
           />
-        </el-form>
       </template>
       <template #toolbar-after-add>
         <el-button type="primary" @click="reviewSelected">审核</el-button>
@@ -288,6 +413,7 @@ import ApprovalPanel from '@/components/ApprovalPanel.vue'
 import RefSelect from '@/components/form/RefSelect.vue'
 import AssetDevicePicker from '@/components/form/AssetDevicePicker.vue'
 import PurchaseItemDeviceLink from '@/components/purchase/PurchaseItemDeviceLink.vue'
+import StatusTag from '@/components/table/StatusTag.vue'
 import { getPageConfig } from '@/config/pageRegistry'
 import { getSchema } from '@/config/pageSchemas'
 import { printContractDoc } from '@/utils/printDoc'
@@ -307,12 +433,20 @@ type ItemRow = {
 type PaymentRow = {
   id?: string
   payment_no?: string
+  payment_stage?: string
   payment_date: string
   payment_ratio: string | number
   payment_condition: string
   payment_amount?: string | number
+  invoice_no?: string
+  remark?: string
   status: string
   approval_status?: string
+  confirm_status?: string
+  confirmed_by_name?: string
+  confirmed_at?: string
+  paid_flag?: number | boolean
+  actual_payment_date?: string
 }
 
 const ATTACH_PROPS = ['registration_cert_url', 'contract_file_url', 'acceptance_report_url'] as const
@@ -331,6 +465,7 @@ const biddingTargetForm = ref<Record<string, unknown> | null>(null)
 const fromDevicesVisible = ref(false)
 const fromDevicesTarget = ref<Record<string, unknown> | null>(null)
 const amending = ref(false)
+const savingPayments = ref(false)
 
 function openFromDevices(form: Record<string, unknown> | null) {
   if (!form?.id) {
@@ -481,12 +616,23 @@ function emptyItem(): ItemRow {
 
 function emptyPayment(): PaymentRow {
   return {
+    payment_stage: '',
     payment_date: '',
     payment_ratio: '',
     payment_condition: '',
+    payment_amount: '',
+    invoice_no: '',
+    remark: '',
     status: 'pending',
-    approval_status: 'draft'
+    approval_status: 'draft',
+    confirm_status: 'draft',
+    paid_flag: 0,
+    actual_payment_date: ''
   }
+}
+
+function isPaymentConfirmed(row: PaymentRow | Record<string, unknown>) {
+  return String(row.confirm_status ?? '') === 'confirmed'
 }
 
 function ensureItems(form: Record<string, unknown>) {
@@ -588,8 +734,130 @@ function isContractApproved(row: Record<string, unknown>) {
   return String(row.approval_status ?? '') === 'approved'
 }
 
+function isContractClosed(row: Record<string, unknown>) {
+  const s = String(row.status ?? '')
+  return s === 'completed' || s === 'terminated'
+}
+
+function onContractMore(cmd: string, form: Record<string, unknown>, mode?: string) {
+  if (cmd === 'amend') {
+    if (mode === 'view') return
+    void createAmend(form)
+    return
+  }
+  if (cmd === 'terminate') {
+    void terminateContract(form)
+    return
+  }
+  if (cmd === 'print') {
+    printContract(form)
+  }
+}
+
 function canEditContract(row: Record<string, unknown>) {
-  return !isContractApproved(row)
+  return !isContractApproved(row) && !isContractClosed(row)
+}
+
+/** 已审批未完结：允许登记付款；草稿编辑态也可改付款 */
+function canEditPayments(form: Record<string, unknown>, mode: string) {
+  if (isContractClosed(form)) return false
+  if (mode !== 'view') return true
+  return isContractApproved(form)
+}
+
+function canEditPaymentRow(
+  form: Record<string, unknown>,
+  mode: string,
+  row: PaymentRow | Record<string, unknown>
+) {
+  return canEditPayments(form, mode) && !isPaymentConfirmed(row)
+}
+
+function applyContractPayload(form: Record<string, unknown>, payload: Record<string, unknown> | undefined) {
+  if (!payload || typeof payload !== 'object') return
+  Object.assign(form, payload)
+  if (Array.isArray(payload.payments)) form.payments = payload.payments
+  if (Array.isArray(payload.items)) form.items = payload.items
+}
+
+async function savePaymentsOnly(form: Record<string, unknown>) {
+  if (!form.id || !canEditPayments(form, isContractApproved(form) ? 'view' : 'edit')) return
+  savingPayments.value = true
+  try {
+    const { data } = await http.post('/purchase/contract', {
+      id: form.id,
+      payments_only: true,
+      payments: ensurePayments(form),
+      client: 'web'
+    })
+    if (data?.code != null && data.code !== 0 && data.code !== 200) {
+      ElMessage.error(data.message || '保存付款失败')
+      return
+    }
+    applyContractPayload(form, data?.data)
+    ElMessage.success('付款计划已保存')
+    crudRef.value?.load()
+  } catch (e: unknown) {
+    const err = e as { response?: { data?: { message?: string } } }
+    ElMessage.error(err?.response?.data?.message || '保存付款失败')
+  } finally {
+    savingPayments.value = false
+  }
+}
+
+async function completeContract(form: Record<string, unknown>) {
+  if (!form.id || !isContractApproved(form) || isContractClosed(form)) return
+  try {
+    await ElMessageBox.confirm('完结后合同不可再改。是否继续？', '合同完结', { type: 'warning' })
+  } catch {
+    return
+  }
+  try {
+    const { data } = await http.post(`/purchase/contract/${form.id}/complete`, { client: 'web' })
+    if (data?.code != null && data.code !== 0 && data.code !== 200) {
+      ElMessage.error(data.message || '完结失败')
+      return
+    }
+    applyContractPayload(form, data?.data)
+    ElMessage.success('合同已完结')
+    crudRef.value?.load()
+  } catch (e: unknown) {
+    const err = e as { response?: { data?: { message?: string } } }
+    ElMessage.error(err?.response?.data?.message || '完结失败')
+  }
+}
+
+async function terminateContract(form: Record<string, unknown>) {
+  if (!form.id || !isContractApproved(form) || isContractClosed(form)) return
+  let reason = ''
+  try {
+    const { value } = await ElMessageBox.prompt('请填写终止原因', '合同终止', {
+      inputType: 'textarea',
+      inputPlaceholder: '必填',
+      confirmButtonText: '确认终止',
+      type: 'warning',
+      inputValidator: (v) => (!!v && !!String(v).trim()) || '须填写原因'
+    })
+    reason = String(value ?? '').trim()
+  } catch {
+    return
+  }
+  try {
+    const { data } = await http.post(`/purchase/contract/${form.id}/terminate`, {
+      client: 'web',
+      reason
+    })
+    if (data?.code != null && data.code !== 0 && data.code !== 200) {
+      ElMessage.error(data.message || '终止失败')
+      return
+    }
+    applyContractPayload(form, data?.data)
+    ElMessage.success('合同已终止')
+    crudRef.value?.load()
+  } catch (e: unknown) {
+    const err = e as { response?: { data?: { message?: string } } }
+    ElMessage.error(err?.response?.data?.message || '终止失败')
+  }
 }
 
 async function reviewSelected() {
@@ -635,17 +903,58 @@ async function submitContract(form: Record<string, unknown>) {
   }
 }
 
-async function submitPayment(form: Record<string, unknown>, row: Record<string, unknown>) {
-  if (!form.id || !row.id) return
+async function confirmPayment(form: Record<string, unknown>, row: PaymentRow) {
+  if (!form.id || !row.id || isPaymentConfirmed(row)) return
   try {
-    await http.post('/purchase/contract', {
-      ...form,
-      payments: ensurePayments(form),
-      items: ensureItems(form),
+    await ElMessageBox.confirm(
+      '确认后该付款行不可再改删；误录请追加更正行说明。是否继续？',
+      '确认付款行',
+      { type: 'warning' }
+    )
+  } catch {
+    return
+  }
+  try {
+    const saveBody: Record<string, unknown> = isContractApproved(form)
+      ? { id: form.id, payments_only: true, payments: ensurePayments(form), client: 'web' }
+      : {
+          ...form,
+          payments: ensurePayments(form),
+          items: ensureItems(form),
+          client: 'web'
+        }
+    const saved = await http.post('/purchase/contract', saveBody)
+    if (saved.data?.code != null && saved.data.code !== 0 && saved.data.code !== 200) {
+      ElMessage.error(saved.data.message || '保存付款失败')
+      return
+    }
+    applyContractPayload(form, saved.data?.data)
+    const { data } = await http.post(`/purchase/contract/${form.id}/payments/${row.id}/confirm`, {
       client: 'web'
     })
+    if (data?.code != null && data.code !== 0 && data.code !== 200) {
+      ElMessage.error(data.message || '确认失败')
+      return
+    }
+    applyContractPayload(form, data?.data)
+    ElMessage.success('付款行已确认')
+    crudRef.value?.load()
+  } catch (e: unknown) {
+    const err = e as { response?: { data?: { message?: string } } }
+    ElMessage.error(err?.response?.data?.message || '确认失败')
+  }
+}
+
+async function submitPayment(form: Record<string, unknown>, row: Record<string, unknown>) {
+  if (!form.id || !row.id) return
+  if (!isPaymentConfirmed(row)) {
+    ElMessage.warning('请先确认付款行后再提交审批')
+    return
+  }
+  try {
     await http.post(`/purchase/contract/${form.id}/payments/${row.id}/submit`, {
-      applicantId: auth.user?.userId
+      applicantId: auth.user?.userId,
+      client: 'web'
     })
     ElMessage.success('已提交付款审批')
     crudRef.value?.load()
@@ -797,5 +1106,13 @@ function printContract(form: Record<string, unknown>) {
 }
 .mt-12 {
   margin-top: 12px;
+}
+.pay-locked {
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+}
+.more-caret {
+  margin-left: 4px;
+  font-size: 12px;
 }
 </style>

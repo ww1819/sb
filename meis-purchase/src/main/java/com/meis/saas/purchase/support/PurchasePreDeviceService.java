@@ -86,8 +86,14 @@ public class PurchasePreDeviceService {
         if (acceptanceDeviceId == null) throw new BizException(400, "请指定验收设备明细");
         assertCanCreatePre(acceptanceDeviceId);
         Map<String, Object> accDev = loadAcceptanceDevice(acceptanceDeviceId);
+        if (!"passed".equals(String.valueOf(accDev.get("line_accept_result")))) {
+            throw new BizException(400, "仅验收合格的明细可生成预台账");
+        }
         UUID acceptanceId = UUID.fromString(accDev.get("acceptance_id").toString());
         Map<String, Object> acc = loadAcceptance(acceptanceId);
+        if ("failed".equals(String.valueOf(acc.get("acceptance_result")))) {
+            throw new BizException(400, "整单不合格，不能生成预台账");
+        }
         int qty = Math.max(1, toInt(accDev.get("quantity"), 1));
         String client = OpsClientChannel.of(body);
         UUID contractId = uuidOrNull(acc.get("contract_id"));

@@ -246,6 +246,55 @@ const Map<String, Map<String, String>> _zhCatalog = {
     'pending': '待论证',
     'na': '不适用',
   },
+  'config_license_type': {
+    'class_a': '甲类',
+    'class_b': '乙类',
+    'other': '其他',
+  },
+  'license_handle_status': {
+    'pending': '未办理',
+    'processing': '办理中',
+    'certified': '已获证',
+    'expired': '已过期',
+    'na': '不适用',
+  },
+  'annual_budget_listed': {
+    'yes': '是',
+    'no': '否',
+    'unknown': '未知',
+  },
+  'payment_confirm_status': {
+    'draft': '草稿',
+    'confirmed': '已确认',
+  },
+  'manual_audit_confirm_status': {
+    'draft': '草稿',
+    'confirmed': '已确认',
+    'aborted': '已中止',
+    'superseded': '已取代',
+  },
+  'apply_confirm_status': {
+    'draft': '未确认',
+    'confirmed': '已确认',
+  },
+  'void_status': {
+    'normal': '正常',
+    'voided': '已作废',
+  },
+  'contract_status': {
+    'active': '生效',
+    'completed': '已完成',
+    'terminated': '已终止',
+  },
+  'payment_status': {
+    'pending': '待付款',
+    'paid': '已付款',
+  },
+  'manual_audit_result': {
+    'passed': '通过',
+    'rejected': '不通过',
+    'record_only': '仅记录',
+  },
   'yes_no': {
     'true': '是',
     'false': '否',
@@ -265,6 +314,17 @@ const Map<String, Map<String, String>> _zhCatalog = {
     'agree': '同意',
     'disagree': '不同意',
     'conditional': '有条件同意',
+  },
+  'acceptance_result': {
+    'in_progress': '进行中',
+    'passed': '合格',
+    'failed': '不合格',
+    'partial_passed': '部分合格',
+  },
+  'line_accept_result': {
+    'pending': '待验',
+    'passed': '合格',
+    'failed': '不合格',
   },
   'pre_device_status': {
     'draft': '草稿',

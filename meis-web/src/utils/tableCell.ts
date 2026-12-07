@@ -7,13 +7,17 @@ const STATUS_PROP_PATTERN = /(^|_)(status|state|urgency|priority|phase|stage)(_|
 const STATUS_DICT_PATTERN = /(^|_)(status|state|urgency|priority|phase|stage)(_|$)/i
 const AMOUNT_PROP_PATTERN = /amount|budget|price|total|cost|fee|quantity|num|count|value/i
 
+const EXTRA_STATUS_DICTS = new Set(['acceptance_result', 'line_accept_result'])
+
 export function isStatusField(prop: string, dictType?: string) {
+  if (dictType && EXTRA_STATUS_DICTS.has(dictType)) return true
   if (dictType && STATUS_DICT_PATTERN.test(dictType)) return true
   if (prop === 'is_active' || prop === 'is_clinical') return true
   return STATUS_PROP_PATTERN.test(prop)
 }
 
 export function isAmountField(prop: string, type?: string) {
+  if (/(^|_)year$/i.test(prop)) return false
   if (type === 'number' && AMOUNT_PROP_PATTERN.test(prop)) return true
   return /amount|budget|price|total|cost|fee/i.test(prop)
 }
@@ -47,6 +51,8 @@ export function statusTagType(value: unknown): StatusTagType {
   if (value === false || value === 'false' || value === 0 || value === '0') return 'info'
 
   const s = String(value ?? '').toLowerCase()
+  if (s === 'passed') return 'success'
+  if (s === 'partial_passed' || s === 'in_progress') return 'warning'
   // 未提交/草稿：中性灰蓝，与「审批中」橙色区分（须先于泛匹配「待」）
   if (s === 'draft' || s.includes('未提交') || s === '草稿') return 'info'
   if (['active', 'enabled', 'approved', 'completed', 'done', 'normal', '在用', '启用', '正常', '已通过', '已完成'].some((k) => s.includes(k))) {

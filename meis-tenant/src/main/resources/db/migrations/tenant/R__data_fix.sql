@@ -1724,3 +1724,185 @@ UPDATE purchase_contract SET create_channel = 'web' WHERE create_channel IS NULL
 UPDATE purchase_acceptance SET create_channel = 'web' WHERE create_channel IS NULL;
 UPDATE contract_payment SET create_channel = 'web' WHERE create_channel IS NULL;
 UPDATE purchase_plan SET create_channel = 'web' WHERE create_channel IS NULL;
+
+-- PUR-APPLY-REJECT-01：手工审核进程结果
+DELETE FROM sys_dict WHERE dict_type = 'manual_audit_result';
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('manual_audit_result', 'passed', '通过', 'passed', 1),
+('manual_audit_result', 'rejected', '不通过', 'rejected', 2),
+('manual_audit_result', 'record_only', '仅记录', 'record_only', 3)
+ON CONFLICT (dict_type, dict_code) DO UPDATE SET dict_label = EXCLUDED.dict_label, dict_value = EXCLUDED.dict_value, sort_order = EXCLUDED.sort_order;
+
+-- PUR-PAY-CONFIRM-01
+DELETE FROM sys_dict WHERE dict_type = 'payment_confirm_status';
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('payment_confirm_status', 'draft', '草稿', 'draft', 1),
+('payment_confirm_status', 'confirmed', '已确认', 'confirmed', 2)
+ON CONFLICT (dict_type, dict_code) DO UPDATE SET dict_label = EXCLUDED.dict_label, dict_value = EXCLUDED.dict_value, sort_order = EXCLUDED.sort_order;
+
+-- PUR-APPLY-REJECT-01：approval_status.in_review
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('approval_status', 'in_review', '审批中', 'in_review', 15)
+ON CONFLICT (dict_type, dict_code) DO UPDATE SET dict_label = EXCLUDED.dict_label, dict_value = EXCLUDED.dict_value, sort_order = EXCLUDED.sort_order;
+
+-- PUR-ACCEPT-PROC-01：整单验收结果 / 行验收结果
+DELETE FROM sys_dict WHERE dict_type = 'acceptance_result';
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('acceptance_result', 'in_progress', '进行中', 'in_progress', 1),
+('acceptance_result', 'passed', '合格', 'passed', 2),
+('acceptance_result', 'failed', '不合格', 'failed', 3),
+('acceptance_result', 'partial_passed', '部分合格', 'partial_passed', 4)
+ON CONFLICT (dict_type, dict_code) DO UPDATE SET dict_label = EXCLUDED.dict_label, dict_value = EXCLUDED.dict_value, sort_order = EXCLUDED.sort_order;
+
+DELETE FROM sys_dict WHERE dict_type = 'line_accept_result';
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('line_accept_result', 'pending', '待验', 'pending', 1),
+('line_accept_result', 'passed', '合格', 'passed', 2),
+('line_accept_result', 'failed', '不合格', 'failed', 3)
+ON CONFLICT (dict_type, dict_code) DO UPDATE SET dict_label = EXCLUDED.dict_label, dict_value = EXCLUDED.dict_value, sort_order = EXCLUDED.sort_order;
+
+-- 一次性回填：历史已验收单视为整单/行合格，并尽量挂上唯一匹配的合同明细（之后不再重跑）
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM sys_config WHERE config_key = 'purchase.accept_proc.backfill_v1') THEN
+    UPDATE purchase_acceptance
+    SET acceptance_result = 'passed'
+    WHERE COALESCE(acceptance_result, 'in_progress') = 'in_progress'
+      AND (acceptance_status = 'passed' OR approval_status = 'approved');
+
+    UPDATE purchase_acceptance_device d
+    SET line_accept_result = 'passed'
+    FROM purchase_acceptance a
+    WHERE d.acceptance_id = a.id
+      AND COALESCE(d.is_deleted, 0) = 0
+      AND COALESCE(d.line_accept_result, 'pending') = 'pending'
+      AND a.acceptance_result = 'passed'
+      AND (a.acceptance_status = 'passed' OR a.approval_status = 'approved');
+
+    UPDATE purchase_acceptance_device d
+    SET contract_item_id = ci.id,
+        contract_id = ci.contract_id,
+        contract_code = COALESCE(ci.contract_code, c.contract_code)
+    FROM purchase_acceptance a
+    JOIN purchase_contract_item ci ON ci.contract_id = a.contract_id AND COALESCE(ci.is_deleted, 0) = 0
+    LEFT JOIN purchase_contract c ON c.id = ci.contract_id
+    WHERE d.acceptance_id = a.id
+      AND d.contract_item_id IS NULL
+      AND COALESCE(d.is_deleted, 0) = 0
+      AND d.device_name = ci.device_name
+      AND COALESCE(d.specification, '') = COALESCE(ci.specification, '')
+      AND (
+        SELECT COUNT(*) FROM purchase_contract_item ci2
+        WHERE ci2.contract_id = a.contract_id
+          AND COALESCE(ci2.is_deleted, 0) = 0
+          AND ci2.device_name = d.device_name
+          AND COALESCE(ci2.specification, '') = COALESCE(d.specification, '')
+      ) = 1;
+
+    INSERT INTO sys_config (config_key, config_value, config_type, description, is_system, category_code, category_name, item_code, item_name, value1, sort_order)
+    VALUES ('purchase.accept_proc.backfill_v1', 'done', 'text',
+            'PUR-ACCEPT-PROC-01 历史验收结果/合同明细关联一次性回填', TRUE,
+            'purchase', '采购参数', 'accept_proc_bf', '验收进程回填', 'done', 90);
+  END IF;
+END $$;
+
+UPDATE purchase_acceptance_device d
+SET acceptance_no = a.acceptance_no
+FROM purchase_acceptance a
+WHERE d.acceptance_id = a.id
+  AND d.acceptance_no IS NULL
+  AND a.acceptance_no IS NOT NULL;
+
+UPDATE purchase_contract_item ci
+SET occupied_qty = COALESCE((
+      SELECT SUM(COALESCE(d.quantity, 0))
+      FROM purchase_acceptance_device d
+      JOIN purchase_acceptance a ON a.id = d.acceptance_id
+      WHERE d.contract_item_id = ci.id
+        AND COALESCE(d.is_deleted, 0) = 0
+        AND COALESCE(a.is_deleted, 0) = 0
+    ), 0)
+WHERE COALESCE(ci.is_deleted, 0) = 0;
+
+-- PUR-LICENSE-UI-01 / PUR-BUDGET-01 字典与参数
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('config_license_type', 'class_a', '甲类', 'class_a', 1),
+('config_license_type', 'class_b', '乙类', 'class_b', 2),
+('config_license_type', 'other', '其他', 'other', 3),
+('license_handle_status', 'pending', '未办理', 'pending', 1),
+('license_handle_status', 'processing', '办理中', 'processing', 2),
+('license_handle_status', 'certified', '已获证', 'certified', 3),
+('license_handle_status', 'expired', '已过期', 'expired', 4),
+('license_handle_status', 'na', '不适用', 'na', 5),
+('annual_budget_listed', 'yes', '是', 'yes', 1),
+('annual_budget_listed', 'no', '否', 'no', 2),
+('annual_budget_listed', 'unknown', '未知', 'unknown', 3)
+ON CONFLICT (dict_type, dict_code) DO UPDATE SET dict_label = EXCLUDED.dict_label, dict_value = EXCLUDED.dict_value, sort_order = EXCLUDED.sort_order;
+
+INSERT INTO sys_config (config_key, config_value, config_type, description, is_system, category_code, category_name, item_code, item_name, value1, sort_order)
+SELECT 'purchase.license.bidding_gate', 'warn', 'text',
+       '大型设备未获证进入招标：warn=仅预警（默认），block=硬拦', FALSE,
+       'purchase', '采购参数', 'license_gate', '配置许可进招标', 'warn', 20
+WHERE NOT EXISTS (SELECT 1 FROM sys_config WHERE config_key = 'purchase.license.bidding_gate');
+
+-- 仅补空值，不覆盖已录入
+UPDATE purchase_plan_item
+SET license_handle_status = CASE
+  WHEN COALESCE(is_large_equipment, false) = true
+    OR COALESCE(NULLIF(BTRIM(large_equipment_class), ''), '') <> ''
+  THEN CASE
+    WHEN COALESCE(NULLIF(BTRIM(config_license_no), ''), '') <> '' THEN 'certified'
+    ELSE 'pending'
+  END
+  ELSE 'na'
+END
+WHERE license_handle_status IS NULL;
+
+UPDATE purchase_plan
+SET in_annual_budget = 'unknown'
+WHERE in_annual_budget IS NULL;
+
+UPDATE purchase_plan
+SET budget_occupied_amount = total_budget
+WHERE budget_occupied_amount IS NULL AND total_budget IS NOT NULL;
+
+UPDATE purchase_plan
+SET budget_year = plan_year
+WHERE budget_year IS NULL AND plan_year IS NOT NULL;
+
+UPDATE purchase_plan p
+SET license_summary = s.hint
+FROM (
+  SELECT i.plan_id,
+         CASE
+           WHEN COUNT(*) FILTER (
+             WHERE COALESCE(i.is_large_equipment, false) = true
+                OR COALESCE(NULLIF(BTRIM(i.large_equipment_class), ''), '') <> ''
+           ) = 0 THEN NULL
+           WHEN COUNT(*) FILTER (
+             WHERE (COALESCE(i.is_large_equipment, false) = true
+                    OR COALESCE(NULLIF(BTRIM(i.large_equipment_class), ''), '') <> '')
+               AND COALESCE(i.license_handle_status, 'pending') IS DISTINCT FROM 'certified'
+           ) = 0 THEN '大型设备均已获证'
+           ELSE '大型设备 ' || COUNT(*) FILTER (
+             WHERE (COALESCE(i.is_large_equipment, false) = true
+                    OR COALESCE(NULLIF(BTRIM(i.large_equipment_class), ''), '') <> '')
+               AND COALESCE(i.license_handle_status, 'pending') IS DISTINCT FROM 'certified'
+           ) || ' 行未获证'
+         END AS hint
+  FROM purchase_plan_item i
+  WHERE COALESCE(i.is_deleted, 0) = 0
+  GROUP BY i.plan_id
+) s
+WHERE p.id = s.plan_id
+  AND p.license_summary IS NULL
+  AND s.hint IS NOT NULL;
+
+-- PUR-PROC-ABORT-01 / PUR-CONTRACT-CLOSE-01
+DELETE FROM sys_dict WHERE dict_type = 'manual_audit_confirm_status';
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('manual_audit_confirm_status', 'draft', '草稿', 'draft', 1),
+('manual_audit_confirm_status', 'confirmed', '已确认', 'confirmed', 2),
+('manual_audit_confirm_status', 'aborted', '已中止', 'aborted', 3),
+('manual_audit_confirm_status', 'superseded', '已取代', 'superseded', 4)
+ON CONFLICT (dict_type, dict_code) DO UPDATE SET dict_label = EXCLUDED.dict_label, dict_value = EXCLUDED.dict_value, sort_order = EXCLUDED.sort_order;
