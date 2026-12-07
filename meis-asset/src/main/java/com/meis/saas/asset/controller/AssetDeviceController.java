@@ -865,15 +865,15 @@ public class AssetDeviceController {
                          r.unit_price,
                          r.total_price,
                          r.remark,
-                         NULL AS wo_no,
+                         COALESCE(r.wo_no, w2.wo_no) AS wo_no,
                          r.part_code,
                          r.part_name,
                          r.part_specification,
                          r.part_model,
-                         r.supplier_name,
-                         NULL AS workorder_id,
-                         NULL AS workorder_no,
-                         NULL AS workorder_status,
+                         COALESCE(r.supplier_name, r.vendor_company_name) AS supplier_name,
+                         COALESCE(r.workorder_id, w2.id) AS workorder_id,
+                         COALESCE(r.wo_no, w2.wo_no) AS workorder_no,
+                         w2.status AS workorder_status,
                          NULL AS process_type_name,
                          COALESCE(r.source_mode, 'manual_backfill') AS source_mode,
                          CASE COALESCE(r.source_mode, 'manual_backfill')
@@ -889,6 +889,8 @@ public class AssetDeviceController {
                            ELSE '未知(' || COALESCE(r.source_mode, 'manual_backfill') || ')'
                          END AS source_mode_label
                   FROM device_part_replacement r
+                  LEFT JOIN repair_workorder w2 ON w2.id = r.workorder_id
+                          AND COALESCE(w2.is_deleted, 0) = 0
                   WHERE r.device_id = ?::uuid
                     AND r.confirm_status = 'confirmed'
                   """ + SoftDeleteSupport.notDeletedClause(jdbc, "device_part_replacement", "r") + """
@@ -896,6 +898,73 @@ public class AssetDeviceController {
                 ORDER BY replaced_at DESC NULLS LAST
                 LIMIT 200
                 """, id, id));
+    }
+
+    /** AST-LC-UX-03：设备关联采购合同列表（台账 Sheet） */
+    @GetMapping("/{id}/purchase-contracts")
+    public Result<List<Map<String, Object>>> purchaseContracts(@PathVariable UUID id) {
+        var device = jdbc.queryForList(
+                "SELECT id, device_code, contract_id FROM medical_device WHERE id = ?::uuid"
+                        + SoftDeleteSupport.notDeletedClause(jdbc, "medical_device", null), id);
+        if (device.isEmpty()) throw new BizException(404, "not found");
+        return Result.ok(jdbc.queryForList("""
+                SELECT c.id, c.contract_code, c.contract_name, c.approval_status, c.sign_date,
+                       c.contract_amount, c.paid_amount, c.payment_progress, c.remark,
+                       MIN(x.link_source) AS link_source
+                FROM (
+                  SELECT contract_id AS cid, '台账关联' AS link_source
+                  FROM medical_device
+                  WHERE id = ?::uuid AND contract_id IS NOT NULL
+                  """ + SoftDeleteSupport.notDeletedClause(jdbc, "medical_device", null) + """
+                  UNION
+                  SELECT e.contract_id, '入库关联'
+                  FROM device_entry e
+                  JOIN device_entry_item ei ON ei.entry_id = e.id AND ei.device_id = ?::uuid
+                  WHERE e.contract_id IS NOT NULL
+                  """ + SoftDeleteSupport.notDeletedClause(jdbc, "device_entry", "e") + """
+                ) x
+                JOIN purchase_contract c ON c.id = x.cid
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_contract", "c") + """
+                GROUP BY c.id, c.contract_code, c.contract_name, c.approval_status, c.sign_date,
+                         c.contract_amount, c.paid_amount, c.payment_progress, c.remark
+                ORDER BY c.sign_date DESC NULLS LAST, c.contract_code
+                """, id, id));
+    }
+
+    /** AST-LC-UX-03：设备关联维保合同列表（台账 Sheet） */
+    @GetMapping("/{id}/maintenance-contracts")
+    public Result<List<Map<String, Object>>> maintenanceContracts(@PathVariable UUID id) {
+        var device = jdbc.queryForList(
+                "SELECT id, device_code, device_name FROM medical_device WHERE id = ?::uuid"
+                        + SoftDeleteSupport.notDeletedClause(jdbc, "medical_device", null), id);
+        if (device.isEmpty()) throw new BizException(404, "not found");
+        String code = Objects.toString(device.get(0).get("device_code"), "");
+        return Result.ok(jdbc.queryForList("""
+                SELECT * FROM (
+                  SELECT c.id, c.contract_code, c.contract_name, c.supplier_id, c.start_date, c.end_date,
+                         c.contract_amount, c.coverage_type, c.response_time_hours,
+                         c.preventive_visits_per_year, c.status, c.remark,
+                         'covered_devices' AS link_source
+                  FROM maintenance_contract c
+                  WHERE (
+                      COALESCE(c.covered_devices::text, '') LIKE '%' || ?::text || '%'
+                      OR (? <> '' AND COALESCE(c.covered_devices::text, '') LIKE '%' || ? || '%')
+                  )
+                  UNION
+                  SELECT c.id, c.contract_code, c.contract_name, c.supplier_id, c.start_date, c.end_date,
+                         c.contract_amount, c.coverage_type, c.response_time_hours,
+                         c.preventive_visits_per_year, c.status, c.remark,
+                         'warranty' AS link_source
+                  FROM device_warranty w
+                  JOIN device_warranty_device wd ON wd.warranty_id = w.id AND wd.device_id = ?::uuid
+                  """ + SoftDeleteSupport.notDeletedClause(jdbc, "device_warranty_device", "wd") + """
+                  JOIN maintenance_contract c ON c.id = w.contract_id
+                  WHERE w.contract_id IS NOT NULL
+                  """ + SoftDeleteSupport.notDeletedClause(jdbc, "device_warranty", "w") + """
+                ) u
+                ORDER BY start_date DESC NULLS LAST, contract_code
+                LIMIT 100
+                """, id.toString(), code, code, id));
     }
 
     /** AST-DISP-01：处置记录聚合。 */

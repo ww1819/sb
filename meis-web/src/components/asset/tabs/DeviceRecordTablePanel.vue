@@ -153,15 +153,18 @@ export interface RecordColumn {
 
 /** PLT-DEV-SHEET-01 / AST-SHEET-DRILL-01 */
 export interface SheetDrillConfig {
-  /** 详情 API，占位符 {id} */
-  detailUrl: string
+  /** 详情 API，占位符 {id}；可与 detailUrlBy 合用 */
+  detailUrl?: string
+  /** AST-LC-UX-03：按行类型字段选不同详情 URL（如归属 source_biz_type） */
+  typeProp?: string
+  detailUrlBy?: Record<string, string>
   /** 从列表行取详情 id，默认 id */
   idProp?: string
   /** 抽屉标题用字段，默认优先 execution_no / plan_no / wo_no / check_no / biz_no */
   titleProp?: string
   titlePrefix?: string
   /** execution=头+items+results；item=当前行详情含 results；plan/inventory/repair/generic */
-  kind?: 'execution' | 'item' | 'plan' | 'inventory' | 'repair' | 'generic'
+  kind?: 'execution' | 'item' | 'plan' | 'inventory' | 'repair' | 'generic' | 'lock' | 'loan' | 'contract'
   itemStatusDict?: string
   resultDict?: string
   /** 头信息展示字段 */
@@ -269,8 +272,46 @@ const drillHeadFields = computed(() => {
       { prop: 'wo_no', label: '工单号' },
       { prop: 'status', label: '状态', dictType: 'wo_status' },
       { prop: 'fault_description', label: '故障描述' },
+      { prop: 'solution_description', label: '处理措施' },
       { prop: 'assigned_user_name', label: '工程师' },
-      { prop: 'report_time', label: '报修时间' }
+      { prop: 'report_time', label: '报修时间' },
+      { prop: 'total_cost', label: '合计费用' }
+    ]
+  }
+  if (kind === 'lock') {
+    return [
+      { prop: 'lock_pair_no', label: '锁对编号' },
+      { prop: 'host_code', label: '母端码' },
+      { prop: 'lock_name', label: '锁名称' },
+      { prop: 'status', label: '状态' },
+      { prop: 'device_code', label: '当前设备编码' },
+      { prop: 'device_name', label: '当前设备名称' },
+      { prop: 'remark', label: '备注' }
+    ]
+  }
+  if (kind === 'loan') {
+    return [
+      { prop: 'loan_no', label: '借调单号' },
+      { prop: 'status', label: '状态', dictType: 'loan_status' },
+      { prop: 'from_dept_name', label: '借出科室' },
+      { prop: 'to_dept_name', label: '借入科室' },
+      { prop: 'fee_mode', label: '计费方式', dictType: 'shared_fee_mode' },
+      { prop: 'loan_start', label: '开始' },
+      { prop: 'loan_end', label: '结束' },
+      { prop: 'remark', label: '备注' }
+    ]
+  }
+  if (kind === 'contract') {
+    return [
+      { prop: 'contract_code', label: '合同编号' },
+      { prop: 'contract_name', label: '合同名称' },
+      { prop: 'approval_status', label: '审核', dictType: 'approval_status' },
+      { prop: 'sign_date', label: '签订日期' },
+      { prop: 'contract_amount', label: '合同金额' },
+      { prop: 'start_date', label: '开始日期' },
+      { prop: 'end_date', label: '结束日期' },
+      { prop: 'status', label: '状态' },
+      { prop: 'remark', label: '备注' }
     ]
   }
   return [
@@ -385,11 +426,17 @@ function formatCell(prop: string, value: unknown) {
 
 function resolveDetailUrl(row: Record<string, unknown>) {
   const cfg = props.drill
-  if (!cfg?.detailUrl) return ''
+  if (!cfg) return ''
   const idProp = cfg.idProp ?? 'id'
   const id = row[idProp]
   if (id == null || id === '') return ''
-  return cfg.detailUrl.split('{id}').join(String(id))
+  let template = cfg.detailUrl || ''
+  if (cfg.typeProp && cfg.detailUrlBy) {
+    const t = String(row[cfg.typeProp] ?? '').trim()
+    if (t && cfg.detailUrlBy[t]) template = cfg.detailUrlBy[t]
+  }
+  if (!template) return ''
+  return template.split('{id}').join(String(id))
 }
 
 async function openDrill(row: Record<string, unknown>) {

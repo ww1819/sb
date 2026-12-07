@@ -5471,6 +5471,8 @@ standby_current_min_ma DECIMAL(10,2)  -- 待机电流下限(mA)
 | 2.336 | 2026-12-07 | — | PUR-QA 跟进2：已审批合同付款登记、付款网格、完结回写、状态筛选、审批预算证照、进程/失败提示 |
 | 2.337 | 2026-12-07 | — | PUR-SOLE-01：购置单一来源本期搁置（不记录细则、不改代码） |
 | 2.338 | 2026-12-07 | — | AST-LC-DEMO-03：DEMO-HIST-004 补合同/验收明细、出库与流标招标行 |
+| 2.341 | 2026-12-07 | — | AST-LC-UX-03：台账合同 Sheet + 配件/归属/绑锁/借调单据下钻（已落地；结构版本 19） |
+| 2.340 | 2026-12-07 | — | AST-LC-UX-02：生命线富只读下钻（含招标 BD-*）+ Attempt 泳道「阶段历程」 |
 | 2.339 | 2026-12-07 | — | AST-LC-DEMO-04/04b：DEMO-HIST-004 麻醉机 Sheet 充实+扫描跟进；purchase 单测；BACKLOG-AST-LC-TEST-01 |
 | 2.332 | 2026-12-07 | — | PROC-ABORT/ACCEPT-GATE/CONTRACT-CLOSE 落地；结构版本 18 |
 | 2.331 | 2026-12-07 | — | PUR-STATE-GAP-01：Q-S1～S6 确认；PROC-ABORT/ACCEPT-GATE/CONTRACT-CLOSE 开工 |
@@ -20376,3 +20378,39 @@ esult 含取消/完成 | 专家 recommend | 无（阶段结果即终态） | 不
 **状态**：已落地（种子 a1000023-* / 04b 扫描跟进 + meis-purchase 单测扩展）。 MockMvc / meis-asset 生命周期集成测记 `BACKLOG-AST-LC-TEST-01`。
 
 
+### AST-LC-UX-02 生命线下钻完整单据 + 阶段历程（定稿·2026-12-07）
+
+<a id="ast-lc-ux-02"></a>
+
+> 来源：用户「事后补关联也可看单；查看尽量含明细/头表进程；台账外再加阶段历程视图」。  
+> 合理性：**可落地**。招标节点本为 `purchase_plan_item` 审核态，**不新建**独立招标头表。
+
+| 项 | 定稿 |
+|----|------|
+| **完整单据** | 生命线单号下钻改为富只读弹窗：头字段 + 明细 + 附件 + 头表/审核进程（对齐业务模块 view） |
+| **招标 BD-*** | `refTable=purchase_plan_item` 可点；复用招标只读语义（产品行+供应商+审核结果+附件）；种子补供应商使非空壳 |
+| **事后补关联** | 链上已有节点均可下钻；Attempt 过程行仍走「查看 DAG」 |
+| **阶段历程** | 保留台账表；旁增「阶段历程」Tab（按 Chain/Attempt 竖向泳道 + `el-timeline`）；中断旁注指向下一次 Attempt；不引图引擎库；原称「流程图」易误解为业务流编排，已更名 |
+| **组件** | `LifecycleDocDrawer` + `DeviceLifecyclePanel` 改造 |
+| **不做** | 不新建招标主表；不上 mermaid/vue-flow/G6；不改图片面板 |
+
+**状态**：已落地（LifecycleDocDrawer + 「阶段历程」Tab + 招标供应商种子）。
+
+### AST-LC-UX-03 台账合同 Sheet 与业务单下钻（定稿·2026-12-07）
+
+<a id="ast-lc-ux-03"></a>
+
+> 来源：用户「台账加采购/维保合同 Sheet；配件显示维修单号并可看工单；归属业务单可看；绑锁点编号看锁；借调可看单据」。  
+> 合理性：**可落地**。维保信息（维保包）与维保合同分列；配件「业务单据」行须结构化挂 `workorder_id/wo_no`，禁止仅写在备注。
+
+| 项 | 定稿 |
+|----|------|
+| **采购合同 Sheet** | 查看态新增「采购合同」：按设备关联合同列表（`medical_device.contract_id` 及入库/验收链），行下钻复用合同富只读 |
+| **维保合同 Sheet** | 查看态新增「维保合同」：按设备查 `maintenance_contract`（`covered_devices` 含本机）及已挂 `device_warranty.contract_*`；与「维保信息」包面板并存 |
+| **配件更换** | 列表展示工单号；`device_part_replacement` 补 `workorder_id`/`wo_no`；UNION 回填；可点开维修工单；DEMO 行与 WO-DEMO-* 对齐 |
+| **归属历史** | `source_biz_no` 可点（有 `source_biz_id` 时）；按 `source_biz_type` 打开出库/入库等只读详情；种子补出库关联样例 |
+| **绑锁历史** | 锁对编号可点 → `/shared/lock/{id}` 只读 |
+| **借调记录** | 借调单号可点 → `/shared/loan/{id}` 只读 |
+| **结构** | `device_part_replacement.workorder_id/wo_no`；结构版本 19 |
+
+**状态**：已落地（合同 Sheet API + 配件工单回填 + 归属/绑锁/借调下钻 + DEMO 种子）。

@@ -120,12 +120,31 @@
         :drill="repairDrill"
       />
       <DeviceRecordTablePanel
+        v-show="activeTab === 'purchase_contract'"
+        :columns="purchaseContractColumns"
+        empty-text="暂无采购合同"
+        filter-placeholder="合同编号 / 名称"
+        load-url="/asset/device/{deviceId}/purchase-contracts"
+        :device-id="deviceId"
+        :drill="purchaseContractDrill"
+      />
+      <DeviceRecordTablePanel
+        v-show="activeTab === 'maintenance_contract'"
+        :columns="maintenanceContractColumns"
+        empty-text="暂无维保合同"
+        filter-placeholder="合同编号 / 名称"
+        load-url="/asset/device/{deviceId}/maintenance-contracts"
+        :device-id="deviceId"
+        :drill="maintenanceContractDrill"
+      />
+      <DeviceRecordTablePanel
         v-show="activeTab === 'spare_replace'"
         :columns="spareReplaceColumns"
         empty-text="暂无配件更换记录"
         filter-placeholder="配件编码 / 名称 / 工单号"
         load-url="/asset/device/{deviceId}/spare-replacements"
         :device-id="deviceId"
+        :drill="spareReplaceDrill"
       />
       <DeviceRecordTablePanel
         v-show="activeTab === 'maintain'"
@@ -214,6 +233,7 @@
         filter-placeholder="母端码 / 锁对编号"
         load-url="/shared/lock/by-device/{deviceId}/bind-history"
         :device-id="deviceId"
+        :drill="lockBindDrill"
       />
       <DeviceRecordTablePanel
         v-show="activeTab === 'shared_loan'"
@@ -222,6 +242,7 @@
         filter-placeholder="借调单号"
         load-url="/shared/loan/page"
         :device-id="deviceId"
+        :drill="sharedLoanDrill"
       />
       <DeviceRecordTablePanel
         v-show="activeTab === 'shared_fee'"
@@ -248,6 +269,7 @@
         load-url="/asset/ownership-period/by-device/{deviceId}"
         :device-id="deviceId"
         :extra-params="{ include_draft: false }"
+        :drill="ownershipDrill"
       />
       <DeviceRecordTablePanel
         v-show="activeTab === 'location_hist'"
@@ -451,6 +473,8 @@ const viewTabs = [
   { key: 'archive', label: '设备档案' },
   { key: 'images', label: '设备图片' },
   { key: 'warranty', label: '维保信息' },
+  { key: 'purchase_contract', label: '采购合同' },
+  { key: 'maintenance_contract', label: '维保合同' },
   { key: 'label', label: '资产标签' },
   { key: 'repair', label: '维修记录' },
   { key: 'spare_replace', label: '配件更换记录' },
@@ -695,10 +719,33 @@ const spareReplaceColumns: RecordColumn[] = [
   { prop: 'unit_price', label: '单价', minWidth: 90 },
   { prop: 'total_price', label: '金额', minWidth: 90 },
   { prop: 'supplier_name', label: '供应商', minWidth: 120 },
-  { prop: 'workorder_no', label: '工单号', minWidth: 130 },
+  { prop: 'workorder_no', label: '工单号', minWidth: 130, link: true },
   { prop: 'process_type_name', label: '进程类型', minWidth: 100 },
   { prop: 'remark', label: '备注', minWidth: 120 },
   { prop: 'source_mode', label: '生成方式', minWidth: 110, dictType: 'source_mode' }
+]
+
+const purchaseContractColumns: RecordColumn[] = [
+  { prop: 'contract_code', label: '合同编号', minWidth: 140, link: true },
+  { prop: 'contract_name', label: '合同名称', minWidth: 160 },
+  { prop: 'approval_status', label: '审核', minWidth: 100, dictType: 'approval_status' },
+  { prop: 'sign_date', label: '签订日期', minWidth: 120 },
+  { prop: 'contract_amount', label: '合同金额', minWidth: 110 },
+  { prop: 'paid_amount', label: '已付金额', minWidth: 110 },
+  { prop: 'link_source', label: '关联来源', minWidth: 110 },
+  { prop: 'remark', label: '备注', minWidth: 120 }
+]
+
+const maintenanceContractColumns: RecordColumn[] = [
+  { prop: 'contract_code', label: '合同编号', minWidth: 140, link: true },
+  { prop: 'contract_name', label: '合同名称', minWidth: 160 },
+  { prop: 'status', label: '状态', minWidth: 100 },
+  { prop: 'start_date', label: '开始', minWidth: 120 },
+  { prop: 'end_date', label: '结束', minWidth: 120 },
+  { prop: 'contract_amount', label: '金额', minWidth: 110 },
+  { prop: 'coverage_type', label: '覆盖类型', minWidth: 110, dictType: 'warranty_coverage_type' },
+  { prop: 'response_time_hours', label: '响应(小时)', minWidth: 100 },
+  { prop: 'remark', label: '备注', minWidth: 120 }
 ]
 
 function opsExecColumns(execDict: string, itemDict: string, resultDict = 'maintain_result'): RecordColumn[] {
@@ -750,7 +797,7 @@ const inventoryColumns: RecordColumn[] = [
 ]
 
 const sharedLoanColumns: RecordColumn[] = [
-  { prop: 'loan_no', label: '借调单号', minWidth: 140 },
+  { prop: 'loan_no', label: '借调单号', minWidth: 140, link: true },
   { prop: 'to_dept_name', label: '借入科室', minWidth: 120 },
   { prop: 'status', label: '状态', minWidth: 100, dictType: 'loan_status' },
   { prop: 'fee_mode', label: '计费方式', minWidth: 100, dictType: 'shared_fee_mode' },
@@ -845,6 +892,67 @@ const inventoryDrill: SheetDrillConfig = {
   titlePrefix: '盘点单',
   kind: 'inventory'
 }
+const spareReplaceDrill: SheetDrillConfig = {
+  detailUrl: '/repair/workorder/{id}',
+  idProp: 'workorder_id',
+  titleProp: 'workorder_no',
+  titlePrefix: '维修工单',
+  kind: 'repair'
+}
+const purchaseContractDrill: SheetDrillConfig = {
+  detailUrl: '/purchase/contract/{id}',
+  idProp: 'id',
+  titleProp: 'contract_code',
+  titlePrefix: '采购合同',
+  kind: 'contract'
+}
+const maintenanceContractDrill: SheetDrillConfig = {
+  detailUrl: '/maintenance-contract/{id}',
+  idProp: 'id',
+  titleProp: 'contract_code',
+  titlePrefix: '维保合同',
+  kind: 'contract'
+}
+const ownershipDrill: SheetDrillConfig = {
+  idProp: 'source_biz_id',
+  titleProp: 'source_biz_no',
+  titlePrefix: '来源单据',
+  typeProp: 'source_biz_type',
+  detailUrlBy: {
+    device_outbound: '/asset/outbound/{id}',
+    device_entry: '/asset/entry/{id}',
+    outbound: '/asset/outbound/{id}',
+    entry: '/asset/entry/{id}',
+    device_transfer: '/asset/transfer/{id}',
+    transfer: '/asset/transfer/{id}'
+  },
+  kind: 'generic',
+  headFields: [
+    { prop: 'outbound_no', label: '出库单号' },
+    { prop: 'entry_no', label: '入库单号' },
+    { prop: 'transfer_no', label: '调拨单号' },
+    { prop: 'status', label: '状态' },
+    { prop: 'approval_status', label: '审核', dictType: 'approval_status' },
+    { prop: 'outbound_date', label: '出库日期' },
+    { prop: 'entry_date', label: '入库日期' },
+    { prop: 'purpose', label: '用途' },
+    { prop: 'remark', label: '备注' }
+  ]
+}
+const lockBindDrill: SheetDrillConfig = {
+  detailUrl: '/shared/lock/{id}',
+  idProp: 'lock_pair_id',
+  titleProp: 'lock_pair_no',
+  titlePrefix: '智能锁',
+  kind: 'lock'
+}
+const sharedLoanDrill: SheetDrillConfig = {
+  detailUrl: '/shared/loan/{id}',
+  idProp: 'id',
+  titleProp: 'loan_no',
+  titlePrefix: '借调单',
+  kind: 'loan'
+}
 
 const adverseColumns: RecordColumn[] = [
   { prop: 'event_no', label: '事件编号', minWidth: 140 },
@@ -870,7 +978,7 @@ const ownershipColumns: RecordColumn[] = [
   { prop: 'dept_name', label: '科室', minWidth: 120 },
   { prop: 'effective_from', label: '开始', minWidth: 160 },
   { prop: 'effective_to', label: '结束', minWidth: 160 },
-  { prop: 'source_biz_no', label: '来源单号', minWidth: 130 },
+  { prop: 'source_biz_no', label: '来源单号', minWidth: 130, link: true },
   { prop: 'change_reason', label: '原因', minWidth: 110, dictType: 'ownership_change_reason' },
   { prop: 'confirm_status', label: '确认状态', minWidth: 100, dictType: 'confirm_status' },
   { prop: 'source_mode', label: '生成方式', minWidth: 110, dictType: 'source_mode' }
@@ -917,7 +1025,7 @@ const sharedHistColumns: RecordColumn[] = [
 ]
 
 const lockBindColumns: RecordColumn[] = [
-  { prop: 'lock_pair_no', label: '锁对编号', minWidth: 120 },
+  { prop: 'lock_pair_no', label: '锁对编号', minWidth: 120, link: true },
   { prop: 'host_code', label: '母端码', minWidth: 120 },
   { prop: 'effective_from', label: '绑锁起', minWidth: 160 },
   { prop: 'effective_to', label: '解绑止', minWidth: 160 },

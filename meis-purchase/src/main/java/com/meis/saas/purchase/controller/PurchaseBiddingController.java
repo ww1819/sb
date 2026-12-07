@@ -34,6 +34,33 @@ public class PurchaseBiddingController {
         return Result.ok(PurchasePageQueries.bargainPassedPlanItemPage(jdbc, query, bidding_review_result));
     }
 
+    /**
+     * AST-LC-UX-02：生命线/查看态只读详情（计划明细 + 供应商），不强制议价通过门禁。
+     */
+    @GetMapping("/approved-items/{itemId}/detail")
+    public Result<Map<String, Object>> itemDetail(@PathVariable UUID itemId) {
+        var rows = jdbc.queryForList("""
+                SELECT i.*, p.plan_code, p.device_name AS plan_device_name,
+                       p.approval_status AS plan_approval_status,
+                       p.applicant_name, p.dept_id
+                FROM purchase_plan_item i
+                JOIN purchase_plan p ON p.id = i.plan_id
+                WHERE i.id = ?::uuid
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan_item", "i")
+                + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", "p"), itemId);
+        if (rows.isEmpty()) throw new BizException(404, "明细不存在");
+        Map<String, Object> item = rows.get(0);
+        item.put("suppliers", jdbc.queryForList("""
+                SELECT id, plan_item_id, supplier_id, supplier_name, contact_person, contact_phone, brand, specification,
+                       final_amount, warranty_period, preferential_terms, bid_doc_url, is_winner, sort_order
+                FROM purchase_plan_item_bid_supplier
+                WHERE plan_item_id = ?::uuid
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan_item_bid_supplier", null) + """
+                ORDER BY sort_order ASC NULLS LAST, created_at ASC NULLS LAST
+                """, itemId));
+        return Result.ok(item);
+    }
+
     /** PUR-UI-15/16：招标供应商明细 */
     @GetMapping("/approved-items/{itemId}/suppliers")
     public Result<List<Map<String, Object>>> listSuppliers(@PathVariable UUID itemId) {

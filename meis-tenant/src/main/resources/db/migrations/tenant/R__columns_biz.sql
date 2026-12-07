@@ -2342,6 +2342,11 @@ ALTER TABLE device_part_replacement ADD COLUMN IF NOT EXISTS vendor_company_name
 COMMENT ON COLUMN device_part_replacement.part_channel IS '配件更换途径 repair|warranty|manual|other';
 COMMENT ON COLUMN device_part_replacement.cost_bearer IS '费用承担方 hospital|dept|vendor|warranty|other';
 COMMENT ON COLUMN device_part_replacement.vendor_company_name IS '维保/服务公司名称';
+-- AST-LC-UX-03：配件更换挂维修工单（结构化，禁止只写备注）
+ALTER TABLE device_part_replacement ADD COLUMN IF NOT EXISTS workorder_id UUID;
+ALTER TABLE device_part_replacement ADD COLUMN IF NOT EXISTS wo_no VARCHAR(30);
+COMMENT ON COLUMN device_part_replacement.workorder_id IS '关联维修工单（AST-LC-UX-03）';
+COMMENT ON COLUMN device_part_replacement.wo_no IS '工单号快照（W.6 / AST-LC-UX-03）';
 
 -- AST-SNJ-FIELD-01 / AST-PERSON-01：神农架对照台账字段 + 责任人区间
 ALTER TABLE medical_device ADD COLUMN IF NOT EXISTS common_name VARCHAR(200);

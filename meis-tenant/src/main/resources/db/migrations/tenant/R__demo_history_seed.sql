@@ -2819,3 +2819,143 @@ WHERE e.execution_no = 'IE-DEMO-004D' AND COALESCE(e.is_deleted, 0) = 0
   AND d.device_code = 'DEMO-HIST-004' AND COALESCE(d.is_deleted, 0) = 0
   AND NOT EXISTS (SELECT 1 FROM inspection_execution_item WHERE id = 'a1000023-0000-4000-8000-000000000131'::uuid)
 LIMIT 1;
+
+
+-- =====================================================================
+-- AST-LC-UX-03：合同 Sheet / 配件工单 / 归属出库 / 维保合同（幂等 a1000025-*）
+-- =====================================================================
+
+-- M1) 配件更换：业务单据行挂 workorder_id/wo_no（禁止只写备注）
+UPDATE device_part_replacement r
+SET workorder_id = w.id,
+    wo_no = w.wo_no,
+    source_mode = COALESCE(NULLIF(TRIM(r.source_mode), ''), 'biz_doc'),
+    updated_at = CURRENT_TIMESTAMP
+FROM repair_workorder w
+WHERE r.id = 'a1000023-0000-4000-8000-000000000011'::uuid
+  AND w.wo_no = 'WO-DEMO-004B' AND COALESCE(w.is_deleted, 0) = 0
+  AND (r.workorder_id IS NULL OR r.wo_no IS NULL OR TRIM(r.wo_no) = '');
+
+UPDATE device_part_replacement r
+SET workorder_id = w.id,
+    wo_no = w.wo_no,
+    source_mode = COALESCE(NULLIF(TRIM(r.source_mode), ''), 'biz_doc'),
+    updated_at = CURRENT_TIMESTAMP
+FROM repair_workorder w
+WHERE r.id = 'a1000021-0000-4000-8000-000000000070'::uuid
+  AND w.wo_no = 'WO-DEMO-004C' AND COALESCE(w.is_deleted, 0) = 0
+  AND (r.workorder_id IS NULL OR r.wo_no IS NULL OR TRIM(r.wo_no) = '');
+
+-- M2) 归属历史：发放段关联出库 OB-DEMO-004；仓管段关联入库 EN-DEMO-004
+UPDATE device_ownership_period p
+SET source_mode = 'biz_doc',
+    source_biz_type = 'device_outbound',
+    source_biz_id = o.id,
+    source_biz_no = o.outbound_no,
+    updated_at = CURRENT_TIMESTAMP
+FROM device_outbound o
+WHERE p.id = 'a1000020-0000-4000-8000-000000000070'::uuid
+  AND o.outbound_no = 'OB-DEMO-004'
+  AND (p.source_biz_id IS NULL OR p.source_biz_no IS NULL OR TRIM(p.source_biz_no) = '');
+
+UPDATE device_ownership_period p
+SET source_mode = 'biz_doc',
+    source_biz_type = 'device_entry',
+    source_biz_id = e.id,
+    source_biz_no = e.entry_no,
+    updated_at = CURRENT_TIMESTAMP
+FROM device_entry e
+WHERE p.id = 'a1000021-0000-4000-8000-000000000100'::uuid
+  AND e.entry_no = 'EN-DEMO-004' AND COALESCE(e.is_deleted, 0) = 0
+  AND (p.source_biz_id IS NULL OR p.source_biz_no IS NULL OR TRIM(p.source_biz_no) = '');
+
+-- M3) 维保合同 MC-DEMO-004（covered_devices 含本机）+ 维保包挂合同
+INSERT INTO maintenance_contract (
+    id, contract_code, contract_name, start_date, end_date,
+    contract_amount, coverage_type, covered_devices,
+    response_time_hours, preventive_visits_per_year, status, remark
+)
+SELECT 'a1000025-0000-4000-8000-000000000001'::uuid,
+       'MC-DEMO-004', '麻醉机原厂维保合同（演示）',
+       '2025-08-01'::date, '2027-08-01'::date,
+       48000.00, 'full',
+       jsonb_build_array(d.id::text, d.device_code),
+       4, 2, 'active',
+       'AST-LC-UX-03：覆盖 DEMO-HIST-004'
+FROM medical_device d
+WHERE d.device_code = 'DEMO-HIST-004' AND COALESCE(d.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM maintenance_contract WHERE id = 'a1000025-0000-4000-8000-000000000001'::uuid)
+  AND NOT EXISTS (SELECT 1 FROM maintenance_contract WHERE contract_code = 'MC-DEMO-004')
+LIMIT 1;
+
+UPDATE maintenance_contract c
+SET covered_devices = jsonb_build_array(d.id::text, d.device_code),
+    updated_at = CURRENT_TIMESTAMP
+FROM medical_device d
+WHERE c.contract_code = 'MC-DEMO-004'
+  AND d.device_code = 'DEMO-HIST-004' AND COALESCE(d.is_deleted, 0) = 0;
+
+UPDATE device_warranty w
+SET contract_id = c.id,
+    contract_code = c.contract_code,
+    updated_at = CURRENT_TIMESTAMP
+FROM maintenance_contract c
+WHERE w.id = 'a1000021-0000-4000-8000-000000000050'::uuid
+  AND c.contract_code = 'MC-DEMO-004'
+  AND (w.contract_id IS NULL OR w.contract_id IS DISTINCT FROM c.id);
+
+
+-- =====================================================================
+-- AST-LC-UX-02：招标明细可下钻——补供应商 + 议价通过快照（幂等 a1000024-*）
+-- =====================================================================
+
+-- L0) 演示招标行统一议价通过（只读下钻不依赖写门禁，但与招标模块语义一致）
+UPDATE purchase_plan_item i
+SET bargain_review_result = COALESCE(NULLIF(TRIM(i.bargain_review_result), ''), 'passed'),
+    bargain_reviewed_at = COALESCE(i.bargain_reviewed_at, i.bidding_reviewed_at, NOW()),
+    bargain_reviewed_by_name = COALESCE(NULLIF(TRIM(i.bargain_reviewed_by_name), ''), '演示装备审核人'),
+    updated_at = CURRENT_TIMESTAMP
+WHERE i.bidding_no IN ('BD-DEMO-004', 'BD-DEMO-004-F1', 'BD-DEMO-004-F2', 'BD-DEMO-004-F3')
+  AND COALESCE(i.is_deleted, 0) = 0;
+
+-- L1) 流标/未通过行：有投标供应商但无中标
+INSERT INTO purchase_plan_item_bid_supplier (
+    id, plan_item_id, supplier_name, contact_person, contact_phone,
+    brand, specification, final_amount, warranty_period, preferential_terms,
+    is_winner, sort_order, is_deleted, created_by_name
+)
+SELECT v.id, i.id, v.sname, v.contact, v.phone,
+       v.brand, v.spec, v.amt, v.wp, v.pref,
+       false, v.sort, 0, '演示种子'
+FROM purchase_plan_item i
+JOIN (VALUES
+  ('a1000024-0000-4000-8000-000000000001'::uuid, 'BD-DEMO-004-F1', '华东医疗设备有限公司', '王工', '13800001101',
+   '安斯医疗', 'AWS-400', 675000.00, '24个月', '流标前有效投标不足·示例投标', 1),
+  ('a1000024-0000-4000-8000-000000000002'::uuid, 'BD-DEMO-004-F2', '北方精工医疗科技', '李工', '13800001102',
+   '安斯医疗', 'AWS-400A', 690000.00, '24个月', '技术偏离·未中标', 1),
+  ('a1000024-0000-4000-8000-000000000003'::uuid, 'BD-DEMO-004-F2', '南方器械供应中心', '赵工', '13800001103',
+   '安斯医疗', 'AWS-400', 682000.00, '36个月', '技术偏离·未中标', 2),
+  ('a1000024-0000-4000-8000-000000000004'::uuid, 'BD-DEMO-004-F3', '华东医疗设备有限公司', '王工', '13800001101',
+   '安斯医疗', 'AWS-400', 678000.00, '24个月', '新组包首次仍流标·示例', 1)
+) AS v(id, bno, sname, contact, phone, brand, spec, amt, wp, pref, sort)
+  ON i.bidding_no = v.bno AND COALESCE(i.is_deleted, 0) = 0
+WHERE NOT EXISTS (SELECT 1 FROM purchase_plan_item_bid_supplier WHERE id = v.id);
+
+-- L2) 通过行：两家投标，一家中标
+INSERT INTO purchase_plan_item_bid_supplier (
+    id, plan_item_id, supplier_name, contact_person, contact_phone,
+    brand, specification, final_amount, warranty_period, preferential_terms,
+    is_winner, sort_order, is_deleted, created_by_name
+)
+SELECT v.id, i.id, v.sname, v.contact, v.phone,
+       v.brand, v.spec, v.amt, v.wp, v.pref,
+       v.win, v.sort, 0, '演示种子'
+FROM purchase_plan_item i
+JOIN (VALUES
+  ('a1000024-0000-4000-8000-000000000010'::uuid, 'BD-DEMO-004', '安斯医疗经销商（演示）', '陈经理', '13800001110',
+   '安斯医疗', 'AWS-400', 680000.00, '24个月', '含年度原厂 PM×1', true, 1),
+  ('a1000024-0000-4000-8000-000000000011'::uuid, 'BD-DEMO-004', '华东医疗设备有限公司', '王工', '13800001101',
+   '安斯医疗', 'AWS-400', 688000.00, '24个月', '未中标', false, 2)
+) AS v(id, bno, sname, contact, phone, brand, spec, amt, wp, pref, win, sort)
+  ON i.bidding_no = v.bno AND COALESCE(i.is_deleted, 0) = 0
+WHERE NOT EXISTS (SELECT 1 FROM purchase_plan_item_bid_supplier WHERE id = v.id);

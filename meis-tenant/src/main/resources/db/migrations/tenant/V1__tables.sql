@@ -2997,6 +2997,11 @@ CREATE TABLE device_part_replacement (
     confirmed_at TIMESTAMPTZ,
     confirmed_by UUID,
     confirmed_by_name VARCHAR(100),
+    part_channel VARCHAR(40),
+    cost_bearer VARCHAR(40),
+    vendor_company_name VARCHAR(200),
+    workorder_id UUID,
+    wo_no VARCHAR(30),
     remark TEXT,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
@@ -3029,6 +3034,11 @@ COMMENT ON COLUMN device_part_replacement.confirm_status IS '确认状态 draft|
 COMMENT ON COLUMN device_part_replacement.confirmed_at IS '确认时间';
 COMMENT ON COLUMN device_part_replacement.confirmed_by IS '确认人';
 COMMENT ON COLUMN device_part_replacement.confirmed_by_name IS '确认人姓名快照';
+COMMENT ON COLUMN device_part_replacement.part_channel IS '配件更换途径 repair|warranty|manual|other';
+COMMENT ON COLUMN device_part_replacement.cost_bearer IS '费用承担方 hospital|dept|vendor|warranty|other';
+COMMENT ON COLUMN device_part_replacement.vendor_company_name IS '维保/服务公司名称';
+COMMENT ON COLUMN device_part_replacement.workorder_id IS '关联维修工单（AST-LC-UX-03）';
+COMMENT ON COLUMN device_part_replacement.wo_no IS '工单号快照（W.6 / AST-LC-UX-03）';
 COMMENT ON COLUMN device_part_replacement.remark IS '备注';
 COMMENT ON COLUMN device_part_replacement.created_at IS '创建时间';
 COMMENT ON COLUMN device_part_replacement.updated_at IS '更新时间';
