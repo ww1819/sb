@@ -2094,3 +2094,728 @@ JOIN power_tag t ON t.tag_code = 'PWR-DEMO-004' AND COALESCE(t.is_deleted, 0) = 
 WHERE d.device_code = 'DEMO-HIST-004' AND COALESCE(d.is_deleted, 0) = 0
   AND NOT EXISTS (SELECT 1 FROM power_monitor_record WHERE id = 'a1000021-0000-4000-8000-000000000175'::uuid)
 LIMIT 1;
+
+
+-- =====================================================================
+-- AST-LC-DEMO-03：DEMO-HIST-004 生命线补强（合同/验收明细、出库、流标招标行）
+-- =====================================================================
+
+-- I1) 流标 / 未通过招标审核行（生命线 bidding 节点可见折返）
+INSERT INTO purchase_plan_item (
+    id, plan_id, device_name, quantity, estimated_price, total_price,
+    specification, brand_intent, priority, bidding_no,
+    bidding_review_result, bidding_review_comment, bidding_reviewed_at, bidding_reviewed_by_name,
+    is_deleted, created_by_name
+)
+SELECT v.id, p.id, '麻醉机', 1, 680000.00, 680000.00,
+       'DA-400', 'DemoAnes', 1, v.bno,
+       v.res, v.cmt, v.at, '演示装备审核人',
+       0, '演示种子'
+FROM purchase_plan p
+CROSS JOIN (VALUES
+  ('a1000022-0000-4000-8000-000000000001'::uuid, 'BD-DEMO-004-F1', 'failed_bid',
+   '第一次招标流标（有效投标不足）', '2025-04-20 18:00:00+08'::timestamptz),
+  ('a1000022-0000-4000-8000-000000000002'::uuid, 'BD-DEMO-004-F2', 'rejected',
+   '再招未通过（技术偏离）', '2025-04-28 17:00:00+08'::timestamptz),
+  ('a1000022-0000-4000-8000-000000000003'::uuid, 'BD-DEMO-004-F3', 'failed_bid',
+   '新组包首次招标仍流标', '2025-05-12 18:00:00+08'::timestamptz)
+) AS v(id, bno, res, cmt, at)
+WHERE p.plan_code = 'PP-DEMO-LC-004' AND COALESCE(p.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM purchase_plan_item WHERE id = v.id);
+
+-- I2) 合同设备明细
+INSERT INTO purchase_contract_item (
+    id, contract_id, device_name, specification, brand, quantity, unit_price, amount,
+    occupied_qty, sort_order, is_deleted, created_by_name
+)
+SELECT 'a1000022-0000-4000-8000-000000000010'::uuid, ct.id,
+       '麻醉机', 'DA-400', 'DemoAnes', 1, 680000.00, 680000.00,
+       1, 1, 0, '演示种子'
+FROM purchase_contract ct
+WHERE ct.contract_code = 'CT-DEMO-004' AND COALESCE(ct.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM purchase_contract_item WHERE id = 'a1000022-0000-4000-8000-000000000010'::uuid)
+LIMIT 1;
+
+-- I3) 验收设备明细（合格）
+INSERT INTO purchase_acceptance_device (
+    id, acceptance_id, acceptance_no, device_name, specification, brand,
+    quantity, unit_price, amount, contract_item_id, contract_id, contract_code,
+    line_accept_result, sort_order, is_deleted, created_by_name
+)
+SELECT 'a1000022-0000-4000-8000-000000000020'::uuid, ac.id, ac.acceptance_no,
+       '麻醉机', 'DA-400', 'DemoAnes',
+       1, 680000.00, 680000.00,
+       (SELECT id FROM purchase_contract_item WHERE id = 'a1000022-0000-4000-8000-000000000010'::uuid),
+       ct.id, ct.contract_code,
+       'passed', 1, 0, '演示种子'
+FROM purchase_acceptance ac
+JOIN purchase_contract ct ON ct.id = ac.contract_id AND COALESCE(ct.is_deleted, 0) = 0
+WHERE ac.acceptance_no = 'AC-DEMO-004' AND COALESCE(ac.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM purchase_acceptance_device WHERE id = 'a1000022-0000-4000-8000-000000000020'::uuid)
+LIMIT 1;
+
+UPDATE purchase_acceptance a
+SET acceptance_result = COALESCE(NULLIF(TRIM(a.acceptance_result), ''), 'passed')
+WHERE a.acceptance_no = 'AC-DEMO-004' AND COALESCE(a.is_deleted, 0) = 0;
+
+-- I4) 入库后出库（生命线 issue 节点）
+INSERT INTO device_outbound (
+    id, outbound_no, outbound_type, dept_id, warehouse_id, outbound_date,
+    purpose, status, approval_status, receiver_name, operator_name,
+    created_at, created_by_name
+)
+SELECT 'a1000022-0000-4000-8000-000000000030'::uuid,
+       'OB-DEMO-004', 'requisition',
+       (SELECT id FROM department WHERE dept_code = '001' LIMIT 1),
+       (SELECT id FROM warehouse WHERE warehouse_code = 'WH01' LIMIT 1),
+       '2025-08-01'::date,
+       '手术室麻醉机领用入科', 'completed', 'approved',
+       '演示领用人', '演示种子',
+       '2025-08-01 09:00:00+08'::timestamptz, '演示种子'
+WHERE NOT EXISTS (SELECT 1 FROM device_outbound WHERE id = 'a1000022-0000-4000-8000-000000000030'::uuid)
+  AND NOT EXISTS (SELECT 1 FROM device_outbound WHERE outbound_no = 'OB-DEMO-004');
+
+INSERT INTO device_outbound_item (
+    id, outbound_id, device_id, device_code, device_name, quantity, created_at
+)
+SELECT 'a1000022-0000-4000-8000-000000000031'::uuid, o.id,
+       d.id, d.device_code, d.device_name, 1, '2025-08-01 09:00:00+08'::timestamptz
+FROM device_outbound o
+CROSS JOIN medical_device d
+WHERE o.outbound_no = 'OB-DEMO-004'
+  AND d.device_code = 'DEMO-HIST-004' AND COALESCE(d.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM device_outbound_item WHERE id = 'a1000022-0000-4000-8000-000000000031'::uuid)
+LIMIT 1;
+
+
+-- =====================================================================
+-- AST-LC-DEMO-04：DEMO-HIST-004 Sheet 充实 + 麻醉机实况贴合（幂等；a1000023-*）
+-- =====================================================================
+
+-- J0) 台账主数据：启用后运行/质保/计量周期贴近麻醉机
+UPDATE medical_device d
+SET device_name = '多功能麻醉工作站（手术室）',
+    brand = '安斯医疗',
+    model = 'AWS-400',
+    specification = '呼吸机+双蒸发罐位+AGSS；电子流量计；Ⅲ类·生命支持',
+    common_name = '麻醉工作站',
+    registration_no = COALESCE(NULLIF(TRIM(d.registration_no), ''), '国械注进20253010400'),
+    warranty_start_date = COALESCE(d.warranty_start_date, '2025-08-01'::date),
+    warranty_expiry_date = COALESCE(d.warranty_expiry_date, '2027-08-01'::date),
+    warranty_service_end_date = COALESCE(d.warranty_service_end_date, '2027-08-01'::date),
+    warranty_period_years = COALESCE(d.warranty_period_years, 2),
+    warranty_type = COALESCE(NULLIF(TRIM(d.warranty_type), ''), '整机保修'),
+    maintenance_company = COALESCE(NULLIF(TRIM(d.maintenance_company), ''), '演示维保公司'),
+    maintenance_phone = COALESCE(NULLIF(TRIM(d.maintenance_phone), ''), '13800000004'),
+    maintenance_engineer = COALESCE(NULLIF(TRIM(d.maintenance_engineer), ''), '演示维保工程师'),
+    after_sales_engineer = COALESCE(NULLIF(TRIM(d.after_sales_engineer), ''), '演示售后工程师'),
+    after_sales_engineer_phone = COALESCE(NULLIF(TRIM(d.after_sales_engineer_phone), ''), '13900000004'),
+    supplier_contact = COALESCE(NULLIF(TRIM(d.supplier_contact), ''), '演示供应商联系人'),
+    supplier_phone = COALESCE(NULLIF(TRIM(d.supplier_phone), ''), '13700000004'),
+    calibration_period_days = COALESCE(d.calibration_period_days, 365),
+    last_calibration_date = COALESCE(d.last_calibration_date, '2025-11-20'::date),
+    next_calibration_date = COALESCE(d.next_calibration_date, '2026-11-20'::date),
+    service_life_years = COALESCE(d.service_life_years, 8),
+    service_expiry_date = COALESCE(d.service_expiry_date, '2033-08-01'::date),
+    service_expiry_basis = COALESCE(NULLIF(TRIM(d.service_expiry_basis), ''), 'enable'),
+    boot_current_min_ma = COALESCE(d.boot_current_min_ma, 90.00),
+    boot_current_max_ma = COALESCE(d.boot_current_max_ma, 750.00),
+    rated_workload = COALESCE(NULLIF(TRIM(d.rated_workload), ''), '日均台次 6～10 例全麻'),
+    risk_assessment = COALESCE(NULLIF(TRIM(d.risk_assessment), ''), '生命支持类·高风险'),
+    has_network_function = COALESCE(d.has_network_function, true),
+    first_acceptance_date = COALESCE(d.first_acceptance_date, '2025-07-18'::date),
+    second_acceptance_date = COALESCE(d.second_acceptance_date, '2025-07-20'::date),
+    contract_price = COALESCE(d.contract_price, 680000.00),
+    contract_sign_date = COALESCE(d.contract_sign_date, '2025-06-15'::date),
+    bid_win_date = COALESCE(d.bid_win_date, '2025-06-01'::date),
+    estimated_useful_life_months = COALESCE(d.estimated_useful_life_months, 96),
+    depreciation_start_date = COALESCE(d.depreciation_start_date, '2025-08-01'::date),
+    use_dept_head = COALESCE(NULLIF(TRIM(d.use_dept_head), ''), '演示麻醉科主任'),
+    manage_dept_head = COALESCE(NULLIF(TRIM(d.manage_dept_head), ''), '演示装备科长'),
+    updated_at = CURRENT_TIMESTAMP
+WHERE d.device_code = 'DEMO-HIST-004' AND COALESCE(d.is_deleted, 0) = 0;
+
+-- J1) 既有运维表述贴合麻醉机临床实况
+UPDATE repair_workorder
+SET fault_description = '蒸发器 Sevo 浓度显示偶发跳变（设定 2.0% 时实测抖动至 1.6%～2.4%），术中血氧稳定、潮气量正常',
+    solution_description = '拆检蒸发器座、清洁触点并重新校准浓度传感器；开机自检与低流量泄漏测试通过后交还手术室',
+    repair_start_time = COALESCE(repair_start_time, '2025-09-10 09:00:00+08'::timestamptz),
+    repair_end_time = COALESCE(repair_end_time, '2025-09-10 11:20:00+08'::timestamptz),
+    arrival_time = COALESCE(arrival_time, '2025-09-10 08:50:00+08'::timestamptz),
+    response_time = COALESCE(response_time, '2025-09-10 08:40:00+08'::timestamptz),
+    downtime_hours = COALESCE(downtime_hours, 2.8),
+    repair_duration_hours = COALESCE(repair_duration_hours, 2.3),
+    verify_result = COALESCE(NULLIF(TRIM(verify_result), ''), 'passed'),
+    verify_comment = COALESCE(NULLIF(TRIM(verify_comment), ''), '科室确认浓度稳定，可继续排台'),
+    updated_at = CURRENT_TIMESTAMP
+WHERE wo_no = 'WO-DEMO-004' AND COALESCE(is_deleted, 0) = 0;
+
+UPDATE maintenance_execution_item
+SET issues_found = COALESCE(NULLIF(TRIM(issues_found), ''), '更换钠石灰罐；清洁风箱膜与呼吸阀；检查气源接头无泄漏'),
+    remark = COALESCE(NULLIF(TRIM(remark), ''), '季度保养：气密/氧浓度/潮气量三项合格')
+WHERE id = 'a1000020-0000-4000-8000-000000000091'::uuid AND COALESCE(is_deleted, 0) = 0;
+
+UPDATE inspection_execution_item
+SET issues_found = COALESCE(NULLIF(TRIM(issues_found), ''), '回路接头轻微松动已紧固；余均正常'),
+    remark = COALESCE(NULLIF(TRIM(remark), ''), '月度巡检：自检、报警灯、废气吸引通路')
+WHERE id = 'a1000020-0000-4000-8000-000000000093'::uuid AND COALESCE(is_deleted, 0) = 0;
+
+UPDATE pm_execution_item
+SET issues_found = COALESCE(NULLIF(TRIM(issues_found), ''), '更换进气滤芯；校验流量传感器；备份主机参数'),
+    remark = COALESCE(NULLIF(TRIM(remark), ''), '半年度 PM：含电子流量计零点与蒸发器位密封检查')
+WHERE id = 'a1000020-0000-4000-8000-000000000095'::uuid AND COALESCE(is_deleted, 0) = 0;
+
+UPDATE metrology_execution
+SET remark = '麻醉机强检：潮气量、压力、氧浓度示值误差均在允差内'
+WHERE execution_no = 'MT-DEMO-004' AND COALESCE(is_deleted, 0) = 0;
+
+UPDATE adverse_event
+SET event_description = '全麻诱导后潮气量波形偶发毛刺，约 30 秒后自行恢复；患者生命体征平稳',
+    cause_analysis = '流量传感器接触氧化导致瞬时信号抖动',
+    handle_measures = '紧固传感器接头并更换氧浓度/流量传感组件；术后连续观察 3 台无复发'
+WHERE event_no = 'AE-DEMO-004' AND COALESCE(is_deleted, 0) = 0;
+
+-- J2) 第二笔维修（风箱膜破损·含换件）
+INSERT INTO repair_workorder (
+    id, wo_no, device_id, device_code, device_name,
+    report_time, fault_description, urgency_level, status,
+    repair_type, solution_description, labor_cost, parts_cost, total_cost,
+    repair_start_time, repair_end_time, arrival_time, response_time,
+    downtime_hours, repair_duration_hours, verify_result, verify_comment,
+    is_deleted, created_by_name, created_at, create_channel
+)
+SELECT 'a1000023-0000-4000-8000-000000000010'::uuid,
+       'WO-DEMO-004B', d.id, d.device_code, d.device_name,
+       '2025-11-08 07:40:00+08'::timestamptz,
+       '机控通气时潮气量偏低且风箱行程异常，怀疑风箱膜破损', 'urgent', 'completed',
+       'in_house', '更换成人风箱膜并做泄漏测试；机控/手控切换正常后交还',
+       350.00, 680.00, 1030.00,
+       '2025-11-08 08:10:00+08'::timestamptz, '2025-11-08 10:00:00+08'::timestamptz,
+       '2025-11-08 08:00:00+08'::timestamptz, '2025-11-08 07:50:00+08'::timestamptz,
+       2.3, 1.8, 'passed', '术间确认可排首台',
+       0, '演示种子', '2025-11-08 07:40:00+08'::timestamptz, 'web'
+FROM medical_device d
+WHERE d.device_code = 'DEMO-HIST-004' AND COALESCE(d.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM repair_workorder WHERE id = 'a1000023-0000-4000-8000-000000000010'::uuid)
+  AND NOT EXISTS (SELECT 1 FROM repair_workorder WHERE wo_no = 'WO-DEMO-004B' AND COALESCE(is_deleted, 0) = 0)
+LIMIT 1;
+
+INSERT INTO device_part_replacement (
+    id, device_id, device_code, device_name,
+    part_code, part_name, part_specification, quantity, unit_price, total_price,
+    replaced_at, source_mode, confirm_status, confirmed_at, confirmed_by_name,
+    part_channel, cost_bearer, vendor_company_name,
+    remark, is_deleted, created_by_name, create_channel
+)
+SELECT 'a1000023-0000-4000-8000-000000000011'::uuid,
+       d.id, d.device_code, d.device_name,
+       'SP-BELLOWS-004', '成人风箱膜', 'DA-400 配套',
+       1, 680.00, 680.00,
+       '2025-11-08 09:20:00+08'::timestamptz,
+       'biz_doc', 'confirmed', '2025-11-08 10:10:00+08'::timestamptz, '演示种子',
+       'repair', 'hospital', NULL,
+       '随 WO-DEMO-004B 更换', 0, '演示种子', 'web'
+FROM medical_device d
+WHERE d.device_code = 'DEMO-HIST-004' AND COALESCE(d.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM device_part_replacement WHERE id = 'a1000023-0000-4000-8000-000000000011'::uuid);
+
+-- J3) 追加保养 / 巡检执行（贴近麻醉机检查项）
+INSERT INTO maintenance_execution (
+    id, execution_no, plan_id, plan_no, source_type, status, executor_name,
+    execute_start_time, execute_end_time, planned_date,
+    is_deleted, created_by_name, create_channel, created_at, remark
+)
+SELECT 'a1000023-0000-4000-8000-000000000020'::uuid,
+       'ME-DEMO-004B', p.id, p.plan_no, 'from_plan', 'completed', '演示工程师',
+       '2026-01-08 09:00:00+08'::timestamptz, '2026-01-08 11:30:00+08'::timestamptz, '2026-01-08'::date,
+       0, '演示种子', 'web', '2026-01-08 09:00:00+08'::timestamptz,
+       '季度保养：含蒸发器位密封与气源压力核对'
+FROM maintenance_plan p
+WHERE p.plan_no = 'MP-DEMO-004' AND COALESCE(p.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM maintenance_execution WHERE id = 'a1000023-0000-4000-8000-000000000020'::uuid)
+  AND NOT EXISTS (SELECT 1 FROM maintenance_execution WHERE execution_no = 'ME-DEMO-004B' AND COALESCE(is_deleted, 0) = 0)
+LIMIT 1;
+
+INSERT INTO maintenance_execution_item (
+    id, execution_id, execution_no, device_id, device_code, device_name,
+    status, overall_result, executor_name, start_time, end_time,
+    issues_found, remark, is_deleted
+)
+SELECT 'a1000023-0000-4000-8000-000000000021'::uuid, e.id, e.execution_no,
+       d.id, d.device_code, d.device_name,
+       'completed', 'passed', '演示工程师',
+       e.execute_start_time, e.execute_end_time,
+       '钠石灰颜色临近更换阈值已更换；呼吸阀动作灵活',
+       'AST-LC-DEMO-04 季度保养', 0
+FROM maintenance_execution e
+CROSS JOIN medical_device d
+WHERE e.execution_no = 'ME-DEMO-004B' AND COALESCE(e.is_deleted, 0) = 0
+  AND d.device_code = 'DEMO-HIST-004' AND COALESCE(d.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM maintenance_execution_item WHERE id = 'a1000023-0000-4000-8000-000000000021'::uuid)
+LIMIT 1;
+
+UPDATE maintenance_plan
+SET last_maintained_at = GREATEST(COALESCE(last_maintained_at, '2025-10-08'::date), '2026-01-08'::date),
+    next_due_date = '2026-04-08'::date
+WHERE plan_no = 'MP-DEMO-004' AND COALESCE(is_deleted, 0) = 0;
+
+UPDATE maintenance_plan_item
+SET last_done_date = GREATEST(COALESCE(last_done_date, '2025-10-08'::date), '2026-01-08'::date),
+    next_due_date = '2026-04-08'::date
+WHERE id = 'a1000021-0000-4000-8000-000000000081'::uuid AND COALESCE(is_deleted, 0) = 0;
+
+INSERT INTO inspection_execution (
+    id, execution_no, plan_id, plan_no, source_type, status, executor_name,
+    execute_start_time, execute_end_time, planned_date,
+    is_deleted, created_by_name, create_channel, created_at, remark
+)
+SELECT 'a1000023-0000-4000-8000-000000000030'::uuid,
+       'IE-DEMO-004B', p.id, p.plan_no, 'from_plan', 'completed', '演示巡检员',
+       '2025-11-15 13:30:00+08'::timestamptz, '2025-11-15 14:20:00+08'::timestamptz, '2025-11-15'::date,
+       0, '演示种子', 'app', '2025-11-15 13:30:00+08'::timestamptz,
+       '月度巡检：低流量泄漏 / 氧失败报警 / 废气吸引'
+FROM inspection_plan p
+WHERE p.plan_no = 'IP-DEMO-004' AND COALESCE(p.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM inspection_execution WHERE id = 'a1000023-0000-4000-8000-000000000030'::uuid)
+  AND NOT EXISTS (SELECT 1 FROM inspection_execution WHERE execution_no = 'IE-DEMO-004B' AND COALESCE(is_deleted, 0) = 0)
+LIMIT 1;
+
+INSERT INTO inspection_execution_item (
+    id, execution_id, execution_no, device_id, device_code, device_name,
+    status, overall_result, executor_name, start_time, end_time,
+    issues_found, remark, is_deleted, execution_channel
+)
+SELECT 'a1000023-0000-4000-8000-000000000031'::uuid, e.id, e.execution_no,
+       d.id, d.device_code, d.device_name,
+       'completed', 'passed', '演示巡检员',
+       e.execute_start_time, e.execute_end_time,
+       '废气吸引软管接头重新卡紧',
+       'AST-LC-DEMO-04 月度巡检', 0, 'app'
+FROM inspection_execution e
+CROSS JOIN medical_device d
+WHERE e.execution_no = 'IE-DEMO-004B' AND COALESCE(e.is_deleted, 0) = 0
+  AND d.device_code = 'DEMO-HIST-004' AND COALESCE(d.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM inspection_execution_item WHERE id = 'a1000023-0000-4000-8000-000000000031'::uuid)
+LIMIT 1;
+
+UPDATE inspection_plan
+SET last_inspected_at = GREATEST(COALESCE(last_inspected_at, '2025-10-15'::date), '2025-11-15'::date),
+    next_due_date = '2025-12-15'::date
+WHERE plan_no = 'IP-DEMO-004' AND COALESCE(is_deleted, 0) = 0;
+
+UPDATE inspection_plan_item
+SET last_done_date = GREATEST(COALESCE(last_done_date, '2025-10-15'::date), '2025-11-15'::date),
+    next_due_date = '2025-12-15'::date
+WHERE id = 'a1000021-0000-4000-8000-000000000083'::uuid AND COALESCE(is_deleted, 0) = 0;
+
+INSERT INTO inspection_execution (
+    id, execution_no, plan_id, plan_no, source_type, status, executor_name,
+    execute_start_time, execute_end_time, planned_date,
+    is_deleted, created_by_name, create_channel, created_at, remark
+)
+SELECT 'a1000023-0000-4000-8000-000000000032'::uuid,
+       'IE-DEMO-004C', p.id, p.plan_no, 'from_plan', 'completed', '演示巡检员',
+       '2025-12-15 08:20:00+08'::timestamptz, '2025-12-15 09:00:00+08'::timestamptz, '2025-12-15'::date,
+       0, '演示种子', 'web', '2025-12-15 08:20:00+08'::timestamptz,
+       '月度巡检：术前快速自检清单'
+FROM inspection_plan p
+WHERE p.plan_no = 'IP-DEMO-004' AND COALESCE(p.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM inspection_execution WHERE id = 'a1000023-0000-4000-8000-000000000032'::uuid)
+  AND NOT EXISTS (SELECT 1 FROM inspection_execution WHERE execution_no = 'IE-DEMO-004C' AND COALESCE(is_deleted, 0) = 0)
+LIMIT 1;
+
+INSERT INTO inspection_execution_item (
+    id, execution_id, execution_no, device_id, device_code, device_name,
+    status, overall_result, executor_name, start_time, end_time,
+    issues_found, remark, is_deleted
+)
+SELECT 'a1000023-0000-4000-8000-000000000033'::uuid, e.id, e.execution_no,
+       d.id, d.device_code, d.device_name,
+       'completed', 'passed', '演示巡检员',
+       e.execute_start_time, e.execute_end_time,
+       '无异常',
+       'AST-LC-DEMO-04 12 月巡检', 0
+FROM inspection_execution e
+CROSS JOIN medical_device d
+WHERE e.execution_no = 'IE-DEMO-004C' AND COALESCE(e.is_deleted, 0) = 0
+  AND d.device_code = 'DEMO-HIST-004' AND COALESCE(d.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM inspection_execution_item WHERE id = 'a1000023-0000-4000-8000-000000000033'::uuid)
+LIMIT 1;
+
+UPDATE inspection_plan
+SET last_inspected_at = GREATEST(COALESCE(last_inspected_at, '2025-11-15'::date), '2025-12-15'::date),
+    next_due_date = '2026-01-15'::date
+WHERE plan_no = 'IP-DEMO-004' AND COALESCE(is_deleted, 0) = 0;
+
+UPDATE inspection_plan_item
+SET last_done_date = GREATEST(COALESCE(last_done_date, '2025-11-15'::date), '2025-12-15'::date),
+    next_due_date = '2026-01-15'::date
+WHERE id = 'a1000021-0000-4000-8000-000000000083'::uuid AND COALESCE(is_deleted, 0) = 0;
+
+-- J4) 证照 / 培训 / 附属 / 配件加量
+INSERT INTO device_license (
+    id, device_id, device_code, device_name, license_type, license_no,
+    issue_date, expiry_date, issuer_name, remark, is_deleted, created_by_name, create_channel
+)
+SELECT v.id, d.id, d.device_code, d.device_name, v.ltype, v.lno,
+       v.iss, v.exp, v.issuer, v.remark, 0, '演示种子', 'web'
+FROM medical_device d
+CROSS JOIN (VALUES
+  ('a1000023-0000-4000-8000-000000000040'::uuid, 'installation', 'AZ-DEMO-004',
+   '2025-07-22'::date, '2030-07-22'::date, '厂商工程师', '安装验收合格证'),
+  ('a1000023-0000-4000-8000-000000000041'::uuid, 'radiation', 'FS-DEMO-004-N/A',
+   '2025-08-01'::date, NULL, '本院放射防护办', '麻醉机无放射源·登记不适用说明'),
+  ('a1000023-0000-4000-8000-000000000042'::uuid, 'other', 'YH-DEMO-004',
+   '2025-08-05'::date, '2026-08-05'::date, '演示维保公司', '年度使用维护合格证明')
+) AS v(id, ltype, lno, iss, exp, issuer, remark)
+WHERE d.device_code = 'DEMO-HIST-004' AND COALESCE(d.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM device_license WHERE id = v.id);
+
+INSERT INTO device_training_auth (
+    id, device_id, device_code, device_name, user_name,
+    cert_name, cert_no, trained_at, expiry_date, auth_scope, trainer_name,
+    remark, is_deleted, created_by_name, create_channel
+)
+SELECT v.id, d.id, d.device_code, d.device_name, v.uname,
+       v.cname, v.cno, v.tat, v.exp, v.scope, '演示培训师',
+       v.remark, 0, '演示种子', 'web'
+FROM medical_device d
+CROSS JOIN (VALUES
+  ('a1000023-0000-4000-8000-000000000050'::uuid, '演示巡回护士', '麻醉机日常开机检查授权', 'PX-DEMO-004C',
+   '2025-08-15'::date, '2027-08-15'::date, 'operate', '护理侧开机/自检授权'),
+  ('a1000023-0000-4000-8000-000000000051'::uuid, '演示住院总', '低流量麻醉操作授权', 'PX-DEMO-004D',
+   '2025-09-01'::date, '2027-09-01'::date, 'operate', '低流量与废气吸引操作')
+) AS v(id, uname, cname, cno, tat, exp, scope, remark)
+WHERE d.device_code = 'DEMO-HIST-004' AND COALESCE(d.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM device_training_auth WHERE id = v.id);
+
+INSERT INTO device_accessory (
+    id, device_id, device_code, device_name, accessory_name, accessory_code,
+    specification, serial_number, quantity, unit_price, purchase_date, status,
+    remark, is_deleted, created_by_name, create_channel
+)
+SELECT v.id, d.id, d.device_code, d.device_name, v.aname, v.acode,
+       v.spec, v.sn, v.qty, v.price, v.pdt, 'in_use',
+       v.remark, 0, '演示种子', 'web'
+FROM medical_device d
+CROSS JOIN (VALUES
+  ('a1000023-0000-4000-8000-000000000060'::uuid, 'CO2 吸收罐', 'ACC-DEMO-004-3', '大罐', 'SN-ACC-004-3', 2, 420.00, '2025-07-25'::date, '钠石灰罐体'),
+  ('a1000023-0000-4000-8000-000000000061'::uuid, '废气吸引接头', 'ACC-DEMO-004-4', '22mm', NULL, 1, 95.00, '2025-07-25'::date, 'AGSS 接头'),
+  ('a1000023-0000-4000-8000-000000000062'::uuid, '氧浓度传感器组件', 'ACC-DEMO-004-5', '原厂', 'SN-ACC-004-5', 1, 3200.00, '2025-09-12'::date, '随维修更换后在机')
+) AS v(id, aname, acode, spec, sn, qty, price, pdt, remark)
+WHERE d.device_code = 'DEMO-HIST-004' AND COALESCE(d.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM device_accessory WHERE id = v.id);
+
+INSERT INTO device_part_replacement (
+    id, device_id, device_code, device_name,
+    part_code, part_name, part_specification, quantity, unit_price, total_price,
+    replaced_at, source_mode, confirm_status, confirmed_at, confirmed_by_name,
+    part_channel, cost_bearer, vendor_company_name,
+    remark, is_deleted, created_by_name, create_channel
+)
+SELECT v.id, d.id, d.device_code, d.device_name,
+       v.pcode, v.pname, v.spec, v.qty, v.price, v.total,
+       v.at, 'manual_backfill', 'confirmed', v.at, '演示种子',
+       'manual', 'hospital', '演示维保公司',
+       v.remark, 0, '演示种子', 'web'
+FROM medical_device d
+CROSS JOIN (VALUES
+  ('a1000023-0000-4000-8000-000000000070'::uuid, 'SP-SODA-004', '钠石灰', '罐装 1kg',
+   4, 85.00, 340.00, '2025-12-01 16:00:00+08'::timestamptz, '季度更换钠石灰'),
+  ('a1000023-0000-4000-8000-000000000071'::uuid, 'SP-FILTER-004B', '细菌过滤器', '成人',
+   10, 28.00, 280.00, '2025-12-10 09:00:00+08'::timestamptz, '手术室耗材例行更换')
+) AS v(id, pcode, pname, spec, qty, price, total, at, remark)
+WHERE d.device_code = 'DEMO-HIST-004' AND COALESCE(d.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM device_part_replacement WHERE id = v.id);
+
+-- J5) 电流监测再充实（待机/通气/关机）
+INSERT INTO power_current_reading (
+    id, tag_id, tag_code, device_id, device_code, current_ma, read_at,
+    is_deleted, created_by_name
+)
+SELECT v.id, t.id, t.tag_code, d.id, d.device_code, v.ma, v.at, 0, '演示种子'
+FROM power_tag t
+JOIN medical_device d ON d.device_code = 'DEMO-HIST-004' AND COALESCE(d.is_deleted, 0) = 0
+CROSS JOIN (VALUES
+  ('a1000023-0000-4000-8000-000000000080'::uuid, 105.00, '2025-12-05 07:30:00+08'::timestamptz),
+  ('a1000023-0000-4000-8000-000000000081'::uuid, 520.00, '2025-12-05 09:15:00+08'::timestamptz),
+  ('a1000023-0000-4000-8000-000000000082'::uuid, 610.00, '2025-12-05 11:00:00+08'::timestamptz),
+  ('a1000023-0000-4000-8000-000000000083'::uuid, 118.00, '2025-12-05 18:30:00+08'::timestamptz)
+) AS v(id, ma, at)
+WHERE t.tag_code = 'PWR-DEMO-004' AND COALESCE(t.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM power_current_reading WHERE id = v.id);
+
+INSERT INTO power_monitor_record (
+    id, device_id, tag_id, device_code, device_name, record_date,
+    run_hours, idle_hours, offline_hours, avg_current, peak_current, energy_kwh,
+    is_deleted, created_by_name
+)
+SELECT 'a1000023-0000-4000-8000-000000000084'::uuid,
+       d.id, t.id, d.device_code, d.device_name, '2025-12-05'::date,
+       7.2, 9.5, 7.3, 245.00, 620.00, 3.55,
+       0, '演示种子'
+FROM medical_device d
+JOIN power_tag t ON t.tag_code = 'PWR-DEMO-004' AND COALESCE(t.is_deleted, 0) = 0
+WHERE d.device_code = 'DEMO-HIST-004' AND COALESCE(d.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM power_monitor_record WHERE id = 'a1000023-0000-4000-8000-000000000084'::uuid)
+LIMIT 1;
+
+-- J6) 盘点再抽盘一条（账实相符）
+INSERT INTO inventory_check (
+    id, check_no, check_name, check_year, check_type, campus_id, dept_id,
+    start_date, end_date, status, checker_name, supervisor_name,
+    total_count, checked_count, matched_count, remark,
+    is_deleted, created_by_name, create_channel
+)
+SELECT 'a1000023-0000-4000-8000-000000000090'::uuid,
+       'IC-DEMO-004B', '手术室2025年年终抽盘', 2025, 'spot',
+       d.campus_id, d.dept_id,
+       '2025-12-20'::date, '2025-12-20'::date, 'completed',
+       '演示盘点员', '演示主管',
+       1, 1, 1, 'AST-LC-DEMO-04 年终抽盘',
+       0, '演示种子', 'web'
+FROM medical_device d
+WHERE d.device_code = 'DEMO-HIST-004' AND COALESCE(d.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM inventory_check WHERE id = 'a1000023-0000-4000-8000-000000000090'::uuid)
+  AND NOT EXISTS (SELECT 1 FROM inventory_check WHERE check_no = 'IC-DEMO-004B' AND COALESCE(is_deleted, 0) = 0);
+
+INSERT INTO inventory_check_item (
+    id, check_id, check_no, device_id, device_code, device_name, serial_number,
+    expected_location, actual_location, is_found, is_matched, condition_status,
+    check_date, checker_name, remark, is_deleted, created_by_name
+)
+SELECT 'a1000023-0000-4000-8000-000000000091'::uuid, c.id, c.check_no,
+       d.id, d.device_code, d.device_name, d.serial_number,
+       '3F/OR-ANES', '3F/OR-ANES', true, true, 'normal',
+       '2025-12-20'::date, '演示盘点员', '账实相符·在用', 0, '演示种子'
+FROM inventory_check c
+JOIN medical_device d ON d.device_code = 'DEMO-HIST-004' AND COALESCE(d.is_deleted, 0) = 0
+WHERE c.check_no = 'IC-DEMO-004B' AND COALESCE(c.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM inventory_check_item WHERE id = 'a1000023-0000-4000-8000-000000000091'::uuid)
+LIMIT 1;
+
+
+-- =====================================================================
+-- AST-LC-DEMO-04b：扫描跟进——维修/计量/PM/维保时间线再贴合（a1000023-1xx）
+-- =====================================================================
+
+-- K0) 采购侧型号品牌与台账对齐（演示链仍用 DEMO 单号）
+UPDATE purchase_plan
+SET device_name = '麻醉工作站', brand = '安斯医疗', model = 'AWS-400'
+WHERE plan_code = 'PP-DEMO-LC-004' AND COALESCE(is_deleted, 0) = 0;
+
+UPDATE purchase_plan_item
+SET device_name = '麻醉工作站', brand_intent = '安斯医疗', specification = 'AWS-400'
+WHERE plan_id = (SELECT id FROM purchase_plan WHERE plan_code = 'PP-DEMO-LC-004' AND COALESCE(is_deleted, 0) = 0 LIMIT 1)
+  AND COALESCE(is_deleted, 0) = 0
+  AND device_name IN ('麻醉机', '麻醉工作站');
+
+UPDATE purchase_contract_item
+SET device_name = '麻醉工作站', brand = '安斯医疗', specification = 'AWS-400'
+WHERE id = 'a1000022-0000-4000-8000-000000000010'::uuid;
+
+UPDATE purchase_acceptance_device
+SET device_name = '麻醉工作站', brand = '安斯医疗', specification = 'AWS-400'
+WHERE id = 'a1000022-0000-4000-8000-000000000020'::uuid;
+
+-- K1) 维保包改为含响应时效/蒸发罐与呼吸机范围/年度原厂 PM
+UPDATE device_warranty
+SET supplier_name = '安斯医疗售后服务中心',
+    coverage_content = '整机保修 24 个月；蒸发罐与呼吸机模块含易耗保养包；响应：工作日 4 小时到场；含年度原厂 PM×1',
+    contact_person = COALESCE(NULLIF(TRIM(contact_person), ''), '安斯驻场工程师'),
+    coverage_type = COALESCE(NULLIF(TRIM(coverage_type), ''), 'full'),
+    remark = 'AST-LC-DEMO-04b 维保范围贴合麻醉工作站',
+    updated_at = CURRENT_TIMESTAMP
+WHERE id = 'a1000021-0000-4000-8000-000000000050'::uuid;
+
+-- K2) PM 改为年度原厂 PM 表述，并校正计划名
+UPDATE pm_plan
+SET plan_name = '麻醉工作站年度原厂 PM',
+    template_name = COALESCE(NULLIF(TRIM(template_name), ''), '原厂 PM 检查表（蒸发罐保养包/氧电池/风箱）'),
+    cycle_type = 'year', cycle_value = 1, cycle_days = 365,
+    remark = 'AST-LC-DEMO-04b：与院内季度保养区分的原厂预防性维护'
+WHERE plan_no = 'PMP-DEMO-004' AND COALESCE(is_deleted, 0) = 0;
+
+UPDATE pm_execution
+SET executor_name = '原厂驻场工程师',
+    remark = '年度原厂 PM：更换蒸发罐保养包、氧电池、风箱膜；备份参数'
+WHERE execution_no = 'PM-DEMO-004' AND COALESCE(is_deleted, 0) = 0;
+
+UPDATE pm_execution_item
+SET executor_name = '原厂驻场工程师',
+    issues_found = '更换蒸发罐保养包与氧电池；风箱膜外观完好；电子流量计零点合格',
+    remark = '原厂年度 PM（非院内保养）'
+WHERE id = 'a1000020-0000-4000-8000-000000000095'::uuid AND COALESCE(is_deleted, 0) = 0;
+
+-- K3) 维修加量：氧电池（对齐不良事件）+ 备用气瓶压力
+INSERT INTO repair_workorder (
+    id, wo_no, device_id, device_code, device_name,
+    report_time, fault_description, urgency_level, status,
+    repair_type, solution_description, labor_cost, parts_cost, total_cost,
+    repair_start_time, repair_end_time, arrival_time, response_time,
+    downtime_hours, repair_duration_hours, verify_result, verify_comment,
+    is_deleted, created_by_name, created_at, create_channel
+)
+SELECT 'a1000023-0000-4000-8000-000000000100'::uuid,
+       'WO-DEMO-004C', d.id, d.device_code, d.device_name,
+       '2025-09-18 16:40:00+08'::timestamptz,
+       '不良事件 AE-DEMO-004 关联：全麻诱导后潮气量波形毛刺，怀疑氧电池/流量传感器老化',
+       'urgent', 'completed', 'in_house',
+       '更换氧浓度传感器组件并紧固流量传感器接头；连续观察 3 台无复发后关闭',
+       280.00, 3200.00, 3480.00,
+       '2025-09-18 17:00:00+08'::timestamptz, '2025-09-18 18:10:00+08'::timestamptz,
+       '2025-09-18 16:55:00+08'::timestamptz, '2025-09-18 16:45:00+08'::timestamptz,
+       1.5, 1.2, 'passed', '与不良事件闭环一致',
+       0, '演示种子', '2025-09-18 16:40:00+08'::timestamptz, 'web'
+FROM medical_device d
+WHERE d.device_code = 'DEMO-HIST-004' AND COALESCE(d.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM repair_workorder WHERE id = 'a1000023-0000-4000-8000-000000000100'::uuid)
+  AND NOT EXISTS (SELECT 1 FROM repair_workorder WHERE wo_no = 'WO-DEMO-004C' AND COALESCE(is_deleted, 0) = 0)
+LIMIT 1;
+
+UPDATE device_part_replacement
+SET remark = '随 WO-DEMO-004C / AE-DEMO-004 更换氧浓度传感器',
+    replaced_at = '2025-09-18 17:40:00+08'::timestamptz,
+    confirmed_at = COALESCE(confirmed_at, '2025-09-18 18:20:00+08'::timestamptz)
+WHERE id = 'a1000021-0000-4000-8000-000000000070'::uuid;
+
+INSERT INTO repair_workorder (
+    id, wo_no, device_id, device_code, device_name,
+    report_time, fault_description, urgency_level, status,
+    repair_type, solution_description, labor_cost, parts_cost, total_cost,
+    repair_start_time, repair_end_time, arrival_time, response_time,
+    downtime_hours, repair_duration_hours, verify_result, verify_comment,
+    is_deleted, created_by_name, created_at, create_channel
+)
+SELECT 'a1000023-0000-4000-8000-000000000101'::uuid,
+       'WO-DEMO-004D', d.id, d.device_code, d.device_name,
+       '2025-10-22 07:15:00+08'::timestamptz,
+       '晨间检查：备用氧气钢瓶压力低于科室规定下限，无法作为中心供氧失效时的后备',
+       'normal', 'completed', 'in_house',
+       '更换满瓶备用钢瓶并复核减压阀与快插接头；登记钢瓶编号',
+       120.00, 0, 120.00,
+       '2025-10-22 07:30:00+08'::timestamptz, '2025-10-22 08:00:00+08'::timestamptz,
+       '2025-10-22 07:25:00+08'::timestamptz, '2025-10-22 07:20:00+08'::timestamptz,
+       0.8, 0.5, 'passed', '术前检查清单已勾选',
+       0, '演示种子', '2025-10-22 07:15:00+08'::timestamptz, 'app'
+FROM medical_device d
+WHERE d.device_code = 'DEMO-HIST-004' AND COALESCE(d.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM repair_workorder WHERE id = 'a1000023-0000-4000-8000-000000000101'::uuid)
+  AND NOT EXISTS (SELECT 1 FROM repair_workorder WHERE wo_no = 'WO-DEMO-004D' AND COALESCE(is_deleted, 0) = 0)
+LIMIT 1;
+
+-- K4) 计量：不合格 → 整改 → 复检合格（证书对齐 JL-DEMO-004）
+INSERT INTO metrology_execution (
+    id, execution_no, plan_id, status, planned_date,
+    execute_start_time, execute_end_time,
+    is_deleted, created_by_name, create_channel, created_at, remark
+)
+SELECT 'a1000023-0000-4000-8000-000000000110'::uuid,
+       'MT-DEMO-004F', p.id, 'completed', '2025-11-18'::date,
+       '2025-11-18 09:00:00+08'::timestamptz, '2025-11-18 11:00:00+08'::timestamptz,
+       0, '演示种子', 'web', '2025-11-18 09:00:00+08'::timestamptz,
+       '首次强检：潮气量示值超差，判定不合格，待整改复检'
+FROM metrology_plan p
+WHERE p.plan_code = 'MTP-DEMO-004' AND COALESCE(p.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM metrology_execution WHERE id = 'a1000023-0000-4000-8000-000000000110'::uuid)
+  AND NOT EXISTS (SELECT 1 FROM metrology_execution WHERE execution_no = 'MT-DEMO-004F' AND COALESCE(is_deleted, 0) = 0)
+LIMIT 1;
+
+INSERT INTO metrology_execution_item (
+    id, execution_id, execution_no, device_id, device_code, device_name,
+    status, overall_result, certificate_no, remark, is_deleted
+)
+SELECT 'a1000023-0000-4000-8000-000000000111'::uuid, e.id, e.execution_no,
+       d.id, d.device_code, d.device_name,
+       'completed', 'failed', NULL,
+       '潮气量 500mL 档示值偏差超允差；已通知原厂校准', 0
+FROM metrology_execution e
+CROSS JOIN medical_device d
+WHERE e.execution_no = 'MT-DEMO-004F' AND COALESCE(e.is_deleted, 0) = 0
+  AND d.device_code = 'DEMO-HIST-004' AND COALESCE(d.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM metrology_execution_item WHERE id = 'a1000023-0000-4000-8000-000000000111'::uuid)
+LIMIT 1;
+
+UPDATE metrology_execution
+SET remark = '复检合格：流量/气道压/挥发罐浓度/潮气量均在允差；证书 JL-DEMO-004',
+    planned_date = COALESCE(planned_date, '2025-11-20'::date)
+WHERE execution_no = 'MT-DEMO-004' AND COALESCE(is_deleted, 0) = 0;
+
+UPDATE metrology_execution_item
+SET certificate_no = COALESCE(NULLIF(TRIM(certificate_no), ''), 'JL-DEMO-004'),
+    remark = COALESCE(NULLIF(TRIM(remark), ''), '复检合格，证书与证照 Sheet 对齐')
+WHERE id = 'a1000020-0000-4000-8000-000000000097'::uuid AND COALESCE(is_deleted, 0) = 0;
+
+UPDATE device_license
+SET remark = '年度强检合格证（对应 MT-DEMO-004 复检 / JL-DEMO-004）'
+WHERE id = 'a1000021-0000-4000-8000-000000000002'::uuid;
+
+-- K5) 再补一次院内季度保养（启用后首保）
+INSERT INTO maintenance_execution (
+    id, execution_no, plan_id, plan_no, source_type, status, executor_name,
+    execute_start_time, execute_end_time, planned_date,
+    is_deleted, created_by_name, create_channel, created_at, remark
+)
+SELECT 'a1000023-0000-4000-8000-000000000120'::uuid,
+       'ME-DEMO-004C', p.id, p.plan_no, 'from_plan', 'completed', '装备科工程师',
+       '2025-08-08 09:00:00+08'::timestamptz, '2025-08-08 11:00:00+08'::timestamptz, '2025-08-08'::date,
+       0, '演示种子', 'web', '2025-08-08 09:00:00+08'::timestamptz,
+       '启用后首次季度保养：气密试验、钠石灰、回路接头'
+FROM maintenance_plan p
+WHERE p.plan_no = 'MP-DEMO-004' AND COALESCE(p.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM maintenance_execution WHERE id = 'a1000023-0000-4000-8000-000000000120'::uuid)
+  AND NOT EXISTS (SELECT 1 FROM maintenance_execution WHERE execution_no = 'ME-DEMO-004C' AND COALESCE(is_deleted, 0) = 0)
+LIMIT 1;
+
+INSERT INTO maintenance_execution_item (
+    id, execution_id, execution_no, device_id, device_code, device_name,
+    status, overall_result, executor_name, start_time, end_time,
+    issues_found, remark, is_deleted
+)
+SELECT 'a1000023-0000-4000-8000-000000000121'::uuid, e.id, e.execution_no,
+       d.id, d.device_code, d.device_name,
+       'completed', 'passed', '装备科工程师',
+       e.execute_start_time, e.execute_end_time,
+       '新机启用后接头扭矩复查；无泄漏',
+       'AST-LC-DEMO-04b 首保', 0
+FROM maintenance_execution e
+CROSS JOIN medical_device d
+WHERE e.execution_no = 'ME-DEMO-004C' AND COALESCE(e.is_deleted, 0) = 0
+  AND d.device_code = 'DEMO-HIST-004' AND COALESCE(d.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM maintenance_execution_item WHERE id = 'a1000023-0000-4000-8000-000000000121'::uuid)
+LIMIT 1;
+
+-- K6) 巡检一条「异常已处理」
+INSERT INTO inspection_execution (
+    id, execution_no, plan_id, plan_no, source_type, status, executor_name,
+    execute_start_time, execute_end_time, planned_date,
+    is_deleted, created_by_name, create_channel, created_at, remark
+)
+SELECT 'a1000023-0000-4000-8000-000000000130'::uuid,
+       'IE-DEMO-004D', p.id, p.plan_no, 'from_plan', 'completed', '手术室巡检员',
+       '2025-09-15 07:40:00+08'::timestamptz, '2025-09-15 08:20:00+08'::timestamptz, '2025-09-15'::date,
+       0, '演示种子', 'app', '2025-09-15 07:40:00+08'::timestamptz,
+       '月度巡检：中心供氧压力低报警已处理'
+FROM inspection_plan p
+WHERE p.plan_no = 'IP-DEMO-004' AND COALESCE(p.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM inspection_execution WHERE id = 'a1000023-0000-4000-8000-000000000130'::uuid)
+  AND NOT EXISTS (SELECT 1 FROM inspection_execution WHERE execution_no = 'IE-DEMO-004D' AND COALESCE(is_deleted, 0) = 0)
+LIMIT 1;
+
+INSERT INTO inspection_execution_item (
+    id, execution_id, execution_no, device_id, device_code, device_name,
+    status, overall_result, executor_name, start_time, end_time,
+    issues_found, remark, is_deleted, execution_channel
+)
+SELECT 'a1000023-0000-4000-8000-000000000131'::uuid, e.id, e.execution_no,
+       d.id, d.device_code, d.device_name,
+       'completed', 'passed', '手术室巡检员',
+       e.execute_start_time, e.execute_end_time,
+       '中心供氧支路阀半开导致低压报警，已全开并复测；备用钢瓶压力正常',
+       '异常已处理·可排台', 0, 'app'
+FROM inspection_execution e
+CROSS JOIN medical_device d
+WHERE e.execution_no = 'IE-DEMO-004D' AND COALESCE(e.is_deleted, 0) = 0
+  AND d.device_code = 'DEMO-HIST-004' AND COALESCE(d.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM inspection_execution_item WHERE id = 'a1000023-0000-4000-8000-000000000131'::uuid)
+LIMIT 1;
