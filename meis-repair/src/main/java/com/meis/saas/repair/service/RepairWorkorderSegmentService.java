@@ -30,6 +30,7 @@ public class RepairWorkorderSegmentService {
 
     private final JdbcTemplate jdbc;
     private final RepairWorkorderProcessService processService;
+    private final SparePartStockService sparePartStockService;
 
     private boolean segmentTableReady() {
         return TableColumnCache.hasTable(jdbc, "repair_workorder_segment");
@@ -351,6 +352,8 @@ public class RepairWorkorderSegmentService {
                     """ + SoftDeleteSupport.notDeletedClause(jdbc, "repair_workorder_segment", null),
                     operator, operator, segmentId, workorderId);
         }
+        // REP-F-02：段确认后扣库存并写出库流水（幂等）
+        sparePartStockService.stockOutConfirmedSegment(workorderId, segmentId);
         return loadSegment(segmentId);
     }
 
@@ -363,33 +366,16 @@ public class RepairWorkorderSegmentService {
         if (!TableColumnCache.hasColumn(jdbc, "repair_workorder_segment", "confirmed_at")) {
             throw new BizException(500, "confirmed_at 列不存在，请重启 meis-tenant 完成迁移");
         }
-        String operator = TenantContext.getUserId();
-        if (operator == null || operator.isBlank()) {
-            throw new BizException(401, "未登录");
-        }
-        String operatorName = SoftDeleteSupport.resolveUserDisplayName(jdbc, operator);
-        if (TableColumnCache.hasColumn(jdbc, "repair_workorder_segment", "confirmed_by_name")) {
-            jdbc.update("""
-                    UPDATE repair_workorder_segment
-                    SET confirmed_at = NOW(), confirmed_by = ?::uuid, confirmed_by_name = ?,
-                        ended_at = COALESCE(ended_at, NOW()),
-                        updated_at = NOW(), updated_by = ?::uuid, updated_by_name = ?
-                    WHERE workorder_id = ?::uuid
-                      AND confirmed_at IS NULL
-                      AND COALESCE(auto_created, false) = false
-                    """ + SoftDeleteSupport.notDeletedClause(jdbc, "repair_workorder_segment", null),
-                    operator, operatorName, operator, operatorName, workorderId);
-        } else {
-            jdbc.update("""
-                    UPDATE repair_workorder_segment
-                    SET confirmed_at = NOW(), confirmed_by = ?::uuid,
-                        ended_at = COALESCE(ended_at, NOW()),
-                        updated_at = NOW(), updated_by = ?::uuid
-                    WHERE workorder_id = ?::uuid
-                      AND confirmed_at IS NULL
-                      AND COALESCE(auto_created, false) = false
-                    """ + SoftDeleteSupport.notDeletedClause(jdbc, "repair_workorder_segment", null),
-                    operator, operator, workorderId);
+        // 先查出待确认段，再逐段 confirmSegment（含 REP-F-02 出库），避免漏扣库存
+        List<Map<String, Object>> pending = jdbc.queryForList("""
+                SELECT id FROM repair_workorder_segment
+                WHERE workorder_id = ?::uuid
+                  AND confirmed_at IS NULL
+                  AND COALESCE(auto_created, false) = false
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "repair_workorder_segment", null),
+                workorderId);
+        for (Map<String, Object> row : pending) {
+            confirmSegment(workorderId, UUID.fromString(String.valueOf(row.get("id"))));
         }
     }
 

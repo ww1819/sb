@@ -720,6 +720,7 @@ const spareReplaceColumns: RecordColumn[] = [
   { prop: 'total_price', label: '金额', minWidth: 90 },
   { prop: 'supplier_name', label: '供应商', minWidth: 120 },
   { prop: 'workorder_no', label: '工单号', minWidth: 130, link: true },
+  { prop: 'stock_out_ref', label: '出库单号', minWidth: 160 },
   { prop: 'process_type_name', label: '进程类型', minWidth: 100 },
   { prop: 'remark', label: '备注', minWidth: 120 },
   { prop: 'source_mode', label: '生成方式', minWidth: 110, dictType: 'source_mode' }

@@ -2051,6 +2051,8 @@ CREATE TABLE repair_workorder_segment_part (
     device_code VARCHAR(50),
     device_name VARCHAR(200),
     wo_no VARCHAR(30),
+    stock_out_txn_id UUID,
+    stock_out_ref VARCHAR(50),
     remark TEXT,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
@@ -2064,6 +2066,8 @@ COMMENT ON TABLE repair_workorder_segment_part IS '维修进程段配件明细';
 COMMENT ON COLUMN repair_workorder_segment_part.supplier_id IS '配件行供应商';
 COMMENT ON COLUMN repair_workorder_segment_part.device_id IS '设备冗余（附录 W）';
 COMMENT ON COLUMN repair_workorder_segment_part.wo_no IS '工单号快照（W.6）';
+COMMENT ON COLUMN repair_workorder_segment_part.stock_out_txn_id IS '备件出库流水ID（REP-F-02 幂等）';
+COMMENT ON COLUMN repair_workorder_segment_part.stock_out_ref IS '备件出库单号快照（LINK-SPARE-01）';
 
 -- ================================================================================
 -- 6. 保养管理模块
@@ -4587,12 +4591,49 @@ CREATE TABLE benefit_mapping (
     charge_code VARCHAR(50),
     charge_name VARCHAR(200),
     unit_price DECIMAL(12,2) DEFAULT 0,
+    revenue_ratio DECIMAL(8,4) DEFAULT 100,
+    effective_from DATE,
+    effective_to DATE,
+    change_reason VARCHAR(500),
     is_active BOOLEAN DEFAULT TRUE,
     remark TEXT,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
-COMMENT ON TABLE benefit_mapping IS 'HIS收费项目与设备对照表';
+COMMENT ON TABLE benefit_mapping IS 'HIS收费项目与设备对照表（区间履历 ANA-MAP-PERIOD-01）';
+COMMENT ON COLUMN benefit_mapping.revenue_ratio IS '收益比例百分比';
+COMMENT ON COLUMN benefit_mapping.effective_from IS '对照生效起（含）';
+COMMENT ON COLUMN benefit_mapping.effective_to IS '对照生效止（不含）；空=当前有效';
+
+-- BEN-SEED-01：演示 HIS/LIS/PACS 收费项目与明细
+CREATE TABLE IF NOT EXISTS demo_his_charge_item (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    item_code VARCHAR(50) NOT NULL,
+    item_name VARCHAR(200) NOT NULL,
+    unit_price DECIMAL(12,2) DEFAULT 0,
+    modality VARCHAR(50),
+    source_system VARCHAR(20) DEFAULT 'HIS',
+    is_active BOOLEAN DEFAULT TRUE,
+    remark TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+COMMENT ON TABLE demo_his_charge_item IS '演示收费项目（BEN-SEED-01）';
+
+CREATE TABLE IF NOT EXISTS demo_his_charge_detail (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    item_code VARCHAR(50) NOT NULL,
+    item_name VARCHAR(200),
+    charge_date DATE NOT NULL,
+    qty INTEGER DEFAULT 1,
+    amount DECIMAL(14,2) DEFAULT 0,
+    patient_no VARCHAR(50),
+    dept_name VARCHAR(100),
+    source_system VARCHAR(20) DEFAULT 'HIS',
+    source_record_id VARCHAR(100),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+COMMENT ON TABLE demo_his_charge_detail IS '演示收费明细（BEN-SEED-01）';
 
 -- ================================================================================
 -- 10.5 电流监测模块
@@ -5352,6 +5393,7 @@ CREATE TABLE IF NOT EXISTS spare_part_transaction (
     unit_price NUMERIC(18,2),
     workorder_id UUID REFERENCES repair_workorder(id),
     operator_id UUID REFERENCES sys_user(id),
+    segment_part_id UUID,
     ref_no VARCHAR(50),
     remark TEXT,
     device_id UUID,

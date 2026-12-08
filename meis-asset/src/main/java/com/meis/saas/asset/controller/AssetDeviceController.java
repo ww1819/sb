@@ -838,6 +838,9 @@ public class AssetDeviceController {
                          p.total_price,
                          p.remark,
                          p.wo_no,
+                         """ + (TableColumnCache.hasColumn(jdbc, "repair_workorder_segment_part", "stock_out_ref")
+                        ? "p.stock_out_ref,"
+                        : "NULL::varchar AS stock_out_ref,") + """
                          sp.part_code,
                          sp.part_name,
                          sp.specification AS part_specification,
@@ -866,6 +869,7 @@ public class AssetDeviceController {
                          r.total_price,
                          r.remark,
                          COALESCE(r.wo_no, w2.wo_no) AS wo_no,
+                         NULL::varchar AS stock_out_ref,
                          r.part_code,
                          r.part_name,
                          r.part_specification,

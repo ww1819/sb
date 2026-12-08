@@ -60,6 +60,21 @@
               <el-table-column prop="description" label="说明" show-overflow-tooltip />
             </el-table>
           </el-tab-pane>
+          <el-tab-pane label="收费对照">
+            <el-table :data="mappings" border size="small">
+              <el-table-column prop="charge_code" label="收费编码" min-width="110" />
+              <el-table-column prop="charge_name" label="收费名称" min-width="120" />
+              <el-table-column prop="revenue_ratio" label="比例%" width="90" />
+              <el-table-column label="区间" min-width="180">
+                <template #default="{ row }">
+                  {{ row.effective_from ? String(row.effective_from).slice(0, 10) : '—' }}
+                  ~
+                  {{ row.effective_to ? String(row.effective_to).slice(0, 10) : '当前' }}
+                </template>
+              </el-table-column>
+              <el-table-column prop="change_reason" label="原因" min-width="120" show-overflow-tooltip />
+            </el-table>
+          </el-tab-pane>
         </el-tabs>
       </template>
       <template #footer><el-button @click="visible = false">关闭</el-button></template>
@@ -85,6 +100,7 @@ const detail = ref<Record<string, unknown> | null>(null)
 const summaries = ref<Record<string, unknown>[]>([])
 const usage = ref<Record<string, unknown>[]>([])
 const costs = ref<Record<string, unknown>[]>([])
+const mappings = ref<Record<string, unknown>[]>([])
 
 async function load() {
   loading.value = true
@@ -108,6 +124,7 @@ async function openDetail(row: Record<string, unknown>) {
   summaries.value = (data.data?.summaries as Record<string, unknown>[]) ?? []
   usage.value = (data.data?.usage as Record<string, unknown>[]) ?? []
   costs.value = (data.data?.costs as Record<string, unknown>[]) ?? []
+  mappings.value = (data.data?.mappings as Record<string, unknown>[]) ?? []
   visible.value = true
 }
 

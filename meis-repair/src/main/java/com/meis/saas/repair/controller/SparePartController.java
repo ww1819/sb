@@ -1,8 +1,10 @@
 package com.meis.saas.repair.controller;
 
 import com.meis.saas.common.audit.OperationLog;
+import com.meis.saas.common.exception.BizException;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
 import com.meis.saas.common.result.Result;
+import com.meis.saas.repair.support.SparePartStockSupport;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,14 +26,34 @@ public class SparePartController {
                         + " ORDER BY stock_quantity"));
     }
 
+    /**
+     * 配件流水（U.15.3 / LINK-U152-01：维修相关出库须可查）。
+     * 可选 spare_part_id / workorder_id 过滤。
+     */
     @GetMapping("/transactions")
-    public Result<List<Map<String, Object>>> transactions() {
-        return Result.ok(jdbc.queryForList(
-                "SELECT t.*, p.part_name FROM spare_part_transaction t LEFT JOIN spare_part p ON p.id = t.spare_part_id"
+    public Result<List<Map<String, Object>>> transactions(
+            @RequestParam(required = false) UUID sparePartId,
+            @RequestParam(required = false) UUID workorderId) {
+        StringBuilder sql = new StringBuilder(
+                "SELECT t.*, p.part_code, p.part_name, w.wo_no"
+                        + " FROM spare_part_transaction t"
+                        + " LEFT JOIN spare_part p ON p.id = t.spare_part_id"
                         + SoftDeleteSupport.notDeletedClause(jdbc, "spare_part", "p")
+                        + " LEFT JOIN repair_workorder w ON w.id = t.workorder_id"
+                        + SoftDeleteSupport.notDeletedClause(jdbc, "repair_workorder", "w")
                         + " WHERE 1=1"
-                        + SoftDeleteSupport.notDeletedClause(jdbc, "spare_part_transaction", "t")
-                        + " ORDER BY t.created_at DESC LIMIT 100"));
+                        + SoftDeleteSupport.notDeletedClause(jdbc, "spare_part_transaction", "t"));
+        List<Object> args = new ArrayList<>();
+        if (sparePartId != null) {
+            sql.append(" AND t.spare_part_id = ?::uuid");
+            args.add(sparePartId);
+        }
+        if (workorderId != null) {
+            sql.append(" AND t.workorder_id = ?::uuid");
+            args.add(workorderId);
+        }
+        sql.append(" ORDER BY t.created_at DESC LIMIT 200");
+        return Result.ok(jdbc.queryForList(sql.toString(), args.toArray()));
     }
 
     @PostMapping("/stock-in")
@@ -39,7 +61,7 @@ public class SparePartController {
     @OperationLog(module = "repair", description = "备件入库")
     public Result<Map<String, Object>> stockIn(@RequestBody Map<String, Object> body) {
         UUID partId = UUID.fromString(body.get("spare_part_id").toString());
-        int qty = ((Number) body.get("quantity")).intValue();
+        int qty = SparePartStockSupport.requirePositiveQty(body.get("quantity"));
         jdbc.update("UPDATE spare_part SET stock_quantity = COALESCE(stock_quantity,0) + ?, updated_at = NOW() WHERE id = ?::uuid", qty, partId);
         jdbc.update("INSERT INTO spare_part_transaction (id, spare_part_id, txn_type, quantity, remark) VALUES (?::uuid,?::uuid,'in',?,?)",
                 UUID.randomUUID(), partId, qty, body.get("remark"));
@@ -53,8 +75,17 @@ public class SparePartController {
     @OperationLog(module = "repair", description = "备件出库")
     public Result<Map<String, Object>> stockOut(@RequestBody Map<String, Object> body) {
         UUID partId = UUID.fromString(body.get("spare_part_id").toString());
-        int qty = ((Number) body.get("quantity")).intValue();
-        jdbc.update("UPDATE spare_part SET stock_quantity = GREATEST(COALESCE(stock_quantity,0) - ?, 0), updated_at = NOW() WHERE id = ?::uuid", qty, partId);
+        int qty = SparePartStockSupport.requirePositiveQty(body.get("quantity"));
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT part_code, stock_quantity FROM spare_part WHERE id = ?::uuid"
+                        + SoftDeleteSupport.notDeletedClause(jdbc, "spare_part", null), partId);
+        if (rows.isEmpty()) throw new BizException(404, "配件档案不存在");
+        int stock = SparePartStockSupport.toInt(rows.get(0).get("stock_quantity"), 0);
+        SparePartStockSupport.assertStockSufficient(stock, qty, String.valueOf(rows.get(0).get("part_code")));
+        int updated = jdbc.update(
+                "UPDATE spare_part SET stock_quantity = COALESCE(stock_quantity,0) - ?, updated_at = NOW() WHERE id = ?::uuid AND COALESCE(stock_quantity,0) >= ?",
+                qty, partId, qty);
+        if (updated == 0) throw new BizException(400, "配件库存不足，无法出库");
         jdbc.update("INSERT INTO spare_part_transaction (id, spare_part_id, txn_type, quantity, workorder_id, remark) VALUES (?::uuid,?::uuid,'out',?,?::uuid,?)",
                 UUID.randomUUID(), partId, qty, body.get("workorder_id"), body.get("remark"));
         return Result.ok(jdbc.queryForList(

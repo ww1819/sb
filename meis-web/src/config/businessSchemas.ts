@@ -1246,6 +1246,7 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'model', label: '型号', list: true },
     { prop: 'unit_id', label: '单位', linkTable: 'unit_dict', list: true },
     { prop: 'unit_price', label: '单价', type: 'number', list: true },
+    { prop: 'stock_quantity', label: '库存数量', type: 'number', list: true, readonly: true, width: 100 },
     { prop: 'manufacturer_id', label: '生产厂家', linkTable: 'manufacturer', list: true },
     { prop: 'supplier_id', label: '供应商', linkTable: 'supplier' },
     { prop: 'category', label: '分类', list: true },
@@ -1804,7 +1805,11 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'charge_code', label: '收费编码', list: true },
     { prop: 'charge_name', label: '收费名称', list: true },
     { prop: 'unit_price', label: '单价', type: 'number', list: true },
+    { prop: 'revenue_ratio', label: '收益比例%', type: 'number', list: true },
+    { prop: 'effective_from', label: '生效起', type: 'date', list: true },
+    { prop: 'effective_to', label: '生效止', type: 'date', list: true },
     { prop: 'is_active', label: '启用', type: 'boolean', list: true },
+    { prop: 'change_reason', label: '修正/变更原因', type: 'textarea' },
     { prop: 'remark', label: '备注', type: 'textarea' }
   ],
   device_usage_record: [

@@ -16,6 +16,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.meis.saas.repair.service.RepairWorkorderProcessService;
 import com.meis.saas.repair.service.RepairWorkorderProcessService.ProcessRecord;
 import com.meis.saas.repair.service.RepairWorkorderSegmentService;
+import com.meis.saas.repair.service.SparePartStockService;
 import lombok.RequiredArgsConstructor;
 import org.postgresql.util.PGobject;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -68,6 +69,7 @@ public class RepairWorkorderController {
     private final EntityChangeLogService changeLog;
     private final RepairWorkorderProcessService processService;
     private final RepairWorkorderSegmentService segmentService;
+    private final SparePartStockService sparePartStockService;
 
     @GetMapping("/devices/candidates")
     public Result<List<Map<String, Object>>> deviceCandidates(
@@ -1025,8 +1027,8 @@ public class RepairWorkorderController {
                         """,
                         UUID.randomUUID(), id, blankToNull(wo.get("wo_no")), p.get("part_id"), p.get("quantity"), p.get("unit_price"));
             }
-            jdbc.update("INSERT INTO spare_part_transaction (spare_part_id, txn_type, quantity, workorder_id) VALUES (?::uuid,'out',?,?::uuid)",
-                    p.get("spare_part_id") != null ? p.get("spare_part_id") : p.get("part_id"), p.get("quantity"), id);
+            // REP-F-02：legacy 完工配件同步扣库存（进程段确认路径已幂等出库）
+            sparePartStockService.stockOutLegacyCompletePart(id, p, wo);
         }
         processService.syncWorkorderState(id, target, null, null);
         segmentService.recalculateWorkorderCosts(id);

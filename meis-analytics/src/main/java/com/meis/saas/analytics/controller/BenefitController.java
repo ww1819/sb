@@ -2,6 +2,7 @@ package com.meis.saas.analytics.controller;
 
 import com.meis.saas.common.page.PageQuery;
 import com.meis.saas.common.page.PageResult;
+import com.meis.saas.common.persistence.SoftDeleteSupport;
 import com.meis.saas.common.result.Result;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -59,6 +60,11 @@ public class BenefitController {
                 "SELECT * FROM device_usage_record WHERE device_id = ?::uuid ORDER BY usage_date DESC LIMIT 30", deviceId));
         d.put("costs", jdbc.queryForList(
                 "SELECT * FROM device_cost_record WHERE device_id = ?::uuid ORDER BY cost_date DESC LIMIT 30", deviceId));
+        d.put("mappings", jdbc.queryForList(
+                "SELECT * FROM benefit_mapping WHERE device_id = ?::uuid"
+                        + SoftDeleteSupport.notDeletedClause(jdbc, "benefit_mapping", null)
+                        + " ORDER BY COALESCE(effective_from, created_at::date) DESC, created_at DESC LIMIT 50",
+                deviceId));
         return Result.ok(d);
     }
 

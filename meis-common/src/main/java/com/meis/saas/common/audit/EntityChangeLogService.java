@@ -25,7 +25,8 @@ public class EntityChangeLogService {
             "device_accessory", "external_asset_disposition", "device_shared_period",
             "device_lifecycle_link", "purchase_biz_chain", "purchase_biz_attempt",
             "device_lock_pair", "device_lock_bind_period",
-            "purchase_pre_device", "purchase_front_stage"
+            "purchase_pre_device", "purchase_front_stage",
+            "benefit_mapping"
     );
 
     /** 附录 T.5：delete/submit/withdraw 精简快照字段（按实体） */
@@ -137,6 +138,11 @@ public class EntityChangeLogService {
                     "spare_part_id", "part_code", "part_name", "part_specification", "part_model",
                     "quantity", "unit_price", "total_price", "supplier_id", "supplier_name",
                     "replaced_at", "source_mode", "confirm_status", "remark")),
+            Map.entry("benefit_mapping", List.of(
+                    "device_id", "device_code", "device_name",
+                    "his_item_code", "his_item_name", "charge_code", "charge_name",
+                    "unit_price", "revenue_ratio", "effective_from", "effective_to",
+                    "is_active", "change_reason", "remark")),
             Map.entry("external_asset_disposition", List.of(
                     "device_id", "device_code", "device_name",
                     "source_system", "external_ref", "disposition_type", "disposition_type_label",
