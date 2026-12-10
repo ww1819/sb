@@ -27,6 +27,14 @@
             <el-badge v-if="todos.length" :value="todos.length" class="tab-badge" />
           </template>
           <el-row :gutter="16" class="workspace-panels">
+            <el-col v-if="profile.showTodos" :xs="24" :lg="10">
+              <el-card shadow="never" class="panel-card panel-card--fill">
+                <template #header>
+                  <div class="panel-header">待办事项</div>
+                </template>
+                <FeedList :items="todos" type-field="todo_type" empty-text="暂无待办事项" :limit="6" />
+              </el-card>
+            </el-col>
             <el-col :xs="24" :lg="profile.showTodos ? 14 : 24">
               <el-card shadow="never" class="panel-card">
                 <template #header>
@@ -45,31 +53,36 @@
                 <QuickEntryGrid :items="quickEntries" @navigate="go" />
               </el-card>
             </el-col>
-            <el-col v-if="profile.showTodos" :xs="24" :lg="10">
+          </el-row>
+          <el-row :gutter="16" class="bottom-panels progress-panel">
+            <el-col :xs="24" :lg="bottomLeftSpan">
+              <AssetDistributionChart :items="deviceByDept" />
+            </el-col>
+            <el-col :xs="24" :lg="bottomMidSpan">
+              <ChartCard
+                title="设备状态"
+                :option="deviceStatusOption"
+                height="300px"
+              />
+            </el-col>
+            <el-col v-if="profile.showMessages" :xs="24" :lg="6">
               <el-card shadow="never" class="panel-card panel-card--fill">
                 <template #header>
-                  <div class="panel-header">待办事项</div>
+                  <div class="panel-header">
+                    <span>消息通知</span>
+                    <el-badge v-if="unreadCount" :value="unreadCount" class="tab-badge" />
+                  </div>
                 </template>
-                <FeedList :items="todos" type-field="todo_type" empty-text="暂无待办事项" :limit="12" />
+                <FeedList
+                  :items="messages"
+                  type-field="message_type"
+                  unread-field="is_read"
+                  empty-text="暂无消息"
+                  :limit="8"
+                />
               </el-card>
             </el-col>
           </el-row>
-          <el-card shadow="never" class="panel-card progress-panel">
-            <template #header>
-              <div class="panel-header">状态概览</div>
-            </template>
-            <div class="progress-circle-row">
-              <ProgressCircle
-                v-for="item in progressCircleDemo"
-                :key="item.variant"
-                :variant="item.variant"
-                :value="item.value"
-                :radius="50"
-              >
-                <span class="progress-circle-label">{{ item.label }}</span>
-              </ProgressCircle>
-            </div>
-          </el-card>
         </el-tab-pane>
 
         <el-tab-pane v-if="activeCharts.length" name="charts" lazy>
@@ -79,30 +92,8 @@
               <el-col :xs="24" :lg="chart.span">
                 <ChartCard :title="chart.title" :option="chart.option" :height="chart.height" />
               </el-col>
-              <el-col v-if="chart.key === assetDistAfterKey" :xs="24" :lg="assetDistSpan">
-                <AssetDistributionChart :items="deviceByDept" />
-              </el-col>
             </template>
           </el-row>
-        </el-tab-pane>
-
-        <el-tab-pane v-if="profile.showMessages" name="messages" lazy>
-          <template #label>
-            <span>消息中心</span>
-            <el-badge v-if="unreadCount" :value="unreadCount" class="tab-badge" />
-          </template>
-          <el-card shadow="never" class="panel-card">
-            <template #header>
-              <div class="panel-header">消息通知</div>
-            </template>
-            <FeedList
-              :items="messages"
-              type-field="message_type"
-              unread-field="is_read"
-              empty-text="暂无消息"
-              :limit="20"
-            />
-          </el-card>
         </el-tab-pane>
       </el-tabs>
     </div>
@@ -134,7 +125,6 @@ import ChartCard from '@/components/dashboard/ChartCard.vue'
 import QuickEntryGrid, { type QuickEntryItem } from '@/components/dashboard/QuickEntryGrid.vue'
 import QuickEntrySettingsDialog from '@/components/dashboard/QuickEntrySettingsDialog.vue'
 import FeedList from '@/components/dashboard/FeedList.vue'
-import ProgressCircle, { type ProgressCircleVariant } from '@/components/ProgressCircle.vue'
 import AssetDistributionChart from '@/components/dashboard/AssetDistributionChart.vue'
 import {
   flattenMenus,
@@ -171,14 +161,6 @@ const QUICK_ENTRY_COLORS = [
 /** 工作台 KPI 边框流光：antd BorderBeam Ocean 预设 */
 const kpiBorderBeamColor = BORDER_BEAM_OCEAN
 
-const progressCircleDemo: { variant: ProgressCircleVariant; label: string; value: number }[] = [
-  { variant: 'default', label: 'Default', value: 62 },
-  { variant: 'neutral', label: 'Neutral', value: 62 },
-  { variant: 'warning', label: 'Warning', value: 62 },
-  { variant: 'success', label: 'Success', value: 62 },
-  { variant: 'error', label: 'Error', value: 62 }
-]
-
 const stats = ref<Record<string, unknown>>({})
 const todos = ref<Record<string, unknown>[]>([])
 const messages = ref<Record<string, unknown>[]>([])
@@ -200,7 +182,7 @@ const deviceByDept = computed(() => {
   })
 })
 
-/** 日常办公 / 数据分析 / 消息中心自动轮播；鼠标悬停在 Tab 区域时暂停（DASH-UI-01） */
+/** 日常办公 / 数据分析自动轮播；鼠标悬停在 Tab 区域时暂停（DASH-UI-01） */
 const TAB_ROTATE_MS = 5000
 const tabHoverPaused = ref(false)
 let tabRotateTimer: ReturnType<typeof setInterval> | null = null
@@ -208,7 +190,6 @@ let tabRotateTimer: ReturnType<typeof setInterval> | null = null
 const rotatableTabs = computed(() => {
   const names: string[] = ['workspace']
   if (profile.value.charts.length) names.push('charts')
-  if (profile.value.showMessages) names.push('messages')
   return names
 })
 
@@ -289,6 +270,17 @@ const quickEntries = computed<QuickEntryItem[]>(() => {
 const unreadCount = computed(() =>
   messages.value.filter((m) => !m.is_read).length
 )
+
+/** 底部：资产分布 | 设备状态 | 消息通知(窄)；无消息时前两块均分 */
+const bottomLeftSpan = computed(() => (profile.value.showMessages ? 9 : 12))
+const bottomMidSpan = computed(() => (profile.value.showMessages ? 9 : 12))
+
+const deviceStatusOption = computed(() => {
+  void cacheVersion.value
+  void layoutStore.themeRevision
+  const status = (stats.value.deviceStatus as { device_status: string; count: number }[]) ?? []
+  return buildDeviceStatusGauge(status)
+})
 
 const emptyLine: EChartsOption = buildLineOption([], [])
 const emptyBar: EChartsOption = buildBarOption([], [])
@@ -385,16 +377,16 @@ const chartMeta: Record<DashboardChartKey, { title: string; height: string; wide
 const activeCharts = computed(() => {
   void layoutStore.themeRevision
   const options = chartOptions()
-  const keys = profile.value.charts
+  /** 设备状态已放到日常办公，数据分析页不再重复 */
+  const keys = profile.value.charts.filter((k) => k !== 'status')
   const triplePies =
-    keys.includes('status') && keys.includes('category') && keys.includes('origin')
+    keys.includes('category') && keys.includes('origin') && keys.length >= 3
   return keys.map((key, index) => {
     const meta = chartMeta[key]
     const isWide = meta.wide ?? false
     const isLastOdd = keys.length % 2 === 1 && index === keys.length - 1
     const isTriplePie =
-      triplePies && (key === 'status' || key === 'category' || key === 'origin')
-    /** 新增设备与资产分布并排，固定半宽 */
+      triplePies && (key === 'category' || key === 'origin')
     const isNewDevice = key === 'newDevice'
     return {
       key,
@@ -405,16 +397,6 @@ const activeCharts = computed(() => {
     }
   })
 })
-
-/** 资产分布：与维修趋势换位后，跟在 origin 后与品牌并排；否则跟新增设备 */
-const assetDistAfterKey = computed(() => {
-  const keys = profile.value.charts
-  if (keys.includes('origin') && keys.includes('brand')) return 'origin'
-  if (keys.includes('newDevice')) return 'newDevice'
-  return keys[keys.length - 1] ?? ''
-})
-
-const assetDistSpan = computed(() => 12)
 
 watch(() => layoutStore.themeRevision, () => {
   // trigger chart option rebuild via activeCharts dependency
@@ -529,14 +511,20 @@ function numVal(v: unknown) {
   box-shadow: var(--meis-card-shadow);
 }
 
-/* 快捷入口 / 待办事项同行等高 */
+/* 快捷入口 / 待办事项同行等高，限制高度避免空白过大 */
+.workspace-panels {
+  margin-bottom: 0;
+}
+
 .workspace-panels > .el-col {
   display: flex;
+  max-height: 280px;
 }
 
 .workspace-panels .panel-card {
   width: 100%;
   height: 100%;
+  max-height: 280px;
   display: flex;
   flex-direction: column;
 }
@@ -546,6 +534,9 @@ function numVal(v: unknown) {
   min-height: 0;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
+  padding-top: 10px;
+  padding-bottom: 10px;
 }
 
 .panel-card--fill :deep(.feed-list) {
@@ -594,18 +585,34 @@ function numVal(v: unknown) {
   margin-top: 16px;
 }
 
-.progress-circle-row {
+/* 资产分布 + 设备状态 + 消息通知：同行等高 */
+.bottom-panels > .el-col {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: center;
-  gap: 32px;
-  padding: 12px 8px 8px;
 }
 
-.progress-circle-label {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--meis-text-primary, #111827);
+.bottom-panels .panel-card,
+.bottom-panels :deep(.asset-dist-panel),
+.bottom-panels :deep(.chart-card) {
+  width: 100%;
+  height: 100%;
+  min-height: 300px;
+  display: flex;
+  flex-direction: column;
+}
+
+.bottom-panels .panel-card :deep(.el-card__body),
+.bottom-panels :deep(.asset-dist-panel .el-card__body),
+.bottom-panels :deep(.chart-card .el-card__body) {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.bottom-panels .panel-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 </style>

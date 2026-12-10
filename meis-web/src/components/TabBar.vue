@@ -101,7 +101,9 @@ onUnmounted(() => document.removeEventListener('click', hideContextMenu))
   border: 1px solid #d0d7e2;
   border-bottom: none;
   border-radius: 6px 6px 0 0;
-  font-size: 13px;
+  /* PLT-UI：顶部页签大一号并加粗 */
+  font-size: 15px;
+  font-weight: 700;
   color: #606266;
   cursor: pointer;
   user-select: none;
@@ -117,7 +119,7 @@ onUnmounted(() => document.removeEventListener('click', hideContextMenu))
 .tab-item.active {
   background: var(--meis-page-bg);
   color: var(--el-color-primary);
-  font-weight: 500;
+  font-weight: 700;
   padding-bottom: 9px;
   margin-bottom: -1px;
   z-index: 1;

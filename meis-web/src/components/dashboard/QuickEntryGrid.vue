@@ -224,9 +224,9 @@ onUnmounted(() => stopRotate())
   flex: 0 0 100%;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  grid-template-rows: repeat(2, minmax(76px, auto));
-  gap: var(--meis-space-md);
-  min-height: calc(2 * 76px + 1 * var(--meis-space-md));
+  grid-template-rows: repeat(2, minmax(64px, auto));
+  gap: var(--meis-space-sm, 8px);
+  min-height: calc(2 * 64px + 1 * var(--meis-space-sm, 8px));
   box-sizing: border-box;
 }
 
@@ -235,10 +235,10 @@ onUnmounted(() => stopRotate())
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 6px;
   width: 100%;
-  min-height: 76px;
-  padding: 12px 8px;
+  min-height: 64px;
+  padding: 8px 6px;
   border: 1px solid var(--meis-border-light);
   border-radius: var(--meis-radius-lg);
   background: #fff;

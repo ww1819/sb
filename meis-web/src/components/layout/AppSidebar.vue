@@ -252,8 +252,16 @@ function moduleIcon(id: string): Component {
 .sidebar-menu :deep(.el-menu-item),
 .sidebar-menu :deep(.el-sub-menu__title) {
   color: rgba(255, 255, 255, 0.82);
-  height: 44px;
-  line-height: 44px;
+  height: 48px;
+  line-height: 48px;
+  /* 菜单字号保持 18px 不变；图标在当前基础上大一号 18→20 */
+  font-size: 18px;
+}
+
+.sidebar-menu :deep(.el-icon) {
+  font-size: 20px;
+  width: 20px;
+  height: 20px;
 }
 
 .sidebar-menu :deep(.el-menu-item:hover),
@@ -280,7 +288,7 @@ function moduleIcon(id: string): Component {
 .sidebar-menu :deep(.el-sub-menu .el-sub-menu .el-sub-menu__title) {
   padding-left: 44px !important;
   color: rgba(255, 255, 255, 0.82);
-  font-size: 14px;
+  font-size: 18px;
 }
 
 .sidebar-menu :deep(.el-sub-menu .el-sub-menu .el-menu-item) {

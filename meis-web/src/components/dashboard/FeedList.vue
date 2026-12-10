@@ -118,7 +118,7 @@ function formatTime(value: unknown) {
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  padding: 12px 4px;
+  padding: 8px 4px;
   border-bottom: 1px solid var(--meis-border-light);
   transition: background 0.15s ease;
 }
