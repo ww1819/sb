@@ -206,7 +206,7 @@
         :prop="f.prop"
         :label="f.label"
         header-align="center"
-        :align="columnAlign(f.prop, f.type)"
+        :align="f.align ?? columnAlign(f.prop, f.type)"
         :width="f.width"
         :min-width="f.width ?? 120"
         :fixed="f.fixed"

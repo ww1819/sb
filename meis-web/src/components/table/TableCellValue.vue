@@ -1,7 +1,15 @@
 <template>
   <StatusTag v-if="showStatus" :value="value" :prop="field.prop" :dict-type="field.dictType" />
-  <span v-else-if="showAmount" class="cell-number cell-amount">{{ formattedNumber }}</span>
-  <span v-else-if="showNumeric" class="cell-number">{{ formattedNumber }}</span>
+  <span
+    v-else-if="showAmount"
+    class="cell-number cell-amount"
+    :style="numberAlignStyle"
+  >{{ formattedNumber }}</span>
+  <span
+    v-else-if="showNumeric"
+    class="cell-number"
+    :style="numberAlignStyle"
+  >{{ formattedNumber }}</span>
   <el-button
     v-else-if="showFile"
     link
@@ -67,6 +75,14 @@ const showStatus = computed(
 )
 const showAmount = computed(() => isAmountField(props.field.prop, props.field.type))
 const showNumeric = computed(() => isNumericField(props.field.prop, props.field.type))
+/** 列 align 优先；未设时金额/数字仍右齐（与 columnAlign 一致） */
+const numberAlignStyle = computed(() => {
+  const align = props.field.align
+  if (align === 'left' || align === 'center' || align === 'right') {
+    return { textAlign: align as 'left' | 'center' | 'right' }
+  }
+  return undefined
+})
 const fileUrl = computed(() => {
   if (props.field.type !== 'file') return ''
   const v = props.value

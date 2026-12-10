@@ -50,6 +50,8 @@ export interface FieldSchema {
   width?: number
   span?: number
   placeholder?: string
+  /** 列表单元格对齐；未设时走 columnAlign 默认（金额/数字右齐） */
+  align?: 'left' | 'center' | 'right'
   /** 列表列固定：left / right */
   fixed?: 'left' | 'right'
   /** 是否出现在表单，默认 true；false 仅列表等展示 */

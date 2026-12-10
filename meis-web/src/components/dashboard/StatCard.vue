@@ -51,12 +51,23 @@ const bgColor = computed(() => props.bgColor ?? 'rgba(22, 119, 255, 0.08)')
   border: 1px solid var(--meis-border-light);
   border-radius: 10px;
   box-shadow: 0 2px 8px rgba(15, 35, 80, 0.06);
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  transform-origin: center center;
+  transition:
+    transform 0.22s ease,
+    box-shadow 0.22s ease,
+    border-color 0.22s ease;
+  will-change: transform;
 }
 
+/* 顶部 KPI 悬停质感：略外扩 + 白描边 + 更深投影（DASH-UI-12） */
 .stat-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 14px rgba(15, 35, 80, 0.1);
+  z-index: 2;
+  transform: scale(1.045);
+  border-color: #fff;
+  box-shadow:
+    0 0 0 1.5px #fff,
+    0 10px 28px rgba(15, 35, 80, 0.18),
+    0 4px 10px rgba(15, 35, 80, 0.1);
 }
 
 .stat-icon {

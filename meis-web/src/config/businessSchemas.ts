@@ -628,7 +628,7 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'supplier_name', label: '供应商', list: true, group: 'basic', readonly: true, form: false, width: 140 },
     { prop: 'created_by_name', label: '制单人', list: true, group: 'basic', readonly: true, form: false, width: 100 },
     { prop: 'created_at', label: '制单日期', type: 'date', list: true, group: 'basic', readonly: true, form: false, width: 120 },
-    { prop: 'total_amount', label: '金额', type: 'number', list: true, group: 'basic', readonly: true, form: false, width: 110 },
+    { prop: 'total_amount', label: '金额', type: 'number', list: true, group: 'basic', readonly: true, form: false, width: 110, align: 'center' },
     { prop: 'approval_status', label: '状态', dictType: 'acceptance_review_status', list: true, group: 'basic', readonly: true, form: false, width: 100 },
     { prop: 'approved_by_name', label: '审核人', list: true, group: 'basic', readonly: true, form: false, width: 100 },
     { prop: 'approved_at', label: '审核日期', type: 'date', list: true, group: 'basic', readonly: true, form: false, width: 120 },

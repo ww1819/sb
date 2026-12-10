@@ -23,15 +23,16 @@ public final class CacheKeys {
     }
 
     public static String menuNav(String tenantId, String menusHash) {
-        return PREFIX + "menu:nav:" + tenantId + ":" + menusHash;
+        // v3：库房二级分组调整后作废旧导航缓存
+        return PREFIX + "menu:nav:v3:" + tenantId + ":" + menusHash;
     }
 
     public static String platformNav() {
-        return PREFIX + "menu:platform-nav:v2";
+        return PREFIX + "menu:platform-nav:v3";
     }
 
     public static String platformMenuTree() {
-        return PREFIX + "menu:platform-tree";
+        return PREFIX + "menu:platform-tree:v3";
     }
 
     public static String dictTypes(String schema) {
@@ -75,7 +76,7 @@ public final class CacheKeys {
     }
 
     public static String menuNavPattern(String tenantId) {
-        return PREFIX + "menu:nav:" + tenantId + ":*";
+        return PREFIX + "menu:nav:v3:" + tenantId + ":*";
     }
 
     public static String menusHash(List<String> menus) {

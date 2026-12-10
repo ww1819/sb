@@ -7,8 +7,9 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 
 /**
- * 本地 dev 环境：迁移脚本合并/变更后，自动 repair 更新 flyway_schema_history 的 checksum，
- * 并忽略已删除的版本化脚本（V5–V19 / V20–V21 已并入 public/R__data_fix.sql）。
+ * 本地 dev 环境：优先 migrate，使变更后的 R__ 脚本（如 R__menus）按 checksum 重跑。
+ * 仅当 migrate 失败时再 repair 后重试（避免先 repair 把 R__ checksum 对齐却不执行）。
+ * 已删除的版本化脚本靠 ignore-migration-patterns: "*:missing"。
  */
 @Slf4j
 @Configuration
@@ -18,9 +19,14 @@ public class DevFlywayConfiguration {
     @Bean
     public FlywayMigrationStrategy flywayMigrationStrategy() {
         return flyway -> {
-            log.info("dev profile: Flyway repair + migrate (public schema)");
-            flyway.repair();
-            flyway.migrate();
+            log.info("dev profile: Flyway migrate (public schema); repair only on failure");
+            try {
+                flyway.migrate();
+            } catch (Exception e) {
+                log.warn("Flyway migrate failed, repair then retry: {}", e.getMessage());
+                flyway.repair();
+                flyway.migrate();
+            }
         };
     }
 }

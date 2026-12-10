@@ -74,10 +74,6 @@ public class TenantSchemaMigrator {
                 .baselineOnMigrate(true)
                 .ignoreMigrationPatterns("*:missing")
                 .load();
-        if (isDevProfile()) {
-            log.info("dev profile: Flyway repair + migrate (tenant schema {})", schemaName);
-            flyway.repair();
-        }
         boolean structureCurrent = !forceStructure && structureVersionSupport.isStructureCurrent(schemaName);
         if (structureCurrent) {
             log.info("Schema {}: structure version {} current — skip SchemaTableEnsuring",
@@ -87,7 +83,18 @@ public class TenantSchemaMigrator {
             schemaTableEnsuring.ensureFromMigrations(schemaName);
         }
         // 2) Flyway 补列与数据修正：R__columns_audit / R__columns_biz / R__data_fix
-        flyway.migrate();
+        // dev：勿先 repair 再 migrate，否则变更后的 R__ 只改 checksum、不重跑
+        try {
+            flyway.migrate();
+        } catch (Exception e) {
+            if (isDevProfile()) {
+                log.warn("Flyway migrate failed on {}, repair then retry: {}", schemaName, e.getMessage());
+                flyway.repair();
+                flyway.migrate();
+            } else {
+                throw e;
+            }
+        }
         // 3) 仅补空注释
         schemaCommentFiller.fillEmptyComments(schemaName);
         // 4) 缺表串写检测：租户无表但 public 有时，运行时 search_path 会写入 public
