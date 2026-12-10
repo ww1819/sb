@@ -1,7 +1,7 @@
 <template>
   <div class="dashboard page-view--scroll">
-    <el-row :gutter="12" class="kpi-row">
-      <el-col v-for="item in profile.kpis" :key="item.key" :span="kpiSpan">
+    <el-row :gutter="12" class="kpi-row" justify="start">
+      <el-col v-for="item in profile.kpis" :key="item.key" :xs="12" :sm="8" :lg="kpiSpan">
         <BorderBeam :color="kpiBorderBeamColor" :duration="2.5" :beam-percent="20" :border-width="2.5">
           <StatCard
             :title="item.title"
@@ -15,88 +15,69 @@
       </el-col>
     </el-row>
 
-    <div
-      class="dashboard-tabs-wrap"
-      @mouseenter="onTabsHover(true)"
-      @mouseleave="onTabsHover(false)"
-    >
-      <el-tabs v-model="activeTab" class="dashboard-tabs" @tab-change="onTabChange">
-        <el-tab-pane name="workspace">
-          <template #label>
-            <span>日常办公</span>
-            <el-badge v-if="todos.length" :value="todos.length" class="tab-badge" />
-          </template>
-          <el-row :gutter="16" class="workspace-panels">
-            <el-col v-if="profile.showTodos" :xs="24" :lg="10">
-              <el-card shadow="never" class="panel-card panel-card--fill">
-                <template #header>
-                  <div class="panel-header">待办事项</div>
-                </template>
-                <FeedList :items="todos" type-field="todo_type" empty-text="暂无待办事项" :limit="6" />
-              </el-card>
-            </el-col>
-            <el-col :xs="24" :lg="profile.showTodos ? 14 : 24">
-              <el-card shadow="never" class="panel-card">
-                <template #header>
-                  <div class="panel-header panel-header--with-action">
-                    <span>快捷入口</span>
-                    <el-button
-                      class="panel-header-action"
-                      text
-                      type="primary"
-                      :icon="Setting"
-                      title="设置快捷入口"
-                      @click="settingsOpen = true"
-                    />
-                  </div>
-                </template>
-                <QuickEntryGrid :items="quickEntries" @navigate="go" />
-              </el-card>
-            </el-col>
-          </el-row>
-          <el-row :gutter="16" class="bottom-panels progress-panel">
-            <el-col :xs="24" :lg="bottomLeftSpan">
-              <AssetDistributionChart :items="deviceByDept" />
-            </el-col>
-            <el-col :xs="24" :lg="bottomMidSpan">
-              <ChartCard
-                title="设备状态"
-                :option="deviceStatusOption"
-                height="300px"
+    <el-row :gutter="16" class="workspace-panels">
+      <el-col :xs="24" :lg="quickEntrySpan">
+        <el-card shadow="never" class="panel-card">
+          <template #header>
+            <div class="panel-header panel-header--with-action">
+              <span>快捷入口</span>
+              <el-button
+                class="panel-header-action"
+                text
+                type="primary"
+                :icon="Setting"
+                title="设置快捷入口"
+                @click="settingsOpen = true"
               />
-            </el-col>
-            <el-col v-if="profile.showMessages" :xs="24" :lg="6">
-              <el-card shadow="never" class="panel-card panel-card--fill">
-                <template #header>
-                  <div class="panel-header">
-                    <span>消息通知</span>
-                    <el-badge v-if="unreadCount" :value="unreadCount" class="tab-badge" />
-                  </div>
-                </template>
-                <FeedList
-                  :items="messages"
-                  type-field="message_type"
-                  unread-field="is_read"
-                  empty-text="暂无消息"
-                  :limit="8"
-                />
-              </el-card>
-            </el-col>
-          </el-row>
-        </el-tab-pane>
+            </div>
+          </template>
+          <QuickEntryGrid :items="quickEntries" @navigate="go" />
+        </el-card>
+      </el-col>
+      <el-col v-if="profile.showTodos" :xs="24" :lg="feedSpan">
+        <el-card shadow="never" class="panel-card panel-card--fill">
+          <template #header>
+            <div class="panel-header">待办事项</div>
+          </template>
+          <FeedList :items="todos" type-field="todo_type" empty-text="暂无待办事项" :limit="6" />
+        </el-card>
+      </el-col>
+      <el-col v-if="profile.showMessages" :xs="24" :lg="feedSpan">
+        <el-card shadow="never" class="panel-card panel-card--fill">
+          <template #header>
+            <div class="panel-header">
+              <span>消息通知</span>
+              <el-badge v-if="unreadCount" :value="unreadCount" class="tab-badge" />
+            </div>
+          </template>
+          <FeedList
+            :items="messages"
+            type-field="message_type"
+            unread-field="is_read"
+            empty-text="暂无消息"
+            :limit="6"
+          />
+        </el-card>
+      </el-col>
+    </el-row>
 
-        <el-tab-pane v-if="activeCharts.length" name="charts" lazy>
-          <template #label>数据分析</template>
-          <el-row :gutter="16" class="charts-row">
-            <template v-for="chart in activeCharts" :key="chart.key">
-              <el-col :xs="24" :lg="chart.span">
-                <ChartCard :title="chart.title" :option="chart.option" :height="chart.height" />
-              </el-col>
-            </template>
-          </el-row>
-        </el-tab-pane>
-      </el-tabs>
-    </div>
+    <el-row :gutter="16" class="bottom-panels progress-panel">
+      <el-col :xs="24" :lg="8">
+        <AssetDistributionChart :items="deviceByDept" />
+      </el-col>
+      <el-col :xs="24" :lg="8">
+        <ChartCard title="设备状态" :option="deviceStatusOption" height="280px" />
+      </el-col>
+      <el-col :xs="24" :lg="8">
+        <ChartCard title="设备分类" :option="deviceCategoryOption" height="280px" />
+      </el-col>
+    </el-row>
+
+    <el-row v-if="workspaceCharts.length" :gutter="16" class="charts-row">
+      <el-col v-for="chart in workspaceCharts" :key="chart.key" :xs="24" :lg="chart.span">
+        <ChartCard :title="chart.title" :option="chart.option" :height="chart.height" />
+      </el-col>
+    </el-row>
 
     <QuickEntrySettingsDialog
       v-model="settingsOpen"
@@ -108,10 +89,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch, type Component } from 'vue'
+import { computed, nextTick, onMounted, ref, watch, type Component } from 'vue'
 import { useRouter } from 'vue-router'
 import type { EChartsOption } from 'echarts'
-import type { TabPaneName } from 'element-plus'
 import { Menu, Setting } from '@element-plus/icons-vue'
 import http from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
@@ -164,7 +144,6 @@ const kpiBorderBeamColor = BORDER_BEAM_OCEAN
 const stats = ref<Record<string, unknown>>({})
 const todos = ref<Record<string, unknown>[]>([])
 const messages = ref<Record<string, unknown>[]>([])
-const activeTab = ref('workspace')
 const settingsOpen = ref(false)
 const navModules = ref<NavModule[]>([])
 /** null = 未配置，走角色默认；数组 = 已保存（可为空） */
@@ -182,50 +161,15 @@ const deviceByDept = computed(() => {
   })
 })
 
-/** 日常办公 / 数据分析自动轮播；鼠标悬停在 Tab 区域时暂停（DASH-UI-01） */
-const TAB_ROTATE_MS = 5000
-const tabHoverPaused = ref(false)
-let tabRotateTimer: ReturnType<typeof setInterval> | null = null
+/** 4 卡用 4 列更窄（合计 16/24），3 卡用 5 列 */
+const kpiSpan = computed(() => (profile.value.kpis.length === 3 ? 5 : 4))
 
-const rotatableTabs = computed(() => {
-  const names: string[] = ['workspace']
-  if (profile.value.charts.length) names.push('charts')
-  return names
-})
-
-function stopTabRotate() {
-  if (tabRotateTimer != null) {
-    clearInterval(tabRotateTimer)
-    tabRotateTimer = null
-  }
-}
-
-function startTabRotate() {
-  stopTabRotate()
-  if (rotatableTabs.value.length < 2) return
-  tabRotateTimer = setInterval(() => {
-    if (tabHoverPaused.value) return
-    const names = rotatableTabs.value
-    if (names.length < 2) return
-    const idx = names.indexOf(String(activeTab.value))
-    const next = names[(idx < 0 ? 0 : idx + 1) % names.length]
-    activeTab.value = next
-    onTabChange(next)
-  }, TAB_ROTATE_MS)
-}
-
-function onTabsHover(hovering: boolean) {
-  tabHoverPaused.value = hovering
-}
-
-watch(rotatableTabs, (names) => {
-  if (!names.includes(String(activeTab.value))) {
-    activeTab.value = names[0] ?? 'workspace'
-  }
-  startTabRotate()
-})
-
-const kpiSpan = computed(() => (profile.value.kpis.length === 3 ? 8 : 6))
+/** 三卡行下方：维修趋势 / 国产进口 / 品牌 TOP10 同一行 */
+const WORKSPACE_CHART_ORDER: DashboardChartKey[] = [
+  'trend',
+  'origin',
+  'brand'
+]
 
 const allowedMenuByPath = computed(() => {
   const map = new Map<string, { title: string; moduleTitle: string }>()
@@ -271,9 +215,26 @@ const unreadCount = computed(() =>
   messages.value.filter((m) => !m.is_read).length
 )
 
-/** 底部：资产分布 | 设备状态 | 消息通知(窄)；无消息时前两块均分 */
-const bottomLeftSpan = computed(() => (profile.value.showMessages ? 9 : 12))
-const bottomMidSpan = computed(() => (profile.value.showMessages ? 9 : 12))
+/** 上行：待办与消息等宽，剩余给快捷入口 */
+const feedSpan = computed(() => {
+  const hasTodos = profile.value.showTodos
+  const hasMsg = profile.value.showMessages
+  if (hasTodos && hasMsg) return 6
+  if (hasTodos || hasMsg) return 10
+  return 0
+})
+const quickEntrySpan = computed(() => {
+  const hasTodos = profile.value.showTodos
+  const hasMsg = profile.value.showMessages
+  if (hasTodos && hasMsg) return 12
+  if (hasTodos || hasMsg) return 14
+  return 24
+})
+
+const emptyLine: EChartsOption = buildLineOption([], [])
+const emptyBar: EChartsOption = buildBarOption([], [])
+const emptyPie: EChartsOption = buildPieOption([])
+const emptyRose: EChartsOption = buildRosePieOption([])
 
 const deviceStatusOption = computed(() => {
   void cacheVersion.value
@@ -282,10 +243,17 @@ const deviceStatusOption = computed(() => {
   return buildDeviceStatusGauge(status)
 })
 
-const emptyLine: EChartsOption = buildLineOption([], [])
-const emptyBar: EChartsOption = buildBarOption([], [])
-const emptyPie: EChartsOption = buildPieOption([])
-const emptyRose: EChartsOption = buildRosePieOption([])
+const deviceCategoryOption = computed(() => {
+  void cacheVersion.value
+  void layoutStore.themeRevision
+  const category =
+    (stats.value.deviceCategory as { category_name: string; count: number }[]) ?? []
+  if (!category.length) return emptyRose
+  return buildRosePieOption(
+    category.map((c) => ({ name: c.category_name, value: Number(c.count) })),
+    '设备分类'
+  )
+})
 
 const GAUGE_TRACK_COLORS = ['#D6E7FF', '#D6F5F5', '#E8DFF5', '#FFE8D1', '#D9F5D6', '#FCDCEC']
 
@@ -374,32 +342,24 @@ const chartMeta: Record<DashboardChartKey, { title: string; height: string; wide
   deptValue: { title: '科室资产价值', height: '320px', wide: true }
 }
 
-const activeCharts = computed(() => {
+/** 维修趋势 / 国产进口 / 品牌 TOP10 同一行三等分 */
+const workspaceCharts = computed(() => {
   void layoutStore.themeRevision
   const options = chartOptions()
-  /** 设备状态已放到日常办公，数据分析页不再重复 */
-  const keys = profile.value.charts.filter((k) => k !== 'status')
-  const triplePies =
-    keys.includes('category') && keys.includes('origin') && keys.length >= 3
-  return keys.map((key, index) => {
+  return WORKSPACE_CHART_ORDER.map((key) => {
     const meta = chartMeta[key]
-    const isWide = meta.wide ?? false
-    const isLastOdd = keys.length % 2 === 1 && index === keys.length - 1
-    const isTriplePie =
-      triplePies && (key === 'category' || key === 'origin')
-    const isNewDevice = key === 'newDevice'
     return {
       key,
       title: meta.title,
-      height: meta.height,
+      height: '280px',
       option: options[key],
-      span: isTriplePie ? 8 : isNewDevice ? 12 : isLastOdd ? 24 : isWide ? 12 : 12
+      span: 8
     }
   })
 })
 
 watch(() => layoutStore.themeRevision, () => {
-  // trigger chart option rebuild via activeCharts dependency
+  // trigger chart option rebuild via workspaceCharts dependency
 })
 
 onMounted(async () => {
@@ -431,21 +391,11 @@ onMounted(async () => {
   navModules.value = normalizeNavModules(menuRes.data?.data ?? [])
   const rawPaths = prefRes.data?.data?.quickEntryPaths
   savedQuickPaths.value = Array.isArray(rawPaths) ? (rawPaths as string[]) : null
-  startTabRotate()
-})
-
-onUnmounted(() => {
-  stopTabRotate()
+  nextTick(() => window.dispatchEvent(new Event('resize')))
 })
 
 function onQuickEntrySaved(paths: string[]) {
   savedQuickPaths.value = paths
-}
-
-function onTabChange(name: TabPaneName) {
-  if (name === 'charts') {
-    nextTick(() => window.dispatchEvent(new Event('resize')))
-  }
 }
 
 function go(path: string) {
@@ -470,20 +420,8 @@ function numVal(v: unknown) {
   margin-bottom: 12px;
 }
 
-.dashboard-tabs-wrap {
-  min-width: 0;
-}
-
-.dashboard-tabs {
-  background: transparent;
-}
-
-.dashboard-tabs :deep(.el-tabs__header) {
-  margin-bottom: 12px;
-}
-
-.dashboard-tabs :deep(.el-tabs__content) {
-  overflow: visible;
+.kpi-row > .el-col {
+  max-width: 220px;
 }
 
 .tab-badge {
@@ -498,6 +436,7 @@ function numVal(v: unknown) {
 }
 
 .charts-row {
+  margin-top: 16px;
   margin-bottom: 8px;
 }
 
@@ -585,7 +524,7 @@ function numVal(v: unknown) {
   margin-top: 16px;
 }
 
-/* 资产分布 + 设备状态 + 消息通知：同行等高 */
+/* 资产分布 + 设备状态 + 设备分类：三卡等宽等高 */
 .bottom-panels > .el-col {
   display: flex;
 }
@@ -595,7 +534,7 @@ function numVal(v: unknown) {
 .bottom-panels :deep(.chart-card) {
   width: 100%;
   height: 100%;
-  min-height: 300px;
+  min-height: 280px;
   display: flex;
   flex-direction: column;
 }
@@ -610,9 +549,13 @@ function numVal(v: unknown) {
   overflow: hidden;
 }
 
-.bottom-panels .panel-header {
+.workspace-panels .panel-header {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.panel-card--messages {
+  max-width: 100%;
 }
 </style>

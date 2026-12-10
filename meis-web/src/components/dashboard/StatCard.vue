@@ -36,8 +36,9 @@ const bgColor = computed(() => props.bgColor ?? 'rgba(22, 119, 255, 0.08)')
 .stat-card {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 14px 16px;
+  gap: 14px;
+  min-height: 88px;
+  padding: 20px 14px;
   background: #fff;
   border: 1px solid var(--meis-border-light);
   border-radius: var(--meis-card-radius);
@@ -52,8 +53,8 @@ const bgColor = computed(() => props.bgColor ?? 'rgba(22, 119, 255, 0.08)')
 
 .stat-icon {
   flex-shrink: 0;
-  width: 40px;
-  height: 40px;
+  width: 46px;
+  height: 46px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -68,7 +69,7 @@ const bgColor = computed(() => props.bgColor ?? 'rgba(22, 119, 255, 0.08)')
 }
 
 .stat-value {
-  font-size: 22px;
+  font-size: 26px;
   font-weight: 700;
   color: var(--meis-text-primary);
   line-height: 1.2;
@@ -76,7 +77,7 @@ const bgColor = computed(() => props.bgColor ?? 'rgba(22, 119, 255, 0.08)')
 }
 
 .stat-title {
-  margin-top: 2px;
+  margin-top: 4px;
   font-size: 13px;
   color: var(--meis-text-secondary);
 }

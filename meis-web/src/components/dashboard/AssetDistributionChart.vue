@@ -115,13 +115,13 @@ onUnmounted(() => {
 
 .asset-dist-chart {
   width: 100%;
-  height: 300px;
+  height: 280px;
 }
 
 .asset-dist-empty {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 240px;
+  min-height: 220px;
 }
 </style>
