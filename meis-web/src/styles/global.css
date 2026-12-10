@@ -56,7 +56,8 @@ body {
   align-items: stretch;
   justify-content: stretch;
   overflow: hidden;
-  padding: 6px 12px 0;
+  /* 弹窗相对内容区上下左右均留 3px */
+  padding: 3px;
   box-sizing: border-box;
 }
 
@@ -155,6 +156,23 @@ body {
   color: var(--el-color-primary);
   border-color: var(--el-color-primary-light-5);
   background: #fff;
+}
+
+/* 标题栏「关闭」：默认红字；悬停整钮红底白字 */
+.app-modal__header .app-modal__close-btn.is-plain,
+.app-modal__header--report .app-modal__close-btn.is-plain {
+  color: #f56c6c !important;
+  border-color: #f56c6c !important;
+  background: #fff !important;
+}
+
+.app-modal__header .app-modal__close-btn.is-plain:hover,
+.app-modal__header .app-modal__close-btn.is-plain:focus,
+.app-modal__header--report .app-modal__close-btn.is-plain:hover,
+.app-modal__header--report .app-modal__close-btn.is-plain:focus {
+  color: #fff !important;
+  background: #f56c6c !important;
+  border-color: #f56c6c !important;
 }
 
 .app-modal .el-dialog__body {
@@ -282,6 +300,14 @@ body {
 .app-modal--xl .app-modal__body,
 .app-modal--lg .app-modal__body {
   max-height: calc(88vh - 128px);
+}
+
+/* 内容区内铺满弹窗：取消 vh 上限，高度由 3px 内边距后的 100% 决定 */
+#layout-content-root .layout-content-modal .app-modal--xl.el-dialog .el-dialog__body,
+#layout-content-root .layout-content-modal .app-modal--lg.el-dialog .el-dialog__body,
+#layout-content-root .layout-content-modal .app-modal--xl .app-modal__body,
+#layout-content-root .layout-content-modal .app-modal--lg .app-modal__body {
+  max-height: none;
 }
 
 .master-detail-page,

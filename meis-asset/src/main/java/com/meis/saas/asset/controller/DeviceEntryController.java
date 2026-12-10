@@ -35,7 +35,12 @@ public class DeviceEntryController {
     @GetMapping("/page")
     public Result<PageResult<Map<String, Object>>> page(PageQuery query,
             @RequestParam(required = false) String status,
-            @RequestParam(required = false) String approval_status) {
+            @RequestParam(required = false) String approval_status,
+            @RequestParam(required = false) String supplier_id,
+            @RequestParam(required = false) String entry_no,
+            @RequestParam(required = false) String warehouse_id,
+            @RequestParam(required = false) String entry_dateFrom,
+            @RequestParam(required = false) String entry_dateTo) {
         StringBuilder where = new StringBuilder(" WHERE 1=1 ");
         where.append(SoftDeleteSupport.notDeletedClause(jdbc, "device_entry", "e"));
         List<Object> args = new ArrayList<>();
@@ -48,6 +53,20 @@ public class DeviceEntryController {
             args.add(kw);
             args.add(kw);
             args.add(kw);
+        }
+        if (entry_no != null && !entry_no.isBlank()) {
+            where.append(" AND e.entry_no ILIKE ? ");
+            args.add("%" + entry_no.trim() + "%");
+        }
+        FilterCsvSupport.appendUuidIn(where, args, "e.supplier_id", supplier_id);
+        FilterCsvSupport.appendUuidIn(where, args, "e.warehouse_id", warehouse_id);
+        if (entry_dateFrom != null && !entry_dateFrom.isBlank()) {
+            where.append(" AND e.entry_date >= ?::date ");
+            args.add(entry_dateFrom.trim());
+        }
+        if (entry_dateTo != null && !entry_dateTo.isBlank()) {
+            where.append(" AND e.entry_date <= ?::date ");
+            args.add(entry_dateTo.trim());
         }
         FilterCsvSupport.appendStrIn(where, args, "e.status", status);
         if (approval_status != null && !approval_status.isBlank()) {

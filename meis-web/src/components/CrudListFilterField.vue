@@ -21,6 +21,15 @@
       @update:model-value="onChange"
     />
   </div>
+  <el-input
+    v-else-if="filter.type === 'text'"
+    :model-value="(modelValue as string) ?? ''"
+    :placeholder="filter.label"
+    clearable
+    class="filter-item filter-text"
+    @update:model-value="onChange"
+    @keyup.enter="emit('change')"
+  />
   <el-date-picker
     v-else-if="filter.type === 'date'"
     :model-value="modelValue"

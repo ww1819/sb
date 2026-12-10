@@ -11,16 +11,19 @@
       <template #form="{ form, fields, mode }">
         <DeviceLedgerForm :model="form" :fields="fields" :mode="mode" />
       </template>
-      <template #actions-after>
-        <el-button :loading="selectingAll" @click="onSelectAllQuery">全选</el-button>
-        <el-button @click="onClearSelection">取消全选</el-button>
-        <el-button @click="openBatch">
+      <template #table-bar-after-add>
+        <el-button type="info" :icon="Select" :loading="selectingAll" @click="onSelectAllQuery">
+          全选
+        </el-button>
+      </template>
+      <template #table-bar-after-pinyin>
+        <el-button type="info" :icon="RefreshLeft" @click="onClearSelection">取消全选</el-button>
+        <el-button type="warning" :icon="Edit" @click="openBatch">
           批量修改<span v-if="selectedCount">（{{ selectedCount }}）</span>
         </el-button>
-        <el-button @click="onBatchPrint">打印</el-button>
       </template>
-      <template #row-actions="{ row }">
-        <el-button link type="primary" @click="onPrint(row)">打印</el-button>
+      <template #table-bar-actions>
+        <el-button type="success" :icon="Printer" @click="onBatchPrint">打印</el-button>
       </template>
     </CrudPage>
 
@@ -76,13 +79,14 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { Edit, Printer, RefreshLeft, Select } from '@element-plus/icons-vue'
 import http from '@/api/http'
 import CrudPage from '@/components/CrudPage.vue'
 import DeviceLedgerForm from '@/components/asset/DeviceLedgerForm.vue'
 import { getPageConfig } from '@/config/pageRegistry'
 import { useDict } from '@/composables/useDict'
 import { promptListActionScope, assertScopeSelection, type ListActionScope } from '@/composables/useListActionScope'
-import { printAssetLabelFromRow, printAssetLabelsBatch } from '@/utils/printAssetLabel'
+import { printAssetLabelsBatch } from '@/utils/printAssetLabel'
 
 const config = getPageConfig('/asset/device')!
 const crudRef = ref<InstanceType<typeof CrudPage> | null>(null)
@@ -159,15 +163,6 @@ async function onSelectAllQuery() {
 
 function onClearSelection() {
   crudRef.value?.clearSelection()
-}
-
-async function onPrint(row: Record<string, unknown>) {
-  try {
-    await printAssetLabelFromRow(row)
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : '打印失败'
-    ElMessage.error(msg)
-  }
 }
 
 async function onBatchPrint() {

@@ -19,8 +19,10 @@ import CrudPage from '@/components/CrudPage.vue'
 import type { PageConfig } from '@/config/pageRegistry'
 
 const route = useRoute()
-const path = computed(() => '/' + (route.params.module as string) + '/' + (route.params.page as string))
-const config = computed(() => getPageConfig(path.value))
+// 创建时冻结路径：keep-alive 失活后勿再跟全局 route 换子组件，否则顶栏切回会重建页面丢查询态（PLT-TAB-01）
+const frozenPath = '/' + (route.params.module as string) + '/' + (route.params.page as string)
+const path = computed(() => frozenPath)
+const config = computed(() => getPageConfig(frozenPath))
 
 const pageMap: Record<string, ReturnType<typeof defineAsyncComponent>> = {
   '/purchase/plan': defineAsyncComponent(() => import('@/views/purchase/PurchasePlanPage.vue')),

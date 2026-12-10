@@ -11,7 +11,7 @@
       @view="(row) => openDetail(row, 'view')"
       @add="openCreate"
     >
-      <template #actions-after>
+      <template v-if="showApproval || $slots['actions-after']" #actions-after>
         <el-button v-if="showApproval" type="primary" :loading="submitting" :disabled="saving" @click="submitApproval">提交</el-button>
         <el-button v-if="showApproval" :loading="withdrawing" :disabled="saving || submitting" @click="withdrawApproval">撤回审批</el-button>
         <slot
@@ -19,6 +19,14 @@
           :master="master"
           :reload="reloadList"
           :selected-id="selectedId"
+          :get-selected-rows="getSelectedRows"
+        />
+      </template>
+      <template v-if="$slots['table-bar-after-add']" #table-bar-after-add>
+        <slot
+          name="table-bar-after-add"
+          :master="master"
+          :reload="reloadList"
           :get-selected-rows="getSelectedRows"
         />
       </template>

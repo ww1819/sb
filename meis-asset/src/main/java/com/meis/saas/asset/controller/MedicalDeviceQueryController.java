@@ -11,6 +11,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -37,11 +38,145 @@ public class MedicalDeviceQueryController {
             @RequestParam(required = false) String warehouseId,
             @RequestParam(required = false) String deviceStatus,
             @RequestParam(required = false) String riskLevel,
+            @RequestParam(required = false) String enable_dateFrom,
+            @RequestParam(required = false) String enable_dateTo,
             @RequestParam(required = false) Boolean isMetrology,
             @RequestParam(required = false) Boolean isMaintainDevice,
             @RequestParam(required = false) Boolean isInspectionDevice,
             @RequestParam(required = false) Boolean isLifeSupport,
             @RequestParam(required = false) Boolean isEmergency) {
+
+        QueryFilter filter = buildFilter(
+                query, campusId, deptId, categoryId, assetCategoryId, financeCategoryId,
+                categoryKw, assetCategoryKw, financeCategoryKw, manufacturerId, supplierId, warehouseId,
+                deviceStatus, riskLevel, enable_dateFrom, enable_dateTo,
+                isMetrology, isMaintainDevice, isInspectionDevice,
+                isLifeSupport, isEmergency);
+
+        String from = buildFrom();
+        Long total = jdbc.queryForObject("SELECT COUNT(*) " + from + filter.where, Long.class, filter.args.toArray());
+
+        List<Object> pageArgs = new ArrayList<>(filter.args);
+        pageArgs.add(query.limit());
+        pageArgs.add(query.offset());
+
+        String select = """
+                SELECT d.*,
+                       cat.category_name,
+                       ac.category_name AS asset_category_name,
+                       fc.finance_name,
+                       m.manufacturer_name,
+                       s.supplier_name,
+                       dept.dept_name,
+                       camp.campus_name,
+                       w.warehouse_name,
+                       u.unit_name
+                """;
+
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                select + from + filter.where + " ORDER BY d.created_at DESC NULLS LAST LIMIT ? OFFSET ?",
+                pageArgs.toArray());
+
+        Map<String, Object> sum = jdbc.queryForMap(
+                "SELECT COALESCE(SUM(d.original_value), 0) AS sum_original_value " + from + filter.where,
+                filter.args.toArray());
+        Map<String, Object> aggregates = new LinkedHashMap<>();
+        aggregates.put("sum_original_value", sum.get("sum_original_value"));
+
+        return Result.ok(PageResult.of(rows, total != null ? total : 0, query.getPage(), query.getSize())
+                .withAggregates(aggregates));
+    }
+
+    /** 科室汇总：同筛选条件按使用科室聚合台数与原值合计（AST-UI-28） */
+    @GetMapping("/query/dept-summary/page")
+    public Result<PageResult<Map<String, Object>>> deptSummaryPage(
+            PageQuery query,
+            @RequestParam(required = false) String campusId,
+            @RequestParam(required = false) String deptId,
+            @RequestParam(required = false) String categoryId,
+            @RequestParam(required = false) String assetCategoryId,
+            @RequestParam(required = false) String financeCategoryId,
+            @RequestParam(required = false) String categoryKw,
+            @RequestParam(required = false) String assetCategoryKw,
+            @RequestParam(required = false) String financeCategoryKw,
+            @RequestParam(required = false) String manufacturerId,
+            @RequestParam(required = false) String supplierId,
+            @RequestParam(required = false) String warehouseId,
+            @RequestParam(required = false) String deviceStatus,
+            @RequestParam(required = false) String riskLevel,
+            @RequestParam(required = false) String enable_dateFrom,
+            @RequestParam(required = false) String enable_dateTo,
+            @RequestParam(required = false) Boolean isMetrology,
+            @RequestParam(required = false) Boolean isMaintainDevice,
+            @RequestParam(required = false) Boolean isInspectionDevice,
+            @RequestParam(required = false) Boolean isLifeSupport,
+            @RequestParam(required = false) Boolean isEmergency) {
+
+        QueryFilter filter = buildFilter(
+                query, campusId, deptId, categoryId, assetCategoryId, financeCategoryId,
+                categoryKw, assetCategoryKw, financeCategoryKw, manufacturerId, supplierId, warehouseId,
+                deviceStatus, riskLevel, enable_dateFrom, enable_dateTo,
+                isMetrology, isMaintainDevice, isInspectionDevice,
+                isLifeSupport, isEmergency);
+
+        String from = buildFrom();
+        String groupSql = " SELECT d.dept_id " + from + filter.where + " GROUP BY d.dept_id ";
+        Long total = jdbc.queryForObject("SELECT COUNT(*) FROM (" + groupSql + ") t", Long.class, filter.args.toArray());
+
+        List<Object> pageArgs = new ArrayList<>(filter.args);
+        pageArgs.add(query.limit());
+        pageArgs.add(query.offset());
+
+        String select = """
+                SELECT COALESCE(d.dept_id::text, '__none__') AS id,
+                       d.dept_id,
+                       COALESCE(MAX(dept.dept_code), '') AS dept_code,
+                       COALESCE(MAX(dept.dept_name), '未分配科室') AS dept_name,
+                       COUNT(*)::bigint AS device_count,
+                       COALESCE(SUM(d.original_value), 0) AS total_assets
+                """;
+
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                select + from + filter.where
+                        + " GROUP BY d.dept_id "
+                        + " ORDER BY MAX(dept.dept_code) NULLS LAST, MAX(dept.dept_name) NULLS LAST "
+                        + " LIMIT ? OFFSET ?",
+                pageArgs.toArray());
+
+        Map<String, Object> sum = jdbc.queryForMap(
+                "SELECT COUNT(*)::bigint AS device_count, COALESCE(SUM(d.original_value), 0) AS sum_original_value "
+                        + from + filter.where,
+                filter.args.toArray());
+        Map<String, Object> aggregates = new LinkedHashMap<>();
+        aggregates.put("device_count", sum.get("device_count"));
+        aggregates.put("sum_original_value", sum.get("sum_original_value"));
+
+        return Result.ok(PageResult.of(rows, total != null ? total : 0, query.getPage(), query.getSize())
+                .withAggregates(aggregates));
+    }
+
+    private QueryFilter buildFilter(
+            PageQuery query,
+            String campusId,
+            String deptId,
+            String categoryId,
+            String assetCategoryId,
+            String financeCategoryId,
+            String categoryKw,
+            String assetCategoryKw,
+            String financeCategoryKw,
+            String manufacturerId,
+            String supplierId,
+            String warehouseId,
+            String deviceStatus,
+            String riskLevel,
+            String enableDateFrom,
+            String enableDateTo,
+            Boolean isMetrology,
+            Boolean isMaintainDevice,
+            Boolean isInspectionDevice,
+            Boolean isLifeSupport,
+            Boolean isEmergency) {
 
         StringBuilder where = new StringBuilder(" WHERE d.is_active IS NOT FALSE ");
         where.append(SoftDeleteSupport.notDeletedClause(jdbc, "medical_device", "d"));
@@ -65,10 +200,12 @@ public class MedicalDeviceQueryController {
         FilterCsvSupport.appendUuidIn(where, args, "d.asset_category_id", assetCategoryId);
         FilterCsvSupport.appendUuidIn(where, args, "d.finance_category_id", financeCategoryId);
         appendEqUuid(where, args, "d.manufacturer_id", manufacturerId);
-        appendEqUuid(where, args, "d.supplier_id", supplierId);
+        FilterCsvSupport.appendUuidIn(where, args, "d.supplier_id", supplierId);
         appendEqUuid(where, args, "d.warehouse_id", warehouseId);
         FilterCsvSupport.appendStrIn(where, args, "d.device_status", deviceStatus);
         appendEqStr(where, args, "d.risk_level", riskLevel);
+        appendDateGe(where, args, "d.enable_date", enableDateFrom);
+        appendDateLe(where, args, "d.enable_date", enableDateTo);
         appendBool(where, args, "d.is_metrology", isMetrology);
         appendBool(where, args, "d.is_maintain_device", isMaintainDevice);
         appendBool(where, args, "d.is_inspection_device", isInspectionDevice);
@@ -79,30 +216,21 @@ public class MedicalDeviceQueryController {
         FilterCsvSupport.appendCodeNamePinyin(where, args, "fc.finance_code", "fc.finance_name", null, financeCategoryKw);
         DataScopeHelper.append(where, args, jdbc, null, "d.dept_id");
 
-        String from = buildFrom();
-        Long total = jdbc.queryForObject("SELECT COUNT(*) " + from + where, Long.class, args.toArray());
+        return new QueryFilter(where.toString(), args);
+    }
 
-        List<Object> pageArgs = new ArrayList<>(args);
-        pageArgs.add(query.limit());
-        pageArgs.add(query.offset());
+    private static void appendDateGe(StringBuilder where, List<Object> args, String column, String value) {
+        if (value != null && !value.isBlank()) {
+            where.append(" AND ").append(column).append(" >= ?::date ");
+            args.add(value.trim());
+        }
+    }
 
-        String select = """
-                SELECT d.*,
-                       cat.category_name,
-                       ac.category_name AS asset_category_name,
-                       fc.finance_name,
-                       m.manufacturer_name,
-                       s.supplier_name,
-                       dept.dept_name,
-                       camp.campus_name,
-                       w.warehouse_name
-                """;
-
-        List<Map<String, Object>> rows = jdbc.queryForList(
-                select + from + where + " ORDER BY d.created_at DESC NULLS LAST LIMIT ? OFFSET ?",
-                pageArgs.toArray());
-
-        return Result.ok(PageResult.of(rows, total != null ? total : 0, query.getPage(), query.getSize()));
+    private static void appendDateLe(StringBuilder where, List<Object> args, String column, String value) {
+        if (value != null && !value.isBlank()) {
+            where.append(" AND ").append(column).append(" <= ?::date ");
+            args.add(value.trim());
+        }
     }
 
     private String buildFrom() {
@@ -117,6 +245,8 @@ public class MedicalDeviceQueryController {
                 + SoftDeleteSupport.notDeletedClause(jdbc, "manufacturer", "m")
                 + " LEFT JOIN supplier s ON s.id = d.supplier_id"
                 + SoftDeleteSupport.notDeletedClause(jdbc, "supplier", "s")
+                + " LEFT JOIN unit_dict u ON u.id = d.unit_id"
+                + SoftDeleteSupport.notDeletedClause(jdbc, "unit_dict", "u")
                 + " LEFT JOIN department dept ON dept.id = d.dept_id"
                 + SoftDeleteSupport.notDeletedClause(jdbc, "department", "dept")
                 + " LEFT JOIN campus camp ON camp.id = d.campus_id"
@@ -147,4 +277,6 @@ public class MedicalDeviceQueryController {
             args.add(value);
         }
     }
+
+    private record QueryFilter(String where, List<Object> args) {}
 }

@@ -80,8 +80,8 @@ onUnmounted(() => document.removeEventListener('click', hideContextMenu))
   display: flex;
   align-items: center;
   gap: 6px;
-  /* 上下留白一致，避免贴底 */
-  padding: 6px 16px;
+  /* 上下左右均留 3px */
+  padding: 3px;
   box-sizing: border-box;
   background: #d5deea;
   border-bottom: 1px solid #c5d0de;
@@ -100,8 +100,9 @@ onUnmounted(() => document.removeEventListener('click', hideContextMenu))
   justify-content: center;
   gap: 6px;
   max-width: 180px;
-  /* 按钮内文字上下左右居中，上下 padding 一致 */
-  padding: 6px 14px;
+  /* 页签加高，文字仍上下左右居中 */
+  min-height: 34px;
+  padding: 8px 14px;
   margin: 0;
   box-sizing: border-box;
   background: #fff;

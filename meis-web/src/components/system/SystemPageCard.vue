@@ -14,12 +14,16 @@
       </template>
 
       <div class="system-card-body" :class="{ 'system-card-body--report': isReport }">
-        <!-- report：查询条件色条（含 filterBar / 简易搜索） -->
+        <!-- 查询区上方（如明细/汇总模式切换） -->
+        <div v-if="$slots.beforeFilter" class="meis-before-filter">
+          <slot name="beforeFilter" />
+        </div>
+
+        <!-- report：查询区（无「查询条件」标题） -->
         <div
           v-if="isReport && ($slots.filterBar || $slots.filter || showSearch)"
           class="meis-query-box"
         >
-          <div class="meis-section-bar">查询条件</div>
           <div class="meis-query-body">
             <template v-if="$slots.filterBar">
               <slot name="filterBar" />
@@ -62,12 +66,16 @@
           <slot name="filter" />
         </div>
 
+        <!-- 查询区与表格夹缝：导出/打印等居中 -->
+        <div v-if="isReport && $slots.tableBarActions" class="meis-mid-actions">
+          <slot name="tableBarActions" />
+        </div>
+
         <div
           v-loading="loading"
           class="system-table-wrap"
           :class="{ 'meis-table-wrap': isReport }"
         >
-          <div v-if="isReport" class="meis-section-bar">{{ tableTitle }}</div>
           <div ref="tableWrapRef" class="system-table-fill">
             <slot name="table">
               <slot />
@@ -157,7 +165,6 @@ const tableHeight = useTableHeight(tableWrapRef)
 provide('systemTableHeight', tableHeight)
 
 const isReport = computed(() => props.variant === 'report')
-const tableTitle = computed(() => props.title || '列表')
 
 const showHeader = computed(
   () => props.showTitle || !!props.subtitle || !!slots.actions
@@ -173,7 +180,8 @@ const showHeader = computed(
 }
 
 .system-page--report {
-  padding-bottom: 16px;
+  /* 明细框自身已 margin-bottom:3px，页面不再额外垫高 */
+  padding-bottom: 0;
   box-sizing: border-box;
 }
 

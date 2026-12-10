@@ -525,9 +525,11 @@ onUnmounted(() => cancelClose())
 .mega-body {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 28px;
+  /* 行距加大：同列上下分组（如资产增减 / 维保管理）不挤在一起 */
+  gap: 22px 28px;
   padding: 16px 20px 18px;
   min-width: 0;
+  align-content: flex-start;
 }
 
 .mega-col {
@@ -577,12 +579,20 @@ onUnmounted(() => cancelClose())
   text-align: left;
   cursor: pointer;
   border-radius: 4px;
-  transition: background 0.15s ease, color 0.15s ease;
+  transform-origin: left center;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease,
+    transform 0.18s ease,
+    box-shadow 0.18s ease;
 }
 
 .mega-link:hover {
   background: #f3f7ff;
   color: var(--el-color-primary);
+  transform: scale(1.08);
+  box-shadow: 0 2px 10px rgba(22, 119, 255, 0.12);
+  z-index: 1;
 }
 
 .mega-link.is-active {

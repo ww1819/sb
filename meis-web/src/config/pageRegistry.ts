@@ -19,7 +19,7 @@ export interface ListFilter {
   key: string
   label: string
   dictType?: string
-  type?: 'select' | 'number' | 'date' | 'datetime' | 'daterange' | 'datetimerange'
+  type?: 'select' | 'number' | 'text' | 'date' | 'datetime' | 'daterange' | 'datetimerange'
   /** 字典多选（如状态） */
   multiple?: boolean
   /** 外键下拉（RefSelect） */
@@ -32,6 +32,8 @@ export interface ListFilter {
   prepend?: boolean
   /** 显示在操作栏（新增按钮前） */
   actionBar?: boolean
+  /** 单独占一行（如日期起止） */
+  ownRow?: boolean
 }
 
 export interface PageConfig {
@@ -46,6 +48,8 @@ export interface PageConfig {
   listFilters?: ListFilter[]
   /** 更多搜索字段（替换关键词搜索，支持组合查询） */
   moreSearchFields?: MoreSearchField[]
+  /** 隐藏关键词框（仅用 listFilters 时也可设 true） */
+  hideKeywordSearch?: boolean
   importable?: boolean
   importUrl?: string
   importTemplateUrl?: string
@@ -98,8 +102,9 @@ export interface PageConfig {
   /** 隐藏新增按钮（过滤列表等） */
   hideAdd?: boolean
   /**
-   * 列表底栏金额小计/总计（AST-UI-18）：
-   * 小计=当前页字段求和；总计取接口 aggregates.sum_{prop}
+   * 列表底栏汇总（AST-UI-18 / AST-UI-27）：
+   * 展示「总数量 / 总金额 / 当前页数量 / 当前页金额」；
+   * 金额取首项 prop 的当前页求和 + 接口 aggregates.sum_{prop}
    */
   listValueSummary?: { prop: string; label: string }[]
 }
@@ -451,43 +456,29 @@ export const pageRegistry: Record<string, PageConfig> = {
     keepFormOpenAfterSave: true,
     sortableColumns: ['device_code', 'device_name', 'specification', 'dept_name'],
     listParams: { hide_returned: true },
+    /** AST-UI-26：上行供应商等；下行日期+设备状态 */
     listFilters: [
-      { key: 'enable_dateFrom', label: '启用日期起', type: 'date', actionBar: true },
-      { key: 'enable_dateTo', label: '启用日期止', type: 'date', actionBar: true },
-      { key: 'created_atFrom', label: '录入时间起', type: 'date', actionBar: true },
-      { key: 'created_atTo', label: '录入时间止', type: 'date', actionBar: true },
-      { key: 'production_dateFrom', label: '生产日期起', type: 'date', actionBar: true },
-      { key: 'production_dateTo', label: '生产日期止', type: 'date', actionBar: true },
-      { key: 'acceptance_dateFrom', label: '验收日期起', type: 'date', actionBar: true },
-      { key: 'acceptance_dateTo', label: '验收日期止', type: 'date', actionBar: true },
-      {
-        key: 'has_power_tag',
-        label: '是否有电流监测标签',
-        type: 'select',
-        actionBar: true,
-        options: [
-          { value: 'true', label: '是' },
-          { value: 'false', label: '否' }
-        ]
-      },
+      { key: 'supplier_id', label: '供应商', linkTable: 'supplier' },
+      { key: 'device_name', label: '设备名称', type: 'text' },
+      { key: 'specification', label: '规格型号', type: 'text' },
+      { key: 'warehouse_id', label: '仓库', linkTable: 'warehouse' },
+      { key: 'dept_id', label: '科室', linkTable: 'department', multiple: true },
+      { key: 'enable_dateFrom', label: '日期', type: 'date', ownRow: true },
+      { key: 'enable_dateTo', label: '止', type: 'date', ownRow: true },
       {
         key: 'device_status',
         label: '设备状态',
         dictType: 'device_status',
         multiple: true,
-        actionBar: true,
+        ownRow: true,
         dictValues: ['normal', 'in_use', 'maintenance', 'scrap', 'pending_verify']
       }
     ],
     moreSearchFields: [
       { key: 'device_code', label: '资产编码', placeholder: '资产编码模糊' },
       { key: 'power_tag_code', label: '电流监测标签编码', placeholder: '标签编码模糊' },
-      { key: 'supplier_id', label: '供应商', placeholder: '供应商名称/编码', linkTable: 'supplier' },
       { key: 'manufacturer_id', label: '生产厂家', placeholder: '生产厂家名称/编码', linkTable: 'manufacturer' },
-      { key: 'device_name', label: '资产名称', placeholder: '资产名称/简码' },
-      { key: 'specification', label: '规格', placeholder: '规格模糊' },
       { key: 'model', label: '型号', placeholder: '型号模糊' },
-      { key: 'dept_id', label: '科室', placeholder: '科室名称/编码', linkTable: 'department', multiple: true },
       { key: 'manage_dept_id', label: '管理科室', placeholder: '科室名称/编码', linkTable: 'department', multiple: true },
       { key: 'category_id', label: '设备分类', placeholder: '多选分类', linkTable: 'medical_device_category', multiple: true },
       { key: 'category_kw', label: '设备分类模糊', placeholder: '编码/名称' },
@@ -498,10 +489,7 @@ export const pageRegistry: Record<string, PageConfig> = {
       { key: 'serial_number', label: '序列号(SN)', placeholder: '序列号模糊' }
     ],
     enableView: true,
-    listValueSummary: [
-      { prop: 'original_value', label: '原值' },
-      { prop: 'net_value', label: '净值' }
-    ]
+    listValueSummary: [{ prop: 'original_value', label: '金额' }]
   },
   '/asset/entry': {
     title: '设备入库',
@@ -516,6 +504,7 @@ export const pageRegistry: Record<string, PageConfig> = {
     formGroupColumns: { basic: 6 },
     showRowIndex: true,
     showRowSelection: true,
+    hideKeywordSearch: true,
     columns: [
       'entry_no',
       'warehouse_name',
@@ -530,7 +519,14 @@ export const pageRegistry: Record<string, PageConfig> = {
       'approved_by_name',
       'approved_at'
     ],
-    listFilters: [{ key: 'approval_status', label: '状态', dictType: 'acceptance_review_status', multiple: true }]
+    listFilters: [
+      { key: 'supplier_id', label: '供应商', linkTable: 'supplier', multiple: true },
+      { key: 'entry_no', label: '单号', type: 'text' },
+      { key: 'warehouse_id', label: '仓库', linkTable: 'warehouse', multiple: true },
+      { key: 'entry_dateFrom', label: '日期', type: 'date', ownRow: true },
+      { key: 'entry_dateTo', label: '止', type: 'date', ownRow: true },
+      { key: 'approval_status', label: '状态', dictType: 'acceptance_review_status', multiple: true, ownRow: true }
+    ]
   },
   '/asset/stock': {
     title: '库存查询',
@@ -659,6 +655,7 @@ export const pageRegistry: Record<string, PageConfig> = {
     formGroupColumns: { basic: 6 },
     showRowIndex: true,
     showRowSelection: true,
+    hideKeywordSearch: true,
     columns: [
       'entry_no',
       'warehouse_name',
@@ -673,7 +670,14 @@ export const pageRegistry: Record<string, PageConfig> = {
       'approved_by_name',
       'approved_at'
     ],
-    listFilters: [{ key: 'approval_status', label: '状态', dictType: 'acceptance_review_status', multiple: true }]
+    listFilters: [
+      { key: 'supplier_id', label: '供应商', linkTable: 'supplier', multiple: true },
+      { key: 'entry_no', label: '单号', type: 'text' },
+      { key: 'warehouse_id', label: '仓库', linkTable: 'warehouse', multiple: true },
+      { key: 'entry_dateFrom', label: '日期', type: 'date', ownRow: true },
+      { key: 'entry_dateTo', label: '止', type: 'date', ownRow: true },
+      { key: 'approval_status', label: '状态', dictType: 'acceptance_review_status', multiple: true, ownRow: true }
+    ]
   },
   '/warehouse/outbound': {
     title: '设备出库',

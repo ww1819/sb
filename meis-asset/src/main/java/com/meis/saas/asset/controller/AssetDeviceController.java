@@ -365,8 +365,16 @@ public class AssetDeviceController {
             appendNameOrPinyin(where, args, "mfr.manufacturer_name", "mfr.pinyin_code", manufacturer_name);
         }
         appendNameOrPinyin(where, args, "d.device_name", "d.pinyin_code", device_name);
-        appendLike(where, args, "d.specification", specification);
-        appendLike(where, args, "d.model", model);
+        // 顶部「规格型号」只传 specification 时，同时匹配规格或型号
+        if (hasText(specification) && !hasText(model)) {
+            String like = "%" + specification.trim() + "%";
+            where.append(" AND (d.specification ILIKE ? OR d.model ILIKE ?) ");
+            args.add(like);
+            args.add(like);
+        } else {
+            appendLike(where, args, "d.specification", specification);
+            appendLike(where, args, "d.model", model);
+        }
         if (!hasText(dept_id)) {
             appendNameOrPinyin(where, args, "use_dept.dept_name", "use_dept.pinyin_code", dept_name);
         }

@@ -8,21 +8,46 @@
     :total="total"
     @page-change="load"
   >
-    <template v-if="valueSummaryItems.length" #footerSummary>
-      <span v-for="item in valueSummaryItems" :key="item.prop" class="value-summary-item">
-        小计{{ item.label }} {{ item.pageText }}；总计{{ item.label }} {{ item.totalText }}
-      </span>
+    <template v-if="valueSummary" #footerSummary>
+      <span class="value-summary-item"
+        >总数量: <em class="value-summary-num">{{ valueSummary.totalCount }}</em>，</span
+      >
+      <span class="value-summary-item"
+        >总金额: <em class="value-summary-num">{{ valueSummary.totalAmount }}</em>，</span
+      >
+      <span class="value-summary-item"
+        >当前页数量: <em class="value-summary-num">{{ valueSummary.pageCount }}</em>，</span
+      >
+      <span class="value-summary-item"
+        >当前页金额: <em class="value-summary-num">{{ valueSummary.pageAmount }}</em></span
+      >
     </template>
     <template #filterBar>
       <PageFilterBar
         v-model:keyword="keyword"
         placeholder="关键词搜索"
-        :show-search-buttons="useActionsRowToolbar"
+        :hide-keyword="hideKeywordSearch"
+        :show-search-buttons="showFilterSearchButtons"
         @search="onSearch"
         @reset="onReset"
       >
-        <template v-if="moreSearchFields.length" #keyword>
+        <template v-if="ownRowFilters.length" #ownRow>
+          <template v-for="f in ownRowFilters" :key="f.key">
+            <span
+              v-if="f.type === 'date' || f.type === 'datetime'"
+              class="filter-own-label"
+            >{{ f.label }}:</span>
+            <CrudListFilterField
+              :filter="ownRowField(f)"
+              v-model="filterValues[f.key]"
+              :options="filterOptions[f.key] ?? []"
+              @change="onSearch"
+            />
+          </template>
+        </template>
+        <template v-if="moreSearchFields.length && selectedMoreSearchKeys.length" #moreFields>
           <MoreSearchPanel
+            mode="fields"
             :fields="moreSearchFields"
             v-model="moreSearchValues"
             v-model:labels="moreSearchLabels"
@@ -37,8 +62,8 @@
             :filter="f"
             v-model="filterValues[f.key]"
             :options="filterOptions[f.key] ?? []"
-            start-placeholder="起"
-            end-placeholder="止"
+            :start-placeholder="rangeStartPlaceholder(f)"
+            :end-placeholder="rangeEndPlaceholder(f)"
             @change="onSearch"
           />
         </template>
@@ -49,15 +74,16 @@
             :filter="f"
             v-model="filterValues[f.key]"
             :options="filterOptions[f.key] ?? []"
+            :start-placeholder="rangeStartPlaceholder(f)"
+            :end-placeholder="rangeEndPlaceholder(f)"
             @change="onSearch"
           />
         </template>
         <template v-if="!useActionsRowToolbar" #trailing>
           <el-button v-if="showImport" @click="importVisible = true">导入</el-button>
-          <el-button v-if="showPinyinCode" @click="openPinyinDialog">生成简码</el-button>
           <slot name="toolbar-extra" />
         </template>
-        <template #actions>
+        <template v-if="showActionsFilterRow" #actions>
           <template v-if="useActionsRowToolbar">
             <CrudListFilterField
               v-for="f in actionBarFilters"
@@ -65,13 +91,12 @@
               :filter="f"
               v-model="filterValues[f.key]"
               :options="filterOptions[f.key] ?? []"
+              :start-placeholder="rangeStartPlaceholder(f)"
+              :end-placeholder="rangeEndPlaceholder(f)"
               @change="onSearch"
             />
-            <el-button v-if="!addHidden" v-permission="'add'" type="primary" @click="onAdd">新增</el-button>
             <slot name="toolbar-after-add" />
-            <el-button @click="exportCsv">导出</el-button>
             <el-button v-if="showImport" @click="importVisible = true">导入</el-button>
-            <el-button v-if="showPinyinCode" @click="openPinyinDialog">生成简码</el-button>
             <slot name="toolbar-extra" />
             <slot name="actions-after" />
           </template>
@@ -82,17 +107,61 @@
               :filter="f"
               v-model="filterValues[f.key]"
               :options="filterOptions[f.key] ?? []"
+              :start-placeholder="rangeStartPlaceholder(f)"
+              :end-placeholder="rangeEndPlaceholder(f)"
               @change="onSearch"
             />
-            <el-button type="primary" :icon="Search" @click="onSearch">查询</el-button>
-            <el-button :icon="RefreshLeft" @click="onReset">重置</el-button>
-            <el-button v-if="!addHidden" v-permission="'add'" type="primary" @click="onAdd">新增</el-button>
+            <el-button
+              v-if="!showFilterSearchButtons"
+              type="primary"
+              :icon="Search"
+              @click="onSearch"
+            >
+              查询
+            </el-button>
+            <el-button v-if="!showFilterSearchButtons" :icon="RefreshLeft" @click="onReset">
+              重置
+            </el-button>
             <slot name="toolbar-after-add" />
-            <el-button @click="exportCsv">导出</el-button>
             <slot name="actions-after" />
           </template>
         </template>
       </PageFilterBar>
+    </template>
+
+    <!-- 中置操作条：新增 →…→ 导出 → 打印等 → 更多检索 -->
+    <template #tableBarActions>
+      <el-button
+        v-if="!addHidden"
+        v-permission="'add'"
+        type="primary"
+        :icon="Plus"
+        @click="onAdd"
+      >
+        新增
+      </el-button>
+      <slot name="table-bar-after-add" />
+      <el-button
+        v-if="showPinyinCode"
+        type="warning"
+        :icon="MagicStick"
+        @click="openPinyinDialog"
+      >
+        生成简码
+      </el-button>
+      <slot name="table-bar-after-pinyin" />
+      <el-button type="primary" :icon="Download" @click="exportCsv">导出</el-button>
+      <slot name="table-bar-actions" />
+      <MoreSearchPanel
+        v-if="moreSearchFields.length"
+        mode="picker"
+        class="meis-mid-more-search"
+        :fields="moreSearchFields"
+        v-model="moreSearchValues"
+        v-model:labels="moreSearchLabels"
+        v-model:selected="selectedMoreSearchKeys"
+        @search="onSearch"
+      />
     </template>
 
     <el-table
@@ -100,6 +169,7 @@
       v-loading="loading"
       :data="rows"
       row-key="id"
+      border
       stripe
       class="system-table"
       :height="tableHeight"
@@ -107,14 +177,26 @@
       @row-dblclick="onRowDblClick"
       @selection-change="onSelectionChange"
     >
-      <el-table-column v-if="hasSelectionColumn" type="selection" width="48" fixed="left" reserve-selection />
+      <el-table-column
+        v-if="hasSelectionColumn"
+        type="selection"
+        width="48"
+        align="center"
+        header-align="center"
+        fixed="left"
+        reserve-selection
+        class-name="col-selection"
+      />
       <el-table-column
         v-if="showRowIndex"
         label="序号"
-        width="64"
+        width="88"
+        min-width="88"
         :fixed="rowIndexFixed ? 'left' : undefined"
         align="center"
+        header-align="center"
         class-name="col-row-index"
+        label-class-name="col-row-index"
       >
         <template #default="{ $index }">{{ rowSerial($index) }}</template>
       </el-table-column>
@@ -123,6 +205,7 @@
         :key="f.prop"
         :prop="f.prop"
         :label="f.label"
+        header-align="center"
         :align="columnAlign(f.prop, f.type)"
         :width="f.width"
         :min-width="f.width ?? 120"
@@ -147,6 +230,15 @@
             :save-base="config.saveUrl"
             @updated="(url) => onFileFieldUpdated(row, f.prop, url)"
           />
+          <el-button
+            v-else-if="isCodeViewLink(f.prop) && viewEnabled && canViewRow(row)"
+            link
+            type="primary"
+            class="code-view-link"
+            @click="onView(row)"
+          >
+            {{ displayCode(row, f.prop) }}
+          </el-button>
           <TableCellValue
             v-else
             :field="f"
@@ -258,7 +350,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onActivated, onMounted, provide, reactive, ref, useSlots, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { RefreshLeft, Search } from '@element-plus/icons-vue'
+import { Download, MagicStick, Plus, RefreshLeft, Search } from '@element-plus/icons-vue'
 import http from '@/api/http'
 import { downloadApiFile } from '@/utils/fileDownload'
 import CrudListFilterField from './CrudListFilterField.vue'
@@ -333,7 +425,7 @@ const rows = ref<Record<string, unknown>[]>([])
 const total = ref(0)
 const aggregates = ref<Record<string, unknown>>({})
 const page = ref(1)
-const size = ref(20)
+const size = ref(10)
 const keyword = ref('')
 const moreSearchValues = ref<Record<string, string>>({})
 const moreSearchLabels = ref<Record<string, string>>({})
@@ -391,30 +483,67 @@ const hasSelectionColumn = computed(() => showRowSelection.value || showPinyinCo
 const useActionsRowToolbar = computed(() => props.config.toolbarLayout === 'actions-row')
 const formPlacement = computed(() => props.config.formPlacement === 'right' ? 'right' : 'center')
 
-const prependFilters = computed(() => props.config.listFilters?.filter((f) => f.prepend) ?? [])
-const actionBarFilters = computed(() => props.config.listFilters?.filter((f) => f.actionBar) ?? [])
-const normalFilters = computed(() => props.config.listFilters?.filter((f) => !f.prepend && !f.actionBar) ?? [])
+const ownRowFilters = computed(() => props.config.listFilters?.filter((f) => f.ownRow) ?? [])
+const prependFilters = computed(
+  () => props.config.listFilters?.filter((f) => f.prepend && !f.ownRow) ?? []
+)
+const actionBarFilters = computed(
+  () => props.config.listFilters?.filter((f) => f.actionBar && !f.ownRow) ?? []
+)
+const normalFilters = computed(
+  () => props.config.listFilters?.filter((f) => !f.prepend && !f.actionBar && !f.ownRow) ?? []
+)
 const moreSearchFields = computed(() => props.config.moreSearchFields ?? [])
 
-const valueSummaryItems = computed(() => {
+/** ownRow：日期外标签已展示占位留空；其余用字段名作占位（无「设备状态:」前缀） */
+function ownRowField(f: (typeof ownRowFilters.value)[number]) {
+  if (f.type === 'date' || f.type === 'datetime') return { ...f, label: ' ' }
+  return f
+}
+/** 有更多检索或显式 hideKeywordSearch 时隐藏关键词框 */
+const hideKeywordSearch = computed(
+  () => props.config.hideKeywordSearch === true || moreSearchFields.value.length > 0
+)
+/** 筛选项已在首行时，查询/重置跟在筛选项后 */
+const showFilterSearchButtons = computed(
+  () => useActionsRowToolbar.value || (hideKeywordSearch.value && actionBarFilters.value.length === 0)
+)
+const showActionsFilterRow = computed(
+  () =>
+    useActionsRowToolbar.value ||
+    actionBarFilters.value.length > 0 ||
+    !!slots['toolbar-after-add'] ||
+    !!slots['actions-after']
+)
+
+function rangeStartPlaceholder(f: { label: string; type?: string }) {
+  if (f.type === 'daterange' || f.type === 'datetimerange') return `${f.label}起`
+  return '起'
+}
+function rangeEndPlaceholder(f: { label: string; type?: string }) {
+  if (f.type === 'daterange' || f.type === 'datetimerange') return `${f.label}止`
+  return '止'
+}
+
+/** 底栏：总数量/总金额/当前页数量/当前页金额（金额取 listValueSummary[0]） */
+const valueSummary = computed(() => {
   const defs = props.config.listValueSummary ?? []
-  if (!defs.length) return [] as { prop: string; label: string; pageText: string; totalText: string }[]
-  const fmt = (n: number) =>
-    n.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-  return defs.map((d) => {
-    const pageSum = rows.value.reduce((acc, row) => {
-      const v = Number(row[d.prop])
-      return acc + (Number.isFinite(v) ? v : 0)
-    }, 0)
-    const totalRaw = aggregates.value[`sum_${d.prop}`]
-    const totalSum = totalRaw != null && totalRaw !== '' ? Number(totalRaw) : NaN
-    return {
-      prop: d.prop,
-      label: d.label,
-      pageText: fmt(pageSum),
-      totalText: Number.isFinite(totalSum) ? fmt(totalSum) : '—'
-    }
-  })
+  if (!defs.length) return null
+  const amountProp = defs[0]!.prop
+  const fmtAmt = (n: number) =>
+    n.toLocaleString('zh-CN', { minimumFractionDigits: 1, maximumFractionDigits: 2 })
+  const pageAmount = rows.value.reduce((acc, row) => {
+    const v = Number(row[amountProp])
+    return acc + (Number.isFinite(v) ? v : 0)
+  }, 0)
+  const totalRaw = aggregates.value[`sum_${amountProp}`]
+  const totalAmount = totalRaw != null && totalRaw !== '' ? Number(totalRaw) : NaN
+  return {
+    totalCount: total.value.toLocaleString('zh-CN'),
+    totalAmount: Number.isFinite(totalAmount) ? fmtAmt(totalAmount) : '—',
+    pageCount: rows.value.length.toLocaleString('zh-CN'),
+    pageAmount: fmtAmt(pageAmount)
+  }
 })
 
 function initMoreSearchValues() {
@@ -428,6 +557,16 @@ watch(moreSearchFields, initMoreSearchValues, { immediate: true })
 
 function isSortable(prop: string) {
   return props.config.sortableColumns?.includes(prop) ?? false
+}
+
+/** 资产编码等：点击即查看 */
+function isCodeViewLink(prop: string) {
+  return prop === 'device_code' || prop === 'asset_code'
+}
+
+function displayCode(row: Record<string, unknown>, prop: string) {
+  const v = row[prop]
+  return v == null || v === '' ? '—' : String(v)
 }
 
 function linkNameHint(field: { prop: string; linkTable?: string }, row: Record<string, unknown>) {
@@ -889,9 +1028,8 @@ onMounted(async () => {
   await load()
   initialized = true
 })
-onActivated(() => {
-  if (initialized) load()
-})
+// 顶栏页签切换靠 keep-alive 保活，勿在 onActivated 无条件重查（PLT-TAB-01）；
+// 侧栏再次打开由 MainLayout :key=menuEpoch 重建触发 onMounted。
 
 watch(
   () => props.extraQuery,
@@ -932,10 +1070,25 @@ defineExpose({
   width: 180px;
 }
 :deep(.filter-daterange) {
-  width: 260px;
+  width: 280px;
 }
+:deep(.filter-date.el-date-editor),
 :deep(.filter-date) {
-  width: 140px;
+  --el-date-editor-width: 138px;
+  width: 138px !important;
+  max-width: 138px !important;
+}
+:deep(.filter-text) {
+  width: 160px;
+}
+.filter-own-label {
+  color: var(--el-text-color-regular);
+  font-size: 14px;
+  white-space: nowrap;
+  line-height: 32px;
+}
+:deep(.filter-own-row .filter-date) {
+  width: 150px;
 }
 :deep(.el-table .row-status-returned > td.el-table__cell) {
   background-color: #fef2f2 !important;
@@ -945,5 +1098,22 @@ defineExpose({
 }
 .value-summary-item {
   white-space: nowrap;
+}
+.value-summary-num {
+  font-style: normal;
+  font-weight: 700;
+  color: #f56c6c;
+}
+:deep(.col-selection .cell) {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
+.code-view-link {
+  padding: 0;
+  height: auto;
+  font-weight: 500;
 }
 </style>

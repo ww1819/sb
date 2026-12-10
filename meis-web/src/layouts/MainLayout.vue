@@ -202,7 +202,12 @@
 
             <keep-alive :max="20">
 
-              <component :is="Component" v-if="Component" :key="r.fullPath" class="page-view" />
+              <component
+                :is="Component"
+                v-if="Component"
+                :key="tabsStore.viewKey(r.path, r.fullPath)"
+                class="page-view"
+              />
 
             </keep-alive>
 
@@ -717,7 +722,8 @@ function resolveTabTitle(path: string) {
 
 function openPage(path: string, title: string) {
 
-  tabsStore.open(path, title)
+  // 左侧菜单 / 菜单搜索：已有页签则强制刷新；顶栏 TabBar 走 switchTo 保活（PLT-TAB-01）
+  tabsStore.open(path, title, { fromMenu: true })
 
 }
 
@@ -899,7 +905,8 @@ async function logout() {
 
   overflow: hidden;
 
-  padding: 8px 16px 0;
+  /* 顶/左/右 3px，搜索区更宽 */
+  padding: 3px 3px 0;
 
   background: var(--meis-page-bg);
 
@@ -909,7 +916,7 @@ async function logout() {
 
 .layout--top .main-content {
 
-  padding: 4px 16px 0;
+  padding: 3px 3px 0;
 
 }
 

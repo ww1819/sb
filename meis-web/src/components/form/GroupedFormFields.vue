@@ -346,8 +346,8 @@ watch(
 .form-grid--dense :deep(.el-form-item__label) {
   width: auto !important;
   max-width: none;
-  min-width: 72px;
-  padding: 0 6px 0 0;
+  min-width: 64px;
+  padding: 0 4px 0 0;
   line-height: 1.25;
   white-space: nowrap;
   text-align: right;

@@ -32,7 +32,7 @@
           table="medical_device"
           :model="model"
           :fields="basicFields"
-          :group-columns="{ basic: 4, finance: 4, location: 4, vendor: 4, time: 4, accounting: 4, status: 4, compliance: 4, other: 4 }"
+          :group-columns="{ basic: 6, finance: 6, location: 6, vendor: 6, time: 6, accounting: 6, status: 6, compliance: 6, other: 6 }"
           :group-rows="{ basic: basicFormRows, vendor: vendorFormRows, accounting: accountingFormRows, location: locationFormRows, compliance: complianceFormRows }"
           :group-panels="{ basic: basicFormPanel, status: statusFormPanel }"
           :highlight-labels="highlightLabels"
@@ -511,23 +511,27 @@ watch(
 
 const basicGroupKeys = new Set(['basic', 'finance', 'location', 'vendor', 'time', 'accounting', 'status', 'compliance', 'other', 'attachment'])
 
+/** 基本信息一行 6 个输入框（试排） */
 const basicFormRows = [
-  ['device_code', 'card_code', 'device_name', 'common_name'],
-  ['pinyin_code', 'brand', 'specification', 'model'],
-  ['serial_number', 'device_alt_code', 'device_alt_code2', 'unit_id'],
-  ['category_id', 'asset_category_id', 'finance_category_id', 'eq_class'],
-  ['criticality', 'acquisition_mode', 'country_of_origin', 'production_date'],
-  ['expected_scrap_date', 'clinical_owner_user_id', 'asset_manager_user_id', 'receiver_user_id'],
-  ['use_dept_head', 'dept_id', 'manage_dept_head', 'manage_dept_id'],
-  ['registration_no', 'registration_cert_name', 'registration_expiry', 'voucher_no'],
-  ['udi_di', 'udi_pi', 'gs1_gtin', 'lot_no'],
+  ['device_code', 'card_code', 'device_name', 'common_name', 'pinyin_code', 'brand'],
+  ['specification', 'model', 'serial_number', 'device_alt_code', 'device_alt_code2', 'unit_id'],
+  ['category_id', 'asset_category_id', 'finance_category_id', 'eq_class', 'criticality', 'acquisition_mode'],
+  ['country_of_origin', 'production_date', 'expected_scrap_date', 'clinical_owner_user_id', 'asset_manager_user_id', 'receiver_user_id'],
+  ['use_dept_head', 'dept_id', 'manage_dept_head', 'manage_dept_id', 'registration_no', 'registration_cert_name'],
+  ['registration_expiry', 'voucher_no', 'udi_di', 'udi_pi', 'gs1_gtin', 'lot_no'],
   ['planned_boot_hours', 'planned_use_hours', 'ris_id', 'lis_id']
 ]
 
 const complianceFormRows = [
-  ['metrology_type_code', 'electronic_tag_barcode', 'rfid_epc'],
-  ['boot_current_min_ma', 'boot_current_max_ma', 'standby_current_min_ma', 'standby_current_max_ma'],
-  ['shared_fee_mode', 'shared_fee_time_unit', 'shared_fee_unit_price']
+  [
+    'metrology_type_code',
+    'electronic_tag_barcode',
+    'rfid_epc',
+    'boot_current_min_ma',
+    'boot_current_max_ma',
+    'standby_current_min_ma'
+  ],
+  ['standby_current_max_ma', 'shared_fee_mode', 'shared_fee_time_unit', 'shared_fee_unit_price']
 ]
 
 const basicFormPanel = {
@@ -537,20 +541,47 @@ const basicFormPanel = {
 const highlightLabels = ['device_code', 'device_name', 'unit_id', 'dept_id']
 
 const vendorFormRows = [
-  ['supplier_uscc', 'supplier_id', 'supplier_contact', 'supplier_phone'],
-  ['maintenance_uscc', 'maintenance_company', 'maintenance_engineer', 'maintenance_phone'],
-  ['manufacturer_uscc', 'manufacturer_id', 'manufacturer_contact', 'manufacturer_phone']
+  [
+    'supplier_uscc',
+    'supplier_id',
+    'supplier_contact',
+    'supplier_phone',
+    'maintenance_uscc',
+    'maintenance_company'
+  ],
+  [
+    'maintenance_engineer',
+    'maintenance_phone',
+    'manufacturer_uscc',
+    'manufacturer_id',
+    'manufacturer_contact',
+    'manufacturer_phone'
+  ]
 ]
 
 const accountingFormRows = [
-  ['material_category_code', 'material_group', 'asset_class_code', 'asset_class_name', 'acceptance_date'],
-  ['kingdee_asset_code', 'invoice_no', 'invoice_date', 'expense_item_code', 'expense_item_name'],
-  ['fund_source', 'lease_fee_per_use', 'lease_fee_per_day']
+  [
+    'material_category_code',
+    'material_group',
+    'asset_class_code',
+    'asset_class_name',
+    'acceptance_date',
+    'kingdee_asset_code'
+  ],
+  [
+    'invoice_no',
+    'invoice_date',
+    'expense_item_code',
+    'expense_item_name',
+    'fund_source',
+    'lease_fee_per_use'
+  ],
+  ['lease_fee_per_day']
 ]
 
 const locationFormRows = [
-  ['campus_id', 'building_id', 'warehouse_id', 'location_floor', 'room_number'],
-  ['location_detail', 'ip_address', 'mac_address', 'energy_class']
+  ['campus_id', 'building_id', 'warehouse_id', 'location_floor', 'room_number', 'location_detail'],
+  ['ip_address', 'mac_address', 'energy_class']
 ]
 
 const statusFormPanel = {

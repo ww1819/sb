@@ -23,7 +23,7 @@
         <span :id="titleId" :class="[titleClass, variant === 'report' ? 'section-bar-title' : '']">{{ title }}</span>
         <div class="app-modal__header-actions">
           <slot name="header-actions" />
-          <el-button plain @click="close">关闭</el-button>
+          <el-button plain class="app-modal__close-btn" @click="close">关闭</el-button>
         </div>
       </div>
     </template>
