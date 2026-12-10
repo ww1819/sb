@@ -4,9 +4,12 @@
       <el-icon :size="22"><component :is="icon" /></el-icon>
     </div>
     <div class="stat-body">
-      <div class="stat-value">{{ displayValue }}</div>
+      <div class="stat-line">
+        <span v-if="prefix" class="stat-prefix">{{ prefix }}</span>
+        <span class="stat-value">{{ displayValue }}</span>
+        <span v-if="unit" class="stat-unit">{{ unit }}</span>
+      </div>
       <div class="stat-title">{{ title }}</div>
-      <div v-if="hint" class="stat-hint">{{ hint }}</div>
     </div>
   </div>
 </template>
@@ -18,6 +21,10 @@ const props = defineProps<{
   title: string
   value: number | string
   icon: Component
+  /** 数值前文案，如「维修中」 */
+  prefix?: string
+  /** 数值单位，如「台」「单」 */
+  unit?: string
   color?: string
   bgColor?: string
   hint?: string
@@ -36,29 +43,30 @@ const bgColor = computed(() => props.bgColor ?? 'rgba(22, 119, 255, 0.08)')
 .stat-card {
   display: flex;
   align-items: center;
-  gap: 14px;
-  min-height: 88px;
-  padding: 20px 14px;
+  gap: 12px;
+  width: 100%;
+  min-height: 116px;
+  padding: 22px 14px;
   background: #fff;
   border: 1px solid var(--meis-border-light);
-  border-radius: var(--meis-card-radius);
-  box-shadow: var(--meis-card-shadow);
+  border-radius: 10px;
+  box-shadow: 0 2px 8px rgba(15, 35, 80, 0.06);
   transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 
 .stat-card:hover {
   transform: translateY(-2px);
-  box-shadow: var(--meis-shadow-md);
+  box-shadow: 0 4px 14px rgba(15, 35, 80, 0.1);
 }
 
 .stat-icon {
   flex-shrink: 0;
-  width: 46px;
-  height: 46px;
+  width: 44px;
+  height: 44px;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 12px;
+  border-radius: 50%;
   color: var(--stat-accent);
   background: var(--stat-accent-bg);
 }
@@ -68,21 +76,34 @@ const bgColor = computed(() => props.bgColor ?? 'rgba(22, 119, 255, 0.08)')
   flex: 1;
 }
 
-.stat-value {
-  font-size: 26px;
-  font-weight: 700;
+.stat-line {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px;
+  line-height: 1.25;
   color: var(--meis-text-primary);
-  line-height: 1.2;
+}
+
+.stat-prefix,
+.stat-unit {
+  font-size: 13px;
+  color: var(--meis-text-regular, #606266);
+}
+
+.stat-value {
+  font-size: 22px;
+  font-weight: 700;
+  color: #1f2a44;
   font-variant-numeric: tabular-nums;
 }
 
 .stat-title {
-  margin-top: 4px;
+  margin-top: 6px;
   font-size: 13px;
-  color: var(--meis-text-secondary);
-}
-
-.stat-hint {
-  display: none;
+  color: var(--meis-text-secondary, #909399);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>

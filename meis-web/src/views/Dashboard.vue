@@ -1,19 +1,6 @@
 <template>
   <div class="dashboard page-view--scroll">
-    <el-row :gutter="12" class="kpi-row" justify="start">
-      <el-col v-for="item in profile.kpis" :key="item.key" :xs="12" :sm="8" :lg="kpiSpan">
-        <BorderBeam :color="kpiBorderBeamColor" :duration="2.5" :beam-percent="20" :border-width="2.5">
-          <StatCard
-            :title="item.title"
-            :value="numVal(stats[item.key])"
-            :icon="item.icon"
-            :color="item.color"
-            :bg-color="item.bgColor"
-            :hint="item.hint"
-          />
-        </BorderBeam>
-      </el-col>
-    </el-row>
+    <KpiCarousel :items="kpiItems" />
 
     <el-row :gutter="16" class="workspace-panels">
       <el-col :xs="24" :lg="quickEntrySpan">
@@ -99,8 +86,7 @@ import { useTabsStore } from '@/stores/tabs'
 import { useLayoutStore } from '@/stores/layout'
 import { useDashboardProfile } from '@/composables/useDashboardProfile'
 import { ALL_QUICK_ENTRIES, type DashboardChartKey } from '@/config/dashboardProfiles'
-import StatCard from '@/components/dashboard/StatCard.vue'
-import BorderBeam, { BORDER_BEAM_OCEAN } from '@/components/dashboard/BorderBeam.vue'
+import KpiCarousel from '@/components/dashboard/KpiCarousel.vue'
 import ChartCard from '@/components/dashboard/ChartCard.vue'
 import QuickEntryGrid, { type QuickEntryItem } from '@/components/dashboard/QuickEntryGrid.vue'
 import QuickEntrySettingsDialog from '@/components/dashboard/QuickEntrySettingsDialog.vue'
@@ -138,9 +124,6 @@ const QUICK_ENTRY_COLORS = [
   { color: '#fa541c', bgColor: 'rgba(250, 84, 28, 0.08)' }
 ]
 
-/** 工作台 KPI 边框流光：antd BorderBeam Ocean 预设 */
-const kpiBorderBeamColor = BORDER_BEAM_OCEAN
-
 const stats = ref<Record<string, unknown>>({})
 const todos = ref<Record<string, unknown>[]>([])
 const messages = ref<Record<string, unknown>[]>([])
@@ -148,6 +131,20 @@ const settingsOpen = ref(false)
 const navModules = ref<NavModule[]>([])
 /** null = 未配置，走角色默认；数组 = 已保存（可为空） */
 const savedQuickPaths = ref<string[] | null>(null)
+
+const kpiItems = computed(() =>
+  profile.value.kpis.map((item) => ({
+    key: item.key,
+    title: item.title,
+    prefix: item.prefix,
+    unit: item.unit,
+    value: numVal(stats.value[item.key]),
+    icon: item.icon,
+    color: item.color,
+    bgColor: item.bgColor,
+    hint: item.hint
+  }))
+)
 
 const deviceByDept = computed(() => {
   const raw = stats.value.deviceByDept
@@ -160,9 +157,6 @@ const deviceByDept = computed(() => {
     }
   })
 })
-
-/** 4 卡用 4 列更窄（合计 16/24），3 卡用 5 列 */
-const kpiSpan = computed(() => (profile.value.kpis.length === 3 ? 5 : 4))
 
 /** 三卡行下方：维修趋势 / 国产进口 / 品牌 TOP10 同一行 */
 const WORKSPACE_CHART_ORDER: DashboardChartKey[] = [
@@ -413,15 +407,8 @@ function numVal(v: unknown) {
 .dashboard {
   min-height: 0;
   overflow-y: auto;
-  padding-right: 4px;
-}
-
-.kpi-row {
-  margin-bottom: 12px;
-}
-
-.kpi-row > .el-col {
-  max-width: 220px;
+  padding-right: 0;
+  scrollbar-gutter: auto;
 }
 
 .tab-badge {
@@ -478,10 +465,21 @@ function numVal(v: unknown) {
   padding-bottom: 10px;
 }
 
+/* 待办/消息：滚动条贴卡片右边 */
+.panel-card--fill :deep(.el-card__body) {
+  padding-right: 2px;
+  padding-left: 12px;
+}
+
 .panel-card--fill :deep(.feed-list) {
   flex: 1;
   min-height: 0;
   overflow: auto;
+  padding-right: 0;
+}
+
+.panel-card--fill :deep(.feed-item) {
+  padding-right: 8px;
 }
 
 .panel-card :deep(.el-card__header) {

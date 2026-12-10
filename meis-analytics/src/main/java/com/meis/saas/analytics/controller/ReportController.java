@@ -19,9 +19,54 @@ public class ReportController {
 
     @GetMapping("/dashboard")
     public Result<Map<String, Object>> dashboard() {
-        long devices = count("SELECT COUNT(*) FROM medical_device");
+        String mdNotDel = SoftDeleteSupport.notDeletedClause(jdbc, "medical_device", "m");
+        String mdNotDelBare = SoftDeleteSupport.notDeletedClause(jdbc, "medical_device", null);
+        String maintExecNotDel = SoftDeleteSupport.notDeletedClause(jdbc, "maintenance_execution", null);
+        String inspExecNotDel = SoftDeleteSupport.notDeletedClause(jdbc, "inspection_execution", null);
+        String metroNotDel = SoftDeleteSupport.notDeletedClause(jdbc, "metrology_record", null);
+        String contractNotDel = SoftDeleteSupport.notDeletedClause(jdbc, "maintenance_contract", null);
+        String planNotDel = SoftDeleteSupport.notDeletedClause(jdbc, "maintenance_plan", null);
+
+        // 工作台顶部 7 卡（运维摘要）
+        long repairingDevices = count(
+                "SELECT COUNT(*) FROM medical_device m WHERE m.device_status = 'maintenance'" + mdNotDel);
+        long maintainExecuting = count(
+                "SELECT COUNT(*) FROM maintenance_execution WHERE status IN ('pending','in_progress','submitted')"
+                        + maintExecNotDel);
+        long inspectExecuting = count(
+                "SELECT COUNT(*) FROM inspection_execution WHERE status IN ('pending','in_progress','submitted')"
+                        + inspExecNotDel);
+        long metrologyDue = count(
+                "SELECT COUNT(DISTINCT device_id) FROM metrology_record "
+                        + "WHERE device_id IS NOT NULL AND next_due_date IS NOT NULL "
+                        + "AND next_due_date <= CURRENT_DATE + INTERVAL '30 days'"
+                        + metroNotDel);
+        long maintContracts = count(
+                "SELECT COUNT(*) FROM maintenance_contract WHERE status = 'active'" + contractNotDel);
+        long maintContractsExpiring = count(
+                "SELECT COUNT(*) FROM maintenance_contract WHERE status = 'active' "
+                        + "AND end_date IS NOT NULL "
+                        + "AND end_date >= CURRENT_DATE "
+                        + "AND end_date <= CURRENT_DATE + INTERVAL '30 days'"
+                        + contractNotDel);
+        long maintainPlanRemind = count(
+                "SELECT COUNT(*) FROM maintenance_plan WHERE status = 'active' "
+                        + "AND next_due_date IS NOT NULL "
+                        + "AND next_due_date <= CURRENT_DATE + INTERVAL '30 days'"
+                        + planNotDel);
+        long deviceWarrantyDue = count(
+                "SELECT COUNT(*) FROM medical_device m WHERE m.warranty_end_date IS NOT NULL "
+                        + "AND m.warranty_end_date <= CURRENT_DATE + INTERVAL '30 days'"
+                        + mdNotDel);
+        long deviceServiceExpiryDue = count(
+                "SELECT COUNT(*) FROM medical_device m WHERE m.service_expiry_date IS NOT NULL "
+                        + "AND m.service_expiry_date <= CURRENT_DATE + INTERVAL '30 days'"
+                        + mdNotDel);
+
+        // 兼容旧字段（大屏等其它入口）
+        long devices = count("SELECT COUNT(*) FROM medical_device WHERE 1=1" + mdNotDelBare);
         long workorders = count("SELECT COUNT(*) FROM repair_workorder WHERE status NOT IN ('closed','cancelled')");
-        long plans = count("SELECT COUNT(*) FROM maintenance_plan WHERE status = 'active'");
+        long plans = count("SELECT COUNT(*) FROM maintenance_plan WHERE status = 'active'" + planNotDel);
         long pendingApprovals = count("SELECT COUNT(*) FROM sys_approval_instance WHERE status = 'pending'");
         List<Map<String, Object>> repairTrend = jdbc.queryForList(
                 "SELECT TO_CHAR(created_at, 'YYYY-MM') AS month, COUNT(*) AS count FROM repair_workorder WHERE created_at > NOW() - INTERVAL '12 months' GROUP BY 1 ORDER BY 1");
@@ -29,7 +74,6 @@ public class ReportController {
                 "SELECT brand, COUNT(*) AS count FROM medical_device WHERE brand IS NOT NULL GROUP BY brand ORDER BY count DESC LIMIT 10");
         List<Map<String, Object>> deptValue = jdbc.queryForList(
                 "SELECT d.dept_name, COALESCE(SUM(m.original_value),0) AS total_value FROM department d LEFT JOIN medical_device m ON m.dept_id = d.id GROUP BY d.dept_name ORDER BY total_value DESC LIMIT 10");
-        String mdNotDel = SoftDeleteSupport.notDeletedClause(jdbc, "medical_device", "m");
         String deptNotDel = SoftDeleteSupport.notDeletedClause(jdbc, "department", "d");
         List<Map<String, Object>> deviceByDept = jdbc.queryForList(
                 "SELECT COALESCE(d.dept_name, '未分配') AS dept_name, COUNT(m.id) AS count "
@@ -39,6 +83,15 @@ public class ReportController {
                         + " GROUP BY COALESCE(d.dept_name, '未分配') "
                         + "ORDER BY count DESC");
         Map<String, Object> data = new LinkedHashMap<>();
+        data.put("repairingDevices", repairingDevices);
+        data.put("maintainExecuting", maintainExecuting);
+        data.put("inspectExecuting", inspectExecuting);
+        data.put("metrologyDue", metrologyDue);
+        data.put("maintContracts", maintContracts);
+        data.put("maintContractsExpiring", maintContractsExpiring);
+        data.put("maintainPlanRemind", maintainPlanRemind);
+        data.put("deviceWarrantyDue", deviceWarrantyDue);
+        data.put("deviceServiceExpiryDue", deviceServiceExpiryDue);
         data.put("deviceCount", devices);
         data.put("openWorkorders", workorders);
         data.put("activeMaintenancePlans", plans);

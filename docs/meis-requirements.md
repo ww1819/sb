@@ -442,7 +442,9 @@
 
 - [x] DASH-UI-10 数据分析：「设备状态」改用同心 Multi KPI gauge；移除独立 Multiple KPI gauge 框
 
-- [x] DASH-UI-11 工作台顶部 KPI 卡（设备总数/待处理工单/保养计划/待审批）边框流光（Ocean）
+- [x] DASH-UI-11 工作台顶部 KPI 卡（设备总数/待处理工单/保养计划/待审批）边框流光（Ocean）→ **已被 DASH-UI-12 取代**
+
+- [x] DASH-UI-12 工作台顶部改为 7 张运维摘要卡（参考布局：图标左 + 前缀/数值/单位 + 类别名；等宽增高）
 
 - [x] **SYS-UI-01 登录页左侧立体插画（2026-07-28）**
 
@@ -672,7 +674,7 @@
 
 
 
-**DASH-UI-11 定稿（2026-07-30）**
+**DASH-UI-11 定稿（2026-07-30）** → 已被 DASH-UI-12 取代（流光边框与旧 4 KPI 文案不再使用）
 
 
 
@@ -687,6 +689,24 @@
 | **实现** | `BorderBeam.vue` 包裹 `StatCard`；`prefers-reduced-motion` 时停转动画保留静态渐变边 |
 
 | **范围外** | 不引入 React/antd 运行时；不改 KPI 数据接口 |
+
+
+
+**DASH-UI-12 定稿（2026-12-10）**
+
+
+
+| 项 | 定稿 |
+
+|----|------|
+
+| **范围** | 工作台 `/dashboard` 顶部运维摘要卡（各 profile 统一，分页左右翻）：维修 / 保养执行单 / 巡检执行单 / 计量到期提醒 / 维保合同 / 维保合同即将到期 / 保养计划提醒 / **设备保质期提醒** / **设备使用到期提醒** |
+
+| **版式** | 左圆形色底图标；上行「前缀 + **加粗数值** + 单位」（无前缀则仅数值+单位）；下行灰色类别名；白底圆角浅阴影；**每页固定 6 列等宽**（末页不因少卡拉长）；略增高；仅左右箭头悬浮翻页（无底部圆点） |
+
+| **接口** | `GET /api/analytics/dashboard` 增补：`repairingDevices`、`maintainExecuting`、`inspectExecuting`、`metrologyDue`、`maintContracts`、`maintContractsExpiring`、`maintainPlanRemind`、`deviceWarrantyDue`、`deviceServiceExpiryDue`（旧 4 字段仍返回，供其它入口兼容） |
+
+| **计数口径** | 维修中=设备 `device_status=maintenance`；保养/巡检中=执行单 `pending|in_progress|submitted`；计量到期=记录 `next_due_date≤今天+30` 去重设备；维保合同=`active`；即将到期=`active` 且 `end_date` 在 30 天内；保养计划提醒=`active` 且 `next_due_date≤今天+30`；保质期提醒=`warranty_end_date≤今天+30`；使用到期提醒=`service_expiry_date≤今天+30`；均走软删过滤 |
 
 
 

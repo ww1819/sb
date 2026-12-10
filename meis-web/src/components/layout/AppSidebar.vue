@@ -239,6 +239,25 @@ function moduleIcon(id: string): Component {
   flex: 1;
 }
 
+/* 侧栏竖向滚动条再细一点 */
+.sidebar-scroll :deep(.el-scrollbar__bar.is-vertical) {
+  width: 3px !important;
+  right: 1px;
+}
+
+.sidebar-scroll :deep(.el-scrollbar__bar.is-horizontal) {
+  height: 3px !important;
+}
+
+.sidebar-scroll :deep(.el-scrollbar__thumb) {
+  border-radius: 2px;
+  opacity: 0.55;
+}
+
+.sidebar-scroll :deep(.el-scrollbar__thumb:hover) {
+  opacity: 0.85;
+}
+
 .sidebar-menu {
   border-right: none;
   background: transparent;
