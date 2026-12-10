@@ -78,12 +78,15 @@ onUnmounted(() => document.removeEventListener('click', hideContextMenu))
   position: relative;
   z-index: 10;
   display: flex;
-  align-items: flex-end;
-  gap: 4px;
-  padding: 4px 16px 0;
-  background: #e8ecf1;
-  border-bottom: 1px solid var(--meis-border-light);
+  align-items: center;
+  gap: 6px;
+  /* 上下留白一致，避免贴底 */
+  padding: 6px 16px;
+  box-sizing: border-box;
+  background: #d5deea;
+  border-bottom: 1px solid #c5d0de;
   overflow-x: auto;
+  overflow-y: hidden;
   flex-shrink: 0;
 }
 
@@ -94,37 +97,42 @@ onUnmounted(() => document.removeEventListener('click', hideContextMenu))
 .tab-item {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   max-width: 180px;
-  padding: 8px 14px;
-  background: #dce3ec;
-  border: 1px solid #d0d7e2;
-  border-bottom: none;
-  border-radius: 6px 6px 0 0;
+  /* 按钮内文字上下左右居中，上下 padding 一致 */
+  padding: 6px 14px;
+  margin: 0;
+  box-sizing: border-box;
+  background: #fff;
+  border: 1px solid #b8c6d8;
+  border-radius: 6px;
   /* PLT-UI：顶部页签大一号并加粗 */
   font-size: 15px;
   font-weight: 700;
-  color: #606266;
+  line-height: 1.2;
+  color: #3a4660;
   cursor: pointer;
   user-select: none;
-  transition: background 0.18s ease, color 0.18s ease, transform 0.18s ease;
+  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
   flex-shrink: 0;
+  transform: none;
 }
 
 .tab-item:hover {
-  background: #eef2f7;
-  color: #303133;
+  background: var(--el-color-primary-light-9, #ecf5ff);
+  border-color: var(--el-color-primary-light-5, #a0cfff);
+  color: var(--el-color-primary);
 }
 
 .tab-item.active {
-  background: var(--meis-page-bg);
+  background: #fff;
   color: var(--el-color-primary);
   font-weight: 700;
-  padding-bottom: 9px;
-  margin-bottom: -1px;
   z-index: 1;
-  border-color: var(--meis-border-light);
-  transform: translateY(-1px);
+  border-color: var(--el-color-primary-light-5, #a0cfff);
+  box-shadow: 0 0 0 1px rgba(22, 119, 255, 0.12), inset 0 -2px 0 var(--el-color-primary);
+  transform: none;
 }
 
 .tab-title {
