@@ -5471,6 +5471,7 @@ standby_current_min_ma DECIMAL(10,2)  -- 待机电流下限(mA)
 | 2.336 | 2026-12-07 | — | PUR-QA 跟进2：已审批合同付款登记、付款网格、完结回写、状态筛选、审批预算证照、进程/失败提示 |
 | 2.337 | 2026-12-07 | — | PUR-SOLE-01：购置单一来源本期搁置（不记录细则、不改代码） |
 | 2.338 | 2026-12-07 | — | AST-LC-DEMO-03：DEMO-HIST-004 补合同/验收明细、出库与流标招标行 |
+| 2.353 | 2026-12-10 | — | DEV-PANEL-SCHEMA-STUCK-02：结构补全慢=tenant_test 13→21 远程全量 |
 | 2.352 | 2026-12-09 | — | PUR-RESEARCH-FORM-01：需求调研表调查情况/产品信息五字段整理 |
 | 2.351 | 2026-12-09 | — | PARAM-TPL-DIFF-01：参数模板可配置+版本难度评估（待选 A/B） |
 | 2.350 | 2026-12-08 | — | W2：ANA-MAP-PERIOD-01 区间对照+BEN-SEED/LINK-BEN；结构版本 21 |
@@ -21061,3 +21062,38 @@ UI：需求调研表单在 `stage=demand_research` 时展示「调查情况 / �
 | 排期 | 插入当前波次（建议 W4 尾或 W5 准备）/ 记 BACKLOG |
 
 **状态**：字段整理已定稿；**待确认是否开发**。
+
+
+### DEV-PANEL-SCHEMA-STUCK-02 库结构补全长时间：排查结论（2026-12-10）
+
+<a id="dev-panel-schema-stuck-02"></a>
+
+> 来源：用户开发面板「调试全部后端」提示库结构补全中、在线 0/15，感觉卡住。  
+> 本轮：**排查**（对照 DEV-PANEL-START-04）。
+
+#### 结论：**未卡死，在跑 `tenant_test` 全量补结构**
+
+| 证据 | 值 |
+|------|-----|
+| 进程 | `EnsureTenantV1Tables`（JDK17）仍存活；TCP → `43.138.177.53:5432` ESTABLISHED |
+| CPU | 累计极低（数秒级）→ **等远程往返**，非本地死循环 |
+| `pg_stat_activity` | 可见推进中的 `ALTER TABLE … ADD COLUMN IF NOT EXISTS`（如 `inspection_execution_result.sort_order`） |
+| 结构版本 | 后端 **21**；`tenant_demo`/`tenant_hospdemo03` **applied=21**（已跳过）；**`tenant_test` applied=13** → 须全量 V1/V2 + R__columns_audit/biz（约 5000+ 条 DDL × 远程 RTT） |
+| 面板日志 | `14:36:11 SCHEMA ENSURE start`；同分钟内再次点了「调试全部后端」（`14:37:02`），易加重误判 |
+
+#### 为何显得「很久」
+
+1. **远程库**（腾讯云）逐条 DDL，WAN 延迟把总时长拉到十几分钟～更久。  
+2. **版本从 13→21**：`tenant_test` 落后多版，不能秒跳过。  
+3. **通库 ≠ 跑完**；期间在线保持 0/15 是设计如此（ensure 未完成不 LAUNCH）。  
+4. 库内另有大量 **idle JDBC** 连接（历史启停残留），可能轻微拖慢库，但主因仍是全量 DDL。
+
+#### 建议操作
+
+| 情况 | 做法 |
+|------|------|
+| 可继续等 | 等到事件日志出现 `SCHEMA ENSURE done` / `LAUNCH`；勿反复点调试 |
+| 等不及且结构已够用 | 面板「清除卡住任务」中止 ensure；再启时若 stamp 未写完可能仍会重跑 `tenant_test` |
+| 减少下次等待 | ensure 成功后两小时内有 SkipIfFresh；三租户都到 21 后同版本启动会秒跳过 |
+
+**状态**：已定位为 **tenant_test 远程全量补齐进行中**，非死锁；无需改代码。
