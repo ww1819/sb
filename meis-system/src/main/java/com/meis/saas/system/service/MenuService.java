@@ -142,6 +142,9 @@ public class MenuService {
         expandAllowedWithParents(allowed, allMenus);
         allowed.remove("mod_platform");
         allowed.removeIf(c -> c.startsWith("platform_"));
+        // 工作台人人默认有，不参与授权勾选（SYS-PERM-UI-01）
+        allowed.remove("mod_dashboard");
+        allowed.remove("dashboard");
         List<Map<String, Object>> filtered = allMenus.stream()
                 .filter(m -> allowed.contains(m.get("menu_code").toString()))
                 .toList();

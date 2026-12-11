@@ -86,13 +86,23 @@ public class PermissionService {
         }
     }
 
+    /** 工作台默认授予，不依赖授权勾选（SYS-PERM-UI-01） */
+    private static final List<String> DEFAULT_MENUS = List.of("mod_dashboard", "dashboard");
+
     public List<String> effectiveMenus(String tenantId, Map<String, Object> perms) {
         List<String> tenantMenus = tenantAuthorizedMenus(tenantId);
         @SuppressWarnings("unchecked")
         List<String> userMenus = (List<String>) perms.getOrDefault("menus", List.of());
         if (userMenus.contains("*")) return tenantMenus;
         Set<String> tenantSet = new HashSet<>(tenantMenus);
-        return userMenus.stream().filter(tenantSet::contains).distinct().toList();
+        List<String> result = new ArrayList<>(
+                userMenus.stream().filter(tenantSet::contains).distinct().toList());
+        for (String code : DEFAULT_MENUS) {
+            if (tenantSet.contains(code) && !result.contains(code)) {
+                result.add(code);
+            }
+        }
+        return result;
     }
 
     @SuppressWarnings("unchecked")

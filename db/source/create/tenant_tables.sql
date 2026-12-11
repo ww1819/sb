@@ -108,6 +108,7 @@ CREATE TABLE IF NOT EXISTS sys_user (
     phone VARCHAR(20),
     email VARCHAR(100),
     dept_id UUID REFERENCES department(id),
+    warehouse_id UUID,
     role_ids UUID[],
     avatar_url VARCHAR(500),
     gender VARCHAR(10),
@@ -132,6 +133,7 @@ COMMENT ON COLUMN sys_user.employee_no IS '工号';
 COMMENT ON COLUMN sys_user.phone IS '手机号';
 COMMENT ON COLUMN sys_user.email IS '电子邮箱';
 COMMENT ON COLUMN sys_user.dept_id IS '所属科室';
+COMMENT ON COLUMN sys_user.warehouse_id IS '所属仓库';
 COMMENT ON COLUMN sys_user.role_ids IS '角色ID列表';
 COMMENT ON COLUMN sys_user.avatar_url IS '头像地址';
 COMMENT ON COLUMN sys_user.gender IS '性别：male/female/unknown';

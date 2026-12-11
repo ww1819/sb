@@ -2359,7 +2359,9 @@ export const pageRegistry: Record<string, PageConfig> = {
   enableView: true
 },
   '/system/user': { title: '用户管理', apiBase: '/system', table: 'sys_user',
-  enableView: true
+  enableView: true,
+  showRowIndex: true,
+  showRowSelection: true
 },
   '/system/role': { title: '工作组管理', apiBase: '/system', table: 'sys_role',
   enableView: true

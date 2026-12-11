@@ -1,5 +1,52 @@
 <template>
-  <AppModal v-model="visible" title="变更记录" size="lg" @close="onClose">
+  <div v-if="embedded" class="change-history-embed">
+    <el-table
+      v-loading="loading"
+      :data="displayRows"
+      border
+      stripe
+      :max-height="embedMaxHeight"
+      empty-text="暂无变更记录"
+    >
+      <el-table-column prop="created_at" label="时间" width="160">
+        <template #default="{ row }">{{ fmt(row.created_at) }}</template>
+      </el-table-column>
+      <el-table-column prop="action" label="动作" width="80">
+        <template #default="{ row }">{{ actionLabel(row.action) }}</template>
+      </el-table-column>
+      <el-table-column prop="operator_name" label="操作人" width="90" show-overflow-tooltip />
+      <el-table-column label="途径" width="72">
+        <template #default="{ row }">{{ channelLabel(row.client) }}</template>
+      </el-table-column>
+      <el-table-column prop="fieldLabel" label="变更字段" min-width="100" show-overflow-tooltip />
+      <el-table-column prop="oldText" label="改动前" min-width="110" show-overflow-tooltip>
+        <template #default="{ row }">
+          <span :class="{ muted: row.oldText === '（空）', old: row.oldText !== '（空）' && row.hasField }">
+            {{ row.oldText }}
+          </span>
+        </template>
+      </el-table-column>
+      <el-table-column prop="newText" label="改动后" min-width="110" show-overflow-tooltip>
+        <template #default="{ row }">
+          <span :class="{ muted: row.newText === '（空）', new: row.newText !== '（空）' && row.hasField }">
+            {{ row.newText }}
+          </span>
+        </template>
+      </el-table-column>
+      <el-table-column prop="remark" label="备注" width="100" show-overflow-tooltip />
+    </el-table>
+    <div class="pager">
+      <el-pagination
+        v-model:current-page="page"
+        v-model:page-size="size"
+        :total="total"
+        layout="total, prev, pager, next"
+        small
+        @current-change="load"
+      />
+    </div>
+  </div>
+  <AppModal v-else v-model="visible" title="变更记录" size="lg" @close="onClose">
     <el-table v-loading="loading" :data="displayRows" stripe max-height="480" empty-text="暂无变更记录">
       <el-table-column prop="created_at" label="时间" width="170">
         <template #default="{ row }">{{ fmt(row.created_at) }}</template>
@@ -89,11 +136,17 @@ const HIDDEN_FIELDS = new Set([
   'snapshot_json'
 ])
 
-const props = defineProps<{
-  modelValue: boolean
-  entityType: string
-  entityId?: string | null
-}>()
+const props = withDefaults(
+  defineProps<{
+    modelValue?: boolean
+    entityType: string
+    entityId?: string | null
+    /** 嵌入页签/面板：不弹层，直接渲染表格 */
+    embedded?: boolean
+    embedMaxHeight?: number | string
+  }>(),
+  { modelValue: false, embedded: false, embedMaxHeight: 420 }
+)
 const emit = defineEmits<{ 'update:modelValue': [v: boolean] }>()
 
 const visible = computed({
@@ -172,13 +225,15 @@ const displayRows = computed(() => {
 })
 
 watch(
-  () => [props.modelValue, props.entityType, props.entityId] as const,
-  ([open, type, id]) => {
-    if (open && type && id) {
+  () => [props.embedded, props.modelValue, props.entityType, props.entityId] as const,
+  ([embedded, open, type, id]) => {
+    if (!type || !id) return
+    if (embedded || open) {
       page.value = 1
       void load()
     }
-  }
+  },
+  { immediate: true }
 )
 
 async function load() {
@@ -377,5 +432,8 @@ function isTechnicalBlob(value: unknown): boolean {
   margin-top: 12px;
   display: flex;
   justify-content: flex-end;
+}
+.change-history-embed {
+  min-height: 0;
 }
 </style>

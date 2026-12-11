@@ -58,7 +58,7 @@ public class EntityChangeLogService {
                     "is_clinical", "sort_order", "is_active")),
             Map.entry("sys_user", List.of(
                     "username", "real_name", "employee_no", "phone", "email",
-                    "dept_id", "is_active", "is_repair_engineer", "permission_mode")),
+                    "dept_id", "warehouse_id", "is_active", "is_repair_engineer", "permission_mode")),
             Map.entry("repair_workorder", List.of(
                     "wo_no", "device_id", "device_code", "device_name", "status", "urgency_level",
                     "fault_description", "reporter_id", "report_dept_id", "report_time",

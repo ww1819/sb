@@ -15,6 +15,7 @@
       `app-modal--${size}`,
       placement === 'right' ? 'app-modal--right' : '',
       variant === 'report' ? 'app-modal--report' : '',
+      dialogClass || '',
     ]"
     @update:model-value="$emit('update:modelValue', $event)"
   >
@@ -64,6 +65,8 @@ const props = withDefaults(
     closeOnClickModal?: boolean
     /** report：与列表报表表面同款色条标题/边框/底栏；全站默认 report */
     variant?: 'default' | 'report'
+    /** 额外挂到 el-dialog 根节点的 class（用于页面级尺寸覆盖） */
+    dialogClass?: string
   }>(),
   { size: 'md', placement: 'center', closeOnClickModal: false, variant: 'report' }
 )

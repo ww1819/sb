@@ -37,9 +37,12 @@ public class UserController {
 
     private static final int QUICK_ENTRY_MAX = 45;
 
+    /** role_ids 用 ::text，避免 JdbcTemplate 返回 PgArray 导致 Jackson 连环序列化失败（SYS-UI-USER-01） */
     private static final String USER_LIST_COLS =
-            "u.id, u.username, u.real_name, u.employee_no, u.phone, u.email, u.dept_id, u.role_ids,"
-                    + " u.is_active, u.is_repair_engineer, u.permission_mode, u.last_login_at, u.created_at, d.dept_name";
+            "u.id, u.username, u.real_name, u.employee_no, u.phone, u.email, u.dept_id, u.warehouse_id,"
+                    + " u.role_ids::text AS role_ids,"
+                    + " u.is_active, u.is_repair_engineer, u.permission_mode, u.last_login_at, u.created_at,"
+                    + " d.dept_name, w.warehouse_name";
 
     @GetMapping
     public Result<List<Map<String, Object>>> list() {
@@ -51,6 +54,8 @@ public class UserController {
                 "SELECT " + USER_LIST_COLS
                         + " FROM sys_user u LEFT JOIN department d ON u.dept_id = d.id"
                         + SoftDeleteSupport.notDeletedClause(jdbc, "department", "d")
+                        + " LEFT JOIN warehouse w ON u.warehouse_id = w.id"
+                        + SoftDeleteSupport.notDeletedClause(jdbc, "warehouse", "w")
                         + where + " ORDER BY u.created_at DESC",
                 args.toArray());
         for (Map<String, Object> u : users) {
@@ -137,7 +142,9 @@ public class UserController {
         }
         DataScopeHelper.append(where, args, jdbc, "u.id", "u.dept_id");
         String from = " FROM sys_user u LEFT JOIN department d ON u.dept_id = d.id"
-                + SoftDeleteSupport.notDeletedClause(jdbc, "department", "d") + " ";
+                + SoftDeleteSupport.notDeletedClause(jdbc, "department", "d")
+                + " LEFT JOIN warehouse w ON u.warehouse_id = w.id"
+                + SoftDeleteSupport.notDeletedClause(jdbc, "warehouse", "w") + " ";
         Long total = jdbc.queryForObject("SELECT COUNT(*)" + from + where, Long.class, args.toArray());
         List<Object> pageArgs = new ArrayList<>(args);
         pageArgs.add(query.limit());
@@ -155,8 +162,13 @@ public class UserController {
     @GetMapping("/{id:" + UUID_PATH + "}")
     public Result<Map<String, Object>> get(@PathVariable UUID id) {
         List<Map<String, Object>> rows = jdbc.queryForList(
-                "SELECT u.*, d.dept_name FROM sys_user u LEFT JOIN department d ON u.dept_id = d.id"
+                "SELECT u.id, u.username, u.real_name, u.employee_no, u.phone, u.email, u.dept_id, u.warehouse_id,"
+                        + " u.role_ids::text AS role_ids, u.is_active, u.is_repair_engineer, u.permission_mode,"
+                        + " u.last_login_at, u.created_at, u.updated_at, d.dept_name, w.warehouse_name"
+                        + " FROM sys_user u LEFT JOIN department d ON u.dept_id = d.id"
                         + SoftDeleteSupport.notDeletedClause(jdbc, "department", "d")
+                        + " LEFT JOIN warehouse w ON u.warehouse_id = w.id"
+                        + SoftDeleteSupport.notDeletedClause(jdbc, "warehouse", "w")
                         + " WHERE u.id = ?::uuid "
                         + SoftDeleteSupport.notDeletedClause(jdbc, "sys_user", "u"),
                 id);
@@ -174,17 +186,19 @@ public class UserController {
         UUID roleId = parseRoleId(body.get("role_id"));
         boolean repairEngineer = Boolean.TRUE.equals(body.get("is_repair_engineer"));
         Object isActive = body.getOrDefault("is_active", true);
+        Object deptId = blankToNull(body.get("dept_id"));
+        Object warehouseId = blankToNull(body.get("warehouse_id"));
         if (roleId == null) {
             jdbc.update(
-                    "INSERT INTO sys_user (id, username, password_hash, real_name, employee_no, phone, email, dept_id, role_ids, is_active, is_repair_engineer, permission_mode) VALUES (?::uuid,?,?,?,?,?,?,?::uuid,'{}'::uuid[],?,?, 'synced')",
+                    "INSERT INTO sys_user (id, username, password_hash, real_name, employee_no, phone, email, dept_id, warehouse_id, role_ids, is_active, is_repair_engineer, permission_mode) VALUES (?::uuid,?,?,?,?,?,?,?::uuid,?::uuid,'{}'::uuid[],?,?, 'synced')",
                     id, body.get("username"), encoder.encode(pwd), body.get("real_name"),
-                    body.get("employee_no"), body.get("phone"), body.get("email"), body.get("dept_id"),
+                    body.get("employee_no"), body.get("phone"), body.get("email"), deptId, warehouseId,
                     isActive, repairEngineer);
         } else {
             jdbc.update(
-                    "INSERT INTO sys_user (id, username, password_hash, real_name, employee_no, phone, email, dept_id, role_ids, is_active, is_repair_engineer, permission_mode) VALUES (?::uuid,?,?,?,?,?,?,?::uuid,ARRAY[?::uuid]::uuid[],?,?, 'synced')",
+                    "INSERT INTO sys_user (id, username, password_hash, real_name, employee_no, phone, email, dept_id, warehouse_id, role_ids, is_active, is_repair_engineer, permission_mode) VALUES (?::uuid,?,?,?,?,?,?,?::uuid,?::uuid,ARRAY[?::uuid]::uuid[],?,?, 'synced')",
                     id, body.get("username"), encoder.encode(pwd), body.get("real_name"),
-                    body.get("employee_no"), body.get("phone"), body.get("email"), body.get("dept_id"), roleId,
+                    body.get("employee_no"), body.get("phone"), body.get("email"), deptId, warehouseId, roleId,
                     isActive, repairEngineer);
             copyRolePermissions(id, roleId);
         }
@@ -201,13 +215,27 @@ public class UserController {
             throw new BizException(404, "user not found");
         }
         jdbc.update(
-                "UPDATE sys_user SET real_name=?, employee_no=?, phone=?, email=?, dept_id=?::uuid, is_active=?, is_repair_engineer=?, updated_at=NOW() WHERE id=?::uuid",
+                "UPDATE sys_user SET real_name=?, employee_no=?, phone=?, email=?, dept_id=?::uuid, warehouse_id=?::uuid, is_active=?, is_repair_engineer=?, updated_at=NOW() WHERE id=?::uuid",
                 body.get("real_name"), body.get("employee_no"), body.get("phone"), body.get("email"),
-                body.get("dept_id"), body.getOrDefault("is_active", true),
+                blankToNull(body.get("dept_id")), blankToNull(body.get("warehouse_id")),
+                body.getOrDefault("is_active", true),
                 Boolean.TRUE.equals(body.get("is_repair_engineer")), id);
         Result<Map<String, Object>> after = get(id);
         changeLog.recordUpdate("sys_user", id, before, changeLog.loadRow("sys_user", id));
         return after;
+    }
+
+    @DeleteMapping("/{id:" + UUID_PATH + "}")
+    @OperationLog(module = "system", description = "删除用户")
+    public Result<Void> delete(@PathVariable UUID id) {
+        Map<String, Object> before = changeLog.loadRow("sys_user", id);
+        if (before == null) {
+            throw new BizException(404, "user not found");
+        }
+        SoftDeleteSupport.softDelete(jdbc, "sys_user", id.toString());
+        changeLog.recordDelete("sys_user", id, before);
+        evictUserPerm(id);
+        return Result.ok();
     }
 
     @PostMapping("/batch-update")
@@ -595,6 +623,9 @@ public class UserController {
         if (user.get("dept_id") instanceof UUID deptId) {
             user.put("dept_id", deptId.toString());
         }
+        if (user.get("warehouse_id") instanceof UUID whId) {
+            user.put("warehouse_id", whId.toString());
+        }
         UUID[] roleIds = toRoleIds(user.get("role_ids"));
         user.put("role_ids", roleIds.length > 0
                 ? List.of(roleIds[0].toString())
@@ -602,6 +633,12 @@ public class UserController {
         if (user.containsKey("permissions")) {
             user.put("permissions", permissionService.parsePermissions(user.get("permissions")));
         }
+    }
+
+    private static Object blankToNull(Object v) {
+        if (v == null) return null;
+        String s = String.valueOf(v).trim();
+        return s.isEmpty() ? null : s;
     }
 
     private UUID parseRoleId(Object roleId) {
@@ -674,42 +711,61 @@ public class UserController {
     }
 
     private UUID[] allRoleIds(Object raw) {
-        if (raw == null) return new UUID[0];
-        if (raw instanceof UUID[] uuids) return uuids;
-        if (raw instanceof Array arr) {
-            try {
-                Object[] objs = (Object[]) arr.getArray();
-                UUID[] ids = new UUID[objs.length];
-                for (int i = 0; i < objs.length; i++) {
-                    ids[i] = UUID.fromString(objs[i].toString());
-                }
-                return ids;
-            } catch (Exception e) {
-                return new UUID[0];
-            }
-        }
-        if (raw instanceof Object[] objs) {
-            UUID[] ids = new UUID[objs.length];
-            for (int i = 0; i < objs.length; i++) {
-                ids[i] = UUID.fromString(objs[i].toString());
-            }
-            return ids;
-        }
-        return new UUID[0];
+        return parseRoleIds(raw, false);
     }
 
     private UUID[] toRoleIds(Object raw) {
+        return parseRoleIds(raw, true);
+    }
+
+    /**
+     * 解析 uuid[] / PgArray / {uuid,...} 文本 / Collection，统一为 UUID[]。
+     * @param firstOnly true 时只取第一个（列表展示主工作组）
+     */
+    private UUID[] parseRoleIds(Object raw, boolean firstOnly) {
         if (raw == null) return new UUID[0];
-        if (raw instanceof UUID[] uuids) return uuids.length > 1 ? new UUID[]{uuids[0]} : uuids;
-        if (raw instanceof Array arr) {
+        List<UUID> ids = new ArrayList<>();
+        if (raw instanceof UUID uuid) {
+            ids.add(uuid);
+        } else if (raw instanceof UUID[] uuids) {
+            Collections.addAll(ids, uuids);
+        } else if (raw instanceof Array arr) {
             try {
-                Object[] objs = (Object[]) arr.getArray();
-                if (objs.length == 0) return new UUID[0];
-                return new UUID[]{UUID.fromString(objs[0].toString())};
-            } catch (Exception e) {
-                return new UUID[0];
+                Object arrObj = arr.getArray();
+                if (arrObj instanceof Object[] objs) {
+                    for (Object o : objs) {
+                        if (o == null) continue;
+                        ids.add(o instanceof UUID u ? u : UUID.fromString(o.toString()));
+                    }
+                }
+            } catch (Exception ignored) {
+                // fall through to text parse
+            }
+        } else if (raw instanceof Object[] objs) {
+            for (Object o : objs) {
+                if (o == null) continue;
+                ids.add(o instanceof UUID u ? u : UUID.fromString(o.toString()));
+            }
+        } else if (raw instanceof Collection<?> col) {
+            for (Object o : col) {
+                if (o == null || String.valueOf(o).isBlank()) continue;
+                ids.add(o instanceof UUID u ? u : UUID.fromString(o.toString()));
+            }
+        } else if (raw instanceof String s) {
+            String t = s.trim();
+            if (t.startsWith("{") && t.endsWith("}")) {
+                t = t.substring(1, t.length() - 1);
+            }
+            if (!t.isBlank()) {
+                for (String part : t.split(",")) {
+                    String p = part.trim().replace("\"", "");
+                    if (p.isEmpty()) continue;
+                    ids.add(UUID.fromString(p));
+                }
             }
         }
-        return new UUID[0];
+        if (ids.isEmpty()) return new UUID[0];
+        if (firstOnly) return new UUID[]{ids.get(0)};
+        return ids.toArray(UUID[]::new);
     }
 }

@@ -478,6 +478,35 @@
   background: #fff;
 }
 
+/* 用户新增/编辑、授权：固定 720×650（压过 sm/md 的 height:auto） */
+#layout-content-root .layout-content-modal .user-form-modal.app-modal.app-modal--sm.el-dialog:not(.app-modal--right),
+#layout-content-root .layout-content-modal .user-perm-modal.app-modal.app-modal--sm.el-dialog:not(.app-modal--right) {
+  width: 720px !important;
+  height: 650px !important;
+  max-height: 85vh !important;
+}
+
+#layout-content-root .layout-content-modal .user-form-modal.app-modal.app-modal--sm.el-dialog:not(.app-modal--right) .el-dialog__body,
+#layout-content-root .layout-content-modal .user-perm-modal.app-modal.app-modal--sm.el-dialog:not(.app-modal--right) .el-dialog__body {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+
+#layout-content-root .layout-content-modal .user-form-modal.app-modal.app-modal--sm .app-modal__body,
+#layout-content-root .layout-content-modal .user-perm-modal.app-modal.app-modal--sm .app-modal__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* 授权：内容区纵向铺满，菜单树框吃掉底部留白 */
+#layout-content-root .layout-content-modal .user-perm-modal.app-modal.app-modal--sm .app-modal__body {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
 #layout-content-root .layout-content-modal .app-modal.app-modal--report .app-modal__body--report {
   padding: 12px 16px 4px;
 }

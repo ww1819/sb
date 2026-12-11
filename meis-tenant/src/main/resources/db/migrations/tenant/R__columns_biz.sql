@@ -1882,6 +1882,10 @@ ALTER TABLE sys_user ADD COLUMN IF NOT EXISTS preferences JSONB NOT NULL DEFAULT
 
 COMMENT ON COLUMN sys_user.preferences IS '用户 UI 偏好 JSON；如 quickEntryPaths 快捷入口 path 列表';
 
+ALTER TABLE sys_user ADD COLUMN IF NOT EXISTS warehouse_id UUID;
+
+COMMENT ON COLUMN sys_user.warehouse_id IS '所属仓库';
+
 
 
 -- ---------- 附录 W.6 / BACKLOG-PLT-W03：明细业务单号与主数据冗余（2026-07-22） ----------
