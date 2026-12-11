@@ -342,9 +342,26 @@ export const pageRegistry: Record<string, PageConfig> = {
     table: 'manufacturer',
     importable: true,
     pinyinCode: true,
-    toolbarLayout: 'actions-row',
     formPlacement: 'right',
-    enableView: true
+    showRowIndex: true,
+    showRowSelection: true,
+    hideKeywordSearch: true,
+    sortableColumns: ['manufacturer_code', 'manufacturer_name'],
+    enableView: true,
+    listFilters: [
+      { key: 'manufacturer_code', label: '厂商编码', type: 'text' },
+      { key: 'manufacturer_name', label: '厂商名称', type: 'text' },
+      {
+        key: 'is_active',
+        label: '启用',
+        type: 'select',
+        ownRow: true,
+        options: [
+          { value: 'true', label: '启用' },
+          { value: 'false', label: '停用' }
+        ]
+      }
+    ]
   },
   '/dict/supplier': {
     title: '供应商管理',
@@ -379,9 +396,26 @@ export const pageRegistry: Record<string, PageConfig> = {
     table: 'manufacturer',
     importable: true,
     pinyinCode: true,
-    toolbarLayout: 'actions-row',
     formPlacement: 'right',
-    enableView: true
+    showRowIndex: true,
+    showRowSelection: true,
+    hideKeywordSearch: true,
+    sortableColumns: ['manufacturer_code', 'manufacturer_name'],
+    enableView: true,
+    listFilters: [
+      { key: 'manufacturer_code', label: '厂商编码', type: 'text' },
+      { key: 'manufacturer_name', label: '厂商名称', type: 'text' },
+      {
+        key: 'is_active',
+        label: '启用',
+        type: 'select',
+        ownRow: true,
+        options: [
+          { value: 'true', label: '启用' },
+          { value: 'false', label: '停用' }
+        ]
+      }
+    ]
   },
   '/dict/category': {
     title: '设备分类',
@@ -458,8 +492,23 @@ export const pageRegistry: Record<string, PageConfig> = {
     formPlacement: 'right',
     showRowSelection: true,
     showRowIndex: true,
+    hideKeywordSearch: true,
     sortableColumns: ['unit_code', 'unit_name'],
-    enableView: true
+    enableView: true,
+    listFilters: [
+      { key: 'unit_code', label: '单位编码', type: 'text' },
+      { key: 'unit_name', label: '单位名称', type: 'text' },
+      {
+        key: 'is_active',
+        label: '启用',
+        type: 'select',
+        ownRow: true,
+        options: [
+          { value: 'true', label: '启用' },
+          { value: 'false', label: '停用' }
+        ]
+      }
+    ]
   },
   '/purchase/dashboard': { title: '采购看板', apiBase: '/purchase', table: 'purchase_plan' },
   '/purchase/trace': { title: '业务追溯', apiBase: '/purchase', table: 'purchase_plan' },
@@ -1172,6 +1221,9 @@ export const pageRegistry: Record<string, PageConfig> = {
     enableView: true,
     formDrawerSize: 'lg',
     formGroupColumns: { basic: 2, finance: 2, workflow: 2, approval: 2 },
+    showRowIndex: true,
+    showRowSelection: true,
+    hideKeywordSearch: true,
     listFilters: [
       { key: 'status', label: '状态', dictType: 'scrap_status', multiple: true },
       { key: 'scrap_type', label: '报废类型', dictType: 'scrap_type', multiple: true }
@@ -1382,6 +1434,8 @@ export const pageRegistry: Record<string, PageConfig> = {
     apiBase: '/maintain',
     table: 'maintenance_execution_item',
     listPageUrl: '/maintain/query/page',
+    showRowIndex: true,
+    showRowSelection: true,
     listFilters: [
       { key: 'resultStatus', label: '保养结果', dictType: 'maintain_result', multiple: true },
       { key: 'dept_id', label: '科室', linkTable: 'department', multiple: true }
@@ -1475,6 +1529,8 @@ export const pageRegistry: Record<string, PageConfig> = {
     apiBase: '/inspect',
     table: 'inspection_execution_item',
     listPageUrl: '/inspect/query/page',
+    showRowIndex: true,
+    showRowSelection: true,
     listFilters: [
       { key: 'resultStatus', label: '巡检结果', dictType: 'inspect_result', multiple: true },
       { key: 'dept_id', label: '科室', linkTable: 'department', multiple: true }
@@ -1556,6 +1612,8 @@ export const pageRegistry: Record<string, PageConfig> = {
     apiBase: '/metrology',
     table: 'metrology_execution_item',
     listPageUrl: '/metrology/query/page',
+    showRowIndex: true,
+    showRowSelection: true,
     listFilters: [
       { key: 'resultStatus', label: '检定结果', dictType: 'metrology_result', multiple: true },
       { key: 'dept_id', label: '科室', linkTable: 'department', multiple: true }
@@ -1606,6 +1664,9 @@ export const pageRegistry: Record<string, PageConfig> = {
     apiBase: '/qc',
     table: 'adverse_event',
     listPageUrl: '/qc/adverse/page',
+    showRowIndex: true,
+    showRowSelection: true,
+    enableView: true,
     listFilters: [
       { key: 'status', label: '状态', dictType: 'adverse_status', multiple: true },
       { key: 'severityLevel', label: '严重等级', dictType: 'adverse_severity', multiple: true },
@@ -2347,9 +2408,26 @@ export const pageRegistry: Record<string, PageConfig> = {
     table: 'manufacturer',
     importable: true,
     pinyinCode: true,
-    toolbarLayout: 'actions-row',
     formPlacement: 'right',
-    enableView: true
+    showRowIndex: true,
+    showRowSelection: true,
+    hideKeywordSearch: true,
+    sortableColumns: ['manufacturer_code', 'manufacturer_name'],
+    enableView: true,
+    listFilters: [
+      { key: 'manufacturer_code', label: '厂商编码', type: 'text' },
+      { key: 'manufacturer_name', label: '厂商名称', type: 'text' },
+      {
+        key: 'is_active',
+        label: '启用',
+        type: 'select',
+        ownRow: true,
+        options: [
+          { value: 'true', label: '启用' },
+          { value: 'false', label: '停用' }
+        ]
+      }
+    ]
   },
   '/system/config': { title: '系统配置', apiBase: '/system', table: 'sys_config',
   enableView: true

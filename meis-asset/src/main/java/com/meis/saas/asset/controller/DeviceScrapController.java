@@ -37,52 +37,119 @@ public class DeviceScrapController {
             @RequestParam(required = false) String dept_id,
             @RequestParam(required = false) String application_dateFrom,
             @RequestParam(required = false) String application_dateTo) {
+        FilterWhere fw = buildFilter(query, null, status, approval_status, scrap_type, scrap_no, device_code,
+                device_name, dept_id, application_dateFrom, application_dateTo);
+        Long total = jdbc.queryForObject("SELECT COUNT(*) FROM device_scrap" + fw.where, Long.class, fw.args.toArray());
+        List<Object> pageArgs = new ArrayList<>(fw.args);
+        pageArgs.add(query.limit());
+        pageArgs.add(query.offset());
+        var rows = jdbc.queryForList(
+                "SELECT * FROM device_scrap" + fw.where + " ORDER BY created_at DESC NULLS LAST LIMIT ? OFFSET ?",
+                pageArgs.toArray());
+        return Result.ok(PageResult.of(rows, total != null ? total : 0, query.getPage(), query.getSize()));
+    }
+
+    /** AST-UI-32：报废汇总按使用科室聚合台数与账面原值 */
+    @GetMapping("/dept-summary/page")
+    public Result<PageResult<Map<String, Object>>> deptSummaryPage(PageQuery query,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String approval_status,
+            @RequestParam(required = false) String scrap_type,
+            @RequestParam(required = false) String scrap_no,
+            @RequestParam(required = false) String device_code,
+            @RequestParam(required = false) String device_name,
+            @RequestParam(required = false) String dept_id,
+            @RequestParam(required = false) String application_dateFrom,
+            @RequestParam(required = false) String application_dateTo) {
+        FilterWhere fw = buildFilter(query, "s", status, approval_status, scrap_type, scrap_no, device_code,
+                device_name, dept_id, application_dateFrom, application_dateTo);
+        String from = " FROM device_scrap s LEFT JOIN department dept ON dept.id = s.dept_id ";
+        String groupSql = "SELECT s.dept_id " + from + fw.where + " GROUP BY s.dept_id ";
+        Long total = jdbc.queryForObject("SELECT COUNT(*) FROM (" + groupSql + ") t", Long.class, fw.args.toArray());
+        List<Object> pageArgs = new ArrayList<>(fw.args);
+        pageArgs.add(query.limit());
+        pageArgs.add(query.offset());
+        String select = """
+                SELECT COALESCE(s.dept_id::text, '__none__') AS id,
+                       s.dept_id,
+                       COALESCE(MAX(dept.dept_code), '') AS dept_code,
+                       COALESCE(MAX(dept.dept_name), MAX(s.dept_name), '未分配科室') AS dept_name,
+                       COUNT(*)::bigint AS scrap_count,
+                       COALESCE(SUM(s.original_value), 0) AS total_original_value
+                """;
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                select + from + fw.where
+                        + " GROUP BY s.dept_id "
+                        + " ORDER BY MAX(dept.dept_code) NULLS LAST, MAX(dept.dept_name) NULLS LAST "
+                        + " LIMIT ? OFFSET ?",
+                pageArgs.toArray());
+        Map<String, Object> sum = jdbc.queryForMap(
+                "SELECT COUNT(*)::bigint AS scrap_count, COALESCE(SUM(s.original_value), 0) AS sum_original_value "
+                        + from + fw.where,
+                fw.args.toArray());
+        Map<String, Object> aggregates = new LinkedHashMap<>();
+        aggregates.put("scrap_count", sum.get("scrap_count"));
+        aggregates.put("sum_original_value", sum.get("sum_original_value"));
+        return Result.ok(PageResult.of(rows, total != null ? total : 0, query.getPage(), query.getSize())
+                .withAggregates(aggregates));
+    }
+
+    /** @param alias 表别名；null 表示无别名（明细列表） */
+    private FilterWhere buildFilter(PageQuery query,
+            String alias,
+            String status,
+            String approval_status,
+            String scrap_type,
+            String scrap_no,
+            String device_code,
+            String device_name,
+            String dept_id,
+            String application_dateFrom,
+            String application_dateTo) {
+        String p = alias != null && !alias.isBlank() ? alias + "." : "";
         StringBuilder where = new StringBuilder(" WHERE 1=1 ");
         List<Object> args = new ArrayList<>();
         if (query.getKeyword() != null && !query.getKeyword().isBlank()) {
-            where.append(" AND (scrap_no ILIKE ? OR device_code ILIKE ? OR device_name ILIKE ?) ");
+            where.append(" AND (").append(p).append("scrap_no ILIKE ? OR ")
+                    .append(p).append("device_code ILIKE ? OR ")
+                    .append(p).append("device_name ILIKE ?) ");
             String kw = "%" + query.getKeyword().trim() + "%";
             args.add(kw);
             args.add(kw);
             args.add(kw);
         }
         if (scrap_no != null && !scrap_no.isBlank()) {
-            where.append(" AND scrap_no ILIKE ? ");
+            where.append(" AND ").append(p).append("scrap_no ILIKE ? ");
             args.add("%" + scrap_no.trim() + "%");
         }
         if (device_code != null && !device_code.isBlank()) {
-            where.append(" AND device_code ILIKE ? ");
+            where.append(" AND ").append(p).append("device_code ILIKE ? ");
             args.add("%" + device_code.trim() + "%");
         }
         if (device_name != null && !device_name.isBlank()) {
-            where.append(" AND device_name ILIKE ? ");
+            where.append(" AND ").append(p).append("device_name ILIKE ? ");
             args.add("%" + device_name.trim() + "%");
         }
-        FilterCsvSupport.appendUuidIn(where, args, "dept_id", dept_id);
+        FilterCsvSupport.appendUuidIn(where, args, p + "dept_id", dept_id);
         if (application_dateFrom != null && !application_dateFrom.isBlank()) {
-            where.append(" AND application_date >= ?::date ");
+            where.append(" AND ").append(p).append("application_date >= ?::date ");
             args.add(application_dateFrom.trim());
         }
         if (application_dateTo != null && !application_dateTo.isBlank()) {
-            where.append(" AND application_date <= ?::date ");
+            where.append(" AND ").append(p).append("application_date <= ?::date ");
             args.add(application_dateTo.trim());
         }
-        FilterCsvSupport.appendStrIn(where, args, "status", status);
-        FilterCsvSupport.appendStrIn(where, args, "approval_status", approval_status);
-        FilterCsvSupport.appendStrIn(where, args, "scrap_type", scrap_type);
-        where.append(SoftDeleteSupport.notDeletedClause(jdbc, "device_scrap", null));
-        // SYS-B-02：self=申请人；dept/custom=设备使用科室
-        DataScopeHelper.append(where, args, jdbc, "applicant_id",
-                "(SELECT d.dept_id FROM medical_device d WHERE d.id = device_scrap.device_id)");
-        Long total = jdbc.queryForObject("SELECT COUNT(*) FROM device_scrap" + where, Long.class, args.toArray());
-        List<Object> pageArgs = new ArrayList<>(args);
-        pageArgs.add(query.limit());
-        pageArgs.add(query.offset());
-        var rows = jdbc.queryForList(
-                "SELECT * FROM device_scrap" + where + " ORDER BY created_at DESC NULLS LAST LIMIT ? OFFSET ?",
-                pageArgs.toArray());
-        return Result.ok(PageResult.of(rows, total != null ? total : 0, query.getPage(), query.getSize()));
+        FilterCsvSupport.appendStrIn(where, args, p + "status", status);
+        FilterCsvSupport.appendStrIn(where, args, p + "approval_status", approval_status);
+        FilterCsvSupport.appendStrIn(where, args, p + "scrap_type", scrap_type);
+        where.append(SoftDeleteSupport.notDeletedClause(jdbc, "device_scrap", alias));
+        String deviceIdExpr = p + "device_id";
+        DataScopeHelper.append(where, args, jdbc, p + "applicant_id",
+                "(SELECT d.dept_id FROM medical_device d WHERE d.id = " + deviceIdExpr + ")");
+        return new FilterWhere(where, args);
     }
+
+    private record FilterWhere(StringBuilder where, List<Object> args) {}
 
     @GetMapping("/{id}")
     public Result<Map<String, Object>> get(@PathVariable UUID id) {

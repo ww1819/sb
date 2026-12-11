@@ -94,43 +94,80 @@ public class InventoryCheckController {
         return Result.ok(PageResult.of(rows, total != null ? total : 0, query.getPage(), query.getSize()));
     }
 
-    /** AST-UI-07 / BACKLOG-AST-07：科室盘点报表汇总 */
+    /** AST-UI-07 / BACKLOG-AST-07：科室盘点报表明细（按盘点单） */
     @GetMapping("/report")
     public Result<List<Map<String, Object>>> report(
             @RequestParam(required = false) Integer checkYear,
             @RequestParam(required = false) String deptId,
             @RequestParam(required = false) String checkType,
             @RequestParam(required = false) String status) {
-        StringBuilder sql = new StringBuilder("""
+        ReportFilter f = buildReportFilter(checkYear, deptId, checkType, status);
+        String sql = """
                 SELECT c.id, c.check_no, c.check_name, c.check_year, c.check_type, c.dept_id,
-                       dept.dept_name, c.status, c.audit_status,
+                       dept.dept_code, dept.dept_name, c.status, c.audit_status,
                        c.total_count, c.checked_count, c.matched_count, c.mismatch_count, c.missing_count,
                        c.start_date, c.end_date, c.actual_end_at, c.created_at
                 FROM inventory_check c
                 LEFT JOIN department dept ON dept.id = c.dept_id
-                WHERE 1=1
-                """);
-        sql.append(SoftDeleteSupport.notDeletedClause(jdbc, "inventory_check", "c"));
+                """ + f.where + """
+                 ORDER BY c.check_year DESC NULLS LAST, c.created_at DESC NULLS LAST LIMIT 500
+                """;
+        return Result.ok(jdbc.queryForList(sql, f.args.toArray()));
+    }
+
+    /** AST-UI-33：盘点报表按科室汇总 */
+    @GetMapping("/report/dept-summary")
+    public Result<List<Map<String, Object>>> reportDeptSummary(
+            @RequestParam(required = false) Integer checkYear,
+            @RequestParam(required = false) String deptId,
+            @RequestParam(required = false) String checkType,
+            @RequestParam(required = false) String status) {
+        ReportFilter f = buildReportFilter(checkYear, deptId, checkType, status);
+        String sql = """
+                SELECT COALESCE(c.dept_id::text, '__none__') AS id,
+                       c.dept_id,
+                       COALESCE(MAX(dept.dept_code), '') AS dept_code,
+                       COALESCE(MAX(dept.dept_name), '未分配科室') AS dept_name,
+                       COUNT(*)::bigint AS check_count,
+                       COALESCE(SUM(c.total_count), 0)::bigint AS total_count,
+                       COALESCE(SUM(c.checked_count), 0)::bigint AS checked_count,
+                       COALESCE(SUM(c.matched_count), 0)::bigint AS matched_count,
+                       COALESCE(SUM(c.mismatch_count), 0)::bigint AS mismatch_count,
+                       COALESCE(SUM(c.missing_count), 0)::bigint AS missing_count
+                FROM inventory_check c
+                LEFT JOIN department dept ON dept.id = c.dept_id
+                """ + f.where + """
+                 GROUP BY c.dept_id
+                 ORDER BY MAX(dept.dept_code) NULLS LAST, MAX(dept.dept_name) NULLS LAST
+                 LIMIT 500
+                """;
+        return Result.ok(jdbc.queryForList(sql, f.args.toArray()));
+    }
+
+    private ReportFilter buildReportFilter(Integer checkYear, String deptId, String checkType, String status) {
+        StringBuilder where = new StringBuilder(" WHERE 1=1 ");
+        where.append(SoftDeleteSupport.notDeletedClause(jdbc, "inventory_check", "c"));
         List<Object> args = new ArrayList<>();
         if (checkYear != null) {
-            sql.append(" AND c.check_year = ? ");
+            where.append(" AND c.check_year = ? ");
             args.add(checkYear);
         }
         if (deptId != null && !deptId.isBlank()) {
-            sql.append(" AND c.dept_id = ?::uuid ");
+            where.append(" AND c.dept_id = ?::uuid ");
             args.add(deptId);
         }
         if (checkType != null && !checkType.isBlank()) {
-            sql.append(" AND c.check_type = ? ");
+            where.append(" AND c.check_type = ? ");
             args.add(checkType.trim());
         }
         if (status != null && !status.isBlank()) {
-            FilterCsvSupport.appendStrIn(sql, args, "c.status", status);
+            FilterCsvSupport.appendStrIn(where, args, "c.status", status);
         }
-        DataScopeHelper.append(sql, args, jdbc, "c.created_by", "c.dept_id");
-        sql.append(" ORDER BY c.check_year DESC NULLS LAST, c.created_at DESC NULLS LAST LIMIT 500");
-        return Result.ok(jdbc.queryForList(sql.toString(), args.toArray()));
+        DataScopeHelper.append(where, args, jdbc, "c.created_by", "c.dept_id");
+        return new ReportFilter(where.toString(), args);
     }
+
+    private record ReportFilter(String where, List<Object> args) {}
 
     @GetMapping("/devices/candidates")
     public Result<List<Map<String, Object>>> candidateDevices(

@@ -213,9 +213,11 @@ function parentExcludeCodes(model: Record<string, unknown>): string[] {
 <style scoped>
 .device-category-page {
   display: flex;
-  gap: 12px;
+  /* 分类树与右侧明细框间隙 3px */
+  gap: 3px;
   height: 100%;
   min-height: 0;
+  margin-left: 0;
 }
 
 .tree-pane {

@@ -20,7 +20,12 @@ import type { PageConfig } from '@/config/pageRegistry'
 
 const route = useRoute()
 // 创建时冻结路径：keep-alive 失活后勿再跟全局 route 换子组件，否则顶栏切回会重建页面丢查询态（PLT-TAB-01）
-const frozenPath = '/' + (route.params.module as string) + '/' + (route.params.page as string)
+const frozenPath = (() => {
+  const module = String(route.params.module ?? '')
+  const page = String(route.params.page ?? '')
+  const sub = route.params.sub != null && String(route.params.sub) !== '' ? String(route.params.sub) : ''
+  return sub ? `/${module}/${page}/${sub}` : `/${module}/${page}`
+})()
 const path = computed(() => frozenPath)
 const config = computed(() => getPageConfig(frozenPath))
 

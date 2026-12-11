@@ -22,6 +22,9 @@
         >当前页金额: <em class="value-summary-num">{{ valueSummary.pageAmount }}</em></span
       >
     </template>
+    <template v-if="$slots.beforeFilter" #beforeFilter>
+      <slot name="beforeFilter" />
+    </template>
     <template #filterBar>
       <PageFilterBar
         v-model:keyword="keyword"

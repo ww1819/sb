@@ -14,6 +14,9 @@
       @view="openView"
       @add="openCreate"
     >
+      <template v-if="$slots.beforeFilter" #beforeFilter>
+        <slot name="beforeFilter" />
+      </template>
       <template #toolbar-extra>
         <slot name="list-toolbar-extra" />
       </template>

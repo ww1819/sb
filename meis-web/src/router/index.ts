@@ -37,6 +37,8 @@ const router = createRouter({
         { path: 'platform/integration', component: () => import('@/views/platform/IntegrationPage.vue') },
         { path: 'analytics/reports', component: () => import('@/views/Reports.vue') },
         { path: 'analytics/benefit', redirect: '/analytics/summary' },
+        // 三层路径须先于两层（如 /qc/adverse/query、/qc/adverse/report）
+        { path: ':module/:page/:sub', component: () => import('@/views/ModulePage.vue') },
         { path: ':module/:page', component: () => import('@/views/ModulePage.vue') },
         { path: ':pathMatch(.*)*', name: 'not-found', component: () => import('@/views/NotFound.vue') }
       ]

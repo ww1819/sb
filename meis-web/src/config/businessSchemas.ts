@@ -311,14 +311,14 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'is_active', label: '启用', type: 'boolean', list: true, width: 88, align: 'center' }
   ],
   manufacturer: [
-    { prop: 'manufacturer_code', label: '厂商编码', list: true, required: true },
-    { prop: 'manufacturer_name', label: '厂商名称', list: true, required: true },
-    { prop: 'pinyin_code', label: '拼音简码', list: true },
-    { prop: 'country', label: '国家/地区', list: true },
-    { prop: 'is_domestic', label: '国产厂商', type: 'boolean', list: true },
-    { prop: 'contact_phone', label: '联系电话', list: true },
+    { prop: 'manufacturer_code', label: '厂商编码', list: true, required: true, width: 120, align: 'center' },
+    { prop: 'manufacturer_name', label: '厂商名称', list: true, required: true, width: 180 },
+    { prop: 'pinyin_code', label: '拼音简码', list: true, width: 110, align: 'center' },
+    { prop: 'country', label: '国家/地区', list: true, width: 110, align: 'center' },
+    { prop: 'is_domestic', label: '国产厂商', type: 'boolean', list: true, width: 100, align: 'center' },
+    { prop: 'contact_phone', label: '联系电话', list: true, width: 130, align: 'center' },
     { prop: 'website', label: '官网' },
-    { prop: 'is_active', label: '启用', type: 'boolean', list: true }
+    { prop: 'is_active', label: '启用', type: 'boolean', list: true, width: 88, align: 'center' }
   ],
   medical_device_category: [
     { prop: 'category_code', label: '分类编码(68码)', list: true, required: true },
@@ -366,11 +366,11 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'is_active', label: '启用', type: 'boolean', list: true }
   ],
   unit_dict: [
-    { prop: 'unit_code', label: '单位编码', list: true, required: true },
-    { prop: 'unit_name', label: '单位名称', list: true, required: true },
-    { prop: 'unit_type', label: '单位类型', dictType: 'unit_type', list: true },
-    { prop: 'sort_order', label: '排序', type: 'number', list: true },
-    { prop: 'is_active', label: '启用', type: 'boolean', list: true }
+    { prop: 'unit_code', label: '单位编码', list: true, required: true, width: 110, align: 'center' },
+    { prop: 'unit_name', label: '单位名称', list: true, required: true, width: 140 },
+    { prop: 'unit_type', label: '单位类型', dictType: 'unit_type', list: true, width: 110, align: 'center' },
+    { prop: 'sort_order', label: '排序', type: 'number', list: true, width: 88, align: 'center' },
+    { prop: 'is_active', label: '启用', type: 'boolean', list: true, width: 88, align: 'center' }
   ],
   medical_device: [
     { prop: 'device_code', label: '资产编码', list: true, group: 'basic', required: true, width: 140 },
