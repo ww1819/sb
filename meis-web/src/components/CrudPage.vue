@@ -80,7 +80,6 @@
           />
         </template>
         <template v-if="!useActionsRowToolbar" #trailing>
-          <el-button v-if="showImport" @click="importVisible = true">导入</el-button>
           <slot name="toolbar-extra" />
         </template>
         <template v-if="showActionsFilterRow" #actions>
@@ -96,7 +95,6 @@
               @change="onSearch"
             />
             <slot name="toolbar-after-add" />
-            <el-button v-if="showImport" @click="importVisible = true">导入</el-button>
             <slot name="toolbar-extra" />
             <slot name="actions-after" />
           </template>
@@ -151,6 +149,7 @@
       </el-button>
       <slot name="table-bar-after-pinyin" />
       <el-button type="primary" :icon="Download" @click="exportCsv">导出</el-button>
+      <el-button v-if="showImport" @click="importVisible = true">导入</el-button>
       <slot name="table-bar-actions" />
       <MoreSearchPanel
         v-if="moreSearchFields.length"
@@ -190,8 +189,8 @@
       <el-table-column
         v-if="showRowIndex"
         label="序号"
-        width="88"
-        min-width="88"
+        width="72"
+        min-width="72"
         :fixed="rowIndexFixed ? 'left' : undefined"
         align="center"
         header-align="center"
@@ -207,7 +206,6 @@
         :label="f.label"
         header-align="center"
         :align="f.align ?? columnAlign(f.prop, f.type)"
-        :width="f.width"
         :min-width="f.width ?? 120"
         :fixed="f.fixed"
         show-overflow-tooltip
@@ -469,8 +467,8 @@ const operationWidth = computed(() => {
   if (props.operationColumnWidth) return props.operationColumnWidth
   const hasRowPrint = !!slots['row-actions']
   const hasBefore = !!slots['row-actions-before']
-  // 查看+修改+删除+变更记录 约需 280；另有自定义槽再加宽
-  if (viewEnabled.value) return hasRowPrint || hasBefore ? 320 : 280
+  // 查看+修改+删除+变更记录 约需 300（同一行不换行）；另有自定义槽再加宽
+  if (viewEnabled.value) return hasRowPrint || hasBefore ? 340 : 300
   return hasRowPrint || hasBefore ? 220 : 168
 })
 
@@ -510,10 +508,10 @@ const showFilterSearchButtons = computed(
 )
 const showActionsFilterRow = computed(
   () =>
-    useActionsRowToolbar.value ||
     actionBarFilters.value.length > 0 ||
     !!slots['toolbar-after-add'] ||
-    !!slots['actions-after']
+    !!slots['actions-after'] ||
+    (!!slots['toolbar-extra'] && useActionsRowToolbar.value)
 )
 
 function rangeStartPlaceholder(f: { label: string; type?: string }) {
@@ -721,6 +719,8 @@ async function load() {
     applyToCurrentPage(tableRef.value, rows.value)
     await nextTick()
     applyingSelection.value = false
+    // 左右固定列 + 宽表：数据变更后重算布局，避免横滚表头/表体错位
+    tableRef.value?.doLayout?.()
   } finally {
     loading.value = false
   }
@@ -1104,12 +1104,56 @@ defineExpose({
   font-weight: 700;
   color: #f56c6c;
 }
+:deep(.el-table .cell) {
+  padding-left: 16px;
+  padding-right: 16px;
+}
+:deep(.col-selection.el-table__cell),
+:deep(th.col-selection) {
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
 :deep(.col-selection .cell) {
   display: flex;
   justify-content: center;
   align-items: center;
+  height: 100%;
   padding-left: 0 !important;
   padding-right: 0 !important;
+  overflow: visible;
+}
+:deep(.col-row-index.el-table__cell),
+:deep(th.col-row-index) {
+  padding-left: 4px !important;
+  padding-right: 4px !important;
+}
+:deep(.col-row-index .cell) {
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+  white-space: nowrap;
+  overflow: visible;
+  text-overflow: clip;
+  text-align: center;
+}
+/* 固定列：高度跟主体、底部留给横滚条（与 list-surface 12px 一致），避免滚到尽头错位 */
+:deep(.el-table__fixed),
+:deep(.el-table__fixed-right) {
+  height: auto !important;
+  bottom: 12px !important;
+}
+:deep(.el-table__fixed-right-patch) {
+  background-color: var(--el-bg-color) !important;
+}
+:deep(.col-operations .cell) {
+  padding-left: 12px;
+  padding-right: 12px;
+  white-space: nowrap;
+}
+:deep(.col-operations .table-actions) {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
 }
 .code-view-link {
   padding: 0;

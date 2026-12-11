@@ -30,9 +30,15 @@ public class PurchaseAcceptanceController {
     public Result<PageResult<Map<String, Object>>> page(PageQuery query,
             @RequestParam(required = false) String acceptance_status,
             @RequestParam(required = false) String approval_status,
-            @RequestParam(required = false) String acceptance_result) {
+            @RequestParam(required = false) String acceptance_result,
+            @RequestParam(required = false) String acceptance_no,
+            @RequestParam(required = false) String contract_code,
+            @RequestParam(required = false) String supplier_id,
+            @RequestParam(required = false) String acceptance_dateFrom,
+            @RequestParam(required = false) String acceptance_dateTo) {
         return Result.ok(PurchasePageQueries.acceptancePage(
-                jdbc, query, acceptance_status, approval_status, acceptance_result));
+                jdbc, query, acceptance_status, approval_status, acceptance_result,
+                acceptance_no, contract_code, supplier_id, acceptance_dateFrom, acceptance_dateTo));
     }
 
     /**

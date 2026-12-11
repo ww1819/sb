@@ -29,18 +29,26 @@ public class SharedLoanController {
     private final DocChangeLogService docLog;
     private final SharedUnmannedLockService unmannedLockService;
 
+    /** SHR-UI-03：单号/设备编码/借入科室/计划开始/状态筛选 */
     @GetMapping("/page")
     public Result<PageResult<Map<String, Object>>> page(
             PageQuery query,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) Boolean pendingOnly,
-            @RequestParam(required = false) UUID deviceId) {
-        return Result.ok(queryLoans(query, status, pendingOnly, deviceId));
+            @RequestParam(required = false) UUID deviceId,
+            @RequestParam(required = false) String loan_no,
+            @RequestParam(required = false) String device_code,
+            @RequestParam(required = false) String to_dept_id,
+            @RequestParam(required = false) String loan_startFrom,
+            @RequestParam(required = false) String loan_startTo) {
+        return Result.ok(queryLoans(query, status, pendingOnly, deviceId,
+                loan_no, device_code, to_dept_id, loan_startFrom, loan_startTo));
     }
 
     @GetMapping("/list")
     public Result<List<Map<String, Object>>> list(@RequestParam(required = false) UUID deviceId) {
-        return Result.ok(queryLoans(new PageQuery(), null, null, deviceId).getRecords());
+        return Result.ok(queryLoans(new PageQuery(), null, null, deviceId,
+                null, null, null, null, null).getRecords());
     }
 
     @GetMapping("/{id}")
@@ -188,7 +196,9 @@ public class SharedLoanController {
     }
 
     private PageResult<Map<String, Object>> queryLoans(
-            PageQuery query, String status, Boolean pendingOnly, UUID deviceId) {
+            PageQuery query, String status, Boolean pendingOnly, UUID deviceId,
+            String loanNo, String deviceCode, String toDeptId,
+            String loanStartFrom, String loanStartTo) {
         StringBuilder where = new StringBuilder(" WHERE 1=1 ");
         List<Object> args = new ArrayList<>();
         if (query.getKeyword() != null && !query.getKeyword().isBlank()) {
@@ -197,6 +207,23 @@ public class SharedLoanController {
             args.add(kw);
             args.add(kw);
             args.add(kw);
+        }
+        if (loanNo != null && !loanNo.isBlank()) {
+            where.append(" AND l.loan_no ILIKE ? ");
+            args.add("%" + loanNo.trim() + "%");
+        }
+        if (deviceCode != null && !deviceCode.isBlank()) {
+            where.append(" AND l.device_code ILIKE ? ");
+            args.add("%" + deviceCode.trim() + "%");
+        }
+        FilterCsvSupport.appendUuidIn(where, args, "l.to_dept_id", toDeptId);
+        if (loanStartFrom != null && !loanStartFrom.isBlank()) {
+            where.append(" AND l.loan_start >= ?::date ");
+            args.add(loanStartFrom.trim());
+        }
+        if (loanStartTo != null && !loanStartTo.isBlank()) {
+            where.append(" AND l.loan_start <= ?::date ");
+            args.add(loanStartTo.trim());
         }
         if (!Boolean.TRUE.equals(pendingOnly)) {
             FilterCsvSupport.appendStrIn(where, args, "l.status", status);

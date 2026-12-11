@@ -76,7 +76,12 @@ public abstract class GenericTableController {
                 String key = e.getKey();
                 String val = e.getValue();
                 if (key == null || reserved.contains(key) || val == null || val.isBlank()) continue;
-                if (!key.matches("^[a-z][a-z0-9_]*$")) continue;
+                // 允许列名，以及日期区间键 colFrom / colTo（PLT：保养计划等到期筛选）
+                if (!key.matches("^[a-z][a-z0-9_]*$")
+                        && !key.matches("^[a-z][a-z0-9_]*From$")
+                        && !key.matches("^[a-z][a-z0-9_]*To$")) {
+                    continue;
+                }
                 query.getFilters().put(key, val);
             }
         }

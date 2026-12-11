@@ -2,6 +2,7 @@ package com.meis.saas.special.controller;
 
 import com.meis.saas.common.audit.OperationLog;
 import com.meis.saas.common.exception.BizException;
+import com.meis.saas.common.page.FilterCsvSupport;
 import com.meis.saas.common.page.PageQuery;
 import com.meis.saas.common.page.PageResult;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
@@ -20,10 +21,18 @@ import java.util.*;
 public class SpecialRadiationController {
     private final JdbcTemplate jdbc;
 
+    /** SPC-UI-02：编码/名称/科室/特种类型/许可证到期筛选 */
     @GetMapping("/page")
     public Result<PageResult<Map<String, Object>>> page(PageQuery query,
             @RequestParam(required = false) String specialType,
-            @RequestParam(required = false) Boolean expiringOnly) {
+            @RequestParam(required = false) String special_type,
+            @RequestParam(required = false) Boolean expiringOnly,
+            @RequestParam(required = false) String device_code,
+            @RequestParam(required = false) String device_name,
+            @RequestParam(required = false) String dept_id,
+            @RequestParam(required = false) String license_no,
+            @RequestParam(required = false) String license_expiry_dateFrom,
+            @RequestParam(required = false) String license_expiry_dateTo) {
         StringBuilder where = new StringBuilder(" WHERE 1=1 ");
         where.append(SoftDeleteSupport.notDeletedClause(jdbc, "special_device", "s"));
         List<Object> args = new ArrayList<>();
@@ -34,25 +43,47 @@ public class SpecialRadiationController {
             args.add(kw);
             args.add(kw);
         }
-        if (specialType != null && !specialType.isBlank()) {
-            where.append(" AND s.special_type = ? ");
-            args.add(specialType);
+        if (device_code != null && !device_code.isBlank()) {
+            where.append(" AND s.device_code ILIKE ? ");
+            args.add("%" + device_code.trim() + "%");
+        }
+        if (device_name != null && !device_name.isBlank()) {
+            where.append(" AND s.device_name ILIKE ? ");
+            args.add("%" + device_name.trim() + "%");
+        }
+        if (license_no != null && !license_no.isBlank()) {
+            where.append(" AND s.license_no ILIKE ? ");
+            args.add("%" + license_no.trim() + "%");
+        }
+        FilterCsvSupport.appendUuidIn(where, args, "d.dept_id", dept_id);
+        String typeCsv = (special_type != null && !special_type.isBlank()) ? special_type : specialType;
+        FilterCsvSupport.appendStrIn(where, args, "s.special_type", typeCsv);
+        if (license_expiry_dateFrom != null && !license_expiry_dateFrom.isBlank()) {
+            where.append(" AND s.license_expiry_date >= ?::date ");
+            args.add(license_expiry_dateFrom.trim());
+        }
+        if (license_expiry_dateTo != null && !license_expiry_dateTo.isBlank()) {
+            where.append(" AND s.license_expiry_date <= ?::date ");
+            args.add(license_expiry_dateTo.trim());
         }
         if (Boolean.TRUE.equals(expiringOnly)) {
             where.append(" AND s.license_expiry_date IS NOT NULL AND s.license_expiry_date <= CURRENT_DATE + INTERVAL '30 days' ");
         }
         DataScopeHelper.append(where, args, jdbc, "s.created_by",
                 "(SELECT dept_id FROM medical_device md WHERE md.id = s.device_id)");
-        long total = jdbc.queryForObject("SELECT COUNT(*) FROM special_device s" + where, Long.class, args.toArray());
-        List<Object> pageArgs = new ArrayList<>(args);
-        pageArgs.add(query.limit());
-        pageArgs.add(query.offset());
-        var rows = jdbc.queryForList("""
-            SELECT s.*, dept.dept_name
+        String from = """
             FROM special_device s
             LEFT JOIN medical_device d ON d.id = s.device_id
             LEFT JOIN department dept ON dept.id = d.dept_id
-            """ + where + " ORDER BY s.license_expiry_date NULLS LAST, s.device_code LIMIT ? OFFSET ?", pageArgs.toArray());
+            """;
+        long total = jdbc.queryForObject("SELECT COUNT(*) " + from + where, Long.class, args.toArray());
+        List<Object> pageArgs = new ArrayList<>(args);
+        pageArgs.add(query.limit());
+        pageArgs.add(query.offset());
+        var rows = jdbc.queryForList(
+                "SELECT s.*, dept.dept_name " + from + where
+                        + " ORDER BY s.license_expiry_date NULLS LAST, s.device_code LIMIT ? OFFSET ?",
+                pageArgs.toArray());
         return Result.ok(PageResult.of(rows, total, query.getPage(), query.getSize()));
     }
 

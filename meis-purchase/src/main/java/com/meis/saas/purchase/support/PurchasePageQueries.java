@@ -33,10 +33,21 @@ public final class PurchasePageQueries {
     public static PageResult<Map<String, Object>> planPage(JdbcTemplate jdbc, PageQuery q,
             String approvalStatus, String applyConfirmStatus, Integer planYear, String planType, String deptId,
             String voidStatus) {
+        return planPage(jdbc, q, approvalStatus, applyConfirmStatus, planYear, planType, deptId, voidStatus,
+                null, null, null, null);
+    }
+
+    public static PageResult<Map<String, Object>> planPage(JdbcTemplate jdbc, PageQuery q,
+            String approvalStatus, String applyConfirmStatus, Integer planYear, String planType, String deptId,
+            String voidStatus, String planCode, String campusId, String fillDateFrom, String fillDateTo) {
         StringBuilder where = new StringBuilder(" WHERE p.is_active IS NOT FALSE ");
         where.append(SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", "p"));
         List<Object> args = new ArrayList<>();
         appendKeyword(where, args, q.getKeyword(), "p.plan_code", "d.dept_name", "u.real_name");
+        if (planCode != null && !planCode.isBlank()) {
+            where.append(" AND p.plan_code ILIKE ? ");
+            args.add("%" + planCode.trim() + "%");
+        }
         FilterCsvSupport.appendStrIn(where, args, "p.approval_status", approvalStatus);
         FilterCsvSupport.appendStrIn(where, args, "p.apply_confirm_status", applyConfirmStatus);
         FilterCsvSupport.appendStrIn(where, args, "p.void_status", voidStatus);
@@ -46,6 +57,15 @@ public final class PurchasePageQueries {
         }
         FilterCsvSupport.appendStrIn(where, args, "p.plan_type", planType);
         FilterCsvSupport.appendUuidIn(where, args, "p.dept_id", deptId);
+        FilterCsvSupport.appendUuidIn(where, args, "p.campus_id", campusId);
+        if (fillDateFrom != null && !fillDateFrom.isBlank()) {
+            where.append(" AND COALESCE(p.fill_date, p.created_at::date) >= ?::date ");
+            args.add(fillDateFrom.trim());
+        }
+        if (fillDateTo != null && !fillDateTo.isBlank()) {
+            where.append(" AND COALESCE(p.fill_date, p.created_at::date) <= ?::date ");
+            args.add(fillDateTo.trim());
+        }
         PurchaseDataScope.applyPlanFilter(where, args, jdbc);
         String from = """
             FROM purchase_plan p
@@ -154,6 +174,14 @@ public final class PurchasePageQueries {
      * 设备采购计划表：仅展示审批已通过计划的明细行（PUR-UI-08）。
      */
     public static PageResult<Map<String, Object>> approvedPlanItemPage(JdbcTemplate jdbc, PageQuery q) {
+        return approvedPlanItemPage(jdbc, q, null, null, null, null, null, null, null, null, null);
+    }
+
+    /** PUR-UI-33：单号/科室/院区/日期/议价筛选 */
+    public static PageResult<Map<String, Object>> approvedPlanItemPage(
+            JdbcTemplate jdbc, PageQuery q,
+            String orderNo, String planCode, String deptId, String campusId, String deviceName,
+            String dateFrom, String dateTo, String bargainStatus, String bargainReviewResult) {
         // PUR-PERF-01：列表禁止调 allocateMissingApproved（写热路径）；缺号由审批通过 allocateForPlan 写入
         StringBuilder where = new StringBuilder(" WHERE p.approval_status = 'approved' ");
         where.append(SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", "p"));
@@ -161,10 +189,55 @@ public final class PurchasePageQueries {
         List<Object> args = new ArrayList<>();
         appendKeyword(where, args, q.getKeyword(),
                 "i.order_no", "p.plan_code", "d.dept_name", "i.device_name", "i.specification", "i.brand_intent");
+        if (orderNo != null && !orderNo.isBlank()) {
+            where.append(" AND i.order_no ILIKE ? ");
+            args.add("%" + orderNo.trim() + "%");
+        }
+        if (planCode != null && !planCode.isBlank()) {
+            where.append(" AND p.plan_code ILIKE ? ");
+            args.add("%" + planCode.trim() + "%");
+        }
+        FilterCsvSupport.appendUuidIn(where, args, "p.dept_id", deptId);
+        FilterCsvSupport.appendUuidIn(where, args, "p.campus_id", campusId);
+        if (deviceName != null && !deviceName.isBlank()) {
+            where.append(" AND i.device_name ILIKE ? ");
+            args.add("%" + deviceName.trim() + "%");
+        }
+        if (dateFrom != null && !dateFrom.isBlank()) {
+            where.append(" AND COALESCE(p.fill_date, p.created_at::date) >= ?::date ");
+            args.add(dateFrom.trim());
+        }
+        if (dateTo != null && !dateTo.isBlank()) {
+            where.append(" AND COALESCE(p.fill_date, p.created_at::date) <= ?::date ");
+            args.add(dateTo.trim());
+        }
+        if (bargainStatus != null && !bargainStatus.isBlank()) {
+            String bargainedExpr = """
+                    (i.bargain_at IS NOT NULL
+                      OR NULLIF(TRIM(COALESCE(i.bargain_meeting_content, '')), '') IS NOT NULL
+                      OR NULLIF(TRIM(COALESCE(i.bargain_dept_opinion, '')), '') IS NOT NULL
+                      OR NULLIF(TRIM(COALESCE(i.bargain_meeting_conclusion, '')), '') IS NOT NULL)
+                    """;
+            if ("bargained".equalsIgnoreCase(bargainStatus.trim())) {
+                where.append(" AND ").append(bargainedExpr).append(' ');
+            } else if ("unbargained".equalsIgnoreCase(bargainStatus.trim())) {
+                where.append(" AND NOT ").append(bargainedExpr).append(' ');
+            }
+        }
+        if (bargainReviewResult != null && !bargainReviewResult.isBlank()) {
+            String br = bargainReviewResult.trim();
+            if ("unreviewed".equalsIgnoreCase(br) || "pending".equalsIgnoreCase(br)) {
+                where.append(" AND (i.bargain_review_result IS NULL OR TRIM(i.bargain_review_result) = '') ");
+            } else {
+                FilterCsvSupport.appendStrIn(where, args, "i.bargain_review_result", br);
+            }
+        }
         PurchaseDataScope.applyPlanFilter(where, args, jdbc);
         String from = """
             FROM purchase_plan_item i
             JOIN purchase_plan p ON p.id = i.plan_id
+            LEFT JOIN campus c ON c.id = p.campus_id
+            """ + SoftDeleteSupport.notDeletedClause(jdbc, "campus", "c") + """
             LEFT JOIN department d ON d.id = p.dept_id
             """ + SoftDeleteSupport.notDeletedClause(jdbc, "department", "d") + """
             LEFT JOIN LATERAL (
@@ -194,9 +267,9 @@ public final class PurchasePageQueries {
                 i.bargain_dept_opinion, i.bargain_meeting_content, i.bargain_meeting_conclusion,
                 i.bargain_record_url, i.bargain_review_result, i.bargain_review_comment,
                 i.bargain_reviewed_at, i.bargain_reviewed_by_name,
-                i.bargain_at, i.bargain_by_name,
+                i.bargain_at, i.bargain_by_name, i.create_channel,
                 p.plan_code, p.plan_year, p.fill_date, p.created_at, p.remark AS plan_remark,
-                d.dept_name,
+                p.campus_id, c.campus_name, d.dept_name,
                 inst.created_at AS submitted_at,
                 last_rec.comment AS approval_comment
                 """);
@@ -219,11 +292,18 @@ public final class PurchasePageQueries {
      * @param biddingReviewResult 可选；传入 {@code passed} 时仅返回招标审核通过明细（引用招标计划）
      */
     public static PageResult<Map<String, Object>> bargainPassedPlanItemPage(JdbcTemplate jdbc, PageQuery q) {
-        return bargainPassedPlanItemPage(jdbc, q, null);
+        return bargainPassedPlanItemPage(jdbc, q, null, null, null, null, null, null, null, null, null);
     }
 
     public static PageResult<Map<String, Object>> bargainPassedPlanItemPage(JdbcTemplate jdbc, PageQuery q,
             String biddingReviewResult) {
+        return bargainPassedPlanItemPage(jdbc, q, biddingReviewResult, null, null, null, null, null, null, null, null);
+    }
+
+    /** PUR-UI-34：招标列表筛选（单号/订单/计划/科室/设备/日期/招标状态） */
+    public static PageResult<Map<String, Object>> bargainPassedPlanItemPage(JdbcTemplate jdbc, PageQuery q,
+            String biddingReviewResult, String biddingNo, String orderNo, String planCode, String deptId,
+            String deviceName, String dateFrom, String dateTo, String biddingStatus) {
         // PUR-PERF-01：列表禁止调 allocateMissingPassed；缺号由议价通过 assignIfAbsent 写入
         StringBuilder where = new StringBuilder(" WHERE p.approval_status = 'approved' ");
         where.append(" AND i.bargain_review_result = 'passed' ");
@@ -231,6 +311,38 @@ public final class PurchasePageQueries {
         if (biddingReviewResult != null && !biddingReviewResult.isBlank()) {
             where.append(" AND i.bidding_review_result = ? ");
             args.add(biddingReviewResult.trim());
+        } else if (biddingStatus != null && !biddingStatus.isBlank()) {
+            String st = biddingStatus.trim();
+            if ("passed".equalsIgnoreCase(st) || "done".equalsIgnoreCase(st) || "已招标".equals(st)) {
+                where.append(" AND i.bidding_review_result = 'passed' ");
+            } else if ("pending".equalsIgnoreCase(st) || "unreviewed".equalsIgnoreCase(st) || "未招标".equals(st)) {
+                where.append(" AND (i.bidding_review_result IS NULL OR TRIM(i.bidding_review_result) <> 'passed') ");
+            }
+        }
+        if (biddingNo != null && !biddingNo.isBlank()) {
+            where.append(" AND i.bidding_no ILIKE ? ");
+            args.add("%" + biddingNo.trim() + "%");
+        }
+        if (orderNo != null && !orderNo.isBlank()) {
+            where.append(" AND i.order_no ILIKE ? ");
+            args.add("%" + orderNo.trim() + "%");
+        }
+        if (planCode != null && !planCode.isBlank()) {
+            where.append(" AND p.plan_code ILIKE ? ");
+            args.add("%" + planCode.trim() + "%");
+        }
+        FilterCsvSupport.appendUuidIn(where, args, "p.dept_id", deptId);
+        if (deviceName != null && !deviceName.isBlank()) {
+            where.append(" AND i.device_name ILIKE ? ");
+            args.add("%" + deviceName.trim() + "%");
+        }
+        if (dateFrom != null && !dateFrom.isBlank()) {
+            where.append(" AND COALESCE(p.fill_date, p.created_at::date) >= ?::date ");
+            args.add(dateFrom.trim());
+        }
+        if (dateTo != null && !dateTo.isBlank()) {
+            where.append(" AND COALESCE(p.fill_date, p.created_at::date) <= ?::date ");
+            args.add(dateTo.trim());
         }
         where.append(SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", "p"));
         where.append(SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan_item", "i"));
@@ -249,7 +361,7 @@ public final class PurchasePageQueries {
                 i.order_no, i.bidding_no, i.bargain_review_result, i.bargain_reviewed_at,
                 i.bidding_review_result, i.bidding_review_comment, i.bidding_reviewed_at, i.bidding_reviewed_by_name,
                 i.is_large_equipment, i.large_equipment_class, i.license_handle_status, i.license_valid_until,
-                i.config_license_no,
+                i.config_license_no, i.create_channel,
                 p.plan_code, p.created_at, p.fill_date,
                 d.dept_name
                 """);
@@ -275,10 +387,35 @@ public final class PurchasePageQueries {
 
     public static PageResult<Map<String, Object>> contractPage(JdbcTemplate jdbc, PageQuery q,
             String approvalStatus, String acceptanceStatus, String status) {
+        return contractPage(jdbc, q, approvalStatus, acceptanceStatus, status, null, null, null, null, null);
+    }
+
+    /** PUR-UI-35：合同编号/名称/供应商/签订日期筛选 */
+    public static PageResult<Map<String, Object>> contractPage(JdbcTemplate jdbc, PageQuery q,
+            String approvalStatus, String acceptanceStatus, String status,
+            String contractCode, String contractName, String supplierId, String signDateFrom, String signDateTo) {
         StringBuilder where = new StringBuilder(" WHERE 1=1 ");
         where.append(SoftDeleteSupport.notDeletedClause(jdbc, "purchase_contract", "c"));
         List<Object> args = new ArrayList<>();
-        appendKeyword(where, args, q.getKeyword(), "c.contract_code", "c.contract_name", "pj.project_name", "s.supplier_name");
+        appendKeyword(where, args, q.getKeyword(), "c.contract_code", "c.contract_name", "pj.project_name", "s.supplier_name",
+                "c.business_chain_no");
+        if (contractCode != null && !contractCode.isBlank()) {
+            where.append(" AND c.contract_code ILIKE ? ");
+            args.add("%" + contractCode.trim() + "%");
+        }
+        if (contractName != null && !contractName.isBlank()) {
+            where.append(" AND c.contract_name ILIKE ? ");
+            args.add("%" + contractName.trim() + "%");
+        }
+        FilterCsvSupport.appendUuidIn(where, args, "c.supplier_id", supplierId);
+        if (signDateFrom != null && !signDateFrom.isBlank()) {
+            where.append(" AND c.sign_date >= ?::date ");
+            args.add(signDateFrom.trim());
+        }
+        if (signDateTo != null && !signDateTo.isBlank()) {
+            where.append(" AND c.sign_date <= ?::date ");
+            args.add(signDateTo.trim());
+        }
         appendContractApprovalFilter(where, args, approvalStatus);
         FilterCsvSupport.appendStrIn(where, args, "c.acceptance_status", acceptanceStatus);
         FilterCsvSupport.appendStrIn(where, args, "c.status", status);
@@ -383,10 +520,36 @@ public final class PurchasePageQueries {
 
     public static PageResult<Map<String, Object>> acceptancePage(JdbcTemplate jdbc, PageQuery q,
             String acceptanceStatus, String approvalStatus, String acceptanceResult) {
+        return acceptancePage(jdbc, q, acceptanceStatus, approvalStatus, acceptanceResult,
+                null, null, null, null, null);
+    }
+
+    /** PUR-UI-36：验收单号/合同编号/供应商/验收日期筛选 */
+    public static PageResult<Map<String, Object>> acceptancePage(JdbcTemplate jdbc, PageQuery q,
+            String acceptanceStatus, String approvalStatus, String acceptanceResult,
+            String acceptanceNo, String contractCode, String supplierId,
+            String acceptanceDateFrom, String acceptanceDateTo) {
         StringBuilder where = new StringBuilder(" WHERE 1=1 ");
         where.append(SoftDeleteSupport.notDeletedClause(jdbc, "purchase_acceptance", "a"));
         List<Object> args = new ArrayList<>();
         appendKeyword(where, args, q.getKeyword(), "a.acceptance_no", "c.contract_code", "s.supplier_name");
+        if (acceptanceNo != null && !acceptanceNo.isBlank()) {
+            where.append(" AND a.acceptance_no ILIKE ? ");
+            args.add("%" + acceptanceNo.trim() + "%");
+        }
+        if (contractCode != null && !contractCode.isBlank()) {
+            where.append(" AND c.contract_code ILIKE ? ");
+            args.add("%" + contractCode.trim() + "%");
+        }
+        FilterCsvSupport.appendUuidIn(where, args, "a.supplier_id", supplierId);
+        if (acceptanceDateFrom != null && !acceptanceDateFrom.isBlank()) {
+            where.append(" AND a.acceptance_date >= ?::date ");
+            args.add(acceptanceDateFrom.trim());
+        }
+        if (acceptanceDateTo != null && !acceptanceDateTo.isBlank()) {
+            where.append(" AND a.acceptance_date <= ?::date ");
+            args.add(acceptanceDateTo.trim());
+        }
         FilterCsvSupport.appendStrIn(where, args, "a.acceptance_status", acceptanceStatus);
         FilterCsvSupport.appendStrIn(where, args, "a.approval_status", approvalStatus);
         FilterCsvSupport.appendStrIn(where, args, "a.acceptance_result", acceptanceResult);

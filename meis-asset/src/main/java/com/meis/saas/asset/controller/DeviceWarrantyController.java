@@ -3,6 +3,7 @@ package com.meis.saas.asset.controller;
 import com.meis.saas.common.audit.EntityChangeLogService;
 import com.meis.saas.common.audit.OperationLog;
 import com.meis.saas.common.exception.BizException;
+import com.meis.saas.common.page.FilterCsvSupport;
 import com.meis.saas.common.page.PageQuery;
 import com.meis.saas.common.page.PageResult;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
@@ -28,11 +29,13 @@ public class DeviceWarrantyController {
     private final JdbcTemplate jdbc;
     private final EntityChangeLogService changeLog;
 
+    /** AST-UI-31：维保公司多选 / 维保范围 / 结束日期 / 是否在保 */
     @GetMapping("/page")
     public Result<PageResult<Map<String, Object>>> page(
             PageQuery query,
             @RequestParam(value = "device_id", required = false) String deviceId,
             @RequestParam(value = "supplier_id", required = false) String supplierId,
+            @RequestParam(value = "coverage_type", required = false) String coverageType,
             @RequestParam(value = "under_warranty", required = false) String underWarranty,
             @RequestParam(value = "end_dateFrom", required = false) String endFrom,
             @RequestParam(value = "end_dateTo", required = false) String endTo) {
@@ -48,10 +51,8 @@ public class DeviceWarrantyController {
                     .append(") ");
             args.add(deviceId.trim());
         }
-        if (hasText(supplierId)) {
-            where.append(" AND w.supplier_id = ?::uuid ");
-            args.add(supplierId.trim());
-        }
+        FilterCsvSupport.appendUuidIn(where, args, "w.supplier_id", supplierId);
+        FilterCsvSupport.appendStrIn(where, args, "w.coverage_type", coverageType);
         if (hasText(endFrom)) {
             where.append(" AND w.end_date >= ?::date ");
             args.add(endFrom.trim());

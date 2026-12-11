@@ -11,9 +11,7 @@
       @view="(row) => openDetail(row, 'view')"
       @add="openCreate"
     >
-      <template v-if="showApproval || $slots['actions-after']" #actions-after>
-        <el-button v-if="showApproval" type="primary" :loading="submitting" :disabled="saving" @click="submitApproval">提交</el-button>
-        <el-button v-if="showApproval" :loading="withdrawing" :disabled="saving || submitting" @click="withdrawApproval">撤回审批</el-button>
+      <template v-if="$slots['actions-after']" #actions-after>
         <slot
           name="actions-after"
           :master="master"
@@ -22,7 +20,26 @@
           :get-selected-rows="getSelectedRows"
         />
       </template>
-      <template v-if="$slots['table-bar-after-add']" #table-bar-after-add>
+      <template v-if="showApproval || $slots['table-bar-after-add']" #table-bar-after-add>
+        <el-button
+          v-if="showApproval"
+          type="primary"
+          :icon="Upload"
+          :loading="submitting"
+          :disabled="saving"
+          @click="submitApproval"
+        >
+          提交
+        </el-button>
+        <el-button
+          v-if="showApproval"
+          :icon="RefreshLeft"
+          :loading="withdrawing"
+          :disabled="saving || submitting"
+          @click="withdrawApproval"
+        >
+          撤回审批
+        </el-button>
         <slot
           name="table-bar-after-add"
           :master="master"
@@ -110,6 +127,8 @@
               :label="f.label"
               :width="f.width"
               :min-width="f.width ?? Math.max(120, f.label.length * 14 + 24)"
+              :align="f.align ?? undefined"
+              :header-align="f.align ? 'center' : undefined"
               :sortable="f.detailSortable || false"
               show-overflow-tooltip
             >
@@ -189,6 +208,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { RefreshLeft, Upload } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import type { FieldSchema } from '@/config/pageSchemas'
 import http from '@/api/http'

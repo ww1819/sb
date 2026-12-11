@@ -1,7 +1,9 @@
 <template>
   <MasterDetailPage :config="config" save-url="/asset/goods-return">
-    <template #actions-after="{ reload, getSelectedRows }">
-      <el-button type="success" @click="reviewSelected(getSelectedRows, reload)">审核</el-button>
+    <template #table-bar-after-add="{ reload, getSelectedRows }">
+      <el-button type="success" :icon="CircleCheck" @click="reviewSelected(getSelectedRows, reload)">
+        审核
+      </el-button>
     </template>
     <template #row-actions="{ row }">
       <el-button link type="primary" @click.stop="printReturn(row)">打印</el-button>
@@ -12,6 +14,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
+import { CircleCheck } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import http from '@/api/http'
 import MasterDetailPage from '@/components/MasterDetailPage.vue'

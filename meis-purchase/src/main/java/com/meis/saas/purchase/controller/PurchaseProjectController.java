@@ -40,9 +40,20 @@ public class PurchaseProjectController {
     @GetMapping("/page")
     public Result<PageResult<Map<String, Object>>> page(PageQuery query,
             @RequestParam(required = false) String status,
-            @RequestParam(required = false) String plan_id) {
+            @RequestParam(required = false) String plan_id,
+            @RequestParam(required = false) String order_no,
+            @RequestParam(required = false) String plan_code,
+            @RequestParam(required = false) String dept_id,
+            @RequestParam(required = false) String campus_id,
+            @RequestParam(required = false) String device_name,
+            @RequestParam(required = false) String dateFrom,
+            @RequestParam(required = false) String dateTo,
+            @RequestParam(required = false) String bargain_status,
+            @RequestParam(required = false) String bargain_review_result) {
         // PUR-UI-08：列表改为已审批计划明细；原项目分页仍可用 /page/legacy
-        return Result.ok(PurchasePageQueries.approvedPlanItemPage(jdbc, query));
+        return Result.ok(PurchasePageQueries.approvedPlanItemPage(jdbc, query,
+                order_no, plan_code, dept_id, campus_id, device_name,
+                dateFrom, dateTo, bargain_status, bargain_review_result));
     }
 
     @GetMapping("/page/legacy")

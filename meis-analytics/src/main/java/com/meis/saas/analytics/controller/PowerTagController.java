@@ -5,6 +5,7 @@ import com.meis.saas.common.audit.DocChangeLogService;
 import com.meis.saas.common.audit.OperationLog;
 import com.meis.saas.common.exception.BizException;
 import com.meis.saas.common.ops.OpsClientChannel;
+import com.meis.saas.common.page.FilterCsvSupport;
 import com.meis.saas.common.page.PageQuery;
 import com.meis.saas.common.page.PageResult;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
@@ -59,11 +60,20 @@ public class PowerTagController {
         return TAG_SELECT_BASE + channels + TAG_SELECT_JOINS;
     }
 
+    /** PWR-UI-02：标签编码/名称/设备编码/基站/启用/安装日筛选 */
     @GetMapping("/page")
-    public Result<PageResult<Map<String, Object>>> page(PageQuery query,
+    public Result<PageResult<Map<String, Object>>> page(
+            PageQuery query,
             @RequestParam(required = false) Boolean activeOnly,
             @RequestParam(required = false) UUID stationId,
-            @RequestParam(required = false) Boolean unboundOnly) {
+            @RequestParam(required = false) String station_id,
+            @RequestParam(required = false) Boolean unboundOnly,
+            @RequestParam(required = false) String tag_code,
+            @RequestParam(required = false) String tag_name,
+            @RequestParam(required = false) String device_code,
+            @RequestParam(required = false) String is_active,
+            @RequestParam(required = false) String install_dateFrom,
+            @RequestParam(required = false) String install_dateTo) {
         StringBuilder where = new StringBuilder(" WHERE 1=1 ");
         where.append(SoftDeleteSupport.notDeletedClause(jdbc, "power_tag", "t"));
         List<Object> args = new ArrayList<>();
@@ -76,6 +86,34 @@ public class PowerTagController {
         if (stationId != null) {
             where.append(" AND t.station_id = ?::uuid ");
             args.add(stationId);
+        }
+        FilterCsvSupport.appendUuidIn(where, args, "t.station_id", station_id);
+        if (tag_code != null && !tag_code.isBlank()) {
+            where.append(" AND t.tag_code ILIKE ? ");
+            args.add("%" + tag_code.trim() + "%");
+        }
+        if (tag_name != null && !tag_name.isBlank()) {
+            where.append(" AND t.tag_name ILIKE ? ");
+            args.add("%" + tag_name.trim() + "%");
+        }
+        if (device_code != null && !device_code.isBlank()) {
+            where.append(" AND COALESCE(t.device_code, d.device_code) ILIKE ? ");
+            args.add("%" + device_code.trim() + "%");
+        }
+        if (is_active != null && !is_active.isBlank()) {
+            if ("true".equalsIgnoreCase(is_active.trim())) {
+                where.append(" AND t.is_active = true ");
+            } else if ("false".equalsIgnoreCase(is_active.trim())) {
+                where.append(" AND t.is_active = false ");
+            }
+        }
+        if (install_dateFrom != null && !install_dateFrom.isBlank()) {
+            where.append(" AND t.install_date >= ?::date ");
+            args.add(install_dateFrom.trim());
+        }
+        if (install_dateTo != null && !install_dateTo.isBlank()) {
+            where.append(" AND t.install_date <= ?::date ");
+            args.add(install_dateTo.trim());
         }
         if (query.getKeyword() != null && !query.getKeyword().isBlank()) {
             String kw = "%" + query.getKeyword().trim() + "%";
@@ -90,9 +128,8 @@ public class PowerTagController {
         DataScopeHelper.append(where, args, jdbc, null, "d.dept_id");
         long total = jdbc.queryForObject("SELECT COUNT(*) FROM power_tag t"
                 + " LEFT JOIN medical_device d ON d.id = t.device_id" + where, Long.class, args.toArray());
-        int offset = (query.getPage() - 1) * query.getSize();
-        args.add(query.getSize());
-        args.add(offset);
+        args.add(query.limit());
+        args.add(query.offset());
         var rows = jdbc.queryForList(tagSelect() + where + " ORDER BY t.tag_code LIMIT ? OFFSET ?", args.toArray());
         return Result.ok(new PageResult<>(rows, total, query.getPage(), query.getSize()));
     }

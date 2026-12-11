@@ -2,6 +2,7 @@ package com.meis.saas.special.controller;
 
 import com.meis.saas.common.audit.OperationLog;
 import com.meis.saas.common.exception.BizException;
+import com.meis.saas.common.page.FilterCsvSupport;
 import com.meis.saas.common.page.PageQuery;
 import com.meis.saas.common.page.PageResult;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
@@ -20,9 +21,17 @@ import java.util.*;
 public class SpecialLifeController {
     private final JdbcTemplate jdbc;
 
+    /** SPC-UI-01：编码/名称/科室/关键等级/备用状态/下次测试筛选 */
     @GetMapping("/page")
     public Result<PageResult<Map<String, Object>>> page(PageQuery query,
-            @RequestParam(required = false) Boolean expiringOnly) {
+            @RequestParam(required = false) Boolean expiringOnly,
+            @RequestParam(required = false) String device_code,
+            @RequestParam(required = false) String device_name,
+            @RequestParam(required = false) String dept_id,
+            @RequestParam(required = false) String criticality_level,
+            @RequestParam(required = false) String standby_status,
+            @RequestParam(required = false) String next_test_dateFrom,
+            @RequestParam(required = false) String next_test_dateTo) {
         StringBuilder where = new StringBuilder(" WHERE 1=1 ");
         where.append(SoftDeleteSupport.notDeletedClause(jdbc, "life_support_device", "l"));
         List<Object> args = new ArrayList<>();
@@ -32,22 +41,44 @@ public class SpecialLifeController {
             args.add(kw);
             args.add(kw);
         }
+        if (device_code != null && !device_code.isBlank()) {
+            where.append(" AND l.device_code ILIKE ? ");
+            args.add("%" + device_code.trim() + "%");
+        }
+        if (device_name != null && !device_name.isBlank()) {
+            where.append(" AND l.device_name ILIKE ? ");
+            args.add("%" + device_name.trim() + "%");
+        }
+        FilterCsvSupport.appendUuidIn(where, args, "d.dept_id", dept_id);
+        FilterCsvSupport.appendStrIn(where, args, "l.criticality_level", criticality_level);
+        FilterCsvSupport.appendStrIn(where, args, "l.standby_status", standby_status);
+        if (next_test_dateFrom != null && !next_test_dateFrom.isBlank()) {
+            where.append(" AND l.next_test_date >= ?::date ");
+            args.add(next_test_dateFrom.trim());
+        }
+        if (next_test_dateTo != null && !next_test_dateTo.isBlank()) {
+            where.append(" AND l.next_test_date <= ?::date ");
+            args.add(next_test_dateTo.trim());
+        }
         if (Boolean.TRUE.equals(expiringOnly)) {
             where.append(" AND l.next_test_date IS NOT NULL AND l.next_test_date <= CURRENT_DATE + INTERVAL '30 days' ");
         }
         DataScopeHelper.append(where, args, jdbc, "l.created_by",
                 "(SELECT dept_id FROM medical_device md WHERE md.id = l.device_id)");
-        long total = jdbc.queryForObject("SELECT COUNT(*) FROM life_support_device l" + where, Long.class, args.toArray());
-        List<Object> pageArgs = new ArrayList<>(args);
-        pageArgs.add(query.limit());
-        pageArgs.add(query.offset());
-        var rows = jdbc.queryForList("""
-            SELECT l.*, dept.dept_name, u.real_name AS responsible_person_name
+        String from = """
             FROM life_support_device l
             LEFT JOIN medical_device d ON d.id = l.device_id
             LEFT JOIN department dept ON dept.id = d.dept_id
             LEFT JOIN sys_user u ON u.id = l.responsible_person_id
-            """ + where + " ORDER BY l.next_test_date NULLS LAST, l.device_code LIMIT ? OFFSET ?", pageArgs.toArray());
+            """;
+        long total = jdbc.queryForObject("SELECT COUNT(*) " + from + where, Long.class, args.toArray());
+        List<Object> pageArgs = new ArrayList<>(args);
+        pageArgs.add(query.limit());
+        pageArgs.add(query.offset());
+        var rows = jdbc.queryForList(
+                "SELECT l.*, dept.dept_name, u.real_name AS responsible_person_name " + from + where
+                        + " ORDER BY l.next_test_date NULLS LAST, l.device_code LIMIT ? OFFSET ?",
+                pageArgs.toArray());
         return Result.ok(PageResult.of(rows, total, query.getPage(), query.getSize()));
     }
 

@@ -34,18 +34,45 @@ public class SharedReturnController {
     private final DocChangeLogService docLog;
     private final SharedUnmannedLockService unmannedLockService;
 
+    /** SHR-UI-03：归还单号/借调单号/设备名称/归还日/状态筛选 */
     @GetMapping("/page")
     public Result<PageResult<Map<String, Object>>> page(
             PageQuery query,
             @RequestParam(required = false) String status,
-            @RequestParam(required = false) Boolean pendingOnly) {
+            @RequestParam(required = false) Boolean pendingOnly,
+            @RequestParam(required = false) String return_no,
+            @RequestParam(required = false) String loan_no,
+            @RequestParam(required = false) String device_name,
+            @RequestParam(required = false) String return_dateFrom,
+            @RequestParam(required = false) String return_dateTo) {
         StringBuilder where = new StringBuilder(" WHERE 1=1 ");
         List<Object> args = new ArrayList<>();
         if (query.getKeyword() != null && !query.getKeyword().isBlank()) {
-            where.append(" AND (r.return_no ILIKE ? OR l.device_name ILIKE ?) ");
+            where.append(" AND (r.return_no ILIKE ? OR l.device_name ILIKE ? OR l.loan_no ILIKE ?) ");
             String kw = "%" + query.getKeyword().trim() + "%";
             args.add(kw);
             args.add(kw);
+            args.add(kw);
+        }
+        if (return_no != null && !return_no.isBlank()) {
+            where.append(" AND r.return_no ILIKE ? ");
+            args.add("%" + return_no.trim() + "%");
+        }
+        if (loan_no != null && !loan_no.isBlank()) {
+            where.append(" AND l.loan_no ILIKE ? ");
+            args.add("%" + loan_no.trim() + "%");
+        }
+        if (device_name != null && !device_name.isBlank()) {
+            where.append(" AND l.device_name ILIKE ? ");
+            args.add("%" + device_name.trim() + "%");
+        }
+        if (return_dateFrom != null && !return_dateFrom.isBlank()) {
+            where.append(" AND r.return_date >= ?::date ");
+            args.add(return_dateFrom.trim());
+        }
+        if (return_dateTo != null && !return_dateTo.isBlank()) {
+            where.append(" AND r.return_date <= ?::date ");
+            args.add(return_dateTo.trim());
         }
         if (!Boolean.TRUE.equals(pendingOnly)) {
             FilterCsvSupport.appendStrIn(where, args, "r.status", status);

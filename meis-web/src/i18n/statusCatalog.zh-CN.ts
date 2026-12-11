@@ -306,6 +306,10 @@ const ZH: Record<string, Record<string, string>> = {
     medium: '中风险',
     low: '低风险',
   },
+  risk_assessment_status: {
+    draft: '草稿',
+    completed: '已完成',
+  },
   bidding_status: {
     passed: '已招标',
     pending: '未招标',

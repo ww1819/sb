@@ -2,18 +2,19 @@
   <div class="purchase-approval-page">
     <SystemPageCard title="采购审批" :loading="loading" show-pager v-model:page="page" v-model:size="size" :total="total" @page-change="load">
       <template #filterBar>
-        <PageFilterBar v-model:keyword="keyword" placeholder="单号 / 院区 / 科室" @search="onSearch" @reset="onReset">
+        <PageFilterBar hide-keyword @search="onSearch" @reset="onReset">
           <template #filters>
-            <el-select v-model="businessType" placeholder="业务类型" clearable class="filter-item" @change="onSearch">
-              <el-option label="采购计划" value="purchase_plan" />
-              <el-option label="采购项目" value="purchase_project" />
-              <el-option label="采购合同" value="purchase_contract" />
-              <el-option label="安装验收" value="purchase_acceptance" />
-              <el-option label="合同付款" value="contract_payment" />
-            </el-select>
+            <CrudListFilterField :filter="planCodeFilter" v-model="planCode" @change="onSearch" />
+            <CrudListFilterField :filter="deptFilter" v-model="deptId" @change="onSearch" />
+            <CrudListFilterField :filter="campusFilter" v-model="campusId" @change="onSearch" />
+          </template>
+          <template #ownRow>
+            <span class="filter-own-label">日期:</span>
+            <CrudListFilterField :filter="dateFromFilter" v-model="dateFrom" @change="onSearch" />
+            <CrudListFilterField :filter="dateToFilter" v-model="dateTo" @change="onSearch" />
             <el-select
               v-model="status"
-              placeholder="状态"
+              placeholder="审批状态"
               clearable
               multiple
               collapse-tags
@@ -27,43 +28,79 @@
               <el-option label="已通过" value="approved" />
               <el-option label="已驳回" value="rejected" />
             </el-select>
-          </template>
-          <template #actions>
-            <el-button type="primary" @click="openActDialog('approve')">
-              {{ businessType === 'purchase_plan' ? '审核完成' : '审核' }}
-            </el-button>
-            <el-button type="danger" plain @click="openActDialog('reject')">驳回</el-button>
-            <el-button @click="exportCsv">导出</el-button>
+            <el-select v-model="businessType" placeholder="业务类型" clearable class="filter-item" @change="onSearch">
+              <el-option label="采购计划" value="purchase_plan" />
+              <el-option label="采购项目" value="purchase_project" />
+              <el-option label="采购合同" value="purchase_contract" />
+              <el-option label="安装验收" value="purchase_acceptance" />
+              <el-option label="合同付款" value="contract_payment" />
+            </el-select>
+            <CrudListFilterField
+              :filter="planTypeFilter"
+              v-model="planType"
+              :options="planTypeOptions"
+              @change="onSearch"
+            />
           </template>
         </PageFilterBar>
+      </template>
+
+      <template #tableBarActions>
+        <el-button type="primary" :icon="CircleCheck" @click="openActDialog('approve')">
+          {{ businessType === 'purchase_plan' ? '审核完成' : '审核' }}
+        </el-button>
+        <el-button type="danger" plain :icon="CircleClose" @click="openActDialog('reject')">驳回</el-button>
+        <el-button type="primary" :icon="Download" @click="exportCsv">导出</el-button>
       </template>
 
       <el-table
         ref="tableRef"
         v-loading="loading"
         :data="rows"
+        border
         stripe
         class="system-table"
         row-key="id"
+        :height="tableHeight"
         @selection-change="onSelectionChange"
         @row-dblclick="openDetail"
       >
-        <el-table-column type="selection" width="48" fixed="left" reserve-selection />
-        <el-table-column type="index" label="序号" width="64" align="center" :index="rowSerial" />
-        <el-table-column prop="plan_code" label="计划单号" min-width="160" show-overflow-tooltip />
-        <el-table-column prop="campus_name" label="院区" min-width="100" show-overflow-tooltip />
-        <el-table-column prop="dept_name" label="科室名称" min-width="120" show-overflow-tooltip />
-        <el-table-column prop="submitted_at" label="提交日期" width="120">
+        <el-table-column
+          type="selection"
+          width="48"
+          fixed="left"
+          reserve-selection
+          align="center"
+          header-align="center"
+          class-name="col-selection"
+          label-class-name="col-selection"
+        />
+        <el-table-column
+          type="index"
+          label="序号"
+          width="72"
+          min-width="72"
+          align="center"
+          header-align="center"
+          :index="rowSerial"
+          fixed="left"
+          class-name="col-row-index"
+          label-class-name="col-row-index"
+        />
+        <el-table-column prop="plan_code" label="计划单号" min-width="160" show-overflow-tooltip header-align="center" />
+        <el-table-column prop="campus_name" label="院区" min-width="100" show-overflow-tooltip header-align="center" />
+        <el-table-column prop="dept_name" label="科室名称" min-width="120" show-overflow-tooltip header-align="center" />
+        <el-table-column prop="submitted_at" label="提交日期" width="130" min-width="130" align="center" header-align="center">
           <template #default="{ row }">{{ formatDay(row.submitted_at ?? row.created_at) }}</template>
         </el-table-column>
-        <el-table-column prop="applicant_name" label="提交人" width="100" show-overflow-tooltip />
-        <el-table-column prop="total_budget" label="总金额(预算/元)" min-width="140" align="right">
+        <el-table-column prop="applicant_name" label="提交人" width="110" min-width="110" show-overflow-tooltip header-align="center" />
+        <el-table-column prop="total_budget" label="总金额(预算/元)" min-width="150" align="center" header-align="center">
           <template #default="{ row }">
             <TableCellValue :field="budgetField" :value="row.total_budget" />
           </template>
         </el-table-column>
-        <el-table-column prop="plan_year" label="计划年度" width="100" />
-        <el-table-column prop="plan_type" label="计划类型" width="110">
+        <el-table-column prop="plan_year" label="计划年度" width="110" min-width="110" align="center" header-align="center" />
+        <el-table-column prop="plan_type" label="计划类型" width="120" min-width="120" align="center" header-align="center">
           <template #default="{ row }">
             <TableCellValue :field="planTypeField" :value="row.plan_type" />
           </template>
@@ -73,11 +110,12 @@
           prop="approved_by_name"
           label="审核人"
           width="100"
+          header-align="center"
         />
-        <el-table-column prop="approved_at" label="审核完成时间" width="170" show-overflow-tooltip>
+        <el-table-column prop="approved_at" label="审核完成时间" width="170" show-overflow-tooltip align="center" header-align="center">
           <template #default="{ row }">{{ formatDateTime(row.approved_at) }}</template>
         </el-table-column>
-        <el-table-column prop="approval_status" label="审批状态" width="110">
+        <el-table-column prop="approval_status" label="审批状态" width="110" align="center" header-align="center">
           <template #default="{ row }">
             <StatusTag :value="row.approval_status ?? row.status" dict-type="approval_status" />
           </template>
@@ -88,26 +126,9 @@
           label="审核建议"
           min-width="140"
           show-overflow-tooltip
+          header-align="center"
         >
           <template #default="{ row }">{{ row.approval_comment || '-' }}</template>
-        </el-table-column>
-        <el-table-column prop="benefit_analysis_url" label="效益分析" width="140">
-          <template #default="{ row }">
-            <TableFileCell
-              :value="row.benefit_analysis_url"
-              prop="benefit_analysis_url"
-              :row-id="planRowId(row)"
-            />
-          </template>
-        </el-table-column>
-        <el-table-column prop="dept_argument_url" label="科室论证纪要" width="150">
-          <template #default="{ row }">
-            <TableFileCell
-              :value="row.dept_argument_url"
-              prop="dept_argument_url"
-              :row-id="planRowId(row)"
-            />
-          </template>
         </el-table-column>
         <el-table-column
           label="操作"
@@ -229,11 +250,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { CircleCheck, CircleClose, Download } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import http from '@/api/http'
 import SystemPageCard from '@/components/system/SystemPageCard.vue'
 import PageFilterBar from '@/components/system/PageFilterBar.vue'
+import CrudListFilterField from '@/components/CrudListFilterField.vue'
 import AppModal from '@/components/AppModal.vue'
 import ApprovalProgressDrawer from '@/components/ApprovalProgressDrawer.vue'
 import MasterDetailForm from '@/components/MasterDetailForm.vue'
@@ -241,25 +264,44 @@ import GroupedFormFields from '@/components/form/GroupedFormFields.vue'
 import BizDocFilesPanel from '@/components/biz/BizDocFilesPanel.vue'
 import StatusTag from '@/components/table/StatusTag.vue'
 import TableCellValue from '@/components/table/TableCellValue.vue'
-import TableFileCell from '@/components/table/TableFileCell.vue'
 import { getDetailFields, getSchema, type FieldSchema } from '@/config/pageSchemas'
+import type { ListFilter } from '@/config/pageRegistry'
 import { useDict } from '@/composables/useDict'
 import { useCrossPageSelection } from '@/composables/useCrossPageSelection'
 import { promptListActionScope, assertScopeSelection } from '@/composables/useListActionScope'
 import { useAuthStore } from '@/stores/auth'
+import { useSystemTableHeight } from '@/composables/useSystemTableHeight'
 
 const auth = useAuthStore()
-const { loadDict, resolveDictLabel } = useDict()
+const { loadDict, resolveDictLabel, getCached } = useDict()
 const loading = ref(false)
 const rows = ref<Record<string, unknown>[]>([])
 const page = ref(1)
 const size = ref(20)
 const total = ref(0)
-const keyword = ref('')
+const planCode = ref('')
+const deptId = ref<string | string[] | undefined>()
+const campusId = ref<string | string[] | undefined>()
+const dateFrom = ref<string | undefined>()
+const dateTo = ref<string | undefined>()
+const planType = ref<string | string[] | undefined>()
 const businessType = ref('purchase_plan')
 const status = ref<string[]>([])
 const visible = ref(false)
 const tableRef = ref()
+const tableHeight = useSystemTableHeight()
+const planTypeOptions = ref<{ label: string; value: string }[]>([])
+
+const planCodeFilter: ListFilter = { key: 'plan_code', label: '单号', type: 'text' }
+const deptFilter: ListFilter = { key: 'dept_id', label: '科室', linkTable: 'department', multiple: true }
+const campusFilter: ListFilter = { key: 'campus_id', label: '院区', linkTable: 'campus', multiple: true }
+const dateFromFilter: ListFilter = { key: 'dateFrom', label: '自', type: 'date' }
+const dateToFilter: ListFilter = { key: 'dateTo', label: '至', type: 'date' }
+const planTypeFilter: ListFilter = { key: 'plan_type', label: '计划类型', dictType: 'plan_type', multiple: true }
+
+watch(tableHeight, () => {
+  nextTick(() => tableRef.value?.doLayout?.())
+})
 
 const {
   selectedCount,
@@ -304,8 +346,39 @@ const actMode = ref<'approve' | 'reject'>('approve')
 const actComment = ref('同意审批')
 const actSubmitting = ref(false)
 
-const budgetField: FieldSchema = { prop: 'total_budget', label: '总金额(预算/元)', type: 'number' }
+const budgetField: FieldSchema = {
+  prop: 'total_budget',
+  label: '总金额(预算/元)',
+  type: 'number',
+  align: 'center'
+}
 const planTypeField: FieldSchema = { prop: 'plan_type', label: '计划类型', dictType: 'plan_type' }
+
+function csvParam(v: unknown): string | undefined {
+  if (Array.isArray(v)) {
+    const parts = v.map((x) => String(x).trim()).filter(Boolean)
+    return parts.length ? parts.join(',') : undefined
+  }
+  if (v == null || v === '') return undefined
+  const s = String(v).trim()
+  return s || undefined
+}
+
+function listQueryParams(extra?: Record<string, unknown>) {
+  return {
+    page: page.value,
+    size: size.value,
+    plan_code: planCode.value.trim() || undefined,
+    dept_id: csvParam(deptId.value),
+    campus_id: csvParam(campusId.value),
+    dateFrom: dateFrom.value || undefined,
+    dateTo: dateTo.value || undefined,
+    plan_type: csvParam(planType.value),
+    businessType: businessType.value || undefined,
+    status: status.value.length ? status.value.join(',') : undefined,
+    ...extra
+  }
+}
 
 const pendingSelectedCount = computed(() =>
   selectedIds().filter((id) => {
@@ -340,15 +413,6 @@ function rowSerial(index: number) {
   return (page.value - 1) * size.value + index + 1
 }
 
-function planRowId(row: Record<string, unknown>) {
-  if (String(row.business_type) !== 'purchase_plan') return ''
-  return row.business_id != null ? String(row.business_id) : ''
-}
-
-function onFileUpdated(row: Record<string, unknown>, prop: string, url: string) {
-  row[prop] = url
-}
-
 /** 申请类：draft/pending/in_review 待处理；其它类型：仅 pending（PUR-APPROVAL-01） */
 function isPending(row: Record<string, unknown> | undefined) {
   if (!row) return false
@@ -379,16 +443,12 @@ async function load() {
   loading.value = true
   try {
     const { data } = await http.get('/purchase/approval/page', {
-      params: {
-        page: page.value,
-        size: size.value,
-        keyword: keyword.value || undefined,
-        businessType: businessType.value || undefined,
-        status: status.value.length ? status.value.join(',') : undefined
-      }
+      params: listQueryParams()
     })
     rows.value = data.data?.records ?? []
     total.value = data.data?.total ?? 0
+    await nextTick()
+    tableRef.value?.doLayout?.()
   } finally {
     loading.value = false
   }
@@ -402,7 +462,12 @@ function onSearch() {
 }
 
 function onReset() {
-  keyword.value = ''
+  planCode.value = ''
+  deptId.value = undefined
+  campusId.value = undefined
+  dateFrom.value = undefined
+  dateTo.value = undefined
+  planType.value = undefined
   businessType.value = 'purchase_plan'
   status.value = []
   onSearch()
@@ -505,13 +570,7 @@ async function submitAct() {
 
 async function fetchExportRows() {
   const { data } = await http.get('/purchase/approval/page', {
-    params: {
-      page: 1,
-      size: 5000,
-      keyword: keyword.value || undefined,
-      businessType: businessType.value || undefined,
-      status: status.value.length ? status.value.join(',') : undefined
-    }
+    params: listQueryParams({ page: 1, size: 5000 })
   })
   return (data.data?.records ?? []) as Record<string, unknown>[]
 }
@@ -640,13 +699,29 @@ watch(visible, (v) => {
 
 onMounted(async () => {
   await loadDict('approval_status')
-  await loadDict('plan_type')
+  planTypeOptions.value = await loadDict('plan_type')
+  if (!planTypeOptions.value.length) planTypeOptions.value = getCached('plan_type')
   load()
 })
 </script>
 
 <style scoped>
 .filter-item { width: 160px; }
+.filter-own-label {
+  color: var(--el-text-color-regular);
+  font-size: 14px;
+  white-space: nowrap;
+  line-height: 32px;
+}
+:deep(.filter-item.filter-date) {
+  width: 150px;
+}
+:deep(.filter-item.filter-text) {
+  width: 160px;
+}
+:deep(.filter-item.filter-ref) {
+  width: 180px;
+}
 .act-hint {
   margin-left: 88px;
   margin-top: 8px;
@@ -663,8 +738,50 @@ onMounted(async () => {
   gap: 4px;
   white-space: nowrap;
 }
+:deep(.el-table .cell) {
+  padding-left: 14px;
+  padding-right: 14px;
+}
+/* 勾选列：水平垂直居中，去掉左右内边距 */
+:deep(.col-selection.el-table__cell),
+:deep(th.col-selection) {
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
+:deep(.col-selection .cell) {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 100%;
+  padding: 0 !important;
+  overflow: visible;
+}
+/* 序号列：收紧内边距，禁止省略，保证「序号」两字完整显示 */
+:deep(.col-row-index.el-table__cell),
+:deep(th.col-row-index) {
+  padding-left: 4px !important;
+  padding-right: 4px !important;
+}
+:deep(.col-row-index .cell) {
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+  white-space: nowrap;
+  overflow: visible;
+  text-overflow: clip;
+  text-align: center;
+}
+:deep(.el-table__fixed),
+:deep(.el-table__fixed-right) {
+  height: auto !important;
+  bottom: 12px !important;
+}
 :deep(.col-operations) {
   background: var(--el-bg-color);
+}
+:deep(.col-operations .cell) {
+  padding-left: 8px;
+  padding-right: 8px;
+  white-space: nowrap;
 }
 .detail-col-required::before {
   content: '*';

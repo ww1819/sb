@@ -25,23 +25,46 @@ public class PurchaseApprovalController {
     public Result<PageResult<Map<String, Object>>> page(
             PageQuery query,
             @RequestParam(required = false) String status,
-            @RequestParam(required = false) String businessType) {
+            @RequestParam(required = false) String businessType,
+            @RequestParam(required = false) String plan_code,
+            @RequestParam(required = false) String dept_id,
+            @RequestParam(required = false) String campus_id,
+            @RequestParam(required = false) String dateFrom,
+            @RequestParam(required = false) String dateTo,
+            @RequestParam(required = false) String plan_type) {
         // PUR-APPROVAL-01：申请类以 purchase_plan 表头为准（手工会签+审核完成），不再依赖系统审批实例
         if (businessType != null && "purchase_plan".equals(businessType.trim())) {
-            return Result.ok(planApprovalPage(query, status));
+            return Result.ok(planApprovalPage(query, status, plan_code, dept_id, campus_id, dateFrom, dateTo, plan_type));
         }
-        return Result.ok(instanceApprovalPage(query, status, businessType));
+        return Result.ok(instanceApprovalPage(query, status, businessType, plan_code, dept_id, campus_id, dateFrom, dateTo, plan_type));
     }
 
     /**
      * 采购申请：按单据列表，审批状态/完成时间取自 purchase_plan。
      * 行 id = plan.id（前端审核走 /purchase/plan/{id}/complete-audit|reject-audit）。
      */
-    private PageResult<Map<String, Object>> planApprovalPage(PageQuery query, String status) {
+    private PageResult<Map<String, Object>> planApprovalPage(
+            PageQuery query, String status, String planCode, String deptId, String campusId,
+            String dateFrom, String dateTo, String planType) {
         StringBuilder where = new StringBuilder(" WHERE 1=1 ");
         List<Object> args = new ArrayList<>();
         where.append(SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", "p"));
         FilterCsvSupport.appendStrIn(where, args, "p.approval_status", status);
+        if (planCode != null && !planCode.isBlank()) {
+            where.append(" AND p.plan_code ILIKE ? ");
+            args.add("%" + planCode.trim() + "%");
+        }
+        FilterCsvSupport.appendUuidIn(where, args, "p.dept_id", deptId);
+        FilterCsvSupport.appendUuidIn(where, args, "p.campus_id", campusId);
+        FilterCsvSupport.appendStrIn(where, args, "p.plan_type", planType);
+        if (dateFrom != null && !dateFrom.isBlank()) {
+            where.append(" AND COALESCE(p.fill_date, p.created_at::date) >= ?::date ");
+            args.add(dateFrom.trim());
+        }
+        if (dateTo != null && !dateTo.isBlank()) {
+            where.append(" AND COALESCE(p.fill_date, p.created_at::date) <= ?::date ");
+            args.add(dateTo.trim());
+        }
         if (query.getKeyword() != null && !query.getKeyword().isBlank()) {
             String kw = "%" + query.getKeyword().trim() + "%";
             // 基线：purchase_plan 无 applicant_name，关键词搜 sys_user.real_name（同 PurchasePageQueries）
@@ -104,7 +127,8 @@ public class PurchaseApprovalController {
     }
 
     private PageResult<Map<String, Object>> instanceApprovalPage(
-            PageQuery query, String status, String businessType) {
+            PageQuery query, String status, String businessType, String planCode, String deptId, String campusId,
+            String dateFrom, String dateTo, String planType) {
         // 同一业务单据可能有多条审批实例（撤回重提等），列表按单据去重只保留最新一条
         StringBuilder instWhere = new StringBuilder(" WHERE i0.business_type IN (");
         List<Object> args = new ArrayList<>();
@@ -121,6 +145,21 @@ public class PurchaseApprovalController {
         FilterCsvSupport.appendStrIn(instWhere, args, "i0.business_type", businessType);
 
         StringBuilder outerWhere = new StringBuilder(" WHERE 1=1 ");
+        if (planCode != null && !planCode.isBlank()) {
+            outerWhere.append(" AND COALESCE(p.plan_code, i.business_no) ILIKE ? ");
+            args.add("%" + planCode.trim() + "%");
+        }
+        FilterCsvSupport.appendUuidIn(outerWhere, args, "p.dept_id", deptId);
+        FilterCsvSupport.appendUuidIn(outerWhere, args, "p.campus_id", campusId);
+        FilterCsvSupport.appendStrIn(outerWhere, args, "p.plan_type", planType);
+        if (dateFrom != null && !dateFrom.isBlank()) {
+            outerWhere.append(" AND COALESCE(p.fill_date, i.created_at::date) >= ?::date ");
+            args.add(dateFrom.trim());
+        }
+        if (dateTo != null && !dateTo.isBlank()) {
+            outerWhere.append(" AND COALESCE(p.fill_date, i.created_at::date) <= ?::date ");
+            args.add(dateTo.trim());
+        }
         if (query.getKeyword() != null && !query.getKeyword().isBlank()) {
             String kw = "%" + query.getKeyword().trim() + "%";
             outerWhere.append("""

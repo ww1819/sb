@@ -120,6 +120,16 @@
 
             </el-button>
 
+            <el-tooltip content="刷新当前页" placement="bottom" :show-after="400">
+
+              <el-button class="collapse-btn refresh-btn" text aria-label="刷新当前页" @click="onRefreshCurrentPage">
+
+                <el-icon :size="18"><Refresh /></el-icon>
+
+              </el-button>
+
+            </el-tooltip>
+
             <PageBreadcrumb v-if="showBreadcrumb" :items="breadcrumbItems" />
 
           </div>
@@ -288,7 +298,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 
 import { useRoute, useRouter } from 'vue-router'
 
-import { Close, Expand, Fold, Menu } from '@element-plus/icons-vue'
+import { Close, Expand, Fold, Menu, Refresh } from '@element-plus/icons-vue'
 
 import http from '@/api/http'
 
@@ -444,6 +454,14 @@ function onSideHeaderMenuClick() {
   }
 
   layoutStore.toggleSidebar()
+
+}
+
+
+
+function onRefreshCurrentPage() {
+
+  tabsStore.refreshCurrent()
 
 }
 

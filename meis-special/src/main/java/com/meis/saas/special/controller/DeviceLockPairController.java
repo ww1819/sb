@@ -26,12 +26,18 @@ public class DeviceLockPairController {
     private final DeviceLockPairService lockService;
     private final SharedUnmannedLockService unmannedLockService;
 
+    /** SHR-UI-03：编号/母端码/设备编码/锁状态/绑定与启用筛选 */
     @GetMapping("/page")
     public Result<PageResult<Map<String, Object>>> page(
             PageQuery query,
             @RequestParam(required = false) Boolean unboundOnly,
-            @RequestParam(required = false) Boolean activeOnly) {
-        return Result.ok(lockService.page(query, unboundOnly, activeOnly));
+            @RequestParam(required = false) Boolean activeOnly,
+            @RequestParam(required = false) String lock_pair_no,
+            @RequestParam(required = false) String host_code,
+            @RequestParam(required = false) String device_code,
+            @RequestParam(required = false) String lock_status) {
+        return Result.ok(lockService.page(query, unboundOnly, activeOnly,
+                lock_pair_no, host_code, device_code, lock_status));
     }
 
     @GetMapping("/{id:" + UUID_PATH + "}")

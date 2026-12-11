@@ -2,6 +2,7 @@ package com.meis.saas.special.service;
 
 import com.meis.saas.common.audit.EntityChangeLogService;
 import com.meis.saas.common.exception.BizException;
+import com.meis.saas.common.page.FilterCsvSupport;
 import com.meis.saas.common.page.PageQuery;
 import com.meis.saas.common.page.PageResult;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
@@ -24,7 +25,9 @@ public class DeviceLockPairService {
     private final JdbcTemplate jdbc;
     private final EntityChangeLogService changeLog;
 
-    public PageResult<Map<String, Object>> page(PageQuery query, Boolean unboundOnly, Boolean activeOnly) {
+    public PageResult<Map<String, Object>> page(
+            PageQuery query, Boolean unboundOnly, Boolean activeOnly,
+            String lockPairNo, String hostCode, String deviceCode, String lockStatus) {
         StringBuilder where = new StringBuilder(" WHERE 1=1 ");
         where.append(SoftDeleteSupport.notDeletedClause(jdbc, PAIR, "p"));
         List<Object> args = new ArrayList<>();
@@ -42,6 +45,19 @@ public class DeviceLockPairService {
                     """);
             for (int i = 0; i < 6; i++) args.add(kw);
         }
+        if (lockPairNo != null && !lockPairNo.isBlank()) {
+            where.append(" AND p.lock_pair_no ILIKE ? ");
+            args.add("%" + lockPairNo.trim() + "%");
+        }
+        if (hostCode != null && !hostCode.isBlank()) {
+            where.append(" AND p.host_code ILIKE ? ");
+            args.add("%" + hostCode.trim() + "%");
+        }
+        if (deviceCode != null && !deviceCode.isBlank()) {
+            where.append(" AND p.device_code ILIKE ? ");
+            args.add("%" + deviceCode.trim() + "%");
+        }
+        FilterCsvSupport.appendStrIn(where, args, "p.lock_status", lockStatus);
         // SYS-B-02：self=创建人；dept/custom=绑定设备所属科室
         DataScopeHelper.append(where, args, jdbc, "p.created_by",
                 "(SELECT dept_id FROM medical_device md WHERE md.id = p.device_id)");

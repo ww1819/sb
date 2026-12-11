@@ -4,18 +4,17 @@
       ref="crudRef"
       :config="config"
       detail-mode
-      hide-add
       delete-url="/asset/inventory"
       :can-edit="canModify"
       :can-delete="canModify"
+      :operation-column-width="360"
       @detail="openDetail"
       @view="openDetail"
       @add="createNew"
       @deleted="onDeleted"
     >
-      <template #toolbar-extra>
-        <el-button type="primary" @click="createNew">新增</el-button>
-        <el-button v-if="master?.id && canModify(master)" type="warning" @click="saveMaster">保存</el-button>
+      <template #table-bar-after-add>
+        <el-button type="success" :icon="CircleCheck" @click="reviewSelected">审核</el-button>
       </template>
       <template #row-actions="{ row }">
         <el-button
@@ -138,6 +137,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
 import { useRoute } from 'vue-router'
+import { CircleCheck } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox, type TableInstance } from 'element-plus'
 import http from '@/api/http'
 import CrudPage from '@/components/CrudPage.vue'
@@ -269,6 +269,42 @@ async function approveRow(row: Record<string, unknown>) {
     if (e !== 'cancel' && e !== 'close') {
       ElMessage.error('审核失败')
     }
+  }
+}
+
+async function reviewSelected() {
+  const rows = (crudRef.value?.getSelectedRows?.() ?? []).filter((r) => r?.id)
+  if (!rows.length) {
+    ElMessage.warning('请先勾选要审核的盘点单')
+    return
+  }
+  const pending = rows.filter((r) => !isApproved(r))
+  if (!pending.length) {
+    ElMessage.warning('所选盘点单均已审核')
+    return
+  }
+  try {
+    await ElMessageBox.confirm(
+      `确认审核选中的 ${pending.length} 张盘点单？审核后不可再修改或删除。`,
+      '审核',
+      { type: 'warning' }
+    )
+  } catch {
+    return
+  }
+  let ok = 0
+  for (const row of pending) {
+    try {
+      await http.post(`/asset/inventory/${row.id}/approve`)
+      ok++
+    } catch {
+      ElMessage.error(`审核失败：${row.check_no ?? row.id}`)
+      break
+    }
+  }
+  if (ok > 0) {
+    ElMessage.success(`已审核 ${ok} 张盘点单`)
+    crudRef.value?.load()
   }
 }
 

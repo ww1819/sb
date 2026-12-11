@@ -4,7 +4,7 @@
     :config="config"
     save-url="/purchase/plan"
     business-type="purchase_plan"
-    :operation-column-width="200"
+    :operation-column-width="360"
     :before-save="onBeforeSave"
     :before-submit="onBeforeSubmit"
   >

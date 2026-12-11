@@ -4,6 +4,7 @@ import com.meis.saas.common.audit.EntityChangeLogService;
 import com.meis.saas.common.audit.OperationLog;
 import com.meis.saas.common.exception.BizException;
 import com.meis.saas.common.ops.OpsClientChannel;
+import com.meis.saas.common.page.FilterCsvSupport;
 import com.meis.saas.common.page.PageQuery;
 import com.meis.saas.common.page.PageResult;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
@@ -30,12 +31,18 @@ public class ExternalAssetDispositionController {
     private final JdbcTemplate jdbc;
     private final EntityChangeLogService changeLog;
 
+    /** AST-UI-29：设备编码/报废单号/科室/处置时间筛选 */
     @GetMapping("/page")
     public Result<PageResult<Map<String, Object>>> page(
             PageQuery query,
             @RequestParam(value = "disposition_type", required = false) String dispositionType,
             @RequestParam(value = "sync_status", required = false) String syncStatus,
-            @RequestParam(value = "device_id", required = false) String deviceId) {
+            @RequestParam(value = "device_id", required = false) String deviceId,
+            @RequestParam(value = "device_code", required = false) String deviceCode,
+            @RequestParam(value = "scrap_no", required = false) String scrapNo,
+            @RequestParam(value = "dept_id", required = false) String deptId,
+            @RequestParam(value = "occurred_atFrom", required = false) String occurredAtFrom,
+            @RequestParam(value = "occurred_atTo", required = false) String occurredAtTo) {
         StringBuilder where = new StringBuilder(" WHERE 1=1 ");
         where.append(SoftDeleteSupport.notDeletedClause(jdbc, TABLE, "e"));
         List<Object> args = new ArrayList<>();
@@ -43,18 +50,30 @@ public class ExternalAssetDispositionController {
             where.append(" AND e.device_id = ?::uuid ");
             args.add(deviceId.trim());
         }
-        if (hasText(dispositionType)) {
-            where.append(" AND e.disposition_type = ? ");
-            args.add(dispositionType.trim());
+        if (hasText(deviceCode)) {
+            where.append(" AND e.device_code ILIKE ? ");
+            args.add("%" + deviceCode.trim() + "%");
         }
-        if (hasText(syncStatus)) {
-            where.append(" AND e.sync_status = ? ");
-            args.add(syncStatus.trim());
+        if (hasText(scrapNo)) {
+            where.append(" AND e.scrap_no ILIKE ? ");
+            args.add("%" + scrapNo.trim() + "%");
         }
+        FilterCsvSupport.appendUuidIn(where, args, "e.dept_id", deptId);
+        if (hasText(occurredAtFrom)) {
+            where.append(" AND e.occurred_at::date >= ?::date ");
+            args.add(occurredAtFrom.trim());
+        }
+        if (hasText(occurredAtTo)) {
+            where.append(" AND e.occurred_at::date <= ?::date ");
+            args.add(occurredAtTo.trim());
+        }
+        FilterCsvSupport.appendStrIn(where, args, "e.disposition_type", dispositionType);
+        FilterCsvSupport.appendStrIn(where, args, "e.sync_status", syncStatus);
         if (query.getKeyword() != null && !query.getKeyword().isBlank()) {
             String kw = "%" + query.getKeyword().trim() + "%";
             where.append(" AND (e.device_code ILIKE ? OR e.device_name ILIKE ? OR e.external_ref ILIKE ?"
-                    + " OR e.disposition_type_label ILIKE ? OR e.remark ILIKE ?) ");
+                    + " OR e.scrap_no ILIKE ? OR e.disposition_type_label ILIKE ? OR e.remark ILIKE ?) ");
+            args.add(kw);
             args.add(kw);
             args.add(kw);
             args.add(kw);

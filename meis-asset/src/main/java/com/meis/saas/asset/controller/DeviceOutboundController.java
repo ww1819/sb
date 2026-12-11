@@ -40,7 +40,11 @@ public class DeviceOutboundController {
     public Result<PageResult<Map<String, Object>>> page(PageQuery query,
             @RequestParam(required = false) String approval_status,
             @RequestParam(required = false) String doc_status,
-            @RequestParam(required = false) String dept_id) {
+            @RequestParam(required = false) String dept_id,
+            @RequestParam(required = false) String warehouse_id,
+            @RequestParam(required = false) String outbound_no,
+            @RequestParam(required = false) String outbound_dateFrom,
+            @RequestParam(required = false) String outbound_dateTo) {
         StringBuilder where = new StringBuilder(" WHERE 1=1 ");
         where.append(SoftDeleteSupport.notDeletedClause(jdbc, "device_outbound", "o"));
         List<Object> args = new ArrayList<>();
@@ -49,6 +53,20 @@ public class DeviceOutboundController {
             String kw = "%" + query.getKeyword() + "%";
             args.add(kw);
             args.add(kw);
+        }
+        if (outbound_no != null && !outbound_no.isBlank()) {
+            where.append(" AND o.outbound_no ILIKE ? ");
+            args.add("%" + outbound_no.trim() + "%");
+        }
+        FilterCsvSupport.appendUuidIn(where, args, "o.warehouse_id", warehouse_id);
+        FilterCsvSupport.appendUuidIn(where, args, "o.dept_id", dept_id);
+        if (outbound_dateFrom != null && !outbound_dateFrom.isBlank()) {
+            where.append(" AND o.outbound_date >= ?::date ");
+            args.add(outbound_dateFrom.trim());
+        }
+        if (outbound_dateTo != null && !outbound_dateTo.isBlank()) {
+            where.append(" AND o.outbound_date <= ?::date ");
+            args.add(outbound_dateTo.trim());
         }
         if (approval_status != null && !approval_status.isBlank()) {
             if (approval_status.contains(",")) {
@@ -60,7 +78,6 @@ public class DeviceOutboundController {
         } else if (doc_status != null && !doc_status.isBlank()) {
             FilterCsvSupport.appendStrIn(where, args, "o.doc_status", doc_status);
         }
-        FilterCsvSupport.appendUuidIn(where, args, "o.dept_id", dept_id);
         // SYS-B-02：self=创建人；dept/custom=领用科室
         DataScopeHelper.append(where, args, jdbc, "o.created_by", "o.dept_id");
         String from = " FROM device_outbound o "

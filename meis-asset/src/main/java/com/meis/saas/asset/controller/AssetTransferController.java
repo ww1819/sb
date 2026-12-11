@@ -3,8 +3,12 @@ package com.meis.saas.asset.controller;
 import com.meis.saas.asset.service.DeviceOwnershipPeriodService;
 import com.meis.saas.common.audit.OperationLog;
 import com.meis.saas.common.exception.BizException;
+import com.meis.saas.common.page.FilterCsvSupport;
+import com.meis.saas.common.page.PageQuery;
+import com.meis.saas.common.page.PageResult;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
 import com.meis.saas.common.persistence.TableColumnCache;
+import com.meis.saas.common.rbac.DataScopeHelper;
 import com.meis.saas.common.result.Result;
 import com.meis.saas.common.tenant.TenantContext;
 import com.meis.saas.common.workflow.ApprovalInstanceService;
@@ -22,6 +26,53 @@ public class AssetTransferController {
     private final JdbcTemplate jdbc;
     private final ApprovalInstanceService approvalService;
     private final DeviceOwnershipPeriodService ownershipService;
+
+    /** WH-UI-31：库房调拨/资产流转列表筛选 */
+    @GetMapping("/page")
+    public Result<PageResult<Map<String, Object>>> page(PageQuery query,
+            @RequestParam(required = false) String transfer_no,
+            @RequestParam(required = false) String from_warehouse_id,
+            @RequestParam(required = false) String to_warehouse_id,
+            @RequestParam(required = false) String transfer_dateFrom,
+            @RequestParam(required = false) String transfer_dateTo,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String transfer_type) {
+        StringBuilder where = new StringBuilder(" WHERE 1=1 ");
+        where.append(SoftDeleteSupport.notDeletedClause(jdbc, "asset_transfer", null));
+        List<Object> args = new ArrayList<>();
+        if (query.getKeyword() != null && !query.getKeyword().isBlank()) {
+            String kw = "%" + query.getKeyword().trim() + "%";
+            where.append(" AND (transfer_no ILIKE ? OR device_code ILIKE ? OR device_name ILIKE ?) ");
+            args.add(kw);
+            args.add(kw);
+            args.add(kw);
+        }
+        if (transfer_no != null && !transfer_no.isBlank()) {
+            where.append(" AND transfer_no ILIKE ? ");
+            args.add("%" + transfer_no.trim() + "%");
+        }
+        FilterCsvSupport.appendUuidIn(where, args, "from_warehouse_id", from_warehouse_id);
+        FilterCsvSupport.appendUuidIn(where, args, "to_warehouse_id", to_warehouse_id);
+        if (transfer_dateFrom != null && !transfer_dateFrom.isBlank()) {
+            where.append(" AND transfer_date >= ?::date ");
+            args.add(transfer_dateFrom.trim());
+        }
+        if (transfer_dateTo != null && !transfer_dateTo.isBlank()) {
+            where.append(" AND transfer_date <= ?::date ");
+            args.add(transfer_dateTo.trim());
+        }
+        FilterCsvSupport.appendStrIn(where, args, "status", status);
+        FilterCsvSupport.appendStrIn(where, args, "transfer_type", transfer_type);
+        DataScopeHelper.appendForTable(jdbc, "asset_transfer", where, args);
+        Long total = jdbc.queryForObject("SELECT COUNT(*) FROM asset_transfer" + where, Long.class, args.toArray());
+        List<Object> pageArgs = new ArrayList<>(args);
+        pageArgs.add(query.limit());
+        pageArgs.add(query.offset());
+        var rows = jdbc.queryForList(
+                "SELECT * FROM asset_transfer" + where + " ORDER BY created_at DESC NULLS LAST LIMIT ? OFFSET ?",
+                pageArgs.toArray());
+        return Result.ok(PageResult.of(rows, total != null ? total : 0, query.getPage(), query.getSize()));
+    }
 
     @GetMapping("/{id}")
     public Result<Map<String, Object>> get(@PathVariable UUID id) {

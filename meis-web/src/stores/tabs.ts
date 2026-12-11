@@ -66,6 +66,12 @@ export const useTabsStore = defineStore('tabs', {
         router.push(path)
       }
     },
+    /** 顶栏刷新：重建当前页签内容（与侧栏 fromMenu 同机制） */
+    refreshCurrent() {
+      const path = this.activePath
+      if (!path) return
+      this.menuEpoch[path] = (this.menuEpoch[path] ?? 0) + 1
+    },
     close(path: string) {
       const tab = this.tabs.find((t) => t.path === path)
       if (!tab?.closable) return

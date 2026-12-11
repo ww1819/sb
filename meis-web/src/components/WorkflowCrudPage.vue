@@ -75,6 +75,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { ElMessage } from 'element-plus'
 import http from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
 import CrudPage from './CrudPage.vue'
@@ -83,6 +84,7 @@ import ApprovalPanel from './ApprovalPanel.vue'
 import AppModal from './AppModal.vue'
 import DocChangeHistoryDrawer from './DocChangeHistoryDrawer.vue'
 import { calcItemNextDueDate } from '@/utils/cycleDays'
+import { getSchema } from '@/config/pageSchemas'
 import type { PageConfig } from '@/config/pageRegistry'
 
 const props = defineProps<{
@@ -156,7 +158,7 @@ function openCreate() {
   editorMode.value = 'full'
   form.value = {
     approval_status: 'draft',
-    status: 'active',
+    status: 'draft',
     items: []
   }
   visible.value = true
@@ -218,10 +220,32 @@ async function save() {
   if (!form.value) return
   const url = mergedConfig.value.saveUrl
   if (!url) return
-  const { data } = await http.post(url, form.value)
-  form.value = data.data ?? form.value
-  if (form.value && !Array.isArray(form.value.items)) form.value.items = []
-  crudRef.value?.load()
+  const missing = getSchema(props.config.table).filter((f) => {
+    if (!f.required || f.form === false || f.readonly) return false
+    const v = form.value?.[f.prop]
+    return v === undefined || v === null || v === ''
+  })
+  if (missing.length) {
+    ElMessage.warning(`请填写：${missing.map((f) => f.label).join('、')}`)
+    return
+  }
+  try {
+    const { data } = await http.post(url, form.value)
+    if (data && typeof data.code === 'number' && data.code !== 0) {
+      ElMessage.error(data.message || '保存失败')
+      return
+    }
+    form.value = data.data ?? form.value
+    if (form.value && !Array.isArray(form.value.items)) form.value.items = []
+    ElMessage.success('保存成功')
+    crudRef.value?.load()
+  } catch (e: unknown) {
+    const msg =
+      (e as { response?: { data?: { message?: string } }; message?: string })?.response?.data?.message ||
+      (e as { message?: string })?.message ||
+      '保存失败'
+    ElMessage.error(msg)
+  }
 }
 
 async function submitApproval() {

@@ -3,6 +3,7 @@ package com.meis.saas.repair.controller;
 import com.meis.saas.common.audit.EntityChangeLogService;
 import com.meis.saas.common.audit.OperationLog;
 import com.meis.saas.common.exception.BizException;
+import com.meis.saas.common.page.FilterCsvSupport;
 import com.meis.saas.common.page.PageQuery;
 import com.meis.saas.common.page.PageResult;
 import com.meis.saas.common.ops.OpsClientChannel;
@@ -308,6 +309,7 @@ public class RepairWorkorderController {
         return Result.ok(PageResult.of(rows, total != null ? total : 0, query.getPage(), query.getSize()));
     }
 
+    /** REP-UI-02：工单号/设备编码/科室/负责人/紧急程度/报修日筛选 */
     @GetMapping("/page")
     public Result<PageResult<Map<String, Object>>> page(
             PageQuery query,
@@ -321,6 +323,8 @@ public class RepairWorkorderController {
             @RequestParam(required = false) String assignment,
             @RequestParam(required = false) String reportTimeFrom,
             @RequestParam(required = false) String reportTimeTo,
+            @RequestParam(required = false) String wo_no,
+            @RequestParam(required = false) String device_code,
             @RequestParam(required = false) UUID deviceId) {
         StringBuilder where = new StringBuilder(" WHERE 1=1 ");
         where.append(SoftDeleteSupport.notDeletedClause(jdbc, "repair_workorder", null));
@@ -340,22 +344,23 @@ public class RepairWorkorderController {
             args.add(kw);
             args.add(kw);
         }
+        if (wo_no != null && !wo_no.isBlank()) {
+            where.append(" AND wo_no ILIKE ? ");
+            args.add("%" + wo_no.trim() + "%");
+        }
+        if (device_code != null && !device_code.isBlank()) {
+            where.append(" AND device_code ILIKE ? ");
+            args.add("%" + device_code.trim() + "%");
+        }
         appendStatusFilter(where, args, mode, status, statuses);
-        if (urgencyLevel != null && !urgencyLevel.isBlank()) {
-            where.append(" AND urgency_level = ? ");
-            args.add(urgencyLevel);
-        }
-        if (reportDeptId != null && !reportDeptId.isBlank()) {
-            where.append(" AND report_dept_id = ?::uuid ");
-            args.add(reportDeptId);
-        }
+        FilterCsvSupport.appendStrIn(where, args, "urgency_level", urgencyLevel);
+        FilterCsvSupport.appendUuidIn(where, args, "report_dept_id", reportDeptId);
         if (reporterId != null && !reporterId.isBlank()) {
             where.append(" AND reporter_id = ?::uuid ");
             args.add(reporterId);
         }
         if (assignedUserId != null && !assignedUserId.isBlank()) {
-            where.append(" AND assigned_user_id = ?::uuid ");
-            args.add(assignedUserId);
+            FilterCsvSupport.appendUuidIn(where, args, "assigned_user_id", assignedUserId);
         } else if ("unassigned".equalsIgnoreCase(assignment)) {
             where.append(" AND assigned_user_id IS NULL ");
         } else if ("assigned".equalsIgnoreCase(assignment)) {

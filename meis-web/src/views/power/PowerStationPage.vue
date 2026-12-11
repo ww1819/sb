@@ -1,6 +1,13 @@
 <template>
   <div class="power-station-page">
-    <CrudPage ref="crudRef" :config="pageConfig" detail-mode @add="openCreate" @detail="openEdit">
+    <CrudPage
+      ref="crudRef"
+      :config="pageConfig"
+      detail-mode
+      :operation-column-width="280"
+      @add="openCreate"
+      @detail="openEdit"
+    >
       <template #row-actions="{ row }">
         <el-button link type="primary" @click="openTags(row)">关联标签</el-button>
         <el-button link type="primary" @click="openReadings(row)">监测记录</el-button>

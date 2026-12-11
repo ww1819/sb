@@ -50,6 +50,10 @@ public class InventoryCheckController {
     public Result<PageResult<Map<String, Object>>> page(PageQuery query,
             @RequestParam(required = false) String audit_status,
             @RequestParam(required = false) String dept_id,
+            @RequestParam(required = false) String campus_id,
+            @RequestParam(required = false) String check_no,
+            @RequestParam(required = false) String start_dateFrom,
+            @RequestParam(required = false) String start_dateTo,
             @RequestParam(required = false) String check_type,
             @RequestParam(required = false) String status) {
         StringBuilder where = new StringBuilder(" WHERE 1=1 ");
@@ -60,10 +64,23 @@ public class InventoryCheckController {
             args.add(kw);
             args.add(kw);
         }
+        if (check_no != null && !check_no.isBlank()) {
+            where.append(" AND check_no ILIKE ? ");
+            args.add("%" + check_no.trim() + "%");
+        }
+        FilterCsvSupport.appendUuidIn(where, args, "dept_id", dept_id);
+        FilterCsvSupport.appendUuidIn(where, args, "campus_id", campus_id);
+        if (start_dateFrom != null && !start_dateFrom.isBlank()) {
+            where.append(" AND start_date >= ?::date ");
+            args.add(start_dateFrom.trim());
+        }
+        if (start_dateTo != null && !start_dateTo.isBlank()) {
+            where.append(" AND start_date <= ?::date ");
+            args.add(start_dateTo.trim());
+        }
         FilterCsvSupport.appendStrIn(where, args, "audit_status", audit_status);
         FilterCsvSupport.appendStrIn(where, args, "check_type", check_type);
         FilterCsvSupport.appendStrIn(where, args, "status", status);
-        FilterCsvSupport.appendUuidIn(where, args, "dept_id", dept_id);
         where.append(SoftDeleteSupport.notDeletedClause(jdbc, "inventory_check", null));
         // SYS-B-02：self=制单人；dept/custom=盘点科室
         DataScopeHelper.append(where, args, jdbc, "created_by", "dept_id");

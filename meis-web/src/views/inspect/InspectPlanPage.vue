@@ -11,47 +11,66 @@
       <el-button @click="loadDue">到期提醒</el-button>
     </template>
     <template #extra-columns>
-      <el-table-column label="查看" width="70" fixed="right" align="center" header-align="center">
+      <el-table-column
+        label="操作"
+        width="300"
+        fixed="right"
+        align="center"
+        header-align="center"
+        class-name="col-operations"
+      >
         <template #default="{ row }">
-          <el-button link type="primary" @click="pageRef?.openView(row)">查看</el-button>
-        </template>
-      </el-table-column>
-      <el-table-column label="审核" width="110" fixed="right" align="center" header-align="center">
-        <template #default="{ row }">
-          <template v-if="row.approval_status === 'draft'">
-            <el-button link type="primary" @click="approveRow(row)">通过</el-button>
-            <el-button link @click="rejectRow(row)">驳回</el-button>
-          </template>
-          <span v-else class="op-muted">—</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="设备明细" width="90" fixed="right" align="center" header-align="center">
-        <template #default="{ row }">
-          <el-button link type="primary" @click="openItems(row)">明细</el-button>
-        </template>
-      </el-table-column>
-      <el-table-column label="生成执行" width="90" fixed="right" align="center" header-align="center">
-        <template #default="{ row }">
-          <el-button v-if="isApproved(row)" link type="success" @click="genExecRow(row)">生成</el-button>
-          <span v-else class="op-muted">—</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="执行补录" width="90" fixed="right" align="center" header-align="center">
-        <template #default="{ row }">
-          <el-button v-if="isApproved(row)" link type="warning" @click="openBackfill(row)">补录</el-button>
-          <span v-else class="op-muted">—</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="修改" width="70" fixed="right" align="center" header-align="center">
-        <template #default="{ row }">
-          <el-button v-if="isDraft(row)" link type="primary" @click="pageRef?.openDetail(row)">修改</el-button>
-          <span v-else class="op-muted">—</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="删除" width="70" fixed="right" align="center" header-align="center">
-        <template #default="{ row }">
-          <el-button v-if="isDraft(row)" link type="danger" @click="pageRef?.remove(row)">删除</el-button>
-          <span v-else class="op-muted">—</span>
+          <div class="table-actions">
+            <el-button link type="primary" @click="pageRef?.openView(row)">查看</el-button>
+            <el-button
+              v-if="row.approval_status === 'draft'"
+              link
+              type="primary"
+              @click="approveRow(row)"
+            >
+              通过
+            </el-button>
+            <el-button
+              v-if="row.approval_status === 'draft'"
+              link
+              @click="rejectRow(row)"
+            >
+              驳回
+            </el-button>
+            <el-button link type="primary" @click="openItems(row)">明细</el-button>
+            <el-button
+              v-if="isApproved(row)"
+              link
+              type="success"
+              @click="genExecRow(row)"
+            >
+              生成
+            </el-button>
+            <el-button
+              v-if="isApproved(row)"
+              link
+              type="warning"
+              @click="openBackfill(row)"
+            >
+              补录
+            </el-button>
+            <el-button
+              v-if="isDraft(row)"
+              link
+              type="primary"
+              @click="pageRef?.openDetail(row)"
+            >
+              修改
+            </el-button>
+            <el-button
+              v-if="isDraft(row)"
+              link
+              type="danger"
+              @click="pageRef?.remove(row)"
+            >
+              删除
+            </el-button>
+          </div>
         </template>
       </el-table-column>
     </template>
@@ -168,27 +187,15 @@ import OpsPlanBackfillDialog from '@/views/ops/OpsPlanBackfillDialog.vue'
 import OpsPlanIncludePanel from '@/components/ops/OpsPlanIncludePanel.vue'
 import { calcItemNextDueDate } from '@/utils/cycleDays'
 import { deviceLedgerSnapshot } from '@/utils/deviceLedgerSnapshot'
-import type { PageConfig } from '@/config/pageRegistry'
+import { getPageConfig } from '@/config/pageRegistry'
 
 const auth = useAuthStore()
 const pageRef = ref<InstanceType<typeof WorkflowCrudPage> | null>(null)
 const backfillRef = ref<InstanceType<typeof OpsPlanBackfillDialog> | null>(null)
 const selectedItems = ref<Record<string, unknown>[]>([])
-const config: PageConfig = {
-  title: '巡检计划',
-  apiBase: '/inspect',
-  table: 'inspection_plan',
-  saveUrl: '/inspect/plan',
-  loadFormDetail: true,
-  showRowIndex: true,
-  showRowSelection: true,
-  listFilters: [
-    { key: 'approval_status', label: '审核状态', dictType: 'inspect_approval_status', multiple: true },
-    { key: 'status', label: '计划状态', dictType: 'plan_status', multiple: true },
-    { key: 'dept_id', label: '责任科室', linkTable: 'department', multiple: true },
-    { key: 'template_id', label: '巡检模板', linkTable: 'inspection_template' },
-    { key: 'next_due_date', label: '下次到期', type: 'daterange' }
-  ]
+const config = {
+  ...getPageConfig('/inspect/plan')!,
+  loadFormDetail: true
 }
 const dueList = ref<Record<string, unknown>[]>([])
 const pickerVisible = ref(false)
@@ -352,6 +359,5 @@ function removeItem(form: Record<string, unknown>, index: number) {
 .items-section { margin-top: 16px; }
 .items-toolbar { margin-bottom: 8px; display: flex; gap: 8px; flex-wrap: wrap; }
 .due-alert { margin-top: 12px; }
-.op-muted { color: var(--el-text-color-placeholder); }
 </style>
 

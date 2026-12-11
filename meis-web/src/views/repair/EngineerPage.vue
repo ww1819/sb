@@ -1,54 +1,81 @@
 <template>
   <SystemPageCard
     title="维修工程师管理"
-    subtitle="从系统用户中维护维修工程师岗位"
     :loading="loading"
-    show-search
-    @search="load"
-    @reset="resetSearch"
-    v-model:keyword="keyword"
+    show-pager
+    v-model:page="page"
+    v-model:size="size"
+    :total="total"
+    @page-change="load"
   >
-    <template #filter>
-      <RefSelect v-model="deptId" link-table="department" placeholder="科室" class="filter-ref" @update:model-value="onFilterChange" />
-      <el-select v-model="workload" placeholder="负责工单" clearable class="filter-select" @change="onFilterChange">
-        <el-option label="有在办工单" value="has" />
-        <el-option label="无在办工单" value="none" />
-      </el-select>
+    <template #filterBar>
+      <PageFilterBar hide-keyword @search="search" @reset="resetSearch">
+        <template #filters>
+          <CrudListFilterField
+            :filter="{ key: 'employeeNo', label: '工号', type: 'text' }"
+            v-model="employeeNo"
+            @change="search"
+          />
+          <CrudListFilterField
+            :filter="{ key: 'realName', label: '姓名', type: 'text' }"
+            v-model="realName"
+            @change="search"
+          />
+          <CrudListFilterField
+            :filter="{ key: 'deptId', label: '科室', linkTable: 'department' }"
+            v-model="deptId"
+            @change="search"
+          />
+        </template>
+        <template #ownRow>
+          <CrudListFilterField
+            :filter="{
+              key: 'workload',
+              label: '负责工单',
+              type: 'select',
+              options: [
+                { value: 'has', label: '有在办工单' },
+                { value: 'none', label: '无在办工单' }
+              ]
+            }"
+            v-model="workload"
+            @change="search"
+          />
+        </template>
+      </PageFilterBar>
     </template>
-    <template #actions>
+
+    <template #tableBarActions>
       <el-button type="primary" @click="openAdd">新增工程师</el-button>
     </template>
 
-    <el-table :data="list" border stripe class="system-table">
-      <el-table-column prop="employee_no" label="工号" width="120" />
-      <el-table-column prop="real_name" label="姓名" min-width="120" />
-      <el-table-column prop="dept_name" label="科室" min-width="140" />
-      <el-table-column prop="phone" label="电话" width="130" />
-      <el-table-column prop="workorder_count" label="负责工单" width="100" align="center" />
-      <el-table-column label="操作" width="220" fixed="right">
+    <el-table :data="list" border stripe class="system-table" :height="tableHeight">
+      <el-table-column type="selection" width="48" />
+      <el-table-column type="index" label="序号" width="60" align="center" />
+      <el-table-column prop="employee_no" label="工号" min-width="120" />
+      <el-table-column prop="real_name" label="姓名" min-width="140" />
+      <el-table-column prop="dept_name" label="科室" min-width="160" />
+      <el-table-column prop="phone" label="电话" min-width="140" />
+      <el-table-column prop="workorder_count" label="负责工单" width="110" align="center" />
+      <el-table-column label="操作" width="240" fixed="right" align="center">
         <template #default="{ row }">
           <el-button link type="primary" @click="openRecords(row)">查看维修记录</el-button>
           <el-button link type="warning" @click="revoke(row)">设为非工程师</el-button>
         </template>
       </el-table-column>
     </el-table>
-
-    <div class="pager">
-      <el-pagination
-        v-model:current-page="page"
-        v-model:page-size="size"
-        :total="total"
-        layout="total, prev, pager, next"
-        @current-change="load"
-        @size-change="load"
-      />
-    </div>
   </SystemPageCard>
 
   <AppModal v-model="addVisible" title="新增维修工程师" size="lg">
     <div class="add-toolbar">
-      <el-input v-model="candidateKeyword" placeholder="搜索姓名/工号/账号" clearable style="max-width: 280px" @keyup.enter="loadCandidates" />
-      <el-button @click="loadCandidates">搜索</el-button>
+      <el-input
+        v-model="candidateKeyword"
+        placeholder="搜索姓名/工号/账号"
+        clearable
+        style="max-width: 280px"
+        @keyup.enter="loadCandidates"
+      />
+      <el-button type="primary" @click="loadCandidates">查询</el-button>
     </div>
     <el-table
       ref="candidateTableRef"
@@ -60,10 +87,11 @@
       @selection-change="onCandidateSelect"
     >
       <el-table-column type="selection" width="48" reserve-selection />
-      <el-table-column prop="employee_no" label="工号" width="120" />
+      <el-table-column type="index" label="序号" width="60" align="center" />
+      <el-table-column prop="employee_no" label="工号" min-width="120" />
       <el-table-column prop="real_name" label="姓名" min-width="120" />
       <el-table-column prop="dept_name" label="科室" min-width="140" />
-      <el-table-column prop="phone" label="电话" width="130" />
+      <el-table-column prop="phone" label="电话" min-width="130" />
     </el-table>
     <div class="pager">
       <el-pagination
@@ -83,14 +111,15 @@
 
   <AppModal v-model="recordsVisible" :title="recordsTitle" size="xl">
     <el-table :data="records" border stripe max-height="420" v-loading="recordsLoading">
-      <el-table-column prop="wo_no" label="工单号" width="160" />
+      <el-table-column type="index" label="序号" width="60" align="center" />
+      <el-table-column prop="wo_no" label="工单号" min-width="160" />
       <el-table-column prop="device_name" label="设备" min-width="140" />
       <el-table-column prop="status" label="状态" width="120">
         <template #default="{ row }">
           <TableCellValue :field="{ prop: 'status', dictType: 'wo_status' }" :value="row.status" />
         </template>
       </el-table-column>
-      <el-table-column prop="report_time" label="报修时间" width="170" />
+      <el-table-column prop="report_time" label="报修时间" min-width="170" />
       <el-table-column prop="fault_description" label="故障描述" min-width="180" show-overflow-tooltip />
     </el-table>
     <template #footer>
@@ -104,19 +133,23 @@ import { ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import http from '@/api/http'
 import SystemPageCard from '@/components/system/SystemPageCard.vue'
+import PageFilterBar from '@/components/system/PageFilterBar.vue'
+import CrudListFilterField from '@/components/CrudListFilterField.vue'
 import AppModal from '@/components/AppModal.vue'
 import TableCellValue from '@/components/table/TableCellValue.vue'
-import RefSelect from '@/components/form/RefSelect.vue'
 import { useCrossPageSelection } from '@/composables/useCrossPageSelection'
+import { useSystemTableHeight } from '@/composables/useSystemTableHeight'
 
 const loading = ref(false)
-const keyword = ref('')
+const employeeNo = ref('')
+const realName = ref('')
 const deptId = ref('')
 const workload = ref('')
 const list = ref<Record<string, unknown>[]>([])
 const page = ref(1)
-const size = ref(20)
+const size = ref(10)
 const total = ref(0)
+const tableHeight = useSystemTableHeight()
 
 const addVisible = ref(false)
 const candidateKeyword = ref('')
@@ -125,12 +158,7 @@ const candidatePage = ref(1)
 const candidateSize = ref(10)
 const candidateTotal = ref(0)
 const candidateTableRef = ref()
-const {
-  selectedCount,
-  syncFromTable,
-  selectedIds,
-  clearAll
-} = useCrossPageSelection()
+const { selectedCount, syncFromTable, selectedIds, clearAll } = useCrossPageSelection()
 
 const recordsVisible = ref(false)
 const recordsTitle = ref('维修记录')
@@ -145,7 +173,8 @@ async function load() {
       params: {
         page: page.value,
         size: size.value,
-        keyword: keyword.value || undefined,
+        employeeNo: employeeNo.value || undefined,
+        realName: realName.value || undefined,
         deptId: deptId.value || undefined,
         workload: workload.value || undefined
       }
@@ -158,17 +187,18 @@ async function load() {
   }
 }
 
+function search() {
+  page.value = 1
+  void load()
+}
+
 function resetSearch() {
-  keyword.value = ''
+  employeeNo.value = ''
+  realName.value = ''
   deptId.value = ''
   workload.value = ''
   page.value = 1
-  load()
-}
-
-function onFilterChange() {
-  page.value = 1
-  load()
+  void load()
 }
 
 function openAdd() {
@@ -176,7 +206,7 @@ function openAdd() {
   candidateKeyword.value = ''
   candidatePage.value = 1
   addVisible.value = true
-  loadCandidates()
+  void loadCandidates()
 }
 
 function onCandidateSelect(selection: Record<string, unknown>[]) {
@@ -215,7 +245,9 @@ async function confirmAdd() {
 }
 
 async function revoke(row: Record<string, unknown>) {
-  await ElMessageBox.confirm(`确认将「${row.real_name}」设为非维修工程师？`, '撤销岗位', { type: 'warning' })
+  await ElMessageBox.confirm(`确认将「${row.real_name}」设为非维修工程师？`, '撤销岗位', {
+    type: 'warning'
+  })
   const { data } = await http.post(`/repair/engineer/${row.id}/revoke`)
   if (data.code !== 0 && data.code !== 200) {
     ElMessage.error(data.message || '操作失败')
@@ -241,7 +273,7 @@ async function openRecords(row: Record<string, unknown>) {
   }
 }
 
-load()
+void load()
 </script>
 
 <style scoped>
@@ -256,12 +288,17 @@ load()
   gap: 12px;
   margin-bottom: 12px;
 }
-.muted {
-  color: var(--el-text-color-secondary);
-  font-size: 13px;
+/* 与 CrudPage / 采购申请筛选同宽，避免撑满整行 */
+:deep(.filter-item) {
+  width: 160px;
 }
-.filter-ref,
-.filter-select {
+:deep(.filter-ref) {
+  width: 180px;
+}
+:deep(.filter-text) {
+  width: 160px;
+}
+:deep(.filter-own-row .filter-item) {
   width: 180px;
 }
 </style>

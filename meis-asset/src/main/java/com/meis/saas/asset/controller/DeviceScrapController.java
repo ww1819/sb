@@ -25,6 +25,7 @@ public class DeviceScrapController {
     private final JdbcTemplate jdbc;
     private final ApprovalInstanceService approvalService;
 
+    /** WH-UI-32：报废申请列表筛选（单号/科室/编码/申请日期） */
     @GetMapping("/page")
     public Result<PageResult<Map<String, Object>>> page(PageQuery query,
             @RequestParam(required = false) String status,
@@ -32,7 +33,10 @@ public class DeviceScrapController {
             @RequestParam(required = false) String scrap_type,
             @RequestParam(required = false) String scrap_no,
             @RequestParam(required = false) String device_code,
-            @RequestParam(required = false) String device_name) {
+            @RequestParam(required = false) String device_name,
+            @RequestParam(required = false) String dept_id,
+            @RequestParam(required = false) String application_dateFrom,
+            @RequestParam(required = false) String application_dateTo) {
         StringBuilder where = new StringBuilder(" WHERE 1=1 ");
         List<Object> args = new ArrayList<>();
         if (query.getKeyword() != null && !query.getKeyword().isBlank()) {
@@ -53,6 +57,15 @@ public class DeviceScrapController {
         if (device_name != null && !device_name.isBlank()) {
             where.append(" AND device_name ILIKE ? ");
             args.add("%" + device_name.trim() + "%");
+        }
+        FilterCsvSupport.appendUuidIn(where, args, "dept_id", dept_id);
+        if (application_dateFrom != null && !application_dateFrom.isBlank()) {
+            where.append(" AND application_date >= ?::date ");
+            args.add(application_dateFrom.trim());
+        }
+        if (application_dateTo != null && !application_dateTo.isBlank()) {
+            where.append(" AND application_date <= ?::date ");
+            args.add(application_dateTo.trim());
         }
         FilterCsvSupport.appendStrIn(where, args, "status", status);
         FilterCsvSupport.appendStrIn(where, args, "approval_status", approval_status);
@@ -88,6 +101,17 @@ public class DeviceScrapController {
         boolean exists = !jdbc.queryForList(
                 "SELECT 1 FROM device_scrap WHERE id = ?::uuid"
                         + SoftDeleteSupport.notDeletedClause(jdbc, "device_scrap", null), id).isEmpty();
+        if (body.get("device_id") == null || String.valueOf(body.get("device_id")).isBlank()) {
+            throw new BizException(400, "请选择设备");
+        }
+        String scrapReason = body.get("scrap_reason") == null ? "" : String.valueOf(body.get("scrap_reason")).trim();
+        if (scrapReason.isEmpty() || "null".equalsIgnoreCase(scrapReason)) {
+            throw new BizException(400, "请填写报废原因");
+        }
+        body.put("scrap_reason", scrapReason);
+        if (body.get("scrap_type") == null || String.valueOf(body.get("scrap_type")).isBlank()) {
+            throw new BizException(400, "请选择报废类型");
+        }
         Map<String, Object> deviceSnap = resolveDeviceSnap(body.get("device_id"), body.get("device_code"), body.get("device_name"));
         if (exists) {
             assertMutable(id);

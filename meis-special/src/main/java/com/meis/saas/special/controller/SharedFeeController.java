@@ -18,11 +18,17 @@ import java.util.*;
 public class SharedFeeController {
     private final JdbcTemplate jdbc;
 
+    /** SHR-UI-03：收费单号/借调单号/设备编码/收费日/收费状态筛选 */
     @GetMapping("/page")
     public Result<PageResult<Map<String, Object>>> page(
             PageQuery query,
             @RequestParam(required = false) String paidStatus,
-            @RequestParam(required = false) UUID deviceId) {
+            @RequestParam(required = false) UUID deviceId,
+            @RequestParam(required = false) String fee_no,
+            @RequestParam(required = false) String loan_no,
+            @RequestParam(required = false) String device_code,
+            @RequestParam(required = false) String fee_dateFrom,
+            @RequestParam(required = false) String fee_dateTo) {
         StringBuilder where = new StringBuilder(" WHERE 1=1 ");
         List<Object> args = new ArrayList<>();
         if (query.getKeyword() != null && !query.getKeyword().isBlank()) {
@@ -32,6 +38,26 @@ public class SharedFeeController {
             args.add(kw);
             args.add(kw);
             args.add(kw);
+        }
+        if (fee_no != null && !fee_no.isBlank()) {
+            where.append(" AND f.fee_no ILIKE ? ");
+            args.add("%" + fee_no.trim() + "%");
+        }
+        if (loan_no != null && !loan_no.isBlank()) {
+            where.append(" AND f.loan_no ILIKE ? ");
+            args.add("%" + loan_no.trim() + "%");
+        }
+        if (device_code != null && !device_code.isBlank()) {
+            where.append(" AND f.device_code ILIKE ? ");
+            args.add("%" + device_code.trim() + "%");
+        }
+        if (fee_dateFrom != null && !fee_dateFrom.isBlank()) {
+            where.append(" AND f.fee_date >= ?::date ");
+            args.add(fee_dateFrom.trim());
+        }
+        if (fee_dateTo != null && !fee_dateTo.isBlank()) {
+            where.append(" AND f.fee_date <= ?::date ");
+            args.add(fee_dateTo.trim());
         }
         FilterCsvSupport.appendStrIn(where, args, "f.paid_status", paidStatus);
         if (deviceId != null) {

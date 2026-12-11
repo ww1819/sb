@@ -79,14 +79,9 @@ import FormSection from '@/components/form/FormSection.vue'
 import AppModal from '@/components/AppModal.vue'
 import TableCellValue from '@/components/table/TableCellValue.vue'
 import DeviceLedgerTableColumns from '@/components/table/DeviceLedgerTableColumns.vue'
-import type { PageConfig } from '@/config/pageRegistry'
+import { getPageConfig } from '@/config/pageRegistry'
 
-const config: PageConfig = {
-  title: '计量执行',
-  apiBase: '/metrology',
-  table: 'metrology_execution',
-  listPageUrl: '/metrology/execution/page'
-}
+const config = getPageConfig('/metrology/execution')!
 const crudRef = ref<InstanceType<typeof CrudPage> | null>(null)
 const visible = ref(false)
 const exec = ref<Record<string, unknown> | null>(null)

@@ -2,6 +2,9 @@ package com.meis.saas.repair.controller;
 
 import com.meis.saas.common.audit.OperationLog;
 import com.meis.saas.common.exception.BizException;
+import com.meis.saas.common.page.FilterCsvSupport;
+import com.meis.saas.common.page.PageQuery;
+import com.meis.saas.common.page.PageResult;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
 import com.meis.saas.common.result.Result;
 import com.meis.saas.repair.support.SparePartStockSupport;
@@ -17,6 +20,55 @@ import java.util.*;
 @RequiredArgsConstructor
 public class SparePartController {
     private final JdbcTemplate jdbc;
+
+    /** REP-UI-02：配件编码/名称/分类/厂家/启用筛选 */
+    @GetMapping("/page")
+    public Result<PageResult<Map<String, Object>>> page(
+            PageQuery query,
+            @RequestParam(required = false) String part_code,
+            @RequestParam(required = false) String part_name,
+            @RequestParam(required = false) String category,
+            @RequestParam(required = false) String manufacturer_id,
+            @RequestParam(required = false) String is_active) {
+        StringBuilder where = new StringBuilder(" WHERE 1=1 ");
+        where.append(SoftDeleteSupport.notDeletedClause(jdbc, "spare_part", "p"));
+        List<Object> args = new ArrayList<>();
+        if (query.getKeyword() != null && !query.getKeyword().isBlank()) {
+            String kw = "%" + query.getKeyword().trim() + "%";
+            where.append(" AND (p.part_code ILIKE ? OR p.part_name ILIKE ? OR COALESCE(p.pinyin_code,'') ILIKE ?) ");
+            args.add(kw);
+            args.add(kw);
+            args.add(kw);
+        }
+        if (part_code != null && !part_code.isBlank()) {
+            where.append(" AND p.part_code ILIKE ? ");
+            args.add("%" + part_code.trim() + "%");
+        }
+        if (part_name != null && !part_name.isBlank()) {
+            where.append(" AND p.part_name ILIKE ? ");
+            args.add("%" + part_name.trim() + "%");
+        }
+        if (category != null && !category.isBlank()) {
+            where.append(" AND p.category ILIKE ? ");
+            args.add("%" + category.trim() + "%");
+        }
+        FilterCsvSupport.appendUuidIn(where, args, "p.manufacturer_id", manufacturer_id);
+        if (is_active != null && !is_active.isBlank()) {
+            if ("true".equalsIgnoreCase(is_active.trim())) {
+                where.append(" AND COALESCE(p.is_active, TRUE) = TRUE ");
+            } else if ("false".equalsIgnoreCase(is_active.trim())) {
+                where.append(" AND COALESCE(p.is_active, TRUE) = FALSE ");
+            }
+        }
+        Long total = jdbc.queryForObject("SELECT COUNT(*) FROM spare_part p" + where, Long.class, args.toArray());
+        List<Object> pageArgs = new ArrayList<>(args);
+        pageArgs.add(query.limit());
+        pageArgs.add(query.offset());
+        var rows = jdbc.queryForList(
+                "SELECT p.* FROM spare_part p" + where + " ORDER BY p.part_code LIMIT ? OFFSET ?",
+                pageArgs.toArray());
+        return Result.ok(PageResult.of(rows, total != null ? total : 0, query.getPage(), query.getSize()));
+    }
 
     @GetMapping("/alerts")
     public Result<List<Map<String, Object>>> alerts() {

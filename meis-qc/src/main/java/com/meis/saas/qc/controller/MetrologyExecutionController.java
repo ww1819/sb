@@ -25,15 +25,45 @@ public class MetrologyExecutionController {
     private final JdbcTemplate jdbc;
     private final DocChangeLogService docLog;
 
+    /** MET-UI-02：执行单号/计划编号/日期/状态/机构筛选 */
     @GetMapping("/page")
-    public Result<PageResult<Map<String, Object>>> page(PageQuery query, @RequestParam(required = false) String status) {
+    public Result<PageResult<Map<String, Object>>> page(
+            PageQuery query,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String execution_no,
+            @RequestParam(required = false) String plan_code,
+            @RequestParam(required = false) String org_id,
+            @RequestParam(required = false) String planned_dateFrom,
+            @RequestParam(required = false) String planned_dateTo) {
         StringBuilder where = new StringBuilder(" WHERE 1=1 ");
         where.append(SoftDeleteSupport.notDeletedClause(jdbc, "metrology_execution", "e"));
         List<Object> args = new ArrayList<>();
         FilterCsvSupport.appendStrIn(where, args, "e.status", status);
+        FilterCsvSupport.appendUuidIn(where, args, "e.org_id", org_id);
+        if (execution_no != null && !execution_no.isBlank()) {
+            where.append(" AND e.execution_no ILIKE ? ");
+            args.add("%" + execution_no.trim() + "%");
+        }
+        if (plan_code != null && !plan_code.isBlank()) {
+            where.append(" AND p.plan_code ILIKE ? ");
+            args.add("%" + plan_code.trim() + "%");
+        }
+        if (planned_dateFrom != null && !planned_dateFrom.isBlank()) {
+            where.append(" AND e.planned_date >= ?::date ");
+            args.add(planned_dateFrom.trim());
+        }
+        if (planned_dateTo != null && !planned_dateTo.isBlank()) {
+            where.append(" AND e.planned_date <= ?::date ");
+            args.add(planned_dateTo.trim());
+        }
         if (query.getKeyword() != null && !query.getKeyword().isBlank()) {
             String kw = "%" + query.getKeyword().trim() + "%";
-            where.append(" AND (e.execution_no ILIKE ? OR e.remark ILIKE ?) ");
+            where.append("""
+                     AND (e.execution_no ILIKE ? OR e.remark ILIKE ?
+                          OR COALESCE(p.plan_code,'') ILIKE ? OR COALESCE(t.template_name,'') ILIKE ?)
+                    """);
+            args.add(kw);
+            args.add(kw);
             args.add(kw);
             args.add(kw);
         }
@@ -44,18 +74,21 @@ public class MetrologyExecutionController {
                 """ + SoftDeleteSupport.notDeletedClause(jdbc, "metrology_execution_item", "ei") + """
                  LIMIT 1)
                 """);
-        long total = jdbc.queryForObject("SELECT COUNT(*) FROM metrology_execution e" + where, Long.class, args.toArray());
-        int offset = (query.getPage() - 1) * query.getSize();
-        args.add(query.getSize());
-        args.add(offset);
-        var rows = jdbc.queryForList("""
-                SELECT e.*, t.template_name, c.category_name, o.org_name, u.real_name AS assigned_inspector_name
+        String from = """
                 FROM metrology_execution e
+                LEFT JOIN metrology_plan p ON p.id = e.plan_id
                 LEFT JOIN metrology_template t ON t.id = e.template_id
                 LEFT JOIN metrology_category c ON c.id = e.category_id
                 LEFT JOIN metrology_org o ON o.id = e.org_id
                 LEFT JOIN sys_user u ON u.id = e.assigned_inspector_id
-                """ + where + " ORDER BY e.created_at DESC LIMIT ? OFFSET ?", args.toArray());
+                """;
+        long total = jdbc.queryForObject("SELECT COUNT(*) " + from + where, Long.class, args.toArray());
+        args.add(query.limit());
+        args.add(query.offset());
+        var rows = jdbc.queryForList("""
+                SELECT e.*, p.plan_code, t.template_name, c.category_name, o.org_name,
+                       u.real_name AS assigned_inspector_name
+                """ + from + where + " ORDER BY e.created_at DESC LIMIT ? OFFSET ?", args.toArray());
         return Result.ok(new PageResult<>(rows, total, query.getPage(), query.getSize()));
     }
 

@@ -30,8 +30,17 @@ public class PurchaseBiddingController {
 
     @GetMapping("/page")
     public Result<PageResult<Map<String, Object>>> page(PageQuery query,
-            @RequestParam(required = false) String bidding_review_result) {
-        return Result.ok(PurchasePageQueries.bargainPassedPlanItemPage(jdbc, query, bidding_review_result));
+            @RequestParam(required = false) String bidding_review_result,
+            @RequestParam(required = false) String bidding_no,
+            @RequestParam(required = false) String order_no,
+            @RequestParam(required = false) String plan_code,
+            @RequestParam(required = false) String dept_id,
+            @RequestParam(required = false) String device_name,
+            @RequestParam(required = false) String dateFrom,
+            @RequestParam(required = false) String dateTo,
+            @RequestParam(required = false) String bidding_status) {
+        return Result.ok(PurchasePageQueries.bargainPassedPlanItemPage(jdbc, query, bidding_review_result,
+                bidding_no, order_no, plan_code, dept_id, device_name, dateFrom, dateTo, bidding_status));
     }
 
     /**

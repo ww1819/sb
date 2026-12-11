@@ -10,75 +10,126 @@
       @page-change="load"
     >
       <template #filterBar>
-        <PageFilterBar
-          v-model:keyword="keyword"
-          placeholder="订单号 / 计划单号 / 科室 / 设备名称"
-          @search="onSearch"
-          @reset="onReset"
-        >
-          <template #actions>
-            <el-button type="primary" @click="openBatchReview">审核</el-button>
-            <el-button @click="exportCsv">导出</el-button>
+        <PageFilterBar hide-keyword @search="onSearch" @reset="onReset">
+          <template #filters>
+            <CrudListFilterField :filter="orderNoFilter" v-model="orderNo" @change="onSearch" />
+            <CrudListFilterField :filter="planCodeFilter" v-model="planCode" @change="onSearch" />
+            <CrudListFilterField :filter="deptFilter" v-model="deptId" @change="onSearch" />
+          </template>
+          <template #ownRow>
+            <span class="filter-own-label">日期:</span>
+            <CrudListFilterField :filter="dateFromFilter" v-model="dateFrom" @change="onSearch" />
+            <CrudListFilterField :filter="dateToFilter" v-model="dateTo" @change="onSearch" />
+            <CrudListFilterField :filter="deviceNameFilter" v-model="deviceName" @change="onSearch" />
+            <CrudListFilterField :filter="campusFilter" v-model="campusId" @change="onSearch" />
+            <el-select
+              v-model="bargainStatus"
+              placeholder="议价状态"
+              clearable
+              class="filter-item"
+              @change="onSearch"
+            >
+              <el-option label="已议价" value="bargained" />
+              <el-option label="未议价" value="unbargained" />
+            </el-select>
+            <el-select
+              v-model="bargainReviewFilter"
+              placeholder="议价审核"
+              clearable
+              class="filter-item"
+              @change="onSearch"
+            >
+              <el-option label="未审核" value="unreviewed" />
+              <el-option label="通过" value="passed" />
+              <el-option label="未通过" value="rejected" />
+            </el-select>
           </template>
         </PageFilterBar>
+      </template>
+
+      <template #tableBarActions>
+        <el-button type="primary" :icon="CircleCheck" @click="openBatchReview">审核</el-button>
+        <el-button type="primary" :icon="Download" @click="exportCsv">导出</el-button>
       </template>
 
       <el-table
         ref="tableRef"
         v-loading="loading"
         :data="rows"
+        border
         stripe
         class="system-table"
         row-key="id"
+        :height="tableHeight"
         @selection-change="onSelectionChange"
       >
-        <el-table-column type="selection" width="48" fixed="left" reserve-selection />
-        <el-table-column type="index" label="序号" width="64" align="center" :index="rowSerial" />
-        <el-table-column prop="order_no" label="订单号" min-width="150" show-overflow-tooltip>
+        <el-table-column
+          type="selection"
+          width="48"
+          fixed="left"
+          reserve-selection
+          align="center"
+          header-align="center"
+          class-name="col-selection"
+          label-class-name="col-selection"
+        />
+        <el-table-column
+          type="index"
+          label="序号"
+          width="72"
+          min-width="72"
+          align="center"
+          header-align="center"
+          :index="rowSerial"
+          fixed="left"
+          class-name="col-row-index"
+          label-class-name="col-row-index"
+        />
+        <el-table-column prop="order_no" label="订单号" min-width="150" show-overflow-tooltip header-align="center">
           <template #default="{ row }">{{ row.order_no || '-' }}</template>
         </el-table-column>
-        <el-table-column prop="plan_code" label="计划单号" min-width="150" show-overflow-tooltip />
-        <el-table-column prop="plan_year" label="年度" width="90" />
-        <el-table-column prop="dept_name" label="申请科室" min-width="120" show-overflow-tooltip />
-        <el-table-column prop="device_name" label="设备名称" min-width="140" show-overflow-tooltip />
-        <el-table-column prop="specification" label="规格型号" min-width="130" show-overflow-tooltip />
-        <el-table-column prop="estimated_price" label="预算单价" min-width="110" align="right">
+        <el-table-column prop="plan_code" label="计划单号" min-width="150" show-overflow-tooltip header-align="center" />
+        <el-table-column prop="plan_year" label="年度" width="90" align="center" header-align="center" />
+        <el-table-column prop="dept_name" label="申请科室" min-width="120" show-overflow-tooltip header-align="center" />
+        <el-table-column prop="device_name" label="设备名称" min-width="140" show-overflow-tooltip header-align="center" />
+        <el-table-column prop="specification" label="规格型号" min-width="130" show-overflow-tooltip header-align="center" />
+        <el-table-column prop="estimated_price" label="预算单价" min-width="110" align="center" header-align="center">
           <template #default="{ row }">
             <TableCellValue :field="priceField" :value="row.estimated_price" />
           </template>
         </el-table-column>
-        <el-table-column prop="quantity" label="数量" width="90" align="right">
+        <el-table-column prop="quantity" label="数量" width="90" align="center" header-align="center">
           <template #default="{ row }">
             <TableCellValue :field="qtyField" :value="row.quantity" />
           </template>
         </el-table-column>
-        <el-table-column prop="total_price" label="总价值" min-width="120" align="right">
+        <el-table-column prop="total_price" label="总价值" min-width="120" align="center" header-align="center">
           <template #default="{ row }">
             <TableCellValue :field="totalField" :value="row.total_price" />
           </template>
         </el-table-column>
-        <el-table-column prop="submitted_at" label="提交日期" width="120">
+        <el-table-column prop="submitted_at" label="提交日期" width="130" min-width="130" align="center" header-align="center">
           <template #default="{ row }">{{ formatDay(row.submitted_at) }}</template>
         </el-table-column>
-        <el-table-column prop="fund_source" label="经费来源" min-width="110" show-overflow-tooltip>
+        <el-table-column prop="fund_source" label="经费来源" min-width="110" show-overflow-tooltip header-align="center">
           <template #default="{ row }">
             <TableCellValue :field="fundField" :value="row.fund_source" />
           </template>
         </el-table-column>
-        <el-table-column prop="purchase_purpose" label="购买用途" min-width="140" show-overflow-tooltip />
-        <el-table-column label="制单途径" width="90">
+        <el-table-column prop="purchase_purpose" label="购买用途" min-width="140" show-overflow-tooltip header-align="center" />
+        <el-table-column label="制单途径" width="100" align="center" header-align="center">
           <template #default="{ row }">
             {{ resolveCodedLabel({ dictType: 'execution_channel', value: row.create_channel }) }}
           </template>
         </el-table-column>
-        <el-table-column label="议价状态" width="90" align="center">
+        <el-table-column label="议价状态" width="100" align="center" header-align="center">
           <template #default="{ row }">
             <el-tag :type="isBargained(row) ? 'success' : 'info'" size="small" effect="plain">
               {{ isBargained(row) ? '已议价' : '未议价' }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="议价审核" width="100" align="center">
+        <el-table-column label="议价审核" width="100" align="center" header-align="center">
           <template #default="{ row }">
             {{
               row.bargain_review_result === 'passed'
@@ -89,7 +140,7 @@
             }}
           </template>
         </el-table-column>
-        <el-table-column label="议价记录" width="140" align="center">
+        <el-table-column label="议价记录" width="140" align="center" header-align="center">
           <template #default="{ row }">
             <TableFileCell
               :value="row.bargain_record_url"
@@ -104,24 +155,26 @@
             />
           </template>
         </el-table-column>
-        <el-table-column prop="fill_date" label="申请日期" width="120">
+        <el-table-column prop="fill_date" label="申请日期" width="130" min-width="130" align="center" header-align="center">
           <template #default="{ row }">{{ formatDay(row.fill_date) }}</template>
         </el-table-column>
-        <el-table-column prop="approval_comment" label="审核建议" min-width="140" show-overflow-tooltip>
+        <el-table-column prop="approval_comment" label="审核建议" min-width="140" show-overflow-tooltip header-align="center">
           <template #default="{ row }">{{ row.approval_comment || '-' }}</template>
         </el-table-column>
-        <el-table-column prop="order_review_comment" label="订单审核意见" min-width="140" show-overflow-tooltip>
+        <el-table-column prop="order_review_comment" label="订单审核意见" min-width="140" show-overflow-tooltip header-align="center">
           <template #default="{ row }">{{ row.order_review_comment || '-' }}</template>
         </el-table-column>
-        <el-table-column prop="brand_intent" label="品牌意向" min-width="120" show-overflow-tooltip />
-        <el-table-column prop="plan_remark" label="备注" min-width="140" show-overflow-tooltip>
+        <el-table-column prop="brand_intent" label="品牌意向" min-width="120" show-overflow-tooltip header-align="center" />
+        <el-table-column prop="plan_remark" label="备注" min-width="140" show-overflow-tooltip header-align="center">
           <template #default="{ row }">{{ row.plan_remark || '-' }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="220" fixed="right" align="center">
+        <el-table-column label="操作" width="240" fixed="right" align="center" header-align="center" class-name="col-operations">
           <template #default="{ row }">
-            <el-button v-if="!isOrderReviewed(row)" link type="primary" @click="openReview(row)">审核</el-button>
-            <el-button link type="primary" @click="openBargainReview(row)">议价审核</el-button>
-            <el-button link type="primary" @click="openBargain(row)">议价</el-button>
+            <div class="table-actions">
+              <el-button v-if="!isOrderReviewed(row)" link type="primary" @click="openReview(row)">审核</el-button>
+              <el-button link type="primary" @click="openBargainReview(row)">议价审核</el-button>
+              <el-button link type="primary" @click="openBargain(row)">议价</el-button>
+            </div>
           </template>
         </el-table-column>
       </el-table>
@@ -359,17 +412,21 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { CircleCheck, Download } from '@element-plus/icons-vue'
 import { ElMessage, type TableInstance } from 'element-plus'
 import http from '@/api/http'
 import SystemPageCard from '@/components/system/SystemPageCard.vue'
 import PageFilterBar from '@/components/system/PageFilterBar.vue'
+import CrudListFilterField from '@/components/CrudListFilterField.vue'
 import TableCellValue from '@/components/table/TableCellValue.vue'
 import AppModal from '@/components/AppModal.vue'
 import type { FieldSchema } from '@/config/pageSchemas'
+import type { ListFilter } from '@/config/pageRegistry'
 import { useDict } from '@/composables/useDict'
 import { useCrossPageSelection } from '@/composables/useCrossPageSelection'
 import { promptListActionScope } from '@/composables/useListActionScope'
+import { useSystemTableHeight } from '@/composables/useSystemTableHeight'
 import {
   downloadBargainMeetingDoc,
   printBargainMeetingDoc
@@ -386,9 +443,30 @@ const rows = ref<Record<string, unknown>[]>([])
 const page = ref(1)
 const size = ref(20)
 const total = ref(0)
-const keyword = ref('')
+const orderNo = ref('')
+const planCode = ref('')
+const deptId = ref<string | string[] | undefined>()
+const campusId = ref<string | string[] | undefined>()
+const deviceName = ref('')
+const dateFrom = ref<string | undefined>()
+const dateTo = ref<string | undefined>()
+const bargainStatus = ref<string | undefined>()
+const bargainReviewFilter = ref<string | undefined>()
 const tableRef = ref<TableInstance | null>(null)
 const selectedRowMap = ref<Map<string, Record<string, unknown>>>(new Map())
+const tableHeight = useSystemTableHeight()
+
+const orderNoFilter: ListFilter = { key: 'order_no', label: '订单号', type: 'text' }
+const planCodeFilter: ListFilter = { key: 'plan_code', label: '计划单号', type: 'text' }
+const deptFilter: ListFilter = { key: 'dept_id', label: '科室', linkTable: 'department', multiple: true }
+const campusFilter: ListFilter = { key: 'campus_id', label: '院区', linkTable: 'campus', multiple: true }
+const deviceNameFilter: ListFilter = { key: 'device_name', label: '设备名称', type: 'text' }
+const dateFromFilter: ListFilter = { key: 'dateFrom', label: '自', type: 'date' }
+const dateToFilter: ListFilter = { key: 'dateTo', label: '至', type: 'date' }
+
+watch(tableHeight, () => {
+  nextTick(() => tableRef.value?.doLayout?.())
+})
 
 const reviewVisible = ref(false)
 const reviewSubmitting = ref(false)
@@ -429,10 +507,37 @@ const bargainReviewRow = ref<Record<string, unknown> | null>(null)
 const bargainReviewResult = ref<'passed' | 'rejected'>('passed')
 const bargainReviewComment = ref('议价通过')
 
-const priceField: FieldSchema = { prop: 'estimated_price', label: '预算单价', type: 'number' }
-const qtyField: FieldSchema = { prop: 'quantity', label: '数量', type: 'number' }
-const totalField: FieldSchema = { prop: 'total_price', label: '总价值', type: 'number' }
+const priceField: FieldSchema = { prop: 'estimated_price', label: '预算单价', type: 'number', align: 'center' }
+const qtyField: FieldSchema = { prop: 'quantity', label: '数量', type: 'number', align: 'center' }
+const totalField: FieldSchema = { prop: 'total_price', label: '总价值', type: 'number', align: 'center' }
 const fundField: FieldSchema = { prop: 'fund_source', label: '经费来源', dictType: 'fund_source' }
+
+function csvParam(v: unknown): string | undefined {
+  if (Array.isArray(v)) {
+    const parts = v.map((x) => String(x).trim()).filter(Boolean)
+    return parts.length ? parts.join(',') : undefined
+  }
+  if (v == null || v === '') return undefined
+  const s = String(v).trim()
+  return s || undefined
+}
+
+function listQueryParams(extra?: Record<string, unknown>) {
+  return {
+    page: page.value,
+    size: size.value,
+    order_no: orderNo.value.trim() || undefined,
+    plan_code: planCode.value.trim() || undefined,
+    dept_id: csvParam(deptId.value),
+    campus_id: csvParam(campusId.value),
+    device_name: deviceName.value.trim() || undefined,
+    dateFrom: dateFrom.value || undefined,
+    dateTo: dateTo.value || undefined,
+    bargain_status: bargainStatus.value || undefined,
+    bargain_review_result: bargainReviewFilter.value || undefined,
+    ...extra
+  }
+}
 
 const today = computed(() => {
   const d = new Date()
@@ -472,14 +577,12 @@ async function load() {
   loading.value = true
   try {
     const { data } = await http.get('/purchase/project/page', {
-      params: {
-        page: page.value,
-        size: size.value,
-        keyword: keyword.value || undefined
-      }
+      params: listQueryParams()
     })
     rows.value = data.data?.records ?? []
     total.value = data.data?.total ?? 0
+    await nextTick()
+    tableRef.value?.doLayout?.()
   } finally {
     loading.value = false
   }
@@ -493,7 +596,15 @@ function onSearch() {
 }
 
 function onReset() {
-  keyword.value = ''
+  orderNo.value = ''
+  planCode.value = ''
+  deptId.value = undefined
+  campusId.value = undefined
+  deviceName.value = ''
+  dateFrom.value = undefined
+  dateTo.value = undefined
+  bargainStatus.value = undefined
+  bargainReviewFilter.value = undefined
   onSearch()
 }
 
@@ -837,11 +948,7 @@ async function exportCsv() {
         .filter((r): r is Record<string, unknown> => !!r)
     } else {
       const { data } = await http.get('/purchase/project/page', {
-        params: {
-          page: 1,
-          size: 5000,
-          keyword: keyword.value || undefined
-        }
+        params: listQueryParams({ page: 1, size: 5000 })
       })
       list = (data.data?.records ?? []) as Record<string, unknown>[]
     }
@@ -937,6 +1044,71 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.filter-item {
+  width: 160px;
+}
+.filter-own-label {
+  color: var(--el-text-color-regular);
+  font-size: 14px;
+  white-space: nowrap;
+  line-height: 32px;
+}
+:deep(.filter-item.filter-date) {
+  width: 150px;
+}
+:deep(.filter-item.filter-text) {
+  width: 160px;
+}
+:deep(.filter-item.filter-ref) {
+  width: 180px;
+}
+:deep(.el-table .cell) {
+  padding-left: 14px;
+  padding-right: 14px;
+}
+:deep(.col-selection.el-table__cell),
+:deep(th.col-selection) {
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
+:deep(.col-selection .cell) {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 100%;
+  padding: 0 !important;
+  overflow: visible;
+}
+:deep(.col-row-index.el-table__cell),
+:deep(th.col-row-index) {
+  padding-left: 4px !important;
+  padding-right: 4px !important;
+}
+:deep(.col-row-index .cell) {
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+  white-space: nowrap;
+  overflow: visible;
+  text-overflow: clip;
+  text-align: center;
+}
+:deep(.el-table__fixed),
+:deep(.el-table__fixed-right) {
+  height: auto !important;
+  bottom: 12px !important;
+}
+:deep(.col-operations .cell) {
+  padding-left: 8px;
+  padding-right: 8px;
+  white-space: nowrap;
+}
+.table-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  white-space: nowrap;
+}
 .bargain-split {
   display: grid;
   grid-template-columns: minmax(320px, 40%) minmax(480px, 1fr);

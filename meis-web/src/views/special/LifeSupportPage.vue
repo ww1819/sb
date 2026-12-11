@@ -1,9 +1,6 @@
 <template>
   <div class="life-support-page">
     <CrudPage ref="crudRef" :config="pageConfig" detail-mode @detail="openDetail" @add="openCreate">
-      <template #toolbar-extra>
-        <el-checkbox v-model="expiringOnly" @change="reload">仅显示30天内待测</el-checkbox>
-      </template>
       <template #row-actions="{ row }">
         <el-button link type="primary" @click="openDetail(row)">修改</el-button>
       </template>
@@ -31,16 +28,10 @@ import GroupedFormFields from '@/components/form/GroupedFormFields.vue'
 import { getPageConfig } from '@/config/pageRegistry'
 import { getSchema } from '@/config/pageSchemas'
 
-const baseConfig = getPageConfig('/special/life')!
+const pageConfig = getPageConfig('/special/life')!
 const crudRef = ref<InstanceType<typeof CrudPage> | null>(null)
 const visible = ref(false)
 const record = ref<Record<string, unknown> | null>(null)
-const expiringOnly = ref(false)
-
-const pageConfig = computed(() => ({
-  ...baseConfig,
-  listParams: { expiringOnly: expiringOnly.value || undefined }
-}))
 
 const modalTitle = computed(() => (record.value?.id ? '编辑生命支持设备' : '登记生命支持设备'))
 const formFields = getSchema('life_support_device')
@@ -58,14 +49,26 @@ async function openDetail(row: Record<string, unknown>) {
 
 async function save() {
   if (!record.value) return
-  const { data } = await http.post('/special/life', record.value)
-  record.value = data.data
-  visible.value = false
-  ElMessage.success('保存成功')
-  reload()
-}
-
-function reload() {
-  crudRef.value?.load()
+  if (!record.value.device_id) {
+    ElMessage.warning('请选择关联设备')
+    return
+  }
+  try {
+    const { data } = await http.post('/special/life', record.value)
+    if (data && typeof data.code === 'number' && data.code !== 0) {
+      ElMessage.error(data.message || '保存失败')
+      return
+    }
+    record.value = data.data
+    visible.value = false
+    ElMessage.success('保存成功')
+    crudRef.value?.load()
+  } catch (e: unknown) {
+    const msg =
+      (e as { response?: { data?: { message?: string } }; message?: string })?.response?.data?.message ||
+      (e as { message?: string })?.message ||
+      '保存失败'
+    ElMessage.error(msg)
+  }
 }
 </script>

@@ -5,6 +5,7 @@ import com.meis.saas.common.doc.BizWordTemplateSupport;
 import com.meis.saas.common.exception.BizException;
 import com.meis.saas.common.file.RepairHighDocArchiveService;
 import com.meis.saas.common.ops.OpsClientChannel;
+import com.meis.saas.common.page.FilterCsvSupport;
 import com.meis.saas.common.page.PageQuery;
 import com.meis.saas.common.page.PageResult;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
@@ -41,21 +42,29 @@ public class RepairHighApplyController {
     private final JdbcTemplate jdbc;
     private final RepairHighDocArchiveService archiveService;
 
+    /** REP-UI-02：申请单号/设备编码/状态多选筛选 */
     @GetMapping("/page")
     public Result<PageResult<Map<String, Object>>> page(
             PageQuery query,
             @RequestParam(required = false) String status,
-            @RequestParam(required = false) String device_id) {
+            @RequestParam(required = false) String device_id,
+            @RequestParam(required = false) String apply_no,
+            @RequestParam(required = false) String device_code) {
         StringBuilder where = new StringBuilder(" WHERE 1=1 ");
         where.append(SoftDeleteSupport.notDeletedClause(jdbc, TABLE, "t"));
         List<Object> args = new ArrayList<>();
-        if (status != null && !status.isBlank()) {
-            where.append(" AND t.status = ? ");
-            args.add(status.trim());
-        }
+        FilterCsvSupport.appendStrIn(where, args, "t.status", status);
         if (device_id != null && !device_id.isBlank()) {
             where.append(" AND t.device_id = ?::uuid ");
             args.add(device_id.trim());
+        }
+        if (apply_no != null && !apply_no.isBlank()) {
+            where.append(" AND t.apply_no ILIKE ? ");
+            args.add("%" + apply_no.trim() + "%");
+        }
+        if (device_code != null && !device_code.isBlank()) {
+            where.append(" AND t.device_code ILIKE ? ");
+            args.add("%" + device_code.trim() + "%");
         }
         if (query.getKeyword() != null && !query.getKeyword().isBlank()) {
             String kw = "%" + query.getKeyword().trim() + "%";

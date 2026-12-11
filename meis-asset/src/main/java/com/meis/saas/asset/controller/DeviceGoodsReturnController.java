@@ -37,7 +37,12 @@ public class DeviceGoodsReturnController {
     @GetMapping("/page")
     public Result<PageResult<Map<String, Object>>> page(PageQuery query,
             @RequestParam(required = false) String approval_status,
-            @RequestParam(required = false) String doc_status) {
+            @RequestParam(required = false) String doc_status,
+            @RequestParam(required = false) String supplier_id,
+            @RequestParam(required = false) String warehouse_id,
+            @RequestParam(required = false) String return_no,
+            @RequestParam(required = false) String return_dateFrom,
+            @RequestParam(required = false) String return_dateTo) {
         StringBuilder where = new StringBuilder(" WHERE 1=1 ");
         where.append(SoftDeleteSupport.notDeletedClause(jdbc, "device_goods_return", "r"));
         List<Object> args = new ArrayList<>();
@@ -47,6 +52,20 @@ public class DeviceGoodsReturnController {
             args.add(kw);
             args.add(kw);
             args.add(kw);
+        }
+        if (return_no != null && !return_no.isBlank()) {
+            where.append(" AND r.return_no ILIKE ? ");
+            args.add("%" + return_no.trim() + "%");
+        }
+        FilterCsvSupport.appendUuidIn(where, args, "r.supplier_id", supplier_id);
+        FilterCsvSupport.appendUuidIn(where, args, "r.warehouse_id", warehouse_id);
+        if (return_dateFrom != null && !return_dateFrom.isBlank()) {
+            where.append(" AND r.return_date >= ?::date ");
+            args.add(return_dateFrom.trim());
+        }
+        if (return_dateTo != null && !return_dateTo.isBlank()) {
+            where.append(" AND r.return_date <= ?::date ");
+            args.add(return_dateTo.trim());
         }
         if (approval_status != null && !approval_status.isBlank()) {
             if (approval_status.contains(",")) {

@@ -47,9 +47,13 @@ public class PurchasePlanController {
             @RequestParam(required = false) String void_status,
             @RequestParam(required = false) Integer plan_year,
             @RequestParam(required = false) String plan_type,
-            @RequestParam(required = false) String dept_id) {
+            @RequestParam(required = false) String dept_id,
+            @RequestParam(required = false) String campus_id,
+            @RequestParam(required = false) String plan_code,
+            @RequestParam(required = false) String fill_dateFrom,
+            @RequestParam(required = false) String fill_dateTo) {
         return Result.ok(PurchasePageQueries.planPage(jdbc, query, approval_status, apply_confirm_status,
-                plan_year, plan_type, dept_id, void_status));
+                plan_year, plan_type, dept_id, void_status, plan_code, campus_id, fill_dateFrom, fill_dateTo));
     }
 
     @GetMapping("/{id:[0-9a-fA-F\\-]{36}}")

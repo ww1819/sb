@@ -21,6 +21,17 @@ public final class PageableJdbc {
         }
         q.getFilters().forEach((k, v) -> {
             if (v == null || v.isBlank()) return;
+            // 日期区间：next_due_dateFrom / next_due_dateTo → col >= / <=（须先于列名正则）
+            if (k.endsWith("From") || k.endsWith("To")) {
+                boolean isFrom = k.endsWith("From");
+                String col = k.substring(0, k.length() - (isFrom ? 4 : 2));
+                if (!col.matches("^[a-z][a-z0-9_]*$") || !TableColumnCache.hasColumn(jdbc, table, col)) {
+                    return;
+                }
+                where.append(" AND ").append(col).append(isFrom ? " >= ?::date " : " <= ?::date ");
+                args.add(v);
+                return;
+            }
             if (!k.matches("^[a-z][a-z0-9_]*$")) return;
             // 树选节点：本级 + 直接下级（避免叶子节点右侧无数据）
             if ("tree_node_id".equals(k)) {
@@ -43,17 +54,6 @@ public final class PageableJdbc {
                 return;
             }
             boolean uuidCol = "id".equals(k) || k.endsWith("_id") || k.endsWith("_by");
-            // 日期区间：next_due_dateFrom / next_due_dateTo → col >= / <=
-            if (k.endsWith("From") || k.endsWith("To")) {
-                boolean isFrom = k.endsWith("From");
-                String col = k.substring(0, k.length() - (isFrom ? 4 : 2));
-                if (!col.matches("^[a-z][a-z0-9_]*$") || !TableColumnCache.hasColumn(jdbc, table, col)) {
-                    return;
-                }
-                where.append(" AND ").append(col).append(isFrom ? " >= ?::date " : " <= ?::date ");
-                args.add(v);
-                return;
-            }
             if (!TableColumnCache.hasColumn(jdbc, table, k)) return;
             // PLT-UI-02：逗号分隔多选 → IN；单值仍走 =
             if (v.contains(",")) {
@@ -62,6 +62,24 @@ public final class PageableJdbc {
                 } else {
                     FilterCsvSupport.appendStrIn(where, args, k, v);
                 }
+                return;
+            }
+            // 编码/名称类文本：模糊（对齐院区等主数据列表筛）；其余等值
+            boolean fuzzyText = !uuidCol && (
+                    k.endsWith("_code")
+                            || k.endsWith("_name")
+                            || k.endsWith("_phone")
+                            || "pinyin_code".equals(k)
+                            || "contact_person".equals(k)
+                            || "address".equals(k));
+            if (fuzzyText) {
+                where.append(" AND COALESCE(CAST(").append(k).append(" AS TEXT), '') ILIKE ? ");
+                args.add("%" + v + "%");
+                return;
+            }
+            if ("is_active".equals(k) || k.startsWith("is_")) {
+                where.append(" AND ").append(k).append(" = ?::boolean ");
+                args.add(v);
                 return;
             }
             where.append(" AND ").append(k).append(uuidCol ? " = ?::uuid " : " = ? ");

@@ -6,7 +6,11 @@ import com.meis.saas.common.biz.CycleDaysSupport;
 import com.meis.saas.common.code.DailyBizNoSupport;
 import com.meis.saas.common.exception.BizException;
 import com.meis.saas.common.ops.OpsPlanIncludeSupport;
+import com.meis.saas.common.page.FilterCsvSupport;
+import com.meis.saas.common.page.PageQuery;
+import com.meis.saas.common.page.PageResult;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
+import com.meis.saas.common.rbac.DataScopeHelper;
 import com.meis.saas.common.result.Result;
 import com.meis.saas.common.tenant.TenantContext;
 import com.meis.saas.maintain.pm.PmExecutionGenerator;
@@ -25,6 +29,61 @@ public class PmPlanController {
     private final JdbcTemplate jdbc;
     private final PmExecutionGenerator executionGenerator;
     private final DocChangeLogService docLog;
+
+    /** PM-UI-02：计划单号/名称/科室/模板/到期日/状态筛选 */
+    @GetMapping("/page")
+    public Result<PageResult<Map<String, Object>>> page(
+            PageQuery query,
+            @RequestParam(required = false) String plan_no,
+            @RequestParam(required = false) String plan_name,
+            @RequestParam(required = false) String dept_id,
+            @RequestParam(required = false) String template_id,
+            @RequestParam(required = false) String approval_status,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String next_due_dateFrom,
+            @RequestParam(required = false) String next_due_dateTo) {
+        StringBuilder where = new StringBuilder(" WHERE 1=1 ");
+        where.append(SoftDeleteSupport.notDeletedClause(jdbc, "pm_plan", "p"));
+        List<Object> args = new ArrayList<>();
+        if (query.getKeyword() != null && !query.getKeyword().isBlank()) {
+            String kw = "%" + query.getKeyword().trim() + "%";
+            where.append(" AND (p.plan_no ILIKE ? OR p.plan_name ILIKE ? OR COALESCE(p.template_name,'') ILIKE ?) ");
+            args.add(kw);
+            args.add(kw);
+            args.add(kw);
+        }
+        if (plan_no != null && !plan_no.isBlank()) {
+            where.append(" AND p.plan_no ILIKE ? ");
+            args.add("%" + plan_no.trim() + "%");
+        }
+        if (plan_name != null && !plan_name.isBlank()) {
+            where.append(" AND p.plan_name ILIKE ? ");
+            args.add("%" + plan_name.trim() + "%");
+        }
+        FilterCsvSupport.appendUuidIn(where, args, "p.dept_id", dept_id);
+        FilterCsvSupport.appendUuidIn(where, args, "p.template_id", template_id);
+        FilterCsvSupport.appendStrIn(where, args, "p.approval_status", approval_status);
+        FilterCsvSupport.appendStrIn(where, args, "p.status", status);
+        if (next_due_dateFrom != null && !next_due_dateFrom.isBlank()) {
+            where.append(" AND p.next_due_date >= ?::date ");
+            args.add(next_due_dateFrom.trim());
+        }
+        if (next_due_dateTo != null && !next_due_dateTo.isBlank()) {
+            where.append(" AND p.next_due_date <= ?::date ");
+            args.add(next_due_dateTo.trim());
+        }
+        DataScopeHelper.append(where, args, jdbc, "p.created_by", "p.dept_id");
+        Long total = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM pm_plan p" + where, Long.class, args.toArray());
+        List<Object> pageArgs = new ArrayList<>(args);
+        pageArgs.add(query.limit());
+        pageArgs.add(query.offset());
+        var rows = jdbc.queryForList(
+                "SELECT p.* FROM pm_plan p" + where
+                        + " ORDER BY p.created_at DESC NULLS LAST LIMIT ? OFFSET ?",
+                pageArgs.toArray());
+        return Result.ok(PageResult.of(rows, total != null ? total : 0, query.getPage(), query.getSize()));
+    }
 
     @PostMapping("/include-request")
     @Transactional

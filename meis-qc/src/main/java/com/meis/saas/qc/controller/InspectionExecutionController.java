@@ -33,6 +33,7 @@ public class InspectionExecutionController {
 
     private static final Set<String> EDITABLE = Set.of("draft", "in_progress", "pending");
 
+    /** INS-UI-02：执行单号/计划单号/日期/状态/来源筛选 */
     @GetMapping("/page")
     public Result<PageResult<Map<String, Object>>> page(
             PageQuery query,
@@ -41,7 +42,9 @@ public class InspectionExecutionController {
             @RequestParam(required = false) String execution_kind,
             @RequestParam(required = false) String create_channel,
             @RequestParam(required = false) String planned_dateFrom,
-            @RequestParam(required = false) String planned_dateTo) {
+            @RequestParam(required = false) String planned_dateTo,
+            @RequestParam(required = false) String execution_no,
+            @RequestParam(required = false) String plan_no) {
         StringBuilder where = new StringBuilder(" WHERE 1=1 ");
         where.append(SoftDeleteSupport.notDeletedClause(jdbc, "inspection_execution", "e"));
         List<Object> args = new ArrayList<>();
@@ -56,6 +59,14 @@ public class InspectionExecutionController {
         if (planned_dateTo != null && !planned_dateTo.isBlank()) {
             where.append(" AND e.planned_date <= ?::date ");
             args.add(planned_dateTo.trim());
+        }
+        if (execution_no != null && !execution_no.isBlank()) {
+            where.append(" AND e.execution_no ILIKE ? ");
+            args.add("%" + execution_no.trim() + "%");
+        }
+        if (plan_no != null && !plan_no.isBlank()) {
+            where.append(" AND e.plan_no ILIKE ? ");
+            args.add("%" + plan_no.trim() + "%");
         }
         if (query.getKeyword() != null && !query.getKeyword().isBlank()) {
             String kw = "%" + query.getKeyword().trim() + "%";

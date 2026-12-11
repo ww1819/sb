@@ -5,6 +5,7 @@ import com.meis.saas.common.audit.DocChangeLogService;
 import com.meis.saas.common.audit.OperationLog;
 import com.meis.saas.common.exception.BizException;
 import com.meis.saas.common.ops.OpsClientChannel;
+import com.meis.saas.common.page.FilterCsvSupport;
 import com.meis.saas.common.page.PageQuery;
 import com.meis.saas.common.page.PageResult;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
@@ -26,14 +27,45 @@ public class PowerStationController {
     private final PowerReadingQueryService readingQuery;
     private final DocChangeLogService docLog;
 
+    /** PWR-UI-02：基站编码/名称/院区/位置/状态/协议/启用筛选 */
     @GetMapping("/page")
-    public Result<PageResult<Map<String, Object>>> page(PageQuery query,
-            @RequestParam(required = false) Boolean activeOnly) {
+    public Result<PageResult<Map<String, Object>>> page(
+            PageQuery query,
+            @RequestParam(required = false) Boolean activeOnly,
+            @RequestParam(required = false) String station_code,
+            @RequestParam(required = false) String station_name,
+            @RequestParam(required = false) String campus_id,
+            @RequestParam(required = false) String location,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String protocol_type,
+            @RequestParam(required = false) String is_active) {
         StringBuilder where = new StringBuilder(" WHERE 1=1 ");
         where.append(SoftDeleteSupport.notDeletedClause(jdbc, "power_base_station", "s"));
         List<Object> args = new ArrayList<>();
         if (Boolean.TRUE.equals(activeOnly)) {
             where.append(" AND s.is_active = true ");
+        }
+        if (station_code != null && !station_code.isBlank()) {
+            where.append(" AND s.station_code ILIKE ? ");
+            args.add("%" + station_code.trim() + "%");
+        }
+        if (station_name != null && !station_name.isBlank()) {
+            where.append(" AND s.station_name ILIKE ? ");
+            args.add("%" + station_name.trim() + "%");
+        }
+        FilterCsvSupport.appendUuidIn(where, args, "s.campus_id", campus_id);
+        if (location != null && !location.isBlank()) {
+            where.append(" AND s.location ILIKE ? ");
+            args.add("%" + location.trim() + "%");
+        }
+        FilterCsvSupport.appendStrIn(where, args, "s.status", status);
+        FilterCsvSupport.appendStrIn(where, args, "s.protocol_type", protocol_type);
+        if (is_active != null && !is_active.isBlank()) {
+            if ("true".equalsIgnoreCase(is_active.trim())) {
+                where.append(" AND s.is_active = true ");
+            } else if ("false".equalsIgnoreCase(is_active.trim())) {
+                where.append(" AND s.is_active = false ");
+            }
         }
         if (query.getKeyword() != null && !query.getKeyword().isBlank()) {
             String kw = "%" + query.getKeyword().trim() + "%";
@@ -43,9 +75,8 @@ public class PowerStationController {
             args.add(kw);
         }
         long total = jdbc.queryForObject("SELECT COUNT(*) FROM power_base_station s" + where, Long.class, args.toArray());
-        int offset = (query.getPage() - 1) * query.getSize();
-        args.add(query.getSize());
-        args.add(offset);
+        args.add(query.limit());
+        args.add(query.offset());
         var rows = jdbc.queryForList(stationSelect() + where + " ORDER BY s.station_code LIMIT ? OFFSET ?", args.toArray());
         return Result.ok(new PageResult<>(rows, total, query.getPage(), query.getSize()));
     }

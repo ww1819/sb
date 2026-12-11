@@ -10,33 +10,50 @@
       @view="openView"
     >
       <template #extra-columns>
-        <el-table-column label="查看" width="70" fixed="right" align="center" header-align="center">
+        <el-table-column
+          label="操作"
+          width="240"
+          fixed="right"
+          align="center"
+          header-align="center"
+          class-name="col-operations"
+        >
           <template #default="{ row }">
-            <el-button link type="primary" @click="openView(row)">查看</el-button>
-          </template>
-        </el-table-column>
-        <el-table-column label="修改" width="70" fixed="right" align="center" header-align="center">
-          <template #default="{ row }">
-            <el-button v-if="canEditRow(row)" link type="primary" @click="openEdit(row)">修改</el-button>
-            <span v-else class="op-muted">—</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="执行" width="70" fixed="right" align="center" header-align="center">
-          <template #default="{ row }">
-            <el-button v-if="canExecuteRow(row)" link type="primary" @click="openExecute(row)">执行</el-button>
-            <span v-else class="op-muted">—</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="审核" width="70" fixed="right" align="center" header-align="center">
-          <template #default="{ row }">
-            <el-button v-if="canAuditRow(row)" link type="primary" @click="auditRow(row)">通过</el-button>
-            <span v-else class="op-muted">—</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="删除" width="70" fixed="right" align="center" header-align="center">
-          <template #default="{ row }">
-            <el-button v-if="canDeleteRow(row)" link type="danger" @click="removeRow(row)">删除</el-button>
-            <span v-else class="op-muted">—</span>
+            <div class="table-actions">
+              <el-button link type="primary" @click="openView(row)">查看</el-button>
+              <el-button
+                v-if="canEditRow(row)"
+                link
+                type="primary"
+                @click="openEdit(row)"
+              >
+                修改
+              </el-button>
+              <el-button
+                v-if="canExecuteRow(row)"
+                link
+                type="primary"
+                @click="openExecute(row)"
+              >
+                执行
+              </el-button>
+              <el-button
+                v-if="canAuditRow(row)"
+                link
+                type="primary"
+                @click="auditRow(row)"
+              >
+                通过
+              </el-button>
+              <el-button
+                v-if="canDeleteRow(row)"
+                link
+                type="danger"
+                @click="removeRow(row)"
+              >
+                删除
+              </el-button>
+            </div>
           </template>
         </el-table-column>
       </template>
@@ -178,7 +195,7 @@ import FormSection from '@/components/form/FormSection.vue'
 import DeviceLedgerTableColumns from '@/components/table/DeviceLedgerTableColumns.vue'
 import AppModal from '@/components/AppModal.vue'
 import DocChangeHistoryDrawer from '@/components/DocChangeHistoryDrawer.vue'
-import type { PageConfig } from '@/config/pageRegistry'
+import { getPageConfig } from '@/config/pageRegistry'
 import { useDict } from '@/composables/useDict'
 
 const CLIENT = { client: 'web' }
@@ -197,27 +214,7 @@ onMounted(() => {
   void loadDict('execution_channel')
 })
 
-const config: PageConfig = {
-  title: '巡检执行',
-  apiBase: '/inspect',
-  table: 'inspection_execution',
-  listPageUrl: '/inspect/execution/page',
-  listFilters: [
-    { key: 'status', label: '状态', dictType: 'inspect_exec_status', multiple: true },
-    {
-      key: 'source_type',
-      label: '来源',
-      multiple: true,
-      options: [
-        { value: 'from_plan', label: '计划生成' },
-        { value: 'ad_hoc', label: '直开' }
-      ]
-    },
-    { key: 'execution_kind', label: '执行类型', dictType: 'ops_execution_kind', multiple: true },
-    { key: 'create_channel', label: '制单途径', dictType: 'execution_channel', multiple: true },
-    { key: 'planned_date', label: '计划/执行日期', type: 'daterange' }
-  ]
-}
+const config = getPageConfig('/inspect/execution')!
 
 const crudRef = ref<InstanceType<typeof CrudPage> | null>(null)
 const visible = ref(false)
@@ -432,7 +429,6 @@ async function completeItem() {
 }
 .item-header { margin-bottom: 12px; font-weight: 600; }
 .item-channels { margin-left: 12px; font-weight: 400; color: var(--el-text-color-secondary); font-size: 13px; }
-.op-muted { color: var(--el-text-color-placeholder); }
 .ops-doc-form :deep(.form-section) {
   margin-bottom: 6px;
 }

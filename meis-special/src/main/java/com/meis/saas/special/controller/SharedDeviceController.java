@@ -3,6 +3,7 @@ package com.meis.saas.special.controller;
 import com.meis.saas.common.audit.OperationLog;
 import com.meis.saas.common.exception.BizException;
 import com.meis.saas.common.ops.OpsClientChannel;
+import com.meis.saas.common.page.FilterCsvSupport;
 import com.meis.saas.common.page.PageQuery;
 import com.meis.saas.common.page.PageResult;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
@@ -48,12 +49,20 @@ public class SharedDeviceController {
         var q = new PageQuery();
         q.setPage(1);
         q.setSize(500);
-        return Result.ok(queryDevices(q, true, null).getRecords());
+        return Result.ok(queryDevices(q, true, null, null, null, null, null, null).getRecords());
     }
 
+    /** SHR-UI-03：编码/名称/科室/借调状态/计费方式筛选 */
     @GetMapping("/page")
-    public Result<PageResult<Map<String, Object>>> page(PageQuery query) {
-        return Result.ok(queryDevices(query, true, null));
+    public Result<PageResult<Map<String, Object>>> page(
+            PageQuery query,
+            @RequestParam(required = false) String device_code,
+            @RequestParam(required = false) String device_name,
+            @RequestParam(required = false) String dept_id,
+            @RequestParam(required = false) String shared_loan_status,
+            @RequestParam(required = false) String shared_fee_mode) {
+        return Result.ok(queryDevices(query, true, null, device_code, device_name, dept_id,
+                shared_loan_status, shared_fee_mode));
     }
 
     @GetMapping("/candidates/list")
@@ -61,12 +70,12 @@ public class SharedDeviceController {
         var q = new PageQuery();
         q.setPage(1);
         q.setSize(500);
-        return Result.ok(queryDevices(q, false, null).getRecords());
+        return Result.ok(queryDevices(q, false, null, null, null, null, null, null).getRecords());
     }
 
     @GetMapping("/candidates")
     public Result<PageResult<Map<String, Object>>> candidates(PageQuery query) {
-        return Result.ok(queryDevices(query, false, null));
+        return Result.ok(queryDevices(query, false, null, null, null, null, null, null));
     }
 
     @GetMapping("/{id}")
@@ -166,7 +175,10 @@ public class SharedDeviceController {
         return Result.ok();
     }
 
-    private PageResult<Map<String, Object>> queryDevices(PageQuery query, boolean sharedOnly, UUID deviceId) {
+    private PageResult<Map<String, Object>> queryDevices(
+            PageQuery query, boolean sharedOnly, UUID deviceId,
+            String deviceCode, String deviceName, String deptId,
+            String sharedLoanStatus, String sharedFeeMode) {
         StringBuilder where = new StringBuilder(" WHERE 1=1 ");
         where.append(SoftDeleteSupport.notDeletedClause(jdbc, "medical_device", "d"));
         List<Object> args = new ArrayList<>();
@@ -185,6 +197,17 @@ public class SharedDeviceController {
             args.add(kw);
             args.add(kw);
         }
+        if (deviceCode != null && !deviceCode.isBlank()) {
+            where.append(" AND d.device_code ILIKE ? ");
+            args.add("%" + deviceCode.trim() + "%");
+        }
+        if (deviceName != null && !deviceName.isBlank()) {
+            where.append(" AND d.device_name ILIKE ? ");
+            args.add("%" + deviceName.trim() + "%");
+        }
+        FilterCsvSupport.appendUuidIn(where, args, "d.dept_id", deptId);
+        FilterCsvSupport.appendStrIn(where, args, "d.shared_fee_mode", sharedFeeMode);
+        FilterCsvSupport.appendStrIn(where, args, "(" + LOAN_STATUS_EXPR + ")", sharedLoanStatus);
         // SYS-B-02：按设备使用科室收窄（self 无本人列时回落本科室）
         DataScopeHelper.append(where, args, jdbc, null, "d.dept_id");
         String from = """

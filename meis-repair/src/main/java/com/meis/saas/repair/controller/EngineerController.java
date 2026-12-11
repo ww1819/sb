@@ -42,15 +42,25 @@ public class EngineerController {
         return Result.ok(data);
     }
 
-    /** 维修工程师列表（is_repair_engineer = true） */
+    /** 维修工程师列表（is_repair_engineer = true）；REP-UI-02 工号/姓名分筛 */
     @GetMapping("/page")
     public Result<PageResult<Map<String, Object>>> page(PageQuery query,
                                                          @RequestParam(required = false) String keyword,
+                                                         @RequestParam(required = false) String employeeNo,
+                                                         @RequestParam(required = false) String realName,
                                                          @RequestParam(required = false) String deptId,
                                                          @RequestParam(required = false) String workload) {
         StringBuilder where = new StringBuilder(" WHERE u.is_active = true AND COALESCE(u.is_repair_engineer, false) = true ");
         List<Object> args = new ArrayList<>();
         appendKeyword(where, args, keyword);
+        if (employeeNo != null && !employeeNo.isBlank()) {
+            where.append(" AND u.employee_no ILIKE ? ");
+            args.add("%" + employeeNo.trim() + "%");
+        }
+        if (realName != null && !realName.isBlank()) {
+            where.append(" AND u.real_name ILIKE ? ");
+            args.add("%" + realName.trim() + "%");
+        }
         if (deptId != null && !deptId.isBlank()) {
             where.append(" AND u.dept_id = ?::uuid ");
             args.add(deptId);

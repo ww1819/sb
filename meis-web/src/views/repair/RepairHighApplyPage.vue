@@ -1,12 +1,14 @@
 <template>
   <div class="high-apply-page">
     <div class="high-apply-page__toolbar">
-      <el-input v-model="keyword" clearable placeholder="单号/设备" style="width: 220px" @keyup.enter="load" />
-      <el-select v-model="status" clearable placeholder="状态" style="width: 140px">
+      <el-input v-model="applyNo" clearable placeholder="申请单号" style="width: 160px" @keyup.enter="search" />
+      <el-input v-model="deviceCode" clearable placeholder="设备编码" style="width: 140px" @keyup.enter="search" />
+      <el-select v-model="status" clearable multiple collapse-tags placeholder="状态" style="width: 180px">
         <el-option label="草稿" value="draft" />
         <el-option label="已确认" value="confirmed" />
       </el-select>
-      <el-button type="primary" @click="load">查询</el-button>
+      <el-button type="primary" @click="search">查询</el-button>
+      <el-button @click="resetSearch">重置</el-button>
       <el-button type="primary" @click="openCreate">新增</el-button>
       <el-button :disabled="!current?.id" @click="exportWord">导出 Word</el-button>
       <el-button @click="openCostTrace">成本回溯</el-button>
@@ -20,19 +22,21 @@
       class="system-table"
       @current-change="(r: Row | null) => (current = r)"
     >
-      <el-table-column prop="apply_no" label="申请单号" width="150" />
-      <el-table-column prop="device_code" label="设备编码" width="120" />
-      <el-table-column prop="device_name" label="设备名称" min-width="140" show-overflow-tooltip />
-      <el-table-column prop="estimated_amount" label="预估费用" width="110" />
-      <el-table-column label="采购方式" width="110">
+      <el-table-column type="selection" width="48" />
+      <el-table-column type="index" label="序号" width="60" align="center" />
+      <el-table-column prop="apply_no" label="申请单号" min-width="150" />
+      <el-table-column prop="device_code" label="设备编码" min-width="120" />
+      <el-table-column prop="device_name" label="设备名称" min-width="160" show-overflow-tooltip />
+      <el-table-column prop="estimated_amount" label="预估费用" width="120" align="center" />
+      <el-table-column label="采购方式" width="120">
         <template #default="{ row }">
           {{ resolveCodedLabel({ dictType: 'purchase_method', value: row.purchase_method }) }}
         </template>
       </el-table-column>
-      <el-table-column prop="status" label="状态" width="90">
+      <el-table-column prop="status" label="状态" width="100">
         <template #default="{ row }">{{ row.status === 'confirmed' ? '已确认' : '草稿' }}</template>
       </el-table-column>
-      <el-table-column prop="plan_code" label="采购计划" width="150" show-overflow-tooltip>
+      <el-table-column prop="plan_code" label="采购计划" min-width="150" show-overflow-tooltip>
         <template #default="{ row }">{{ row.plan_code || '—' }}</template>
       </el-table-column>
       <el-table-column label="操作" width="420" fixed="right">
@@ -229,8 +233,9 @@ const loading = ref(false)
 const saving = ref(false)
 const rows = ref<Row[]>([])
 const current = ref<Row | null>(null)
-const keyword = ref('')
-const status = ref('')
+const applyNo = ref('')
+const deviceCode = ref('')
+const status = ref<string[]>([])
 const page = ref(1)
 const size = ref(20)
 const total = ref(0)
@@ -324,8 +329,9 @@ async function load() {
       params: {
         page: page.value,
         size: size.value,
-        keyword: keyword.value || undefined,
-        status: status.value || undefined
+        apply_no: applyNo.value || undefined,
+        device_code: deviceCode.value || undefined,
+        status: status.value.length ? status.value.join(',') : undefined
       }
     })
     if (data.code === 0) {
@@ -335,6 +341,19 @@ async function load() {
   } finally {
     loading.value = false
   }
+}
+
+function search() {
+  page.value = 1
+  void load()
+}
+
+function resetSearch() {
+  applyNo.value = ''
+  deviceCode.value = ''
+  status.value = []
+  page.value = 1
+  void load()
 }
 
 function resetForm() {

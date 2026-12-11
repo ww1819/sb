@@ -1,9 +1,6 @@
 <template>
   <div class="leased-device-page">
     <CrudPage ref="crudRef" :config="pageConfig">
-      <template #toolbar-extra>
-        <el-checkbox v-model="expiringOnly" @change="reload">仅显示30天内到期</el-checkbox>
-      </template>
       <template #row-actions="{ row }">
         <el-button v-if="row.status === 'active'" link type="primary" @click="openRenew(row)">续租</el-button>
         <el-button v-if="row.status === 'active'" link type="warning" @click="returnLease(row)">退租</el-button>
@@ -28,24 +25,18 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import http from '@/api/http'
 import CrudPage from '@/components/CrudPage.vue'
 import AppModal from '@/components/AppModal.vue'
 import { getPageConfig } from '@/config/pageRegistry'
 
-const baseConfig = getPageConfig('/special/leased')!
+const pageConfig = getPageConfig('/special/leased')!
 const crudRef = ref<InstanceType<typeof CrudPage> | null>(null)
-const expiringOnly = ref(false)
 const renewVisible = ref(false)
 const renewTargetId = ref<string>()
 const renewForm = ref<{ lease_end_date?: string; monthly_rent?: number }>({})
-
-const pageConfig = computed(() => ({
-  ...baseConfig,
-  listParams: { expiringOnly: expiringOnly.value || undefined }
-}))
 
 function reload() {
   crudRef.value?.load()

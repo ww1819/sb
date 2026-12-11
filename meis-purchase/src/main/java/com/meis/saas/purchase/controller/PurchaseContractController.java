@@ -30,8 +30,14 @@ public class PurchaseContractController {
     public Result<PageResult<Map<String, Object>>> page(PageQuery query,
             @RequestParam(required = false) String approval_status,
             @RequestParam(required = false) String acceptance_status,
-            @RequestParam(required = false) String status) {
-        return Result.ok(PurchasePageQueries.contractPage(jdbc, query, approval_status, acceptance_status, status));
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String contract_code,
+            @RequestParam(required = false) String contract_name,
+            @RequestParam(required = false) String supplier_id,
+            @RequestParam(required = false) String sign_dateFrom,
+            @RequestParam(required = false) String sign_dateTo) {
+        return Result.ok(PurchasePageQueries.contractPage(jdbc, query, approval_status, acceptance_status, status,
+                contract_code, contract_name, supplier_id, sign_dateFrom, sign_dateTo));
     }
 
     /** 验收「引入合同」：已审批合同中尚未占满的设备明细 */

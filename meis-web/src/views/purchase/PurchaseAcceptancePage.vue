@@ -33,8 +33,8 @@
         <el-button v-if="form.entry_id" type="primary" plain @click="goEntry">查看入库单</el-button>
         <el-button v-if="form.id" plain @click="printDoc(form)">打印验收单</el-button>
       </template>
-      <template #actions-after>
-        <el-button type="primary" @click="reviewSelected">审核</el-button>
+      <template #table-bar-after-add>
+        <el-button type="primary" :icon="CircleCheck" @click="reviewSelected">审核</el-button>
       </template>
       <template #form="{ form, mode }">
         <el-form label-width="110px" :disabled="mode === 'view'">
@@ -342,6 +342,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { CircleCheck } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import http from '@/api/http'
 import { useAuthStore } from '@/stores/auth'

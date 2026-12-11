@@ -623,8 +623,11 @@ import RefSelect from '@/components/form/RefSelect.vue'
 import EntityChangeHistoryDrawer from '@/components/EntityChangeHistoryDrawer.vue'
 import type { PageConfig } from '@/config/pageRegistry'
 import {
+  REPAIR_APPLY_COLUMNS,
   REPAIR_APPLY_FILTERS,
+  REPAIR_HANDLE_COLUMNS,
   REPAIR_HANDLE_FILTERS,
+  REPAIR_VERIFY_COLUMNS,
   REPAIR_VERIFY_FILTERS
 } from '@/config/repairListFilters'
 import { getSchema } from '@/config/pageSchemas'
@@ -658,12 +661,27 @@ const repairListFilters = computed(() => {
   }
 })
 
+const repairListColumns = computed(() => {
+  switch (pageMode.value) {
+    case 'handle':
+      return [...REPAIR_HANDLE_COLUMNS]
+    case 'verify':
+      return [...REPAIR_VERIFY_COLUMNS]
+    default:
+      return [...REPAIR_APPLY_COLUMNS]
+  }
+})
+
 const config = computed<PageConfig>(() => ({
   title: modeTitles[pageMode.value] ?? '维修工单',
   apiBase: '/repair',
   table: 'repair_workorder',
   listPageUrl: '/repair/workorder/page',
   listMode: pageMode.value === 'all' ? undefined : pageMode.value,
+  showRowIndex: true,
+  showRowSelection: true,
+  hideKeywordSearch: true,
+  columns: repairListColumns.value,
   listFilters: pageMode.value === 'all' ? REPAIR_APPLY_FILTERS : repairListFilters.value
 }))
 

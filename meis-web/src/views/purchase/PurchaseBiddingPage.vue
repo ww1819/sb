@@ -10,71 +10,113 @@
       @page-change="load"
     >
       <template #filterBar>
-        <PageFilterBar
-          v-model:keyword="keyword"
-          placeholder="单号 / 订单号 / 计划单号 / 设备名称 / 科室 / 规格型号"
-          @search="onSearch"
-          @reset="onReset"
-        >
-          <template #actions>
-            <el-button @click="exportCsv">导出</el-button>
+        <PageFilterBar hide-keyword @search="onSearch" @reset="onReset">
+          <template #filters>
+            <CrudListFilterField :filter="biddingNoFilter" v-model="biddingNo" @change="onSearch" />
+            <CrudListFilterField :filter="orderNoFilter" v-model="orderNo" @change="onSearch" />
+            <CrudListFilterField :filter="planCodeFilter" v-model="planCode" @change="onSearch" />
+          </template>
+          <template #ownRow>
+            <span class="filter-own-label">日期:</span>
+            <CrudListFilterField :filter="dateFromFilter" v-model="dateFrom" @change="onSearch" />
+            <CrudListFilterField :filter="dateToFilter" v-model="dateTo" @change="onSearch" />
+            <CrudListFilterField :filter="deptFilter" v-model="deptId" @change="onSearch" />
+            <CrudListFilterField :filter="deviceNameFilter" v-model="deviceName" @change="onSearch" />
+            <el-select
+              v-model="biddingStatusFilter"
+              placeholder="招标状态"
+              clearable
+              class="filter-item"
+              @change="onSearch"
+            >
+              <el-option label="已招标" value="passed" />
+              <el-option label="未招标" value="pending" />
+            </el-select>
           </template>
         </PageFilterBar>
+      </template>
+
+      <template #tableBarActions>
+        <el-button type="primary" :icon="Download" @click="exportCsv">导出</el-button>
       </template>
 
       <el-table
         ref="tableRef"
         v-loading="loading"
         :data="rows"
+        border
         stripe
         class="system-table"
         row-key="id"
+        :height="tableHeight"
         @selection-change="onSelectionChange"
       >
-        <el-table-column type="selection" width="48" fixed="left" reserve-selection />
-        <el-table-column type="index" label="序号" width="64" align="center" :index="rowSerial" />
-        <el-table-column prop="bidding_no" label="单号" min-width="150" show-overflow-tooltip />
-        <el-table-column prop="device_name" label="设备名称" min-width="160" show-overflow-tooltip />
-        <el-table-column prop="license_handle_status" label="配置许可" width="110" align="center">
+        <el-table-column
+          type="selection"
+          width="48"
+          fixed="left"
+          reserve-selection
+          align="center"
+          header-align="center"
+          class-name="col-selection"
+          label-class-name="col-selection"
+        />
+        <el-table-column
+          type="index"
+          label="序号"
+          width="72"
+          min-width="72"
+          align="center"
+          header-align="center"
+          :index="rowSerial"
+          fixed="left"
+          class-name="col-row-index"
+          label-class-name="col-row-index"
+        />
+        <el-table-column prop="bidding_no" label="单号" min-width="150" show-overflow-tooltip header-align="center" />
+        <el-table-column prop="device_name" label="设备名称" min-width="160" show-overflow-tooltip header-align="center" />
+        <el-table-column prop="license_handle_status" label="配置许可" width="110" align="center" header-align="center">
           <template #default="{ row }">
             {{ licenseStatusText(row) }}
           </template>
         </el-table-column>
-        <el-table-column prop="dept_name" label="申请科室" min-width="140" show-overflow-tooltip />
-        <el-table-column prop="order_no" label="订单号" min-width="150" show-overflow-tooltip />
-        <el-table-column prop="plan_code" label="计划单号" min-width="140" show-overflow-tooltip />
-        <el-table-column prop="specification" label="规格型号" min-width="160" show-overflow-tooltip />
-        <el-table-column prop="quantity" label="数量" width="100" align="right">
+        <el-table-column prop="dept_name" label="申请科室" min-width="140" show-overflow-tooltip header-align="center" />
+        <el-table-column prop="order_no" label="订单号" min-width="150" show-overflow-tooltip header-align="center" />
+        <el-table-column prop="plan_code" label="计划单号" min-width="140" show-overflow-tooltip header-align="center" />
+        <el-table-column prop="specification" label="规格型号" min-width="160" show-overflow-tooltip header-align="center" />
+        <el-table-column prop="quantity" label="数量" width="100" align="center" header-align="center">
           <template #default="{ row }">
             <TableCellValue :field="qtyField" :value="row.quantity" />
           </template>
         </el-table-column>
-        <el-table-column prop="total_price" label="总金额" min-width="120" align="right">
+        <el-table-column prop="total_price" label="总金额" min-width="120" align="center" header-align="center">
           <template #default="{ row }">
             <TableCellValue :field="totalField" :value="row.total_price" />
           </template>
         </el-table-column>
-        <el-table-column prop="bidding_status" label="招标状态" width="100" align="center">
+        <el-table-column prop="bidding_status" label="招标状态" width="110" min-width="110" align="center" header-align="center">
           <template #default="{ row }">
             {{ biddingStatusText(row) }}
           </template>
         </el-table-column>
-        <el-table-column label="制单途径" width="90">
+        <el-table-column label="制单途径" width="100" align="center" header-align="center">
           <template #default="{ row }">
             {{ resolveCodedLabel({ dictType: 'execution_channel', value: row.create_channel }) }}
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="160" fixed="right" align="center">
+        <el-table-column label="操作" width="180" fixed="right" align="center" header-align="center" class-name="col-operations">
           <template #default="{ row }">
-            <el-button link type="primary" @click="openBid(row)">招标</el-button>
-            <el-button
-              v-if="!isBiddingReviewed(row)"
-              link
-              type="primary"
-              @click="openBiddingReview(row)"
-            >
-              招标审核
-            </el-button>
+            <div class="table-actions">
+              <el-button link type="primary" @click="openBid(row)">招标</el-button>
+              <el-button
+                v-if="!isBiddingReviewed(row)"
+                link
+                type="primary"
+                @click="openBiddingReview(row)"
+              >
+                招标审核
+              </el-button>
+            </div>
           </template>
         </el-table-column>
       </el-table>
@@ -267,19 +309,23 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { Download } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { TableInstance, UploadRequestOptions } from 'element-plus'
 import http from '@/api/http'
 import SystemPageCard from '@/components/system/SystemPageCard.vue'
 import PageFilterBar from '@/components/system/PageFilterBar.vue'
+import CrudListFilterField from '@/components/CrudListFilterField.vue'
 import TableCellValue from '@/components/table/TableCellValue.vue'
 import AppModal from '@/components/AppModal.vue'
 import BizDocFilesPanel from '@/components/biz/BizDocFilesPanel.vue'
 import PurchaseItemDeviceLink from '@/components/purchase/PurchaseItemDeviceLink.vue'
 import type { FieldSchema } from '@/config/pageSchemas'
+import type { ListFilter } from '@/config/pageRegistry'
 import { useCrossPageSelection } from '@/composables/useCrossPageSelection'
 import { promptListActionScope } from '@/composables/useListActionScope'
+import { useSystemTableHeight } from '@/composables/useSystemTableHeight'
 import { downloadApiFile } from '@/utils/fileDownload'
 import { resolveCodedLabel } from '@/i18n/resolveCodedLabel'
 
@@ -316,9 +362,29 @@ const rows = ref<Record<string, unknown>[]>([])
 const total = ref(0)
 const page = ref(1)
 const size = ref(20)
-const keyword = ref('')
+const biddingNo = ref('')
+const orderNo = ref('')
+const planCode = ref('')
+const deptId = ref<string | string[] | undefined>()
+const deviceName = ref('')
+const dateFrom = ref<string | undefined>()
+const dateTo = ref<string | undefined>()
+const biddingStatusFilter = ref<string | undefined>()
 const tableRef = ref<TableInstance>()
 const selectedRowMap = ref<Map<string, Record<string, unknown>>>(new Map())
+const tableHeight = useSystemTableHeight()
+
+const biddingNoFilter: ListFilter = { key: 'bidding_no', label: '单号', type: 'text' }
+const orderNoFilter: ListFilter = { key: 'order_no', label: '订单号', type: 'text' }
+const planCodeFilter: ListFilter = { key: 'plan_code', label: '计划单号', type: 'text' }
+const deptFilter: ListFilter = { key: 'dept_id', label: '科室', linkTable: 'department', multiple: true }
+const deviceNameFilter: ListFilter = { key: 'device_name', label: '设备名称', type: 'text' }
+const dateFromFilter: ListFilter = { key: 'dateFrom', label: '自', type: 'date' }
+const dateToFilter: ListFilter = { key: 'dateTo', label: '至', type: 'date' }
+
+watch(tableHeight, () => {
+  nextTick(() => tableRef.value?.doLayout?.())
+})
 
 const bidVisible = ref(false)
 const bidSubmitting = ref(false)
@@ -334,8 +400,34 @@ const biddingReviewResult = ref<'passed' | 'rejected' | 'failed_bid'>('passed')
 const biddingReviewComment = ref('招标通过')
 const openNewAttempt = ref(true)
 
-const qtyField: FieldSchema = { prop: 'quantity', label: '数量', type: 'number' }
-const totalField: FieldSchema = { prop: 'total_price', label: '总金额', type: 'number' }
+const qtyField: FieldSchema = { prop: 'quantity', label: '数量', type: 'number', align: 'center' }
+const totalField: FieldSchema = { prop: 'total_price', label: '总金额', type: 'number', align: 'center' }
+
+function csvParam(v: unknown): string | undefined {
+  if (Array.isArray(v)) {
+    const parts = v.map((x) => String(x).trim()).filter(Boolean)
+    return parts.length ? parts.join(',') : undefined
+  }
+  if (v == null || v === '') return undefined
+  const s = String(v).trim()
+  return s || undefined
+}
+
+function listQueryParams(extra?: Record<string, unknown>) {
+  return {
+    page: page.value,
+    size: size.value,
+    bidding_no: biddingNo.value.trim() || undefined,
+    order_no: orderNo.value.trim() || undefined,
+    plan_code: planCode.value.trim() || undefined,
+    dept_id: csvParam(deptId.value),
+    device_name: deviceName.value.trim() || undefined,
+    dateFrom: dateFrom.value || undefined,
+    dateTo: dateTo.value || undefined,
+    bidding_status: biddingStatusFilter.value || undefined,
+    ...extra
+  }
+}
 
 const bidLeftRows = computed(() => (bidRow.value ? [bidRow.value] : []))
 const bidReadonly = computed(() => isBiddingReviewed(bidRow.value))
@@ -475,14 +567,12 @@ async function load() {
   loading.value = true
   try {
     const { data } = await http.get('/purchase/bidding/page', {
-      params: {
-        page: page.value,
-        size: size.value,
-        keyword: keyword.value || undefined
-      }
+      params: listQueryParams()
     })
     rows.value = data.data?.records ?? []
     total.value = data.data?.total ?? 0
+    await nextTick()
+    tableRef.value?.doLayout?.()
   } finally {
     loading.value = false
   }
@@ -496,7 +586,14 @@ function onSearch() {
 }
 
 function onReset() {
-  keyword.value = ''
+  biddingNo.value = ''
+  orderNo.value = ''
+  planCode.value = ''
+  deptId.value = undefined
+  deviceName.value = ''
+  dateFrom.value = undefined
+  dateTo.value = undefined
+  biddingStatusFilter.value = undefined
   onSearch()
 }
 
@@ -718,11 +815,7 @@ async function exportCsv() {
         .filter((r): r is Record<string, unknown> => !!r)
     } else {
       const { data } = await http.get('/purchase/bidding/page', {
-        params: {
-          page: 1,
-          size: 5000,
-          keyword: keyword.value || undefined
-        }
+        params: listQueryParams({ page: 1, size: 5000 })
       })
       list = (data.data?.records ?? []) as Record<string, unknown>[]
     }
@@ -775,6 +868,71 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.filter-item {
+  width: 160px;
+}
+.filter-own-label {
+  color: var(--el-text-color-regular);
+  font-size: 14px;
+  white-space: nowrap;
+  line-height: 32px;
+}
+:deep(.filter-item.filter-date) {
+  width: 150px;
+}
+:deep(.filter-item.filter-text) {
+  width: 160px;
+}
+:deep(.filter-item.filter-ref) {
+  width: 180px;
+}
+:deep(.el-table .cell) {
+  padding-left: 14px;
+  padding-right: 14px;
+}
+:deep(.col-selection.el-table__cell),
+:deep(th.col-selection) {
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
+:deep(.col-selection .cell) {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 100%;
+  padding: 0 !important;
+  overflow: visible;
+}
+:deep(.col-row-index.el-table__cell),
+:deep(th.col-row-index) {
+  padding-left: 4px !important;
+  padding-right: 4px !important;
+}
+:deep(.col-row-index .cell) {
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+  white-space: nowrap;
+  overflow: visible;
+  text-overflow: clip;
+  text-align: center;
+}
+:deep(.el-table__fixed),
+:deep(.el-table__fixed-right) {
+  height: auto !important;
+  bottom: 12px !important;
+}
+:deep(.col-operations .cell) {
+  padding-left: 8px;
+  padding-right: 8px;
+  white-space: nowrap;
+}
+.table-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  white-space: nowrap;
+}
 .bid-files {
   margin-top: 12px;
 }

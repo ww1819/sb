@@ -37,24 +37,21 @@
             <span v-else>—</span>
           </template>
         </el-table-column>
-        <el-table-column label="计划单" width="80" fixed="right" align="center" header-align="center">
+        <el-table-column
+          label="操作"
+          width="260"
+          fixed="right"
+          align="center"
+          header-align="center"
+          class-name="col-operations"
+        >
           <template #default="{ row }">
-            <el-button link type="primary" @click="openPlans(row)">计划单</el-button>
-          </template>
-        </el-table-column>
-        <el-table-column label="执行单" width="80" fixed="right" align="center" header-align="center">
-          <template #default="{ row }">
-            <el-button link type="primary" @click="openExecutions(row)">执行单</el-button>
-          </template>
-        </el-table-column>
-        <el-table-column label="生成执行" width="90" fixed="right" align="center" header-align="center">
-          <template #default="{ row }">
-            <el-button link type="success" @click="openAdHoc([String(row.id)])">生成</el-button>
-          </template>
-        </el-table-column>
-        <el-table-column label="申请纳入" width="90" fixed="right" align="center" header-align="center">
-          <template #default="{ row }">
-            <el-button link type="primary" @click="openInclude([String(row.id)])">纳入</el-button>
+            <div class="table-actions">
+              <el-button link type="primary" @click="openPlans(row)">计划单</el-button>
+              <el-button link type="primary" @click="openExecutions(row)">执行单</el-button>
+              <el-button link type="success" @click="openAdHoc([String(row.id)])">生成</el-button>
+              <el-button link type="primary" @click="openInclude([String(row.id)])">纳入</el-button>
+            </div>
           </template>
         </el-table-column>
       </template>
@@ -415,20 +412,24 @@ const config = computed<PageConfig>(() => ({
   hideAdd: true,
   showRowIndex: true,
   showRowSelection: true,
+  hideKeywordSearch: true,
   listFilters: [
+    { key: 'device_code', label: '设备编码', type: 'text' },
+    { key: 'device_name', label: '设备名称', type: 'text' },
+    { key: 'dept_id', label: '科室', linkTable: 'department', multiple: true },
     {
       key: 'device_status',
       label: '设备状态',
       dictType: 'device_status',
       multiple: true,
-      actionBar: true,
+      ownRow: true,
       dictValues: ['normal', 'in_use', 'maintenance', 'scrap', 'pending_verify']
     },
     {
       key: 'due_within_days',
       label: '到期窗口',
       type: 'select',
-      actionBar: true,
+      ownRow: true,
       options: [
         { value: '7', label: '7天内' },
         { value: '15', label: '15天内' },
@@ -438,13 +439,10 @@ const config = computed<PageConfig>(() => ({
     }
   ],
   moreSearchFields: [
-    { key: 'device_code', label: '设备编码', placeholder: '编码模糊' },
-    { key: 'device_name', label: '设备名称', placeholder: '名称/简码' },
     { key: 'brand', label: '品牌', placeholder: '品牌模糊' },
     { key: 'specification', label: '规格', placeholder: '规格模糊' },
     { key: 'model', label: '型号', placeholder: '型号模糊' },
     { key: 'serial_number', label: '序列号(SN)', placeholder: '序列号模糊' },
-    { key: 'dept_id', label: '科室', placeholder: '科室名称/编码', linkTable: 'department', multiple: true },
     { key: 'manage_dept_id', label: '管理科室', placeholder: '科室名称/编码', linkTable: 'department', multiple: true },
     { key: 'category_id', label: '设备分类', placeholder: '多选分类', linkTable: 'medical_device_category', multiple: true },
     { key: 'category_kw', label: '设备分类模糊', placeholder: '编码/名称' },

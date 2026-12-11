@@ -3,7 +3,11 @@ package com.meis.saas.qc.controller;
 import com.meis.saas.common.audit.OperationLog;
 import com.meis.saas.common.code.DailyBizNoSupport;
 import com.meis.saas.common.exception.BizException;
+import com.meis.saas.common.page.FilterCsvSupport;
+import com.meis.saas.common.page.PageQuery;
+import com.meis.saas.common.page.PageResult;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
+import com.meis.saas.common.rbac.DataScopeHelper;
 import com.meis.saas.common.result.Result;
 import com.meis.saas.common.tenant.TenantContext;
 import com.meis.saas.qc.metrology.MetrologyExecutionGenerator;
@@ -21,6 +25,72 @@ import java.util.*;
 public class MetrologyPlanController {
     private final JdbcTemplate jdbc;
     private final MetrologyExecutionGenerator executionGenerator;
+
+    /** MET-UI-02：计划编号/名称/模板/机构/到期日/状态筛选 */
+    @GetMapping("/page")
+    public Result<PageResult<Map<String, Object>>> page(
+            PageQuery query,
+            @RequestParam(required = false) String plan_code,
+            @RequestParam(required = false) String plan_name,
+            @RequestParam(required = false) String template_id,
+            @RequestParam(required = false) String org_id,
+            @RequestParam(required = false) String approval_status,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String next_due_dateFrom,
+            @RequestParam(required = false) String next_due_dateTo) {
+        StringBuilder where = new StringBuilder(" WHERE 1=1 ");
+        where.append(SoftDeleteSupport.notDeletedClause(jdbc, "metrology_plan", "p"));
+        List<Object> args = new ArrayList<>();
+        if (query.getKeyword() != null && !query.getKeyword().isBlank()) {
+            String kw = "%" + query.getKeyword().trim() + "%";
+            where.append("""
+                     AND (p.plan_code ILIKE ? OR p.plan_name ILIKE ?
+                          OR COALESCE(d.device_code,'') ILIKE ? OR COALESCE(d.device_name,'') ILIKE ?)
+                    """);
+            args.add(kw);
+            args.add(kw);
+            args.add(kw);
+            args.add(kw);
+        }
+        if (plan_code != null && !plan_code.isBlank()) {
+            where.append(" AND p.plan_code ILIKE ? ");
+            args.add("%" + plan_code.trim() + "%");
+        }
+        if (plan_name != null && !plan_name.isBlank()) {
+            where.append(" AND p.plan_name ILIKE ? ");
+            args.add("%" + plan_name.trim() + "%");
+        }
+        FilterCsvSupport.appendUuidIn(where, args, "p.template_id", template_id);
+        FilterCsvSupport.appendUuidIn(where, args, "p.org_id", org_id);
+        FilterCsvSupport.appendStrIn(where, args, "p.approval_status", approval_status);
+        FilterCsvSupport.appendStrIn(where, args, "p.status", status);
+        if (next_due_dateFrom != null && !next_due_dateFrom.isBlank()) {
+            where.append(" AND p.next_due_date >= ?::date ");
+            args.add(next_due_dateFrom.trim());
+        }
+        if (next_due_dateTo != null && !next_due_dateTo.isBlank()) {
+            where.append(" AND p.next_due_date <= ?::date ");
+            args.add(next_due_dateTo.trim());
+        }
+        DataScopeHelper.append(where, args, jdbc, "p.assigned_inspector_id", "d.dept_id");
+        String from = """
+                FROM metrology_plan p
+                LEFT JOIN medical_device d ON d.id = p.device_id
+                LEFT JOIN metrology_template t ON t.id = p.template_id
+                LEFT JOIN metrology_category c ON c.id = p.category_id
+                LEFT JOIN metrology_org o ON o.id = p.org_id
+                """;
+        Long total = jdbc.queryForObject("SELECT COUNT(*) " + from + where, Long.class, args.toArray());
+        List<Object> pageArgs = new ArrayList<>(args);
+        pageArgs.add(query.limit());
+        pageArgs.add(query.offset());
+        var rows = jdbc.queryForList("""
+                SELECT p.*, t.template_name, c.category_name, o.org_name,
+                       d.device_code, d.device_name, d.dept_id
+                """ + from + where + " ORDER BY p.created_at DESC NULLS LAST LIMIT ? OFFSET ?",
+                pageArgs.toArray());
+        return Result.ok(new PageResult<>(rows, total != null ? total : 0, query.getPage(), query.getSize()));
+    }
 
     @GetMapping("/{id}")
     public Result<Map<String, Object>> get(@PathVariable UUID id) {

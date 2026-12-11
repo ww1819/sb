@@ -78,11 +78,11 @@ export const tableSchemas: Record<string, FieldSchema[]> = {
     { prop: 'description', label: '描述', list: true }
   ],
   campus: [
-    { prop: 'campus_code', label: '院区编码', list: true, required: true },
-    { prop: 'campus_name', label: '院区名称', list: true, required: true },
-    { prop: 'address', label: '地址', list: true },
-    { prop: 'contact_phone', label: '联系电话', list: true },
-    { prop: 'is_active', label: '启用', list: true }
+    { prop: 'campus_code', label: '院区编码', list: true, required: true, width: 110 },
+    { prop: 'campus_name', label: '院区名称', list: true, required: true, width: 140 },
+    { prop: 'address', label: '地址', list: true, width: 180 },
+    { prop: 'contact_phone', label: '联系电话', list: true, width: 140 },
+    { prop: 'is_active', label: '启用', type: 'boolean', list: true, width: 90, align: 'center' }
   ],
   department: [
     { prop: 'dept_code', label: '科室编码', list: true, required: true },

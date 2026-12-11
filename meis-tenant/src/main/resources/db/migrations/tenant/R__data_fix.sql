@@ -424,6 +424,12 @@ INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) 
 ('pm_risk_level', 'high', '高', 'high', 3),
 ('pm_risk_level', 'critical', '极高', 'critical', 4)
 ON CONFLICT (dict_type, dict_code) DO NOTHING;
+
+-- QC-UI-04：风险评估状态
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('risk_assessment_status', 'draft', '草稿', 'draft', 1),
+('risk_assessment_status', 'completed', '已完成', 'completed', 2)
+ON CONFLICT (dict_type, dict_code) DO NOTHING;
 -- ---------- 效益分析模块（字典种子） ----------
 INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
 ('benefit_level', 'excellent', '优秀', 'excellent', 1),

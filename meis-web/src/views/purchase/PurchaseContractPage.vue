@@ -361,8 +361,8 @@
             @changed="() => crudRef?.load()"
           />
       </template>
-      <template #toolbar-after-add>
-        <el-button type="primary" @click="reviewSelected">审核</el-button>
+      <template #table-bar-after-add>
+        <el-button type="primary" :icon="CircleCheck" @click="reviewSelected">审核</el-button>
       </template>
     </CrudPage>
 
@@ -401,6 +401,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { CircleCheck } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import http from '@/api/http'
 import { useAuthStore } from '@/stores/auth'

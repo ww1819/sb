@@ -1,6 +1,13 @@
 <template>
   <div class="power-tag-page">
-    <CrudPage ref="crudRef" :config="pageConfig" detail-mode @add="openCreate" @detail="openEdit">
+    <CrudPage
+      ref="crudRef"
+      :config="pageConfig"
+      detail-mode
+      :operation-column-width="340"
+      @add="openCreate"
+      @detail="openEdit"
+    >
       <template #row-actions="{ row }">
         <el-button
           link
