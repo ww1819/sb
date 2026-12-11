@@ -21235,3 +21235,15 @@ UI：需求调研表单在 `stage=demand_research` 时展示「调查情况 / �
 | 减少下次等待 | ensure 成功后两小时内有 SkipIfFresh；三租户都到 21 后同版本启动会秒跳过 |
 
 **状态**：已定位为 **tenant_test 远程全量补齐进行中**，非死锁；无需改代码。
+
+
+### 代码审查记录（ww1819 · `7dd459e..891d858` · 2026-12-11）
+
+范围：工作台 KPI 轮播、侧栏大菜单、顶栏页签保活、资产查询/列表、库房菜单注入、报表 KPI 等（约 47 文件）。审查结论见对话；高优待修：
+
+| 级别 | 项 |
+|------|-----|
+| High | `AssetQueryPage` 明细/科室双表 `v-show` 共用 selection，跨页勾选易丢 |
+| High | `CrudPage.selectAllByIds` 与 `getSelectedRows` 不一致，全选后打印仅当前页 |
+| Medium | `KpiCarousel` keep-alive 下 `animating` 可能卡死；`ensureExtraMenus` 未校验库存查询授权；报表部分聚合未滤软删；导出静默截断 5000 |
+| Low | 大菜单 focus 无 blur/外点关闭 |
