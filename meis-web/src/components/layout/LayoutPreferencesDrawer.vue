@@ -66,7 +66,7 @@
     <div class="pref-section">
       <div class="pref-label">首页说明</div>
       <div class="pref-info">
-        当前角色首页为 <strong>{{ homeTitle }}</strong>（{{ homePath }}），由账号类型自动决定。
+        当前工作组首页为 <strong>{{ homeTitle }}</strong>（{{ homePath }}），由账号类型自动决定。
       </div>
     </div>
 

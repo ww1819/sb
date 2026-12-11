@@ -73,8 +73,8 @@ export const tableSchemas: Record<string, FieldSchema[]> = {
     { prop: 'is_active', label: '启用', list: true }
   ],
   sys_role: [
-    { prop: 'role_code', label: '角色编码', list: true },
-    { prop: 'role_name', label: '角色名称', list: true },
+    { prop: 'role_code', label: '工作组编码', list: true },
+    { prop: 'role_name', label: '工作组名称', list: true },
     { prop: 'description', label: '描述', list: true }
   ],
   campus: [

@@ -34,8 +34,8 @@
               <span class="name">{{ n.node_name || `节点 ${n.node_order}` }}</span>
               <el-tag size="small" :type="tagType(n.node_status)">{{ n.node_status_label }}</el-tag>
             </div>
-            <!-- 系统流才展示角色码；手工链只展示审核人（PLT-APPLY-UI-05） -->
-            <div v-if="!isManual && n.approver_role" class="meta">审批角色：{{ n.approver_role }}</div>
+            <!-- 系统流才展示工作组码；手工链只展示审核人（PLT-APPLY-UI-05） -->
+            <div v-if="!isManual && n.approver_role" class="meta">审批工作组：{{ n.approver_role }}</div>
             <div v-if="n.approver_name" class="meta">{{ isManual ? '审核人' : '处理人' }}：{{ n.approver_name }}</div>
             <div v-if="n.action" class="meta">动作：{{ actionLabel(n.action) }}</div>
             <div v-if="n.comment" class="comment">{{ n.comment }}</div>

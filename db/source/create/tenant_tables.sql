@@ -159,10 +159,10 @@ CREATE TABLE IF NOT EXISTS sys_role (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
-COMMENT ON TABLE sys_role IS '角色表';
+COMMENT ON TABLE sys_role IS '工作组表';
 COMMENT ON COLUMN sys_role.id IS '主键';
-COMMENT ON COLUMN sys_role.role_code IS '角色编码';
-COMMENT ON COLUMN sys_role.role_name IS '角色名称';
+COMMENT ON COLUMN sys_role.role_code IS '工作组编码';
+COMMENT ON COLUMN sys_role.role_name IS '工作组名称';
 COMMENT ON COLUMN sys_role.description IS '描述';
 COMMENT ON COLUMN sys_role.permissions IS '权限JSON';
 COMMENT ON COLUMN sys_role.sort_order IS '排序号';

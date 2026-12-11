@@ -31,7 +31,7 @@
       <el-table :data="nodes" border stripe class="system-table" max-height="240">
         <el-table-column prop="node_order" label="顺序" width="80" />
         <el-table-column prop="node_name" label="节点名称" />
-        <el-table-column prop="approver_role" label="审批角色" width="140" />
+        <el-table-column prop="approver_role" label="审批工作组" width="140" />
         <el-table-column prop="amount_threshold" label="金额阈值" width="100" />
         <el-table-column label="操作" width="100">
           <template #default="{ row }">
@@ -59,7 +59,7 @@
       <el-form :model="nodeForm" label-width="100px">
         <el-form-item label="顺序" required><el-input-number v-model="nodeForm.node_order" :min="1" /></el-form-item>
         <el-form-item label="节点名称" required><el-input v-model="nodeForm.node_name" /></el-form-item>
-        <el-form-item label="审批角色" required><el-input v-model="nodeForm.approver_role" /></el-form-item>
+        <el-form-item label="审批工作组" required><el-input v-model="nodeForm.approver_role" /></el-form-item>
         <el-form-item label="金额阈值"><el-input-number v-model="nodeForm.amount_threshold" :min="0" /></el-form-item>
       </el-form>
       <template #footer>

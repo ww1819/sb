@@ -1,11 +1,11 @@
 <template>
-  <SystemPageCard title="角色管理" subtitle="配置角色权限并同步到用户" :loading="loading" show-search @search="applyFilter" @reset="resetFilter" v-model:keyword="keyword">
+  <SystemPageCard title="工作组管理" subtitle="配置工作组权限并同步到用户" :loading="loading" show-search @search="applyFilter" @reset="resetFilter" v-model:keyword="keyword">
     <template #actions>
-      <el-button type="primary" @click="openCreate">新建角色</el-button>
+      <el-button type="primary" @click="openCreate">新建工作组</el-button>
     </template>
     <el-table :data="filteredRoles" border stripe class="system-table" :height="tableHeight">
-      <el-table-column prop="role_code" label="角色编码" width="140" />
-      <el-table-column prop="role_name" label="角色名称" width="160" />
+      <el-table-column prop="role_code" label="工作组编码" width="140" />
+      <el-table-column prop="role_name" label="工作组名称" width="160" />
       <el-table-column prop="description" label="描述" show-overflow-tooltip />
       <el-table-column prop="sort_order" label="排序" width="80" />
       <el-table-column prop="is_active" label="启用" width="80">
@@ -27,11 +27,11 @@
     </el-table>
 
     <el-dialog v-model="formVisible" :title="formTitle" width="480px" destroy-on-close>
-      <el-form :model="form" label-width="90px">
-        <el-form-item label="角色编码" required>
+      <el-form :model="form" label-width="100px">
+        <el-form-item label="工作组编码" required>
           <el-input v-model="form.role_code" :disabled="!!form.id" />
         </el-form-item>
-        <el-form-item label="角色名称" required>
+        <el-form-item label="工作组名称" required>
           <el-input v-model="form.role_name" />
         </el-form-item>
         <el-form-item label="描述">
@@ -88,7 +88,7 @@ const formVisible = ref(false)
 const permVisible = ref(false)
 const changeLogVisible = ref(false)
 const changeLogId = ref('')
-const formTitle = ref('新建角色')
+const formTitle = ref('新建工作组')
 const form = ref<any>({ is_active: true, sort_order: 0 })
 const currentRole = ref<any>(null)
 const permValue = ref<PermissionModel>()
@@ -124,13 +124,13 @@ function resetFilter() {
 }
 
 function openCreate() {
-  formTitle.value = '新建角色'
+  formTitle.value = '新建工作组'
   form.value = { role_code: '', role_name: '', description: '', sort_order: 0, is_active: true }
   formVisible.value = true
 }
 
 function openEdit(row: any) {
-  formTitle.value = '编辑角色'
+  formTitle.value = '编辑工作组'
   form.value = { ...row }
   formVisible.value = true
 }
@@ -180,7 +180,7 @@ async function savePerm() {
 
 async function syncPerms(row: any) {
   await ElMessageBox.confirm(
-    '将用该角色当前权限覆盖所有绑定此角色的用户，并清除用户单独配置的权限。是否继续？',
+    '将用该工作组当前权限覆盖所有绑定此工作组的用户，并清除用户单独配置的权限。是否继续？',
     '同步权限到用户',
     { type: 'warning' }
   )
@@ -194,7 +194,7 @@ async function syncCurrent() {
 }
 
 async function remove(row: any) {
-  await ElMessageBox.confirm('确定删除该角色？', '提示', { type: 'warning' })
+  await ElMessageBox.confirm('确定删除该工作组？', '提示', { type: 'warning' })
   await http.delete(`/system/roles/${row.id}`)
   ElMessage.success('已删除')
   load()

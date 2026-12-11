@@ -48,7 +48,7 @@ public class RoleController {
     }
 
     @PostMapping
-    @OperationLog(module = "system", description = "创建角色")
+    @OperationLog(module = "system", description = "创建工作组")
     public Result<Map<String, Object>> create(@RequestBody Map<String, Object> body) {
         String code = body.get("role_code").toString();
         body.putIfAbsent("role_code", code);
@@ -80,7 +80,7 @@ public class RoleController {
     }
 
     @PutMapping("/{id}")
-    @OperationLog(module = "system", description = "更新角色")
+    @OperationLog(module = "system", description = "更新工作组")
     public Result<Map<String, Object>> update(@PathVariable UUID id, @RequestBody Map<String, Object> body) {
         Map<String, Object> before = changeLog.loadRow("sys_role", id);
         if (before == null) {
@@ -96,7 +96,7 @@ public class RoleController {
     }
 
     @PutMapping("/{id}/permissions")
-    @OperationLog(module = "system", description = "保存角色权限")
+    @OperationLog(module = "system", description = "保存工作组权限")
     public Result<Void> updatePermissions(@PathVariable UUID id,
                                           @RequestHeader(value = "X-Tenant-Id", required = false) String tenantId,
                                           @RequestBody Map<String, Object> permissions) {
@@ -111,7 +111,7 @@ public class RoleController {
     }
 
     @PostMapping("/{id}/sync-permissions")
-    @OperationLog(module = "system", description = "同步角色权限到用户")
+    @OperationLog(module = "system", description = "同步工作组权限到用户")
     public Result<Map<String, Object>> syncPermissions(@PathVariable UUID id,
                                                        @RequestHeader(value = "X-Tenant-Id", required = false) String tenantId) {
         if (tenantId == null) tenantId = TenantContext.getTenantId();
@@ -131,7 +131,7 @@ public class RoleController {
     }
 
     @DeleteMapping("/{id}")
-    @OperationLog(module = "system", description = "删除角色")
+    @OperationLog(module = "system", description = "删除工作组")
     public Result<Void> delete(@PathVariable UUID id) {
         List<Map<String, Object>> users = jdbc.queryForList(
                 "SELECT 1 FROM sys_user WHERE role_ids IS NOT NULL AND ?::uuid = ANY(role_ids) "

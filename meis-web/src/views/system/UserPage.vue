@@ -1,7 +1,7 @@
 <template>
   <SystemPageCard
     title="用户管理"
-    subtitle="维护医院用户账号、角色与权限"
+    subtitle="维护医院用户账号、工作组与权限"
     :loading="loading"
     show-pager
     v-model:page="page"
@@ -51,7 +51,7 @@
             v-model="filterRoleId"
             clearable
             filterable
-            placeholder="角色"
+            placeholder="工作组"
             style="width: 150px"
             @change="search"
           >
@@ -64,7 +64,7 @@
             style="width: 130px"
             @change="search"
           >
-            <el-option label="跟随角色" value="synced" />
+            <el-option label="跟随工作组" value="synced" />
             <el-option label="自定义" value="custom" />
           </el-select>
         </template>
@@ -114,7 +114,7 @@
           <span class="text-muted">{{ row.dept_name || '-' }}</span>
         </template>
       </el-table-column>
-      <el-table-column prop="role_name" label="角色" min-width="120" show-overflow-tooltip>
+      <el-table-column prop="role_name" label="工作组" min-width="120" show-overflow-tooltip>
         <template #default="{ row }">
           <span class="text-muted">{{ row.role_name || '-' }}</span>
         </template>
@@ -133,7 +133,7 @@
             effect="light"
             size="small"
           >
-            {{ row.permission_mode === 'custom' ? '自定义' : '跟随角色' }}
+            {{ row.permission_mode === 'custom' ? '自定义' : '跟随工作组' }}
           </el-tag>
         </template>
       </el-table-column>
@@ -163,7 +163,7 @@
             <el-button link type="primary" @click="openChangeLog(row)">变更记录</el-button>
             <el-button link type="primary" @click="openWxBind(row)">微信账号</el-button>
             <el-button link type="primary" @click="openEdit(row)">修改</el-button>
-            <el-button link type="primary" @click="openRole(row)">分配角色</el-button>
+            <el-button link type="primary" @click="openRole(row)">分配工作组</el-button>
             <el-dropdown trigger="click" @command="(cmd: string) => onUserAction(cmd, row)">
               <el-button link type="primary">
                 更多<el-icon class="el-icon--right"><ArrowDown /></el-icon>
@@ -171,7 +171,7 @@
               <template #dropdown>
                 <el-dropdown-menu>
                   <el-dropdown-item command="perm">调整权限</el-dropdown-item>
-                  <el-dropdown-item command="resetRole">从角色恢复</el-dropdown-item>
+                  <el-dropdown-item command="resetRole">从工作组恢复</el-dropdown-item>
                   <el-dropdown-item command="resetPwd">重置密码</el-dropdown-item>
                 </el-dropdown-menu>
               </template>
@@ -251,15 +251,15 @@
         </el-row>
 
         <template v-if="!form.id">
-          <div class="form-section-title">初始角色</div>
+          <div class="form-section-title">初始工作组</div>
           <el-row :gutter="16" class="dialog-form-grid">
             <el-col :span="24">
-              <el-form-item label="角色">
+              <el-form-item label="工作组">
                 <el-select v-model="form.role_id" filterable clearable placeholder="可选，创建后也可分配" style="width:100%">
                   <el-option v-for="r in roleOptions" :key="r.id" :label="r.role_name" :value="r.id" />
                 </el-select>
               </el-form-item>
-              <p class="permission-hint">选择角色后将自动同步该角色的权限到用户</p>
+              <p class="permission-hint">选择工作组后将自动同步该工作组的权限到用户</p>
             </el-col>
           </el-row>
         </template>
@@ -315,7 +315,7 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="roleVisible" title="分配角色" width="480px" destroy-on-close>
+    <el-dialog v-model="roleVisible" title="分配工作组" width="480px" destroy-on-close>
       <div v-if="currentUser" class="drawer-user-bar">
         <div class="user-avatar" :style="avatarStyle(currentUser.real_name || currentUser.username)">
           {{ avatarText(currentUser.real_name || currentUser.username) }}
@@ -326,14 +326,14 @@
         </div>
       </div>
       <el-form label-position="top">
-        <el-form-item label="角色" required>
-          <el-select v-model="selectedRoleId" placeholder="选择角色" style="width:100%">
+        <el-form-item label="工作组" required>
+          <el-select v-model="selectedRoleId" placeholder="选择工作组" style="width:100%">
             <el-option v-for="r in roleOptions" :key="r.id" :label="r.role_name" :value="r.id" />
           </el-select>
         </el-form-item>
         <el-form-item label="同步权限">
           <el-switch v-model="syncOnAssign" />
-          <p class="permission-hint">开启后立即复制角色权限到用户</p>
+          <p class="permission-hint">开启后立即复制工作组权限到用户</p>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -363,7 +363,7 @@
               effect="light"
               :type="currentUser.permission_mode === 'custom' ? 'warning' : 'primary'"
             >
-              {{ currentUser.permission_mode === 'custom' ? '自定义权限' : '跟随角色' }}
+              {{ currentUser.permission_mode === 'custom' ? '自定义权限' : '跟随工作组' }}
             </el-tag>
           </div>
         </div>
@@ -731,7 +731,7 @@ async function saveForm() {
           syncPermissions: true
         })
         if (roleRes.data.code !== 0) {
-          ElMessage.warning('用户已创建，但角色分配失败：' + (roleRes.data.message || ''))
+          ElMessage.warning('用户已创建，但工作组分配失败：' + (roleRes.data.message || ''))
         }
       }
     }
@@ -754,7 +754,7 @@ function openRole(row: any) {
 
 async function saveRole() {
   if (!currentUser.value || !selectedRoleId.value) {
-    ElMessage.warning('请选择角色')
+    ElMessage.warning('请选择工作组')
     return
   }
   savingRole.value = true
@@ -763,7 +763,7 @@ async function saveRole() {
       role_id: selectedRoleId.value,
       syncPermissions: syncOnAssign.value
     })
-    ElMessage.success('角色已分配')
+    ElMessage.success('工作组已分配')
     roleVisible.value = false
     load()
   } catch (e: any) {
@@ -799,9 +799,9 @@ async function savePerm() {
 }
 
 async function resetFromRole(row: any) {
-  await ElMessageBox.confirm('将用当前角色权限覆盖该用户的自定义权限，是否继续？', '从角色恢复', { type: 'warning' })
+  await ElMessageBox.confirm('将用当前工作组权限覆盖该用户的自定义权限，是否继续？', '从工作组恢复', { type: 'warning' })
   await http.post(`/system/users/${row.id}/reset-from-role`)
-  ElMessage.success('已从角色恢复权限')
+  ElMessage.success('已从工作组恢复权限')
   load()
 }
 

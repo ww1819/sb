@@ -2212,6 +2212,8 @@ export const pageRegistry: Record<string, PageConfig> = {
     apiBase: '/pm',
     table: 'pm_execution_item',
     listPageUrl: '/pm/query/page',
+    showRowIndex: true,
+    showRowSelection: true,
     listFilters: [
       { key: 'resultStatus', label: '维护结果', dictType: 'maintain_result', multiple: true },
       { key: 'dept_id', label: '科室', linkTable: 'department', multiple: true }
@@ -2359,7 +2361,7 @@ export const pageRegistry: Record<string, PageConfig> = {
   '/system/user': { title: '用户管理', apiBase: '/system', table: 'sys_user',
   enableView: true
 },
-  '/system/role': { title: '角色管理', apiBase: '/system', table: 'sys_role',
+  '/system/role': { title: '工作组管理', apiBase: '/system', table: 'sys_role',
   enableView: true
 },
   '/system/dict': { title: '数据字典', apiBase: '/system', table: 'sys_dict' },

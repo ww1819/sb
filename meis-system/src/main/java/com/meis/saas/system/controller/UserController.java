@@ -262,7 +262,7 @@ public class UserController {
     }
 
     @PutMapping("/{id:" + UUID_PATH + "}/role")
-    @OperationLog(module = "system", description = "分配角色")
+    @OperationLog(module = "system", description = "分配工作组")
     public Result<Void> assignRole(@PathVariable UUID id, @RequestBody Map<String, Object> body) {
         UUID roleId = UUID.fromString(body.get("role_id").toString());
         jdbc.update("UPDATE sys_user SET role_ids = ARRAY[?::uuid]::uuid[], updated_at = NOW() WHERE id = ?::uuid", roleId, id);
@@ -300,7 +300,7 @@ public class UserController {
     }
 
     @PostMapping("/{id:" + UUID_PATH + "}/reset-from-role")
-    @OperationLog(module = "system", description = "从角色恢复用户权限")
+    @OperationLog(module = "system", description = "从工作组恢复用户权限")
     public Result<Void> resetFromRole(@PathVariable UUID id) {
         List<Map<String, Object>> users = jdbc.queryForList(
                 "SELECT role_ids FROM sys_user WHERE id = ?::uuid "
