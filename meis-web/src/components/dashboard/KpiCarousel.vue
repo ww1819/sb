@@ -11,7 +11,7 @@
       aria-label="上一张"
       @click="go(-1)"
     >
-      <el-icon :size="16"><ArrowLeft /></el-icon>
+      <el-icon :size="22"><ArrowLeft /></el-icon>
     </button>
 
     <div
@@ -55,7 +55,7 @@
       aria-label="下一张"
       @click="go(1)"
     >
-      <el-icon :size="16"><ArrowRight /></el-icon>
+      <el-icon :size="22"><ArrowRight /></el-icon>
     </button>
   </div>
 </template>
@@ -298,33 +298,34 @@ onUnmounted(() => {
   position: absolute;
   top: 50%;
   z-index: 2;
-  width: 28px;
-  height: 28px;
+  width: 44px;
+  height: 44px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   padding: 0;
   border: 1px solid var(--meis-border-light, #e4e7ed);
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.96);
+  background: rgba(255, 255, 255, 0.98);
   color: var(--meis-text-regular, #606266);
-  box-shadow: 0 2px 8px rgba(15, 35, 80, 0.14);
+  box-shadow: 0 3px 12px rgba(15, 35, 80, 0.16);
   cursor: pointer;
   transform: translateY(-50%);
-  transition: color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
 }
 
 .kpi-nav--prev {
-  left: 6px;
+  left: 2px;
 }
 
 .kpi-nav--next {
-  right: 6px;
+  right: 2px;
 }
 
 .kpi-nav:hover {
   color: var(--el-color-primary);
   border-color: var(--el-color-primary-light-5);
-  box-shadow: 0 3px 10px rgba(22, 119, 255, 0.2);
+  box-shadow: 0 4px 14px rgba(22, 119, 255, 0.22);
+  transform: translateY(-50%) scale(1.05);
 }
 </style>
