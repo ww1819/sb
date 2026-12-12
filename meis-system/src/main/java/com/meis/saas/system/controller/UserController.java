@@ -187,7 +187,7 @@ public class UserController {
         boolean repairEngineer = Boolean.TRUE.equals(body.get("is_repair_engineer"));
         Object isActive = body.getOrDefault("is_active", true);
         Object deptId = blankToNull(body.get("dept_id"));
-        Object warehouseId = blankToNull(body.get("warehouse_id"));
+        Object warehouseId = requireExistingWarehouseId(blankToNull(body.get("warehouse_id")));
         if (roleId == null) {
             jdbc.update(
                     "INSERT INTO sys_user (id, username, password_hash, real_name, employee_no, phone, email, dept_id, warehouse_id, role_ids, is_active, is_repair_engineer, permission_mode) VALUES (?::uuid,?,?,?,?,?,?,?::uuid,?::uuid,'{}'::uuid[],?,?, 'synced')",
@@ -217,7 +217,8 @@ public class UserController {
         jdbc.update(
                 "UPDATE sys_user SET real_name=?, employee_no=?, phone=?, email=?, dept_id=?::uuid, warehouse_id=?::uuid, is_active=?, is_repair_engineer=?, updated_at=NOW() WHERE id=?::uuid",
                 body.get("real_name"), body.get("employee_no"), body.get("phone"), body.get("email"),
-                blankToNull(body.get("dept_id")), blankToNull(body.get("warehouse_id")),
+                blankToNull(body.get("dept_id")),
+                requireExistingWarehouseId(blankToNull(body.get("warehouse_id"))),
                 body.getOrDefault("is_active", true),
                 Boolean.TRUE.equals(body.get("is_repair_engineer")), id);
         Result<Map<String, Object>> after = get(id);
@@ -639,6 +640,20 @@ public class UserController {
         if (v == null) return null;
         String s = String.valueOf(v).trim();
         return s.isEmpty() ? null : s;
+    }
+
+    /** 所属仓库可空；非空须存在且未软删 */
+    private Object requireExistingWarehouseId(Object warehouseId) {
+        if (warehouseId == null) return null;
+        String id = String.valueOf(warehouseId).trim();
+        if (id.isEmpty()) return null;
+        StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM warehouse WHERE id = ?::uuid");
+        sql.append(SoftDeleteSupport.notDeletedClause(jdbc, "warehouse", null));
+        Long n = jdbc.queryForObject(sql.toString(), Long.class, id);
+        if (n == null || n == 0L) {
+            throw new BizException(400, "所属仓库不存在或已删除");
+        }
+        return id;
     }
 
     private UUID parseRoleId(Object roleId) {

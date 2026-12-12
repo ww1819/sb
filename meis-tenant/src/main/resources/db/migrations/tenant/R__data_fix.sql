@@ -430,6 +430,13 @@ INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) 
 ('risk_assessment_status', 'draft', '草稿', 'draft', 1),
 ('risk_assessment_status', 'completed', '已完成', 'completed', 2)
 ON CONFLICT (dict_type, dict_code) DO NOTHING;
+
+-- PLT-DICT-SEED-01：风险等级（与 V3__seed_data / 静态 catalog 对齐）
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('risk_level', 'high', '高风险', 'high', 1),
+('risk_level', 'medium', '中风险', 'medium', 2),
+('risk_level', 'low', '低风险', 'low', 3)
+ON CONFLICT (dict_type, dict_code) DO NOTHING;
 -- ---------- 效益分析模块（字典种子） ----------
 INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
 ('benefit_level', 'excellent', '优秀', 'excellent', 1),

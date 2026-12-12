@@ -444,6 +444,8 @@ const changeLogEntityId = ref<string>('')
 const sortField = ref<string | null>(null)
 const sortOrder = ref<'asc' | 'desc' | null>(null)
 const selectedRows = ref<Record<string, unknown>[]>([])
+/** 跨页勾选行快照：getSelectedRows 据此覆盖全选后仅当前页的问题 */
+const selectedRowCache = ref(new Map<string, Record<string, unknown>>())
 const {
   selectedCount,
   syncFromTable,
@@ -456,6 +458,34 @@ const {
 
 /** 程序化回显勾选时跳过 selection-change 的增量同步，避免冲掉跨页 id */
 const applyingSelection = ref(false)
+
+function pruneSelectedRowCache(ids: string[]) {
+  const keep = new Set(ids)
+  const next = new Map<string, Record<string, unknown>>()
+  for (const [id, row] of selectedRowCache.value) {
+    if (keep.has(id)) next.set(id, row)
+  }
+  selectedRowCache.value = next
+}
+
+function rememberSelectedRows(pageSelection: Record<string, unknown>[], pageRows: Record<string, unknown>[]) {
+  const pageIds = new Set(
+    pageRows.map((r) => r.id).filter((id) => id != null).map((id) => String(id))
+  )
+  const selectedOnPage = new Set(
+    pageSelection.map((r) => r.id).filter((id) => id != null).map((id) => String(id))
+  )
+  const next = new Map(selectedRowCache.value)
+  for (const id of pageIds) {
+    if (!selectedOnPage.has(id)) next.delete(id)
+  }
+  for (const row of pageSelection) {
+    const id = row.id
+    if (id == null) continue
+    next.set(String(id), row)
+  }
+  selectedRowCache.value = next
+}
 
 const tableHeight = useSystemTableHeight()
 
@@ -908,21 +938,28 @@ function onSelectionChange(selection: Record<string, unknown>[]) {
   selectedRows.value = selection
   if (applyingSelection.value) return
   syncFromTable(selection, rows.value)
+  rememberSelectedRows(selection, rows.value)
   emit('selection-change', selectedCount.value)
 }
 
 function onClearSelection() {
   clearAll(tableRef.value)
+  selectedRowCache.value = new Map()
+  selectedRows.value = []
   emit('selection-change', 0)
 }
 
 async function selectAllByIds(ids: string[]) {
   setSelectedIds(ids)
+  pruneSelectedRowCache(ids)
   applyingSelection.value = true
   applyToCurrentPage(tableRef.value, rows.value)
   await nextTick()
   applyingSelection.value = false
-  selectedRows.value = rows.value.filter((r) => ids.includes(String(r.id ?? '')))
+  const idSet = new Set(ids)
+  const pageSelected = rows.value.filter((r) => idSet.has(String(r.id ?? '')))
+  rememberSelectedRows(pageSelected, rows.value)
+  selectedRows.value = pageSelected
   emit('selection-change', selectedCount.value)
 }
 
@@ -1046,6 +1083,13 @@ watch(
 )
 
 function getSelectedRows() {
+  const ids = selectedIds()
+  if (!ids.length) return []
+  const cached = ids
+    .map((id) => selectedRowCache.value.get(id))
+    .filter((r): r is Record<string, unknown> => !!r)
+  // 缓存未齐时回退当前页 selection（兼容未走过跨页缓存的调用方）
+  if (cached.length) return cached
   return selectedRows.value
 }
 

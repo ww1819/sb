@@ -70,7 +70,15 @@ public class RiskAssessmentController {
             args.add(kw);
             args.add(kw);
         }
-        DataScopeHelper.append(where, args, jdbc, "r.assessor_id", null);
+        // 无本表 dept_id：self→评估人；dept/custom→设备所属科室（避免 deptCol=null 时等同看全表）
+        DataScopeHelper.append(
+                where,
+                args,
+                jdbc,
+                "r.assessor_id",
+                "(SELECT md.dept_id FROM medical_device md WHERE md.id = r.device_id"
+                        + SoftDeleteSupport.notDeletedClause(jdbc, "medical_device", "md")
+                        + ")");
         Long total = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM risk_assessment r" + where, Long.class, args.toArray());
         List<Object> pageArgs = new ArrayList<>(args);

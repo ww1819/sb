@@ -64,6 +64,8 @@
 import {
   computed,
   nextTick,
+  onActivated,
+  onDeactivated,
   onMounted,
   onUnmounted,
   ref,
@@ -235,10 +237,30 @@ watch(itemCount, () => {
   startRotate()
 })
 
+function resetAnimState() {
+  animating.value = false
+  jumpInstant.value = false
+  dragging.value = false
+  dragOffsetPx.value = 0
+  pointerId = null
+}
+
 onMounted(() => {
   measure()
   resizeObserver = new ResizeObserver(() => measure())
   if (viewportRef.value) resizeObserver.observe(viewportRef.value)
+  startRotate()
+})
+
+// 工作台 keep-alive：切页签可能打断 transitionend，导致 animating 卡死
+onDeactivated(() => {
+  stopRotate()
+  resetAnimState()
+})
+
+onActivated(() => {
+  resetAnimState()
+  measure()
   startRotate()
 })
 

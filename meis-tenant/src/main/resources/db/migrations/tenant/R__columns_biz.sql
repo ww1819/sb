@@ -1886,6 +1886,22 @@ ALTER TABLE sys_user ADD COLUMN IF NOT EXISTS warehouse_id UUID;
 
 COMMENT ON COLUMN sys_user.warehouse_id IS '所属仓库';
 
+DO $sys_user_warehouse_fk$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conname = 'sys_user_warehouse_id_fkey'
+    ) THEN
+        -- 先清空无效引用，再加 FK（老数据可能有脏 UUID）
+        UPDATE sys_user u
+           SET warehouse_id = NULL
+         WHERE u.warehouse_id IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM warehouse w WHERE w.id = u.warehouse_id);
+        ALTER TABLE sys_user
+            ADD CONSTRAINT sys_user_warehouse_id_fkey
+            FOREIGN KEY (warehouse_id) REFERENCES warehouse(id);
+    END IF;
+END $sys_user_warehouse_fk$;
+
 
 
 -- ---------- 附录 W.6 / BACKLOG-PLT-W03：明细业务单号与主数据冗余（2026-07-22） ----------

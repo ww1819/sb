@@ -127,6 +127,7 @@ function hasStockInGroups(groups: NavMenuGroup[]): boolean {
 /**
  * 兼容补齐：库存查询应在库房 → 库存管理。
  * 必须扫描整棵分组树，禁止只看 groups[0]（否则会在「验收管理」再插一条造成双份）。
+ * 仅迁移「用户菜单里已有」的库存查询叶子，禁止凭空注入未授权入口。
  */
 export function ensureExtraMenus(modules: NavModule[]): NavModule[] {
   const result = modules.map((m) => ({
@@ -134,14 +135,29 @@ export function ensureExtraMenus(modules: NavModule[]): NavModule[] {
     groups: cloneNavGroups(m.groups)
   }))
 
-  // 若仍挂在资产管理下，先摘掉
+  // 若仍挂在资产管理下，先摘掉（保留原叶子以便迁到库房或无库房时回补）
+  let removedFromAsset: NavMenuItem | null = null
   const assetIdx = result.findIndex((m) => m.id === 'asset' || m.title === '资产管理' || m.title === '资产台账')
   if (assetIdx >= 0) {
-    removeStockFromGroups(result[assetIdx].groups ?? [])
+    removedFromAsset = removeStockFromGroups(result[assetIdx].groups ?? [])
   }
 
   const whIdx = result.findIndex((m) => m.id === 'warehouse' || m.title === '库房管理')
-  if (whIdx < 0) return result
+  if (whIdx < 0) {
+    // 无库房模块：把从资产摘掉的库存入口补回资产，避免已授权用户丢菜单
+    if (removedFromAsset && assetIdx >= 0) {
+      const asset = result[assetIdx]
+      const groups = asset.groups?.length ? asset.groups : [{ title: '', items: [] as NavMenuItem[] }]
+      let untitled = groups.find((g) => !g.title)
+      if (!untitled) {
+        untitled = { title: '', items: [] }
+        groups.push(untitled)
+      }
+      untitled.items.push(removedFromAsset)
+      result[assetIdx] = { ...asset, groups }
+    }
+    return result
+  }
 
   const wh = result[whIdx]
   const groups = wh.groups?.length ? wh.groups : [{ title: '', items: [] as NavMenuItem[] }]
@@ -150,7 +166,13 @@ export function ensureExtraMenus(modules: NavModule[]): NavModule[] {
     return result
   }
 
-  const stockItem: NavMenuItem = { id: 'asset-stock-query', title: '库存查询', path: '/asset/stock' }
+  // 库房下没有库存查询：仅当资产侧原本有该叶子（已授权）时再迁入
+  if (!removedFromAsset) {
+    result[whIdx] = { ...wh, groups }
+    return result
+  }
+
+  const stockItem = removedFromAsset
   const stockGroup = groups.find(
     (g) => g.id === 'warehouse-stock-mgmt' || g.title === '库存管理'
   )

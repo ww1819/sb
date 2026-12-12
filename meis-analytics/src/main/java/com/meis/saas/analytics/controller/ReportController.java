@@ -71,10 +71,15 @@ public class ReportController {
         List<Map<String, Object>> repairTrend = jdbc.queryForList(
                 "SELECT TO_CHAR(created_at, 'YYYY-MM') AS month, COUNT(*) AS count FROM repair_workorder WHERE created_at > NOW() - INTERVAL '12 months' GROUP BY 1 ORDER BY 1");
         List<Map<String, Object>> brandTop = jdbc.queryForList(
-                "SELECT brand, COUNT(*) AS count FROM medical_device WHERE brand IS NOT NULL GROUP BY brand ORDER BY count DESC LIMIT 10");
-        List<Map<String, Object>> deptValue = jdbc.queryForList(
-                "SELECT d.dept_name, COALESCE(SUM(m.original_value),0) AS total_value FROM department d LEFT JOIN medical_device m ON m.dept_id = d.id GROUP BY d.dept_name ORDER BY total_value DESC LIMIT 10");
+                "SELECT brand, COUNT(*) AS count FROM medical_device WHERE brand IS NOT NULL"
+                        + mdNotDelBare + " GROUP BY brand ORDER BY count DESC LIMIT 10");
         String deptNotDel = SoftDeleteSupport.notDeletedClause(jdbc, "department", "d");
+        List<Map<String, Object>> deptValue = jdbc.queryForList(
+                "SELECT d.dept_name, COALESCE(SUM(m.original_value),0) AS total_value "
+                        + "FROM department d "
+                        + "LEFT JOIN medical_device m ON m.dept_id = d.id" + mdNotDel
+                        + " WHERE 1=1" + deptNotDel
+                        + " GROUP BY d.dept_name ORDER BY total_value DESC LIMIT 10");
         List<Map<String, Object>> deviceByDept = jdbc.queryForList(
                 "SELECT COALESCE(d.dept_name, '未分配') AS dept_name, COUNT(m.id) AS count "
                         + "FROM medical_device m "
@@ -125,9 +130,17 @@ public class ReportController {
                         + "FROM medical_device m WHERE 1=1" + mdNotDel
                         + " AND COALESCE(m.device_status, '') <> 'returned' "
                         + "GROUP BY m.device_status"));
-        data.put("importDomestic", jdbc.queryForList("SELECT COALESCE(country_of_origin,'未知') AS country, COUNT(*) AS count FROM medical_device GROUP BY country_of_origin"));
-        data.put("ageDistribution", jdbc.queryForList("SELECT CASE WHEN purchase_date > CURRENT_DATE - INTERVAL '3 years' THEN '3年内' WHEN purchase_date > CURRENT_DATE - INTERVAL '5 years' THEN '3-5年' ELSE '5年以上' END AS age_group, COUNT(*) FROM medical_device GROUP BY 1"));
-        data.put("newDevices", jdbc.queryForList("SELECT TO_CHAR(created_at,'YYYY-MM') AS month, COUNT(*) AS count FROM medical_device WHERE created_at > NOW() - INTERVAL '12 months' GROUP BY 1 ORDER BY 1"));
+        data.put("importDomestic", jdbc.queryForList(
+                "SELECT COALESCE(country_of_origin,'未知') AS country, COUNT(*) AS count FROM medical_device WHERE 1=1"
+                        + mdNotDelBare + " GROUP BY country_of_origin"));
+        data.put("ageDistribution", jdbc.queryForList(
+                "SELECT CASE WHEN purchase_date > CURRENT_DATE - INTERVAL '3 years' THEN '3年内' "
+                        + "WHEN purchase_date > CURRENT_DATE - INTERVAL '5 years' THEN '3-5年' ELSE '5年以上' END AS age_group, COUNT(*) "
+                        + "FROM medical_device WHERE 1=1" + mdNotDelBare + " GROUP BY 1"));
+        data.put("newDevices", jdbc.queryForList(
+                "SELECT TO_CHAR(created_at,'YYYY-MM') AS month, COUNT(*) AS count FROM medical_device "
+                        + "WHERE created_at > NOW() - INTERVAL '12 months'" + mdNotDelBare
+                        + " GROUP BY 1 ORDER BY 1"));
         return Result.ok(data);
     }
 

@@ -21929,3 +21929,33 @@ UI：需求调研表单在 `stage=demand_research` 时展示「调查情况 / �
 | High | `CrudPage.selectAllByIds` 与 `getSelectedRows` 不一致，全选后打印仅当前页 |
 | Medium | `KpiCarousel` keep-alive 下 `animating` 可能卡死；`ensureExtraMenus` 未校验库存查询授权；报表部分聚合未滤软删；导出静默截断 5000 |
 | Low | 大菜单 focus 无 blur/外点关闭 |
+
+
+### 代码审查记录（ww1819 · 891d858..972c124 · 2026-12-12）
+
+范围：风险评估字典/多列表筛选、报表 Tab、角色→工作组、用户所属仓库、采购侧栏分组、KPI 样式等（约 124 文件）。二次提交检查结论：
+
+| 级别 | 项 |
+|------|-----|
+| High | RiskAssessmentController 列表 DataScope deptCol=null，dept/custom 范围等同看全表（越权读） |
+| Medium | sys_user.warehouse_id 无 FK/存在性校验，任意 UUID 可落库 |
+| Medium | DeptInventoryReportPage 挂空勾选列且导出不认勾选 |
+| 建议 | 
+isk_level 宜补进 R__data_fix（PLT-DICT-SEED-01） |
+
+### 审查项修复（2026-12-12）
+
+按两次提交检查结论修复（High→Medium→Low）：
+
+| 项 | 处理 |
+|----|------|
+| RiskAssessment DataScope | 经设备 dept_id 子查询收窄；ppendForTable 同步 |
+| AssetQueryPage 双表 selection | -show→-if；导出超 5000 提示 |
+| CrudPage/设备打印 | 跨页行缓存 + 打印按 ids 补齐 |
+| warehouse_id | create/update 存在性校验；R__columns_biz 加 FK |
+| DeptInventoryReportPage | 去掉空勾选列 |
+| KpiCarousel | keep-alive 下重置 nimating |
+| ensureExtraMenus | 仅迁移已授权库存叶子，无库房时回补资产 |
+| ReportController | brandTop10/deptValue/importDomestic/age/newDevices 滤软删 |
+| 大菜单 | blur/外点/Esc 关闭 |
+| risk_level 种子 | 写入 R__data_fix |

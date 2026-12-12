@@ -168,6 +168,11 @@ public final class DataScopeHelper {
             case "device_license", "device_training_auth", "device_accessory", "external_asset_disposition" ->
                     append(where, args, jdbc, "created_by",
                             "(SELECT dept_id FROM medical_device md WHERE md.id = device_id)");
+            case "risk_assessment" ->
+                    append(where, args, jdbc, "assessor_id",
+                            "(SELECT dept_id FROM medical_device md WHERE md.id = device_id"
+                                    + SoftDeleteSupport.notDeletedClause(jdbc, "medical_device", "md")
+                                    + ")");
             case "purchase_project" -> appendPurchaseProject(where, args, jdbc);
             case "purchase_contract" -> appendPurchaseContract(where, args, jdbc);
             case "purchase_acceptance" -> appendPurchaseAcceptance(where, args, jdbc);

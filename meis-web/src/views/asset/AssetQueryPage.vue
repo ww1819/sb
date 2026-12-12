@@ -161,7 +161,7 @@
       </template>
 
       <el-table
-        v-show="queryMode === 'detail'"
+        v-if="queryMode === 'detail'"
         ref="detailTableRef"
         v-loading="loading"
         :data="rows"
@@ -214,7 +214,7 @@
       </el-table>
 
       <el-table
-        v-show="queryMode === 'dept'"
+        v-if="queryMode === 'dept'"
         ref="deptTableRef"
         v-loading="loading"
         :data="rows"
@@ -642,7 +642,11 @@ async function resolveExportRows(actionLabel: string): Promise<Record<string, un
 }
 
 async function fetchAllRows() {
-  const fetchSize = Math.min(Math.max(total.value || 0, 1), 5000)
+  const totalN = total.value || 0
+  const fetchSize = Math.min(Math.max(totalN, 1), 5000)
+  if (totalN > 5000) {
+    ElMessage.warning(`查询结果共 ${totalN} 条，本次仅导出/打印前 5000 条`)
+  }
   const { data } = await http.get(listUrl(), {
     params: buildParams({ page: 1, size: fetchSize })
   })

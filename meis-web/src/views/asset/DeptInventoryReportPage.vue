@@ -62,23 +62,14 @@
       </template>
 
       <el-table
-        v-show="queryMode === 'detail'"
-        ref="detailTableRef"
+        v-if="queryMode === 'detail'"
         :data="pagedRows"
         border
         stripe
         class="system-table"
         :height="tableHeight"
         row-key="id"
-        @selection-change="onSelectionChange"
       >
-        <el-table-column
-          type="selection"
-          width="48"
-          align="center"
-          header-align="center"
-          class-name="col-selection"
-        />
         <el-table-column
           type="index"
           label="序号"
@@ -114,23 +105,14 @@
       </el-table>
 
       <el-table
-        v-show="queryMode === 'summary'"
-        ref="summaryTableRef"
+        v-if="queryMode === 'summary'"
         :data="pagedRows"
         border
         stripe
         class="system-table"
         :height="tableHeight"
         row-key="id"
-        @selection-change="onSelectionChange"
       >
-        <el-table-column
-          type="selection"
-          width="48"
-          align="center"
-          header-align="center"
-          class-name="col-selection"
-        />
         <el-table-column
           type="index"
           label="序号"
@@ -160,7 +142,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { Download } from '@element-plus/icons-vue'
-import type { TableInstance } from 'element-plus'
 import http from '@/api/http'
 import SystemPageCard from '@/components/system/SystemPageCard.vue'
 import PageFilterBar from '@/components/system/PageFilterBar.vue'
@@ -194,8 +175,6 @@ const page = ref(1)
 const size = ref(10)
 const rows = ref<Record<string, unknown>[]>([])
 const checkTypeOptions = ref<{ value: string; label: string }[]>([])
-const detailTableRef = ref<TableInstance>()
-const summaryTableRef = ref<TableInstance>()
 
 const filters = reactive<FilterState>({
   checkYear: new Date().getFullYear(),
@@ -306,10 +285,6 @@ function onReset() {
   Object.assign(filters, emptyFilters())
   page.value = 1
   load()
-}
-
-function onSelectionChange(_rows: Record<string, unknown>[]) {
-  // 预留跨页勾选；当前导出按全部查询结果
 }
 
 function exportCsv() {

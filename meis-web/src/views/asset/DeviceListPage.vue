@@ -166,12 +166,47 @@ function onClearSelection() {
 }
 
 async function onBatchPrint() {
-  const rows = crudRef.value?.getSelectedRows() ?? []
-  if (!rows.length) {
+  const ids = crudRef.value?.selectedIds() ?? []
+  if (!ids.length) {
     ElMessage.warning('请先勾选要打印的设备')
     return
   }
   try {
+    let rows = crudRef.value?.getSelectedRows() ?? []
+    const have = new Set(rows.map((r) => String(r.id ?? '')).filter(Boolean))
+    if (have.size < ids.length) {
+      // 全选查询结果后缓存可能只有当前页：按当前筛选拉齐勾选行
+      const filters = crudRef.value?.getFilterQueryParams() ?? {}
+      const { data } = await http.get('/asset/device/page', {
+        params: { ...filters, page: 1, size: Math.min(Math.max(ids.length, 1), 5000) }
+      })
+      if (data.code !== 0 && data.code !== 200) {
+        ElMessage.error(data.message || '加载打印数据失败')
+        return
+      }
+      const idSet = new Set(ids)
+      const fetched = (data.data?.records ?? data.data?.items ?? data.data?.list ?? []) as Record<
+        string,
+        unknown
+      >[]
+      const byId = new Map<string, Record<string, unknown>>()
+      for (const r of rows) {
+        const id = String(r.id ?? '')
+        if (id) byId.set(id, r)
+      }
+      for (const r of fetched) {
+        const id = String(r.id ?? '')
+        if (id && idSet.has(id)) byId.set(id, r)
+      }
+      rows = ids.map((id) => byId.get(id)).filter((r): r is Record<string, unknown> => !!r)
+      if (rows.length < ids.length) {
+        ElMessage.warning(`已勾选 ${ids.length} 条，仅加载到 ${rows.length} 条可打印数据（上限 5000）`)
+      }
+    }
+    if (!rows.length) {
+      ElMessage.warning('请先勾选要打印的设备')
+      return
+    }
     await printAssetLabelsBatch(rows)
   } catch (e) {
     const msg = e instanceof Error ? e.message : '打印失败'

@@ -46,6 +46,7 @@
             :data-mod-id="mod.id"
             @mouseenter="openFlyout(mod, $event)"
             @focus="openFlyout(mod, $event)"
+            @blur="onModuleBlur"
             @click="onModuleClick(mod, $event)"
           >
             <el-icon class="nav-item-icon"><component :is="moduleIcon(mod)" /></el-icon>
@@ -63,6 +64,7 @@
         :style="flyoutStyle"
         @mouseenter="cancelClose"
         @mouseleave="scheduleClose"
+        @focusin="cancelClose"
       >
         <div class="mega-rail">
           <el-icon class="mega-rail-icon"><component :is="moduleIcon(flyoutMod)" /></el-icon>
@@ -98,7 +100,16 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, ref, watch, type Component, type CSSProperties } from 'vue'
+import {
+  computed,
+  nextTick,
+  onMounted,
+  onUnmounted,
+  ref,
+  watch,
+  type Component,
+  type CSSProperties
+} from 'vue'
 import {
   Cpu,
   DataBoard,
@@ -294,6 +305,30 @@ function onSidebarLeave() {
   scheduleClose()
 }
 
+function onModuleBlur(ev: FocusEvent) {
+  const next = ev.relatedTarget as Node | null
+  const mega = document.querySelector('.meis-mega-menu')
+  if (mega && next && mega.contains(next)) {
+    cancelClose()
+    return
+  }
+  scheduleClose()
+}
+
+function onDocPointerDown(ev: Event) {
+  if (!flyoutVisible.value) return
+  const t = ev.target as Node | null
+  if (!t) return
+  const sidebar = document.querySelector('.app-sidebar')
+  const mega = document.querySelector('.meis-mega-menu')
+  if (sidebar?.contains(t) || mega?.contains(t)) return
+  closeFlyout()
+}
+
+function onDocKeydown(ev: KeyboardEvent) {
+  if (ev.key === 'Escape' && flyoutVisible.value) closeFlyout()
+}
+
 async function openFlyout(mod: TopModule, ev: Event) {
   cancelClose()
   flyoutModId.value = mod.id
@@ -339,7 +374,16 @@ watch(
   () => closeFlyout()
 )
 
-onUnmounted(() => cancelClose())
+onMounted(() => {
+  document.addEventListener('pointerdown', onDocPointerDown, true)
+  document.addEventListener('keydown', onDocKeydown)
+})
+
+onUnmounted(() => {
+  cancelClose()
+  document.removeEventListener('pointerdown', onDocPointerDown, true)
+  document.removeEventListener('keydown', onDocKeydown)
+})
 </script>
 
 <style scoped>
