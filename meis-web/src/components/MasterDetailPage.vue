@@ -95,6 +95,7 @@
           :group-columns="config.formGroupColumns"
           :group-titles="config.formGroupTitles"
           :highlight-labels="formHighlightLabels"
+          :flow="!!config.formFlowLayout"
         />
         <GroupedFormFields
           v-if="displayBudgetFields.length"
@@ -103,6 +104,7 @@
           :fields="displayBudgetFields"
           :group-columns="config.formGroupColumns"
           :group-titles="config.formGroupTitles"
+          :flow="!!config.formFlowLayout"
         />
         <MasterDetailForm
           :items="items"
@@ -182,12 +184,19 @@
             </el-table-column>
           </template>
         </MasterDetailForm>
+        <div v-if="showDetailAmountTotal" class="detail-amount-summary">
+          <span class="detail-amount-summary__label">合计</span>
+          <span class="detail-amount-summary__item"
+            >金额：<em class="detail-amount-summary__num">{{ detailAmountTotalText }}</em></span
+          >
+        </div>
         <GroupedFormFields
           v-if="displayExtraFields.length"
           :table="config.table"
           :model="master"
           :fields="displayExtraFields"
           :group-titles="config.formGroupTitles"
+          :flow="!!config.formFlowLayout"
         />
       </template>
       <template #footer>
@@ -307,6 +316,19 @@ const displayDetailFields = computed(() => {
     : detailFields.value
   return fields.filter((f) => !f.visibleWhen || items.value.some((row) => detailFieldActive(row, f)))
 })
+/** 明细含金额列时，表底展示合计（采购申请等） */
+const showDetailAmountTotal = computed(() => detailFields.value.some((f) => f.prop === 'total_price'))
+const detailAmountTotal = computed(() => {
+  let sum = 0
+  for (const row of items.value) {
+    const line = toNumber(row.total_price)
+    if (line != null) sum += line
+  }
+  return Math.round(sum * 100) / 100
+})
+const detailAmountTotalText = computed(() =>
+  detailAmountTotal.value.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+)
 const canApprove = computed(
   () => !!selectedId.value && !!props.businessType && !!approvalInstanceId.value && master.value?.approval_status === 'pending'
 )
@@ -1074,5 +1096,27 @@ defineExpose({ selectedId, resolveTargetRow, getSelectedRows, reloadList, reload
 }
 .cell-muted {
   color: var(--el-text-color-placeholder);
+}
+.detail-amount-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+  margin: 6px 0 0;
+  padding: 6px 12px;
+  background: var(--meis-report-header-bg, #d6ebf8);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 4px;
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+}
+.detail-amount-summary__label {
+  font-weight: 700;
+  color: var(--el-text-color-primary);
+}
+.detail-amount-summary__num {
+  font-weight: 700;
+  color: var(--el-color-danger);
+  font-style: normal;
 }
 </style>

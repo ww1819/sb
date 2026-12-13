@@ -49,6 +49,18 @@ body {
   z-index: 100 !important;
 }
 
+/* keep-alive 页签失活：隐藏已 append 到内容区的弹层，避免挡住新打开的菜单（PLT-TAB-01） */
+#layout-content-root .layout-content-modal.layout-content-modal--host-inactive {
+  display: none !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+#layout-content-root .app-modal.app-modal--host-inactive {
+  display: none !important;
+  pointer-events: none !important;
+}
+
 #layout-content-root .layout-content-modal .el-overlay-dialog {
   position: absolute !important;
   inset: 0 !important;

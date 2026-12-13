@@ -52,17 +52,50 @@
       </template>
     </CrudPage>
 
-    <AppModal v-model="visible" :title="modalTitle" size="xl">
-      <template v-if="master">
-        <GroupedFormFields :table="config.table" :model="master" :fields="formFields" />
-        <el-card header="盘点明细" class="detail-card">
-          <el-table :data="items" border max-height="360">
+    <AppModal v-model="visible" :title="modalTitle" size="xl" dialog-class="inventory-check-modal">
+      <div v-if="master" class="inventory-check-form master-detail">
+        <GroupedFormFields
+          :table="config.table"
+          :model="master"
+          :fields="formFields"
+          :group-columns="config.formGroupColumns"
+          :group-titles="config.formGroupTitles"
+          :group-rows="inventoryFormRows"
+          flow
+        />
+        <div ref="wrapRef" class="detail-table-wrap meis-table-wrap">
+          <el-table
+            :data="items"
+            border
+            class="detail-table system-table"
+            style="width: 100%"
+            :height="tablePixelHeight"
+          >
+            <el-table-column
+              type="selection"
+              width="48"
+              align="center"
+              fixed="left"
+              class-name="col-selection"
+              label-class-name="col-selection"
+            />
+            <el-table-column
+              label="序号"
+              width="56"
+              align="center"
+              fixed="left"
+              class-name="col-row-index"
+              label-class-name="col-row-index"
+            >
+              <template #default="{ $index }">{{ $index + 1 }}</template>
+            </el-table-column>
             <el-table-column
               v-for="f in itemFields"
               :key="f.prop"
               :prop="f.prop"
               :label="f.label"
               :min-width="f.width ?? 120"
+              show-overflow-tooltip
             >
               <template #default="{ row }">
                 <el-switch
@@ -79,25 +112,37 @@
                   v-else-if="editable && !f.readonly && f.type === 'textarea'"
                   v-model="row[f.prop]"
                   type="textarea"
-                  :rows="2"
+                  :rows="1"
+                />
+                <el-input
+                  v-else-if="editable && !f.readonly"
+                  v-model="row[f.prop]"
                 />
                 <span v-else>{{ formatCell(row[f.prop]) }}</span>
               </template>
             </el-table-column>
-            <el-table-column v-if="editable" label="操作" width="80" fixed="right">
+            <el-table-column v-if="editable" label="操作" width="88" align="center" fixed="right">
               <template #default="{ $index }">
-                <el-button link type="danger" @click="items.splice($index, 1)">删</el-button>
+                <el-button link type="danger" @click="items.splice($index, 1)">删除</el-button>
               </template>
             </el-table-column>
           </el-table>
-          <el-button v-if="editable" class="add-btn" type="primary" plain @click="pickerVisible = true">
-            从台账选择设备
-          </el-button>
-        </el-card>
-      </template>
+        </div>
+      </div>
       <template #footer>
-        <el-button @click="visible = false">关闭</el-button>
-        <el-button v-if="editable" type="primary" @click="saveMaster">保存</el-button>
+        <el-button
+          v-if="editable"
+          type="primary"
+          plain
+          :icon="Plus"
+          @click="pickerVisible = true"
+        >
+          添加明细
+        </el-button>
+        <el-button :icon="CircleClose" @click="visible = false">
+          {{ editable ? '取消' : '关闭' }}
+        </el-button>
+        <el-button v-if="editable" type="primary" :icon="Select" @click="saveMaster">保存</el-button>
       </template>
     </AppModal>
 
@@ -116,8 +161,8 @@
         <el-table-column prop="label_print_count" label="已打次数" width="90" />
       </el-table>
       <template #footer>
-        <el-button @click="reprintVisible = false">关闭</el-button>
-        <el-button type="primary" :disabled="!reprintSelected.length" @click="doReprint">
+        <el-button :icon="CircleClose" @click="reprintVisible = false">关闭</el-button>
+        <el-button type="primary" :icon="Printer" :disabled="!reprintSelected.length" @click="doReprint">
           打印所选（{{ reprintSelected.length }}）
         </el-button>
       </template>
@@ -135,9 +180,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { CircleCheck } from '@element-plus/icons-vue'
+import { CircleCheck, CircleClose, Plus, Printer, Select } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox, type TableInstance } from 'element-plus'
 import http from '@/api/http'
 import CrudPage from '@/components/CrudPage.vue'
@@ -160,16 +205,42 @@ const master = ref<Record<string, unknown> | null>(null)
 const items = ref<Record<string, unknown>[]>([])
 const itemFields = getDetailFields('inventory_check_item')
 const formFields = computed(() => {
-  const fields = getSchema('inventory_check')
+  const fields = getSchema('inventory_check').filter((f) => {
+    if (f.form === false) return false
+    if (f.readonly && f.form !== true) return false
+    return true
+  })
   if (editable.value) return fields
   return fields.map((f) => ({ ...f, readonly: true }))
 })
+
+/** 审核人/审核日期并入第二行；第三行：数量 + 途径 + 备注 */
+const inventoryFormRows = {
+  basic: [
+    ['check_no', 'check_name', 'warehouse_id', 'check_type', 'campus_id', 'dept_id'],
+    [
+      'check_year',
+      'start_date',
+      'end_date',
+      'checker_id',
+      'supervisor_id',
+      'created_by_name',
+      'created_at',
+      'approved_by_name',
+      'approved_at'
+    ],
+    ['total_count', 'checked_count', 'mismatch_count', 'create_channel', 'confirm_channel', 'remark']
+  ]
+} as const
 
 const reprintVisible = ref(false)
 const reprintCheckId = ref('')
 const reprintItems = ref<Record<string, unknown>[]>([])
 const reprintSelected = ref<Record<string, unknown>[]>([])
 const reprintTableRef = ref<TableInstance | null>(null)
+const wrapRef = ref<HTMLElement | null>(null)
+const tablePixelHeight = ref(360)
+let resizeObserver: ResizeObserver | null = null
 
 const modalTitle = computed(() => {
   if (!master.value?.id) return '资产盘点 新增'
@@ -182,6 +253,13 @@ const checkId = computed(() => (master.value?.id ? String(master.value.id) : '')
 const excludeDeviceIds = computed(() =>
   items.value.map((item) => String(item.device_id ?? '')).filter((id) => id && id !== 'undefined')
 )
+
+function syncTableHeight() {
+  const el = wrapRef.value
+  if (!el) return
+  const h = Math.floor(el.getBoundingClientRect().height)
+  tablePixelHeight.value = h > 120 ? h : 360
+}
 
 function formatCell(v: unknown) {
   if (v === true) return '是'
@@ -207,6 +285,7 @@ function createNew() {
   }
   items.value = []
   visible.value = true
+  nextTick(syncTableHeight)
 }
 
 async function openDetail(row: Record<string, unknown>) {
@@ -214,6 +293,7 @@ async function openDetail(row: Record<string, unknown>) {
   master.value = data.data
   items.value = (data.data?.items as Record<string, unknown>[]) ?? []
   visible.value = true
+  nextTick(syncTableHeight)
 }
 
 function onDeleted(row: Record<string, unknown>) {
@@ -243,6 +323,7 @@ function onDevicesPicked(devices: Record<string, unknown>[]) {
       remark: ''
     })
   }
+  nextTick(syncTableHeight)
 }
 
 async function saveMaster() {
@@ -375,13 +456,77 @@ async function doReprint() {
     ElMessage.error(msg)
   }
 }
+
+onMounted(() => {
+  window.addEventListener('resize', syncTableHeight)
+})
+
+onBeforeUnmount(() => {
+  resizeObserver?.disconnect()
+  window.removeEventListener('resize', syncTableHeight)
+})
+
+watch(visible, (v) => {
+  if (!v) {
+    resizeObserver?.disconnect()
+    resizeObserver = null
+    return
+  }
+  nextTick(() => {
+    syncTableHeight()
+    if (wrapRef.value && typeof ResizeObserver !== 'undefined') {
+      resizeObserver?.disconnect()
+      resizeObserver = new ResizeObserver(() => syncTableHeight())
+      resizeObserver.observe(wrapRef.value)
+    }
+  })
+})
 </script>
 
 <style scoped>
-.detail-card {
-  margin-top: 16px;
+.inventory-check-form {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
 }
-.add-btn {
-  margin-top: 12px;
+.detail-table-wrap {
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 180px;
+  margin-bottom: 0;
+  border-radius: 0;
+  border-left: none;
+  border-right: none;
+  overflow: hidden;
+}
+.detail-table-wrap :deep(.el-table th.el-table__cell),
+.detail-table-wrap :deep(.el-table td.el-table__cell) {
+  padding: 8px 6px !important;
+  height: 44px !important;
+  box-sizing: border-box !important;
+}
+.detail-table-wrap :deep(.el-table__row) {
+  height: 44px !important;
+}
+.detail-table-wrap :deep(.el-table th.el-table__cell) {
+  background-color: var(--meis-report-header-bg, #d6ebf8) !important;
+  color: #303133 !important;
+  font-weight: 700;
+}
+.detail-table-wrap :deep(.el-table th.el-table__cell .cell),
+.detail-table-wrap :deep(.el-table td.el-table__cell .cell) {
+  line-height: 24px;
+  min-height: 24px;
+  color: #303133;
+  white-space: nowrap !important;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.detail-table-wrap :deep(.el-table th.el-table__cell .cell) {
+  font-weight: 700;
 }
 </style>

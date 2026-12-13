@@ -25,7 +25,7 @@
       </template>
     </CrudPage>
 
-    <AppModal v-model="visible" :title="drawerTitle" size="xl">
+    <AppModal v-model="visible" :title="drawerTitle" :size="config.formDrawerSize ?? 'xl'">
       <template #header-actions>
         <slot
           name="toolbar-extra"
@@ -55,9 +55,16 @@
             :table="config.table"
             :model="form"
             :group-columns="config.formGroupColumns"
+            :group-titles="config.formGroupTitles"
             :flow="!!config.formFlowLayout"
           />
         </el-form>
+        <ScrapDeviceDetailBox
+          v-if="config.formDeviceDetailBox"
+          ref="deviceDetailRef"
+          :form="form"
+          :readonly="headerReadonly"
+        />
         <slot name="drawer-extra" :form="form" :reload="reloadForm" :editor-mode="editorMode" />
         <ApprovalPanel
           v-if="businessType && form.id && (!headerReadonly || showApprovalWhenReadonly)"
@@ -67,7 +74,16 @@
         />
       </template>
       <template #footer>
-        <el-button @click="visible = false">关闭</el-button>
+        <el-button
+          v-if="config.formDeviceDetailBox && showSave && !headerReadonly"
+          type="primary"
+          plain
+          :icon="Plus"
+          @click="deviceDetailRef?.openPicker()"
+        >
+          添加明细
+        </el-button>
+        <el-button @click="visible = false">{{ editorMode === 'view' ? '关闭' : '取消' }}</el-button>
         <el-button v-if="showSave" type="primary" @click="save">保存</el-button>
       </template>
     </AppModal>
@@ -79,10 +95,12 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { ElMessage } from 'element-plus'
+import { Plus } from '@element-plus/icons-vue'
 import http from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
 import CrudPage from './CrudPage.vue'
 import GroupedFormFields from './form/GroupedFormFields.vue'
+import ScrapDeviceDetailBox from './form/ScrapDeviceDetailBox.vue'
 import ApprovalPanel from './ApprovalPanel.vue'
 import AppModal from './AppModal.vue'
 import DocChangeHistoryDrawer from './DocChangeHistoryDrawer.vue'
@@ -108,6 +126,7 @@ const props = defineProps<{
 
 const auth = useAuthStore()
 const crudRef = ref<InstanceType<typeof CrudPage> | null>(null)
+const deviceDetailRef = ref<InstanceType<typeof ScrapDeviceDetailBox> | null>(null)
 const visible = ref(false)
 const changeLogVisible = ref(false)
 const form = ref<Record<string, unknown> | null>(null)
@@ -224,7 +243,9 @@ async function save() {
   const url = mergedConfig.value.saveUrl
   if (!url) return
   const missing = getSchema(props.config.table).filter((f) => {
-    if (!f.required || f.form === false || f.readonly) return false
+    if (!f.required || f.readonly) return false
+    // 明细框选设备等：form:false 的必填仍校验
+    if (f.form === false && !props.config.formDeviceDetailBox) return false
     const v = form.value?.[f.prop]
     return v === undefined || v === null || v === ''
   })

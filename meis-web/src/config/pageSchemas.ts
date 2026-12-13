@@ -48,6 +48,8 @@ export interface FieldSchema {
   /** 数量等：保存时须严格大于该值（如 0） */
   minExclusive?: number
   width?: number
+  /** 表单控件固定/最大宽度（px）；未设则随栅格撑满 */
+  controlWidth?: number
   span?: number
   placeholder?: string
   /** 列表单元格对齐；未设时走 columnAlign 默认（金额/数字右齐） */

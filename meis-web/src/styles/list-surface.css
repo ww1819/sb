@@ -539,6 +539,42 @@
   min-height: 0;
 }
 
+/* 采购审批查看等：中间包一层 approval-view-body，仍对齐入库左右留白 + 明细撑高贴底 */
+#layout-content-root .layout-content-modal .app-modal.app-modal--report .app-modal__body--report > .approval-view-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  height: 100%;
+}
+
+#layout-content-root .layout-content-modal .app-modal.app-modal--report .app-modal__body--report > .approval-view-body > .grouped-form {
+  flex-shrink: 0;
+  padding-left: 16px;
+  padding-right: 16px;
+}
+
+#layout-content-root .layout-content-modal .app-modal.app-modal--report .app-modal__body--report > .approval-view-body > .master-detail {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+#layout-content-root .layout-content-modal .app-modal.app-modal--report .app-modal__body--report > .detail-amount-summary,
+#layout-content-root .layout-content-modal .app-modal.app-modal--report .app-modal__body--report > .approval-view-body > .detail-amount-summary,
+#layout-content-root .layout-content-modal .app-modal.app-modal--report .app-modal__body--report > .approval-view-files,
+#layout-content-root .layout-content-modal .app-modal.app-modal--report .app-modal__body--report > .approval-view-body > .approval-view-files {
+  flex-shrink: 0;
+  margin-left: 16px;
+  margin-right: 16px;
+}
+
+#layout-content-root .layout-content-modal .app-modal.app-modal--report .app-modal__body--report:has(.inventory-check-form) .inventory-check-form > .grouped-form {
+  flex-shrink: 0;
+  padding-left: 16px;
+  padding-right: 16px;
+}
+
 #layout-content-root .layout-content-modal .app-modal.app-modal--report.el-dialog .el-dialog__footer {
   padding: 0;
   background: var(--meis-report-header-bg);

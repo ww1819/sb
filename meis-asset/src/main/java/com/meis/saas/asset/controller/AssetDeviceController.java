@@ -183,6 +183,196 @@ public class AssetDeviceController {
         return Result.ok(new PageResult<>(rows, total, query.getPage(), query.getSize()).withAggregates(aggregates));
     }
 
+    /** WH-UI-34：库存查询 · 仓库汇总（默认 stock_scope=warehouse） */
+    @GetMapping("/warehouse-summary/page")
+    public Result<PageResult<Map<String, Object>>> warehouseSummaryPage(
+            PageQuery query,
+            @RequestParam(value = "enable_dateFrom", required = false) String enable_dateFrom,
+            @RequestParam(value = "enable_dateTo", required = false) String enable_dateTo,
+            @RequestParam(value = "created_atFrom", required = false) String created_atFrom,
+            @RequestParam(value = "created_atTo", required = false) String created_atTo,
+            @RequestParam(value = "production_dateFrom", required = false) String production_dateFrom,
+            @RequestParam(value = "production_dateTo", required = false) String production_dateTo,
+            @RequestParam(value = "acceptance_dateFrom", required = false) String acceptance_dateFrom,
+            @RequestParam(value = "acceptance_dateTo", required = false) String acceptance_dateTo,
+            @RequestParam(value = "has_power_tag", required = false) String has_power_tag,
+            @RequestParam(value = "power_tag_code", required = false) String power_tag_code,
+            @RequestParam(value = "supplier_id", required = false) String supplier_id,
+            @RequestParam(value = "manufacturer_id", required = false) String manufacturer_id,
+            @RequestParam(value = "supplier_name", required = false) String supplier_name,
+            @RequestParam(value = "manufacturer_name", required = false) String manufacturer_name,
+            @RequestParam(value = "device_name", required = false) String device_name,
+            @RequestParam(value = "specification", required = false) String specification,
+            @RequestParam(value = "model", required = false) String model,
+            @RequestParam(value = "dept_id", required = false) String dept_id,
+            @RequestParam(value = "manage_dept_id", required = false) String manage_dept_id,
+            @RequestParam(value = "dept_name", required = false) String dept_name,
+            @RequestParam(value = "manage_dept_name", required = false) String manage_dept_name,
+            @RequestParam(value = "serial_number", required = false) String serial_number,
+            @RequestParam(value = "device_code", required = false) String device_code,
+            @RequestParam(value = "device_status", required = false) String device_status,
+            @RequestParam(value = "warehouse_id", required = false) String warehouse_id,
+            @RequestParam(value = "category_id", required = false) String category_id,
+            @RequestParam(value = "asset_category_id", required = false) String asset_category_id,
+            @RequestParam(value = "finance_category_id", required = false) String finance_category_id,
+            @RequestParam(value = "category_kw", required = false) String category_kw,
+            @RequestParam(value = "asset_category_kw", required = false) String asset_category_kw,
+            @RequestParam(value = "finance_category_kw", required = false) String finance_category_kw,
+            @RequestParam(value = "stock_scope", required = false) String stock_scope,
+            @RequestParam(value = "hide_returned", required = false) Boolean hide_returned) {
+        return stockGroupSummaryPage(
+                query, "warehouse",
+                enable_dateFrom, enable_dateTo, created_atFrom, created_atTo,
+                production_dateFrom, production_dateTo, acceptance_dateFrom, acceptance_dateTo,
+                has_power_tag, power_tag_code, supplier_id, manufacturer_id, supplier_name, manufacturer_name,
+                device_name, specification, model, dept_id, manage_dept_id, dept_name, manage_dept_name,
+                serial_number, device_code, device_status, warehouse_id, category_id, asset_category_id,
+                finance_category_id, category_kw, asset_category_kw, finance_category_kw,
+                stock_scope, hide_returned);
+    }
+
+    /** WH-UI-34：库存查询 · 资产分类汇总（默认 stock_scope=warehouse） */
+    @GetMapping("/category-summary/page")
+    public Result<PageResult<Map<String, Object>>> categorySummaryPage(
+            PageQuery query,
+            @RequestParam(value = "enable_dateFrom", required = false) String enable_dateFrom,
+            @RequestParam(value = "enable_dateTo", required = false) String enable_dateTo,
+            @RequestParam(value = "created_atFrom", required = false) String created_atFrom,
+            @RequestParam(value = "created_atTo", required = false) String created_atTo,
+            @RequestParam(value = "production_dateFrom", required = false) String production_dateFrom,
+            @RequestParam(value = "production_dateTo", required = false) String production_dateTo,
+            @RequestParam(value = "acceptance_dateFrom", required = false) String acceptance_dateFrom,
+            @RequestParam(value = "acceptance_dateTo", required = false) String acceptance_dateTo,
+            @RequestParam(value = "has_power_tag", required = false) String has_power_tag,
+            @RequestParam(value = "power_tag_code", required = false) String power_tag_code,
+            @RequestParam(value = "supplier_id", required = false) String supplier_id,
+            @RequestParam(value = "manufacturer_id", required = false) String manufacturer_id,
+            @RequestParam(value = "supplier_name", required = false) String supplier_name,
+            @RequestParam(value = "manufacturer_name", required = false) String manufacturer_name,
+            @RequestParam(value = "device_name", required = false) String device_name,
+            @RequestParam(value = "specification", required = false) String specification,
+            @RequestParam(value = "model", required = false) String model,
+            @RequestParam(value = "dept_id", required = false) String dept_id,
+            @RequestParam(value = "manage_dept_id", required = false) String manage_dept_id,
+            @RequestParam(value = "dept_name", required = false) String dept_name,
+            @RequestParam(value = "manage_dept_name", required = false) String manage_dept_name,
+            @RequestParam(value = "serial_number", required = false) String serial_number,
+            @RequestParam(value = "device_code", required = false) String device_code,
+            @RequestParam(value = "device_status", required = false) String device_status,
+            @RequestParam(value = "warehouse_id", required = false) String warehouse_id,
+            @RequestParam(value = "category_id", required = false) String category_id,
+            @RequestParam(value = "asset_category_id", required = false) String asset_category_id,
+            @RequestParam(value = "finance_category_id", required = false) String finance_category_id,
+            @RequestParam(value = "category_kw", required = false) String category_kw,
+            @RequestParam(value = "asset_category_kw", required = false) String asset_category_kw,
+            @RequestParam(value = "finance_category_kw", required = false) String finance_category_kw,
+            @RequestParam(value = "stock_scope", required = false) String stock_scope,
+            @RequestParam(value = "hide_returned", required = false) Boolean hide_returned) {
+        return stockGroupSummaryPage(
+                query, "asset_category",
+                enable_dateFrom, enable_dateTo, created_atFrom, created_atTo,
+                production_dateFrom, production_dateTo, acceptance_dateFrom, acceptance_dateTo,
+                has_power_tag, power_tag_code, supplier_id, manufacturer_id, supplier_name, manufacturer_name,
+                device_name, specification, model, dept_id, manage_dept_id, dept_name, manage_dept_name,
+                serial_number, device_code, device_status, warehouse_id, category_id, asset_category_id,
+                finance_category_id, category_kw, asset_category_kw, finance_category_kw,
+                stock_scope, hide_returned);
+    }
+
+    private Result<PageResult<Map<String, Object>>> stockGroupSummaryPage(
+            PageQuery query,
+            String group,
+            String enable_dateFrom, String enable_dateTo,
+            String created_atFrom, String created_atTo,
+            String production_dateFrom, String production_dateTo,
+            String acceptance_dateFrom, String acceptance_dateTo,
+            String has_power_tag, String power_tag_code,
+            String supplier_id, String manufacturer_id,
+            String supplier_name, String manufacturer_name,
+            String device_name, String specification, String model,
+            String dept_id, String manage_dept_id,
+            String dept_name, String manage_dept_name,
+            String serial_number, String device_code, String device_status,
+            String warehouse_id, String category_id, String asset_category_id, String finance_category_id,
+            String category_kw, String asset_category_kw, String finance_category_kw,
+            String stock_scope, Boolean hide_returned) {
+        String scope = hasText(stock_scope) ? stock_scope : "warehouse";
+        FilterBuild fb = buildListFilter(query, enable_dateFrom, enable_dateTo,
+                created_atFrom, created_atTo, production_dateFrom, production_dateTo,
+                acceptance_dateFrom, acceptance_dateTo,
+                has_power_tag, power_tag_code,
+                supplier_id, manufacturer_id, supplier_name, manufacturer_name,
+                device_name, specification, model, dept_id, manage_dept_id,
+                dept_name, manage_dept_name, serial_number, device_code, device_status,
+                warehouse_id, category_id, asset_category_id, finance_category_id,
+                category_kw, asset_category_kw, finance_category_kw, scope, hide_returned);
+
+        String from = fb.fromFilter;
+        String groupCol;
+        String select;
+        String orderBy;
+        if ("warehouse".equals(group)) {
+            if (!from.contains(" JOIN warehouse wh ")) {
+                from += " LEFT JOIN warehouse wh ON d.warehouse_id = wh.id "
+                        + SoftDeleteSupport.notDeletedClause(jdbc, "warehouse", "wh");
+            }
+            groupCol = "d.warehouse_id";
+            select = """
+                    SELECT COALESCE(d.warehouse_id::text, '__none__') AS id,
+                           d.warehouse_id,
+                           COALESCE(MAX(wh.warehouse_code), '') AS warehouse_code,
+                           COALESCE(MAX(wh.warehouse_name), '未分配仓库') AS warehouse_name,
+                           COUNT(*)::bigint AS device_count,
+                           COALESCE(SUM(d.original_value), 0) AS total_assets,
+                           COALESCE(SUM(d.net_value), 0) AS total_net_value
+                    """;
+            orderBy = " ORDER BY MAX(wh.warehouse_code) NULLS LAST, MAX(wh.warehouse_name) NULLS LAST ";
+        } else {
+            if (!from.contains(" JOIN asset_category ac ")) {
+                from += " LEFT JOIN asset_category ac ON d.asset_category_id = ac.id "
+                        + SoftDeleteSupport.notDeletedClause(jdbc, "asset_category", "ac");
+            }
+            groupCol = "d.asset_category_id";
+            select = """
+                    SELECT COALESCE(d.asset_category_id::text, '__none__') AS id,
+                           d.asset_category_id,
+                           COALESCE(MAX(ac.category_code), '') AS category_code,
+                           COALESCE(MAX(ac.category_name), '未分配分类') AS category_name,
+                           COUNT(*)::bigint AS device_count,
+                           COALESCE(SUM(d.original_value), 0) AS total_assets,
+                           COALESCE(SUM(d.net_value), 0) AS total_net_value
+                    """;
+            orderBy = " ORDER BY MAX(ac.category_code) NULLS LAST, MAX(ac.category_name) NULLS LAST ";
+        }
+
+        String groupSql = " SELECT " + groupCol + " " + from + fb.where + " GROUP BY " + groupCol + " ";
+        Long total = jdbc.queryForObject("SELECT COUNT(*) FROM (" + groupSql + ") t", Long.class, fb.args.toArray());
+
+        List<Object> pageArgs = new ArrayList<>(fb.args);
+        pageArgs.add(query.limit());
+        pageArgs.add(query.offset());
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                select + from + fb.where
+                        + " GROUP BY " + groupCol + " "
+                        + orderBy
+                        + " LIMIT ? OFFSET ?",
+                pageArgs.toArray());
+
+        Map<String, Object> sum = jdbc.queryForMap(
+                "SELECT COUNT(*)::bigint AS device_count, "
+                        + "COALESCE(SUM(d.original_value), 0) AS sum_original_value, "
+                        + "COALESCE(SUM(d.net_value), 0) AS sum_net_value "
+                        + from + fb.where,
+                fb.args.toArray());
+        Map<String, Object> aggregates = new LinkedHashMap<>();
+        aggregates.put("device_count", sum.get("device_count"));
+        aggregates.put("sum_original_value", sum.get("sum_original_value"));
+        aggregates.put("sum_net_value", sum.get("sum_net_value"));
+
+        return Result.ok(PageResult.of(rows, total != null ? total : 0, query.getPage(), query.getSize())
+                .withAggregates(aggregates));
+    }
+
     /** AST-UI-15：当前筛选条件下全部设备 id（全选查询结果） */
     @GetMapping("/ids")
     public Result<List<String>> ids(
@@ -617,6 +807,10 @@ public class AssetDeviceController {
 
     private static void appendUuidEq(StringBuilder where, List<Object> args, String column, String value) {
         if (!hasText(value)) return;
+        if (value.contains(",")) {
+            FilterCsvSupport.appendUuidIn(where, args, column, value);
+            return;
+        }
         where.append(" AND ").append(column).append(" = ?::uuid ");
         args.add(value.trim());
     }

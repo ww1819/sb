@@ -35,6 +35,7 @@
         v-if="!readonly && master?.id"
         type="primary"
         plain
+        :icon="Collection"
         @click="openFromDevices"
       >
         从台账添加
@@ -125,6 +126,7 @@
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { Collection } from '@element-plus/icons-vue'
 import MasterDetailPage from '@/components/MasterDetailPage.vue'
 import BizDocFilesPanel from '@/components/biz/BizDocFilesPanel.vue'
 import BizManualAuditPanel from '@/components/biz/BizManualAuditPanel.vue'

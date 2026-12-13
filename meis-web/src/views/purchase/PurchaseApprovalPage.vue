@@ -199,19 +199,24 @@
     </AppModal>
 
     <AppModal v-model="visible" title="采购申请 查看" size="xl">
-      <div v-loading="planLoading">
+      <div v-loading="planLoading" class="approval-view-body">
         <template v-if="planMaster">
+          <!-- 结构对齐 MasterDetailPage：grouped-form / master-detail 为 body 下直接子级，保留左右留白与明细撑高 -->
           <GroupedFormFields
             table="purchase_plan"
             :model="planMaster"
-            :fields="viewBasicFields"
-            :group-columns="{ basic: 6 }"
+            :fields="viewHeaderFields"
+            :group-columns="{ basic: 6, budget: 4 }"
+            :group-titles="{ basic: '', budget: '', compliance: '', other: '' }"
+            flow
             :highlight-labels="['plan_type', 'campus_id', 'dept_id', 'total_budget']"
           />
           <MasterDetailForm
             :items="planItems"
+            detail-title=""
             :show-add-button="false"
             :show-operations="false"
+            :show-row-selection="true"
           >
             <template #detail-columns>
               <el-table-column
@@ -221,20 +226,24 @@
                 :label="f.label"
                 :width="f.width"
                 :min-width="f.width ?? Math.max(120, f.label.length * 14 + 24)"
+                :align="f.align ?? undefined"
+                :header-align="f.align ? 'center' : undefined"
                 :sortable="f.detailSortable || false"
                 show-overflow-tooltip
               >
-                <template #header>
-                  <span :class="{ 'detail-col-required': f.required }">{{ f.label }}</span>
-                </template>
                 <template #default="{ row }">
                   <TableCellValue :field="f" :value="row[f.prop]" />
                 </template>
               </el-table-column>
             </template>
           </MasterDetailForm>
+          <div class="detail-amount-summary">
+            <span class="detail-amount-summary__label">合计</span>
+            <span class="detail-amount-summary__item"
+              >金额：<em class="detail-amount-summary__num">{{ detailAmountTotalText }}</em></span
+            >
+          </div>
           <div v-if="planMaster.id" class="approval-view-files">
-            <h4 class="approval-view-files__title">申请附件</h4>
             <BizDocFilesPanel
               entity-type="purchase_plan"
               :entity-id="String(planMaster.id)"
@@ -323,7 +332,7 @@ const masterFormFields = computed(() =>
     return true
   })
 )
-const viewBasicFields = computed(() =>
+const viewHeaderFields = computed(() =>
   masterFormFields.value
     .filter((f) => {
       const g = f.group ?? 'other'
@@ -334,6 +343,17 @@ const viewBasicFields = computed(() =>
 const viewDetailFields = computed(() =>
   getDetailFields('purchase_plan_item').map((f) => ({ ...f, readonly: true }))
 )
+const detailAmountTotalText = computed(() => {
+  let sum = 0
+  for (const row of planItems.value) {
+    const n = Number(row.total_price)
+    if (Number.isFinite(n)) sum += n
+  }
+  return (Math.round(sum * 100) / 100).toLocaleString('zh-CN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  })
+})
 
 const progressVisible = ref(false)
 const progressBusinessType = ref('purchase_plan')
@@ -783,16 +803,32 @@ onMounted(async () => {
   padding-right: 8px;
   white-space: nowrap;
 }
-.detail-col-required::before {
-  content: '*';
+.detail-amount-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+  margin-top: 6px;
+  margin-bottom: 0;
+  padding: 6px 12px;
+  background: var(--meis-report-header-bg, #d6ebf8);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 4px;
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+}
+.detail-amount-summary__label {
+  font-weight: 700;
+  color: var(--el-text-color-primary);
+}
+.detail-amount-summary__num {
+  font-weight: 700;
   color: var(--el-color-danger);
-  margin-right: 2px;
+  font-style: normal;
 }
 .approval-view-files {
-  margin-top: 16px;
-}
-.approval-view-files__title {
-  margin: 0 0 8px;
-  font-size: 14px;
+  margin-top: 10px;
+  margin-bottom: 8px;
+  flex-shrink: 0;
 }
 </style>

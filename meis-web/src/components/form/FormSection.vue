@@ -1,5 +1,5 @@
 <template>
-  <div class="form-section">
+  <div class="form-section" :class="{ 'form-section--plain': !title }">
     <div v-if="title" class="form-section__title">{{ title }}</div>
     <div class="form-section__body">
       <slot />
@@ -14,6 +14,10 @@ defineProps<{ title?: string }>()
 <style scoped>
 .form-section {
   margin-bottom: 20px;
+}
+/* 无分组标题（对齐设备入库）：收紧段间距，避免空标题仍占大块留白 */
+.form-section--plain {
+  margin-bottom: 6px;
 }
 .form-section__title {
   font-size: 14px;

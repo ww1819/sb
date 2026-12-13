@@ -69,8 +69,8 @@
             v-for="(row, rowIdx) in groupFieldRows(g)"
             :key="rowIdx"
             class="form-grid"
-            :class="formGridClass(g.group)"
-            :style="groupGridStyle(g.group)"
+            :class="[formGridClass(g.group), rowIdx === 1 ? 'form-grid--tight' : undefined]"
+            :style="groupRowGridStyle(g.group, row.length)"
           >
           <el-form-item
             v-for="f in row"
@@ -187,7 +187,8 @@ function formItemClass(prop: string) {
     props.flow && field && (field.type === 'textarea' || (field.span != null && field.span >= 24))
       ? 'form-item--full'
       : undefined
-  return [base, full].filter(Boolean).join(' ') || undefined
+  const compact = field?.controlWidth ? 'form-item--compact' : undefined
+  return [base, full, compact].filter(Boolean).join(' ') || undefined
 }
 
 function groupPanel(group: FieldGroup) {
@@ -252,6 +253,13 @@ function groupGridStyle(group: FieldGroup) {
   return { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }
 }
 
+/** 按当前行字段数铺列，避免短控件在 6 列栅格里留出大空隙 */
+function groupRowGridStyle(group: FieldGroup, rowLen: number) {
+  if (props.flow) return undefined
+  const cols = Math.max(1, rowLen || groupColumns(group) || 2)
+  return { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }
+}
+
 function formGridClass(group: FieldGroup) {
   if (props.flow) return 'form-grid--flow'
   const cols = groupColumns(group)
@@ -259,23 +267,27 @@ function formGridClass(group: FieldGroup) {
 }
 
 function gridItemStyle(field: FieldSchema, group: FieldGroup) {
+  const compactVars =
+    field.controlWidth != null && field.controlWidth > 0
+      ? ({ '--meis-control-width': `${field.controlWidth}px` } as Record<string, string>)
+      : undefined
   if (props.flow) {
     if (field.type === 'textarea' || (field.span != null && field.span >= 24)) {
-      return { flex: '1 1 100%', width: '100%', maxWidth: '100%' }
+      return { flex: '1 1 100%', width: '100%', maxWidth: '100%', ...compactVars }
     }
-    return undefined
+    return compactVars
   }
   const cols = groupColumns(group)
-  if (!cols) return undefined
-  if (field.span && field.span >= 24) return { gridColumn: '1 / -1' }
+  if (!cols) return compactVars
+  if (field.span && field.span >= 24) return { gridColumn: '1 / -1', ...compactVars }
   if (field.type === 'textarea') {
     if (field.span && field.span < 24) {
       const spanCols = Math.max(1, Math.floor((cols * field.span) / 24))
-      return { gridColumn: `span ${spanCols}` }
+      return { gridColumn: `span ${spanCols}`, ...compactVars }
     }
-    return { gridColumn: '1 / -1' }
+    return { gridColumn: '1 / -1', ...compactVars }
   }
-  return undefined
+  return compactVars
 }
 
 function fieldSpan(field: FieldSchema, group: FieldGroup) {
@@ -316,12 +328,20 @@ watch(
 .form-grid-stack {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 }
 
 .form-grid {
   display: grid;
   gap: 4px 16px;
+}
+
+.form-grid--tight {
+  gap: 2px 8px;
+}
+
+.form-grid--tight :deep(.el-form-item) {
+  margin-bottom: 4px;
 }
 
 .form-grid :deep(.el-form-item) {
@@ -369,8 +389,18 @@ watch(
 
 .form-grid :deep(.el-select),
 .form-grid :deep(.el-input),
-.form-grid :deep(.el-input-number) {
+.form-grid :deep(.el-input-number),
+.form-grid :deep(.el-date-editor) {
   width: 100%;
+}
+
+.form-grid :deep(.form-item--compact .el-select),
+.form-grid :deep(.form-item--compact .el-input),
+.form-grid :deep(.form-item--compact .el-input-number),
+.form-grid :deep(.form-item--compact .el-date-editor),
+.form-grid :deep(.form-item--compact .field-readonly-text) {
+  width: var(--meis-control-width, 140px) !important;
+  max-width: 100%;
 }
 
 .form-grid--flow {
@@ -411,7 +441,8 @@ watch(
 
 .form-grid--flow :deep(.el-select),
 .form-grid--flow :deep(.el-input),
-.form-grid--flow :deep(.el-input-number) {
+.form-grid--flow :deep(.el-input-number),
+.form-grid--flow :deep(.el-date-editor) {
   width: 132px !important;
 }
 
@@ -422,6 +453,21 @@ watch(
 
 .form-grid--flow :deep(.el-date-editor--datetime) {
   width: 168px !important;
+}
+
+/* controlWidth 优先于 flow 默认宽度；标签贴控件、整行靠左 */
+.form-grid--flow :deep(.form-item--compact .el-select),
+.form-grid--flow :deep(.form-item--compact .el-input),
+.form-grid--flow :deep(.form-item--compact .el-input-number),
+.form-grid--flow :deep(.form-item--compact .el-date-editor),
+.form-grid--flow :deep(.form-item--compact .el-date-editor.el-input),
+.form-grid--flow :deep(.form-item--compact .field-readonly-text) {
+  width: var(--meis-control-width, 132px) !important;
+  max-width: 100%;
+}
+
+.form-grid--flow :deep(.el-form-item__label) {
+  padding-right: 2px;
 }
 
 .form-grid--flow :deep(.field-readonly-text) {

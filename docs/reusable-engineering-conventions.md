@@ -4,7 +4,7 @@
 > **来源**：`docs/meis-requirements.md` 附录 Q / C / D / E / F / G / H / I / R / S / T 等。  
 > **用法**：新系统可整份复制后，按「落地映射」改路径与模块名；MEIS 专属细节见文末附录。
 
-**版本**：1.58（2026-12-11）
+**版本**：1.59（2026-12-13）
 
 ---
 
@@ -616,8 +616,9 @@ USB 外设（如文档高拍仪）**勿**由浏览器直连硬件；经厂商本
 1. `keep-alive` 缓存按路径分槽；**页面壳若共用同一路由组件**，须在实例创建时**冻结**该页 path，勿在失活后继续订阅全局 `route` 换子树（否则缓存外壳还在、业务子页已被拆掉重建）。
 2. 区分 `switchTo`（顶栏）与 `open(..., { fromMenu: true })`（侧栏）；已有页签时侧栏递增 `menuEpoch`，`router-view` 的 `:key` 含 epoch 以重建。
 3. **禁止**在通用列表壳 `onActivated` 无条件 `load()`（会抵消顶栏保活）。
+4. 弹窗若 Teleport / `append-to` 到布局内容根（不在页内 DOM）：页签失活须**隐藏遮罩且勿清 `modelValue`/勿 destroy**，否则会挡住新页或顶栏切回丢未保存表单；用户关闭与页签重建卸载仍正常销毁。
 
-落地映射：MEIS [PLT-TAB-01](meis-requirements.md#plt-tab-01-顶栏页签保活与侧栏刷新定稿2026-12-11)；`ModulePage` 冻结 path；`tabs.menuEpoch`；`CrudPage` 去掉 activated 重查。
+落地映射：MEIS [PLT-TAB-01](meis-requirements.md#plt-tab-01-顶栏页签保活与侧栏刷新定稿2026-12-11)；`ModulePage` 冻结 path；`tabs.menuEpoch`；`CrudPage` 去掉 activated 重查；`AppModal` 宿主失活关显。
 
 ---
 

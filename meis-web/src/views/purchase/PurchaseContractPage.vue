@@ -70,12 +70,12 @@
       </template>
       <template #form="{ form, mode }">
         <el-form label-width="110px" :disabled="mode === 'view'">
-          <FormSection title="基本信息">
+          <FormSection>
             <div class="contract-basic">
               <div class="contract-basic__main">
                 <div
                   class="form-grid form-grid--dense"
-                  :style="{ gridTemplateColumns: `repeat(${MAIN_COLS}, minmax(0, 1fr))` }"
+                  :style="{ gridTemplateColumns: `repeat(${MAIN_COLS}, max-content)` }"
                 >
                   <el-form-item
                     v-for="f in mainFormFields"
@@ -451,7 +451,8 @@ type PaymentRow = {
 }
 
 const ATTACH_PROPS = ['registration_cert_url', 'contract_file_url', 'acceptance_report_url'] as const
-const MAIN_COLS = 3
+/** 基本信息左侧：一行 4 个输入框（PUR-UI-39） */
+const MAIN_COLS = 4
 
 const auth = useAuthStore()
 const config = getPageConfig('/purchase/contract')!
@@ -973,31 +974,40 @@ function printContract(form: Record<string, unknown>) {
 <style scoped>
 .contract-basic {
   display: flex;
-  gap: 16px;
-  align-items: stretch;
+  /* 左侧按内容宽，证件区紧跟其后，勿把中间撑出大片留白（PUR-UI-39） */
+  gap: 10px;
+  align-items: flex-start;
+  justify-content: flex-start;
 }
 .contract-basic__main {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
+  width: max-content;
+  max-width: 100%;
 }
 .contract-basic__attach {
-  flex: 0 0 360px;
-  width: 360px;
+  /* 加宽以容纳「上传 + 高拍仪」完整显示（PUR-UI-39） */
+  flex: 0 0 440px;
+  width: 440px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 12px 14px;
+  gap: 2px;
+  padding: 8px 12px 10px;
   border: 1px solid var(--el-border-color);
   border-radius: 4px;
   background: var(--el-fill-color-blank, #fff);
   box-sizing: border-box;
+  align-self: flex-start;
+  height: auto;
+  max-height: none;
+  overflow: visible;
 }
 .contract-basic__attach-title {
   font-size: 13px;
   font-weight: 600;
   color: var(--el-text-color-primary);
-  padding-bottom: 8px;
-  margin-bottom: 4px;
+  padding-bottom: 6px;
+  margin-bottom: 2px;
   border-bottom: 1px solid var(--el-border-color-lighter);
 }
 .contract-basic__attach-item {
@@ -1008,15 +1018,18 @@ function printContract(form: Record<string, unknown>) {
   flex-direction: row;
   flex-wrap: nowrap;
   align-items: center;
-  margin-bottom: 8px;
+  margin-bottom: 4px;
+}
+.contract-basic__attach :deep(.el-form-item:last-child) {
+  margin-bottom: 0;
 }
 .contract-basic__attach :deep(.el-form-item__label) {
-  width: 80px !important;
-  min-width: 80px;
-  max-width: 80px;
+  width: 72px !important;
+  min-width: 72px;
+  max-width: 72px;
   text-align: right;
   line-height: 32px;
-  padding: 0 6px 0 0;
+  padding: 0 4px 0 0;
   height: auto !important;
   white-space: nowrap;
   flex-shrink: 0;
@@ -1024,43 +1037,55 @@ function printContract(form: Record<string, unknown>) {
 }
 .contract-basic__attach :deep(.el-form-item__content) {
   margin-left: 0 !important;
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
   display: flex;
   align-items: center;
+  overflow: visible;
 }
 .contract-basic__attach :deep(.file-upload-field) {
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   width: 100%;
   min-width: 0;
 }
 .contract-basic__attach :deep(.file-upload-field .el-input) {
-  flex: 0 0 110px;
-  width: 110px;
-  max-width: 110px;
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 96px;
+  max-width: 160px;
 }
 .contract-basic__attach :deep(.file-upload-field .el-upload),
+.contract-basic__attach :deep(.file-upload-field .el-button),
 .contract-basic__attach :deep(.file-upload-field .el-link) {
+  flex: 0 0 auto;
   flex-shrink: 0;
   white-space: nowrap;
+  padding-left: 2px;
+  padding-right: 2px;
 }
 .form-grid {
   display: grid;
-  gap: 4px 16px;
+  /* 列按内容宽、小间距，靠左紧凑对齐（PUR-UI-39） */
+  justify-content: start;
+  gap: 2px 6px;
 }
 .form-grid--dense :deep(.el-form-item) {
   display: flex;
   flex-direction: row;
   align-items: center;
-  margin-bottom: 10px;
+  margin-bottom: 4px;
+  min-width: 0;
+  width: max-content;
 }
 .form-grid--dense :deep(.el-form-item__label) {
-  width: auto !important;
-  min-width: 72px;
-  padding: 0 6px 0 0;
+  /* 固定标签宽，同列输入框左缘对齐（容纳「核心部件质保(月)」等） */
+  width: 108px !important;
+  min-width: 108px;
+  max-width: 108px;
+  padding: 0 4px 0 0;
   line-height: 1.25;
   white-space: nowrap;
   text-align: right;
@@ -1070,13 +1095,20 @@ function printContract(form: Record<string, unknown>) {
 }
 .form-grid--dense :deep(.el-form-item__content) {
   margin-left: 0 !important;
-  flex: 1;
+  flex: 0 0 auto;
   min-width: 0;
 }
+/* 左侧输入定宽略加长，便于档案号等显示（PUR-UI-39） */
 .form-grid :deep(.el-select),
 .form-grid :deep(.el-input),
-.form-grid :deep(.el-input-number) {
-  width: 100%;
+.form-grid :deep(.el-input-number),
+.form-grid :deep(.el-date-editor),
+.form-grid :deep(.el-date-editor.el-input) {
+  width: 156px !important;
+  max-width: 156px !important;
+}
+.form-grid :deep(.el-date-editor .el-input__wrapper) {
+  width: 156px !important;
 }
 .contract-items {
   margin-top: 16px;

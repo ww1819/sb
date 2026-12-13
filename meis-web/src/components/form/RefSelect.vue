@@ -12,7 +12,7 @@
     :loading="loading"
     :no-data-text="loading ? '加载中…' : '暂无用户'"
     popper-class="meis-ref-select-popper"
-    style="width: 100%"
+    :style="selectStyle"
     @visible-change="onOpen"
   >
     <el-option v-for="o in options" :key="o.value" :label="o.label" :value="o.value" />
@@ -32,6 +32,8 @@ const props = withDefaults(
     placeholder?: string
     disabled?: boolean
     multiple?: boolean
+    /** 覆盖默认 width:100%，如「width:140px;max-width:100%」 */
+    controlStyle?: string
     /** 覆盖 refSelectConfig.valueKey（如 parent_code 用 category_code） */
     valueKey?: string
     /** 强制只显示名称，不拼编码 */
@@ -41,9 +43,11 @@ const props = withDefaults(
     /** 不出现在选项中的值（如编辑时排除自身及子孙，避免成环） */
     excludeValues?: string[]
   }>(),
-  { multiple: false, excludeValues: () => [], hideCode: false, fallbackLabel: '' }
+  { multiple: false, excludeValues: () => [], hideCode: false, fallbackLabel: '', controlStyle: '' }
 )
 const emit = defineEmits<{ 'update:modelValue': [v: unknown] }>()
+
+const selectStyle = computed(() => props.controlStyle?.trim() || 'width: 100%')
 
 const loading = ref(false)
 const allOptions = ref<{ label: string; value: string }[]>([])

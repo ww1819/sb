@@ -1,10 +1,10 @@
 <template>
   <el-dialog
-    :model-value="modelValue"
+    :model-value="dialogVisible"
     :title="title"
     :width="dialogWidth"
     :align-center="placement === 'center'"
-    destroy-on-close
+    :destroy-on-close="shouldDestroyOnClose"
     :show-close="false"
     :close-on-click-modal="closeOnClickModal"
     :append-to="appendTarget"
@@ -16,8 +16,9 @@
       placement === 'right' ? 'app-modal--right' : '',
       variant === 'report' ? 'app-modal--report' : '',
       dialogClass || '',
+      hostActive ? '' : 'app-modal--host-inactive',
     ]"
-    @update:model-value="$emit('update:modelValue', $event)"
+    @update:model-value="onDialogUpdate"
   >
     <template #header="{ close, titleId, titleClass }">
       <div class="app-modal__header" :class="{ 'app-modal__header--report': variant === 'report' }">
@@ -43,16 +44,30 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, shallowRef } from 'vue'
+import { computed, onActivated, onDeactivated, onMounted, ref, shallowRef } from 'vue'
 import { LAYOUT_CONTENT_ROOT_ID } from '@/config/app'
 
 const appendTarget = shallowRef<string | HTMLElement>(`#${LAYOUT_CONTENT_ROOT_ID}`)
 /** 低于顶栏下拉（z-index 5000），避免遮挡系统菜单 */
 const layoutModalZIndex = 100
+/**
+ * 弹窗 append 到 #layout-content-root，不随 keep-alive 页一起卸载。
+ * 页签切走：临时关显且不 destroy（保留 modelValue/表单）；切回再打开（PLT-TAB-01）。
+ * 用户点关闭 / 侧栏重建卸载：正常 destroy。
+ */
+const hostActive = ref(true)
 
 onMounted(() => {
   const root = document.getElementById(LAYOUT_CONTENT_ROOT_ID)
   if (root) appendTarget.value = root
+})
+
+onActivated(() => {
+  hostActive.value = true
+})
+
+onDeactivated(() => {
+  hostActive.value = false
 })
 
 const props = withDefaults(
@@ -71,13 +86,25 @@ const props = withDefaults(
   { size: 'md', placement: 'center', closeOnClickModal: false, variant: 'report' }
 )
 
-defineEmits<{ 'update:modelValue': [value: boolean] }>()
+const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>()
+
+/** 宿主页签可见时才真正展示；失活不改父级 modelValue */
+const dialogVisible = computed(() => props.modelValue && hostActive.value)
+/** 仅「打开但宿主失活」时禁止销毁，避免顶栏切回丢未保存表单 */
+const shouldDestroyOnClose = computed(() => !(props.modelValue && !hostActive.value))
+
+function onDialogUpdate(v: boolean) {
+  // 失活导致的关显不要回写 false，否则顶栏切回无法恢复
+  if (!v && !hostActive.value && props.modelValue) return
+  emit('update:modelValue', v)
+}
 
 const modalClass = computed(() => {
   // Space-separated string is applied on el-overlay via modalClass
   const parts = ['layout-content-modal']
   if (props.variant === 'report') parts.push('layout-content-modal--report')
   if (props.placement === 'right') parts.push('layout-content-modal--right')
+  if (!hostActive.value) parts.push('layout-content-modal--host-inactive')
   return parts.join(' ')
 })
 

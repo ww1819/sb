@@ -27,6 +27,7 @@
     :placeholder="field.placeholder || '请选择' + field.label"
     :disabled="field.readonly"
     :exclude-values="linkExcludeValues"
+    :control-style="controlStyle"
   />
   <el-switch
     v-else-if="field.type === 'boolean'"
@@ -192,14 +193,20 @@ const inputComponent = computed(() => {
   return 'el-input'
 })
 
+const controlStyle = computed(() => {
+  const w = props.field.controlWidth
+  return w != null && w > 0 ? `width:${w}px;max-width:100%` : 'width:100%'
+})
+
 const attrs = computed(() => {
   const base: Record<string, unknown> = {}
   if (props.field.placeholder) base.placeholder = props.field.placeholder
+  const style = controlStyle.value
   if (props.field.type === 'textarea') {
-    return { ...base, type: 'textarea', rows: props.field.rows ?? 3, style: 'width:100%' }
+    return { ...base, type: 'textarea', rows: props.field.rows ?? 3, style }
   }
   if (props.field.type === 'date') {
-    return { ...base, type: 'date', valueFormat: DATE_FMT, format: DATE_FMT, style: 'width:100%' }
+    return { ...base, type: 'date', valueFormat: DATE_FMT, format: DATE_FMT, style }
   }
   if (props.field.type === 'datetime') {
     return {
@@ -207,14 +214,14 @@ const attrs = computed(() => {
       type: 'datetime',
       valueFormat: DATETIME_FMT,
       format: DATETIME_FMT,
-      style: 'width:100%'
+      style
     }
   }
   if (props.field.type === 'number') {
-    return { ...base, controls: false, style: 'width:100%' }
+    return { ...base, controls: false, style }
   }
-  if (props.field.dictType) return { ...base, clearable: true, style: 'width:100%' }
-  return { ...base, style: 'width:100%' }
+  if (props.field.dictType) return { ...base, clearable: true, style }
+  return { ...base, style }
 })
 
 onMounted(async () => {
