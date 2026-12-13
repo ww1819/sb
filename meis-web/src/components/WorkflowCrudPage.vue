@@ -46,9 +46,10 @@
       <template v-if="form">
         <el-form
           class="ops-doc-form"
+          :class="{ 'ops-doc-form--flow': !!config.formFlowLayout }"
           :disabled="headerReadonly"
-          label-position="left"
-          label-width="100px"
+          :label-position="config.formFlowLayout ? 'right' : 'left'"
+          :label-width="config.formFlowLayout ? undefined : '100px'"
           size="small"
         >
           <GroupedFormFields
@@ -243,15 +244,20 @@ async function save() {
   const url = mergedConfig.value.saveUrl
   if (!url) return
   const missing = getSchema(props.config.table).filter((f) => {
-    if (!f.required || f.readonly) return false
-    // 明细框选设备等：form:false 的必填仍校验
-    if (f.form === false && !props.config.formDeviceDetailBox) return false
+    if (!f.required || f.readonly || f.form === false) return false
     const v = form.value?.[f.prop]
     return v === undefined || v === null || v === ''
   })
   if (missing.length) {
     ElMessage.warning(`请填写：${missing.map((f) => f.label).join('、')}`)
     return
+  }
+  if (props.config.formDeviceDetailBox) {
+    const list = form.value.items
+    if (!Array.isArray(list) || list.length === 0) {
+      ElMessage.warning('请在明细中添加至少一台设备')
+      return
+    }
   }
   try {
     const { data } = await http.post(url, form.value)
@@ -312,6 +318,9 @@ defineExpose({
 }
 .ops-doc-form :deep(.form-grid--flow .el-form-item) {
   margin-bottom: 2px;
+}
+.ops-doc-form--flow :deep(.el-form-item) {
+  margin-right: 0;
 }
 .ops-doc-form :deep(.el-form-item--default),
 .ops-doc-form :deep(.el-form-item--small) {

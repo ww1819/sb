@@ -367,11 +367,13 @@ public class DeviceLifecycleService {
                     null, null, null));
         }
         var scraps = jdbc.queryForList("""
-                SELECT id, scrap_no, status, approval_status, created_at, scrap_date
-                FROM device_scrap WHERE device_id = ?::uuid
-                """ + SoftDeleteSupport.notDeletedClause(jdbc, "device_scrap", null) + """
-                ORDER BY created_at
-                """, deviceId);
+                SELECT DISTINCT s.id, s.scrap_no, s.status, s.approval_status, s.created_at, s.scrap_date
+                FROM device_scrap s
+                LEFT JOIN device_scrap_item i ON i.scrap_id = s.id AND COALESCE(i.is_deleted, 0) = 0
+                WHERE (s.device_id = ?::uuid OR i.device_id = ?::uuid)
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "device_scrap", "s") + """
+                ORDER BY s.created_at
+                """, deviceId, deviceId);
         for (Map<String, Object> s : scraps) {
             nodes.add(node("scrap", mapApproval(s.get("approval_status")),
                     "报废 " + nz(s.get("scrap_no"), ""),

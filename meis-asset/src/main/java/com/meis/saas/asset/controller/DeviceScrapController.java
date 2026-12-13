@@ -5,6 +5,7 @@ import com.meis.saas.common.exception.BizException;
 import com.meis.saas.common.page.FilterCsvSupport;
 import com.meis.saas.common.page.PageQuery;
 import com.meis.saas.common.page.PageResult;
+import com.meis.saas.common.persistence.DetailLineUpsertSupport;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
 import com.meis.saas.common.persistence.TableColumnCache;
 import com.meis.saas.common.rbac.DataScopeHelper;
@@ -49,7 +50,7 @@ public class DeviceScrapController {
         return Result.ok(PageResult.of(rows, total != null ? total : 0, query.getPage(), query.getSize()));
     }
 
-    /** AST-UI-32：报废汇总按使用科室聚合台数与账面原值 */
+    /** AST-UI-32：报废汇总按使用科室聚合台数与账面原值（头表科室 + 明细原值合计） */
     @GetMapping("/dept-summary/page")
     public Result<PageResult<Map<String, Object>>> deptSummaryPage(PageQuery query,
             @RequestParam(required = false) String status,
@@ -107,13 +108,19 @@ public class DeviceScrapController {
             String application_dateFrom,
             String application_dateTo) {
         String p = alias != null && !alias.isBlank() ? alias + "." : "";
+        String scrapIdExpr = p + "id";
         StringBuilder where = new StringBuilder(" WHERE 1=1 ");
         List<Object> args = new ArrayList<>();
         if (query.getKeyword() != null && !query.getKeyword().isBlank()) {
             where.append(" AND (").append(p).append("scrap_no ILIKE ? OR ")
                     .append(p).append("device_code ILIKE ? OR ")
-                    .append(p).append("device_name ILIKE ?) ");
+                    .append(p).append("device_name ILIKE ? OR EXISTS (")
+                    .append("SELECT 1 FROM device_scrap_item i WHERE i.scrap_id = ").append(scrapIdExpr)
+                    .append(SoftDeleteSupport.notDeletedClause(jdbc, "device_scrap_item", "i"))
+                    .append(" AND (i.device_code ILIKE ? OR i.device_name ILIKE ?))) ");
             String kw = "%" + query.getKeyword().trim() + "%";
+            args.add(kw);
+            args.add(kw);
             args.add(kw);
             args.add(kw);
             args.add(kw);
@@ -123,12 +130,22 @@ public class DeviceScrapController {
             args.add("%" + scrap_no.trim() + "%");
         }
         if (device_code != null && !device_code.isBlank()) {
-            where.append(" AND ").append(p).append("device_code ILIKE ? ");
-            args.add("%" + device_code.trim() + "%");
+            where.append(" AND (").append(p).append("device_code ILIKE ? OR EXISTS (")
+                    .append("SELECT 1 FROM device_scrap_item i WHERE i.scrap_id = ").append(scrapIdExpr)
+                    .append(SoftDeleteSupport.notDeletedClause(jdbc, "device_scrap_item", "i"))
+                    .append(" AND i.device_code ILIKE ?)) ");
+            String code = "%" + device_code.trim() + "%";
+            args.add(code);
+            args.add(code);
         }
         if (device_name != null && !device_name.isBlank()) {
-            where.append(" AND ").append(p).append("device_name ILIKE ? ");
-            args.add("%" + device_name.trim() + "%");
+            where.append(" AND (").append(p).append("device_name ILIKE ? OR EXISTS (")
+                    .append("SELECT 1 FROM device_scrap_item i WHERE i.scrap_id = ").append(scrapIdExpr)
+                    .append(SoftDeleteSupport.notDeletedClause(jdbc, "device_scrap_item", "i"))
+                    .append(" AND i.device_name ILIKE ?)) ");
+            String name = "%" + device_name.trim() + "%";
+            args.add(name);
+            args.add(name);
         }
         FilterCsvSupport.appendUuidIn(where, args, p + "dept_id", dept_id);
         if (application_dateFrom != null && !application_dateFrom.isBlank()) {
@@ -143,9 +160,7 @@ public class DeviceScrapController {
         FilterCsvSupport.appendStrIn(where, args, p + "approval_status", approval_status);
         FilterCsvSupport.appendStrIn(where, args, p + "scrap_type", scrap_type);
         where.append(SoftDeleteSupport.notDeletedClause(jdbc, "device_scrap", alias));
-        String deviceIdExpr = p + "device_id";
-        DataScopeHelper.append(where, args, jdbc, p + "applicant_id",
-                "(SELECT d.dept_id FROM medical_device d WHERE d.id = " + deviceIdExpr + ")");
+        DataScopeHelper.append(where, args, jdbc, p + "applicant_id", p + "dept_id");
         return new FilterWhere(where, args);
     }
 
@@ -153,24 +168,26 @@ public class DeviceScrapController {
 
     @GetMapping("/{id}")
     public Result<Map<String, Object>> get(@PathVariable UUID id) {
-        var rows = jdbc.queryForList(
-                "SELECT * FROM device_scrap WHERE id = ?::uuid"
-                        + SoftDeleteSupport.notDeletedClause(jdbc, "device_scrap", null), id);
-        if (rows.isEmpty()) throw new BizException(404, "not found");
-        return Result.ok(rows.get(0));
+        return Result.ok(loadWithItems(id));
     }
 
     @PostMapping
     @Transactional
     @OperationLog(module = "asset", description = "保存报废单")
     public Result<Map<String, Object>> save(@RequestBody Map<String, Object> body) {
-        UUID id = body.containsKey("id") ? UUID.fromString(body.get("id").toString()) : UUID.randomUUID();
+        UUID id = body.containsKey("id") && body.get("id") != null && !String.valueOf(body.get("id")).isBlank()
+                ? UUID.fromString(body.get("id").toString()) : UUID.randomUUID();
         boolean exists = !jdbc.queryForList(
                 "SELECT 1 FROM device_scrap WHERE id = ?::uuid"
                         + SoftDeleteSupport.notDeletedClause(jdbc, "device_scrap", null), id).isEmpty();
-        if (body.get("device_id") == null || String.valueOf(body.get("device_id")).isBlank()) {
-            throw new BizException(400, "请选择设备");
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> items = (List<Map<String, Object>>) body.getOrDefault("items", List.of());
+        List<Map<String, Object>> normalized = normalizeItems(items, body);
+        if (normalized.isEmpty()) {
+            throw new BizException(400, "请在明细中添加至少一台设备");
         }
+
         String scrapReason = body.get("scrap_reason") == null ? "" : String.valueOf(body.get("scrap_reason")).trim();
         if (scrapReason.isEmpty() || "null".equalsIgnoreCase(scrapReason)) {
             throw new BizException(400, "请填写报废原因");
@@ -179,27 +196,41 @@ public class DeviceScrapController {
         if (body.get("scrap_type") == null || String.valueOf(body.get("scrap_type")).isBlank()) {
             throw new BizException(400, "请选择报废类型");
         }
-        Map<String, Object> deviceSnap = resolveDeviceSnap(body.get("device_id"), body.get("device_code"), body.get("device_name"));
+
+        Map<String, Object> first = normalized.get(0);
+        Object deptId = firstNonNull(body.get("dept_id"), first.get("dept_id"));
+        Object deptName = firstNonNull(body.get("dept_name"), resolveDeptName(deptId));
+        double sumOriginal = 0;
+        double sumNet = 0;
+        for (Map<String, Object> it : normalized) {
+            Double ov = toDouble(it.get("original_value"));
+            Double nv = toDouble(it.get("net_value"));
+            if (ov != null) sumOriginal += ov;
+            if (nv != null) sumNet += nv;
+        }
+
+        String scrapNo;
         if (exists) {
             assertMutable(id);
+            scrapNo = String.valueOf(load(id).get("scrap_no"));
             String applicantName = resolveName(body.get("applicant_id"));
             String evaluatorName = resolveName(body.get("evaluator_id"));
             List<String> sets = new ArrayList<>();
             List<Object> args = new ArrayList<>();
             sets.add("device_id=?::uuid");
-            args.add(body.get("device_id"));
+            args.add(first.get("device_id"));
             sets.add("device_code=?");
-            args.add(deviceSnap.get("device_code"));
+            args.add(first.get("device_code"));
             sets.add("device_name=?");
-            args.add(deviceSnap.get("device_name"));
+            args.add(first.get("device_name"));
             sets.add("dept_id=?::uuid");
-            args.add(firstNonNull(body.get("dept_id"), deviceSnap.get("dept_id")));
+            args.add(deptId);
             sets.add("dept_name=?");
-            args.add(firstNonNull(body.get("dept_name"), deviceSnap.get("dept_name")));
+            args.add(deptName);
             sets.add("original_value=?");
-            args.add(firstNonNull(body.get("original_value"), deviceSnap.get("original_value")));
+            args.add(sumOriginal);
             sets.add("net_value=?");
-            args.add(firstNonNull(body.get("net_value"), deviceSnap.get("net_value")));
+            args.add(sumNet);
             sets.add("scrap_reason=?");
             args.add(body.get("scrap_reason"));
             sets.add("scrap_type=?");
@@ -235,6 +266,8 @@ public class DeviceScrapController {
                     + " WHERE id=?::uuid"
                     + SoftDeleteSupport.notDeletedClause(jdbc, "device_scrap", null), args.toArray());
         } else {
+            scrapNo = blankToNull(body.get("scrap_no"));
+            if (scrapNo == null) scrapNo = "SC" + System.currentTimeMillis();
             String userId = TenantContext.getUserId();
             Object applicantId = body.get("applicant_id") != null ? body.get("applicant_id") : userId;
             String applicantName = resolveName(applicantId);
@@ -247,18 +280,116 @@ public class DeviceScrapController {
                 applicant_id, applicant_name, application_date, status, approval_status,
                 created_by, created_by_name, is_deleted)
                 VALUES (?::uuid,?,?::uuid,?,?,?::uuid,?,?,?,?,?,?::uuid,?,?,?,?,?::uuid,?,0)
-                """, id, body.getOrDefault("scrap_no", "SC" + System.currentTimeMillis()), body.get("device_id"),
-                    deviceSnap.get("device_code"), deviceSnap.get("device_name"),
-                    firstNonNull(body.get("dept_id"), deviceSnap.get("dept_id")),
-                    firstNonNull(body.get("dept_name"), deviceSnap.get("dept_name")),
-                    firstNonNull(body.get("original_value"), deviceSnap.get("original_value")),
-                    firstNonNull(body.get("net_value"), deviceSnap.get("net_value")),
+                """, id, scrapNo, first.get("device_id"),
+                    first.get("device_code"), first.get("device_name"),
+                    deptId, deptName, sumOriginal, sumNet,
                     body.get("scrap_reason"), body.get("scrap_type"),
                     applicantId, applicantName, body.get("application_date"), "draft", "draft",
                     audit.get("created_by"), audit.get("created_by_name"));
             SoftDeleteSupport.applyChannels(jdbc, "device_scrap", id, body, "create_channel", "update_channel");
         }
+        upsertItems(id, scrapNo, normalized);
         return get(id);
+    }
+
+    private List<Map<String, Object>> normalizeItems(List<Map<String, Object>> items, Map<String, Object> body) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        if (items != null) {
+            for (Map<String, Object> raw : items) {
+                if (raw == null) continue;
+                Object deviceId = raw.get("device_id");
+                if (deviceId == null || String.valueOf(deviceId).isBlank()) continue;
+                Map<String, Object> snap = resolveDeviceSnap(deviceId, raw.get("device_code"), raw.get("device_name"));
+                Map<String, Object> row = new LinkedHashMap<>(raw);
+                row.put("device_id", deviceId);
+                row.put("device_code", snap.get("device_code"));
+                row.put("device_name", snap.get("device_name"));
+                row.put("original_value", firstNonNull(raw.get("original_value"), snap.get("original_value")));
+                row.put("net_value", firstNonNull(raw.get("net_value"), snap.get("net_value")));
+                row.put("brand", firstNonNull(raw.get("brand"), snap.get("brand")));
+                row.put("specification", firstNonNull(raw.get("specification"), snap.get("specification")));
+                row.put("model", firstNonNull(raw.get("model"), snap.get("model")));
+                row.put("serial_number", firstNonNull(raw.get("serial_number"), snap.get("serial_number")));
+                row.put("dept_id", snap.get("dept_id"));
+                out.add(row);
+            }
+        }
+        // 兼容旧前端：无 items 时回退头表单设备
+        if (out.isEmpty() && body.get("device_id") != null && !String.valueOf(body.get("device_id")).isBlank()) {
+            Map<String, Object> snap = resolveDeviceSnap(body.get("device_id"), body.get("device_code"), body.get("device_name"));
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("device_id", body.get("device_id"));
+            row.put("device_code", snap.get("device_code"));
+            row.put("device_name", snap.get("device_name"));
+            row.put("original_value", firstNonNull(body.get("original_value"), snap.get("original_value")));
+            row.put("net_value", firstNonNull(body.get("net_value"), snap.get("net_value")));
+            row.put("brand", snap.get("brand"));
+            row.put("specification", snap.get("specification"));
+            row.put("model", snap.get("model"));
+            row.put("serial_number", snap.get("serial_number"));
+            row.put("dept_id", snap.get("dept_id"));
+            out.add(row);
+        }
+        return out;
+    }
+
+    private void upsertItems(UUID scrapId, String scrapNo, List<Map<String, Object>> items) {
+        Set<UUID> keep = new LinkedHashSet<>();
+        for (Map<String, Object> item : items) {
+            UUID itemId = DetailLineUpsertSupport.resolveLineId(
+                    jdbc, "device_scrap_item", "scrap_id", scrapId, item.get("id"), item.get("device_id"));
+            keep.add(itemId);
+            boolean exists = DetailLineUpsertSupport.existsUnderParent(
+                    jdbc, "device_scrap_item", "scrap_id", scrapId, itemId);
+            if (exists) {
+                List<String> sets = new ArrayList<>();
+                List<Object> args = new ArrayList<>();
+                sets.add("scrap_no=?");
+                args.add(scrapNo);
+                sets.add("device_id=?::uuid");
+                args.add(item.get("device_id"));
+                sets.add("device_code=?");
+                args.add(item.get("device_code"));
+                sets.add("device_name=?");
+                args.add(item.get("device_name"));
+                sets.add("brand=?");
+                args.add(blankToNull(item.get("brand")));
+                sets.add("specification=?");
+                args.add(blankToNull(item.get("specification")));
+                sets.add("model=?");
+                args.add(blankToNull(item.get("model")));
+                sets.add("serial_number=?");
+                args.add(blankToNull(item.get("serial_number")));
+                sets.add("original_value=?");
+                args.add(item.get("original_value"));
+                sets.add("net_value=?");
+                args.add(item.get("net_value"));
+                DetailLineUpsertSupport.appendRestoreIfNeeded(jdbc, "device_scrap_item", itemId, sets);
+                SoftDeleteSupport.appendUpdateAuditSets(jdbc, TableColumnCache.columns(jdbc, "device_scrap_item"), sets, args);
+                args.add(itemId);
+                jdbc.update("UPDATE device_scrap_item SET " + String.join(", ", sets) + " WHERE id=?::uuid", args.toArray());
+            } else {
+                Map<String, Object> audit = new HashMap<>();
+                SoftDeleteSupport.applyInsertAudit(jdbc, "device_scrap_item", audit);
+                jdbc.update("""
+                    INSERT INTO device_scrap_item (
+                        id, scrap_id, scrap_no, device_id, device_code, device_name,
+                        brand, specification, model, serial_number, original_value, net_value,
+                        created_at, created_by, created_by_name, is_deleted
+                    ) VALUES (
+                        ?::uuid, ?::uuid, ?, ?::uuid, ?, ?,
+                        ?, ?, ?, ?, ?, ?,
+                        NOW(), ?::uuid, ?, 0
+                    )
+                    """,
+                        itemId, scrapId, scrapNo, item.get("device_id"), item.get("device_code"), item.get("device_name"),
+                        blankToNull(item.get("brand")), blankToNull(item.get("specification")),
+                        blankToNull(item.get("model")), blankToNull(item.get("serial_number")),
+                        item.get("original_value"), item.get("net_value"),
+                        audit.get("created_by"), audit.get("created_by_name"));
+            }
+        }
+        DetailLineUpsertSupport.softDeleteNotIn(jdbc, "device_scrap_item", "scrap_id", scrapId, keep);
     }
 
     @DeleteMapping("/{id}")
@@ -266,6 +397,7 @@ public class DeviceScrapController {
     @OperationLog(module = "asset", description = "删除报废单")
     public Result<Void> delete(@PathVariable UUID id, @RequestParam(required = false) String client) {
         assertMutable(id);
+        DetailLineUpsertSupport.softDeleteNotIn(jdbc, "device_scrap_item", "scrap_id", id, Set.of());
         int n = SoftDeleteSupport.softDelete(jdbc, "device_scrap", id.toString(), client);
         if (n == 0) throw new BizException(404, "not found");
         return Result.ok();
@@ -294,12 +426,14 @@ public class DeviceScrapController {
     @PostMapping("/{id}/submit")
     @OperationLog(module = "asset", description = "提交报废审批")
     public Result<Map<String, Object>> submit(@PathVariable UUID id, @RequestBody Map<String, Object> body) {
-        var row = load(id);
+        var row = loadWithItems(id);
         String status = String.valueOf(row.get("status"));
         if (!"draft".equals(status) && !"rejected".equals(status)) {
             throw new BizException(400, "仅草稿或已驳回单据可提交审批");
         }
-        if (row.get("device_id") == null) throw new BizException(400, "请先选择设备");
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> items = (List<Map<String, Object>>) row.getOrDefault("items", List.of());
+        if (items == null || items.isEmpty()) throw new BizException(400, "请先添加报废设备明细");
         if (row.get("scrap_reason") == null || String.valueOf(row.get("scrap_reason")).isBlank()) {
             throw new BizException(400, "请填写报废原因");
         }
@@ -321,7 +455,7 @@ public class DeviceScrapController {
     @Transactional
     @OperationLog(module = "asset", description = "报废处置")
     public Result<Map<String, Object>> dispose(@PathVariable UUID id, @RequestBody Map<String, Object> body) {
-        var row = load(id);
+        var row = loadWithItems(id);
         String status = String.valueOf(row.get("status"));
         if (!"approved".equals(status)) {
             throw new BizException(400, "仅已批准的报废单可处置归档");
@@ -330,10 +464,21 @@ public class DeviceScrapController {
         if (method == null || method.toString().isBlank()) {
             throw new BizException(400, "请填写处置方式");
         }
-        if (row.get("device_id") != null) {
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> items = (List<Map<String, Object>>) row.getOrDefault("items", List.of());
+        Set<Object> deviceIds = new LinkedHashSet<>();
+        if (items != null) {
+            for (Map<String, Object> it : items) {
+                if (it.get("device_id") != null) deviceIds.add(it.get("device_id"));
+            }
+        }
+        if (deviceIds.isEmpty() && row.get("device_id") != null) {
+            deviceIds.add(row.get("device_id"));
+        }
+        for (Object deviceId : deviceIds) {
             jdbc.update("UPDATE medical_device SET device_status = 'scrap', updated_at = NOW() WHERE id = ?::uuid"
                             + SoftDeleteSupport.notDeletedClause(jdbc, "medical_device", null),
-                    row.get("device_id"));
+                    deviceId);
         }
         jdbc.update("""
                 UPDATE device_scrap SET disposal_method=?, disposal_destination=?, disposal_proof_url=?,
@@ -352,6 +497,15 @@ public class DeviceScrapController {
         return rows.get(0);
     }
 
+    private Map<String, Object> loadWithItems(UUID id) {
+        Map<String, Object> row = load(id);
+        row.put("items", jdbc.queryForList(
+                "SELECT * FROM device_scrap_item WHERE scrap_id = ?::uuid"
+                        + SoftDeleteSupport.notDeletedClause(jdbc, "device_scrap_item", null)
+                        + " ORDER BY created_at ASC NULLS LAST", id));
+        return row;
+    }
+
     private void assertMutable(UUID id) {
         var row = load(id);
         String status = String.valueOf(row.get("status"));
@@ -367,7 +521,7 @@ public class DeviceScrapController {
         if (deviceId != null && !String.valueOf(deviceId).isBlank()) {
             var rows = jdbc.queryForList("""
                     SELECT d.device_code, d.device_name, d.dept_id, d.original_value, d.net_value,
-                           dept.dept_name
+                           d.brand, d.specification, d.model, d.serial_number, dept.dept_name
                     FROM medical_device d
                     LEFT JOIN department dept ON dept.id = d.dept_id
                     WHERE d.id = ?::uuid
@@ -381,11 +535,23 @@ public class DeviceScrapController {
                 snap.put("dept_name", d.get("dept_name"));
                 snap.put("original_value", d.get("original_value"));
                 snap.put("net_value", d.get("net_value"));
+                snap.put("brand", d.get("brand"));
+                snap.put("specification", d.get("specification"));
+                snap.put("model", d.get("model"));
+                snap.put("serial_number", d.get("serial_number"));
             }
         }
         snap.put("device_code", code);
         snap.put("device_name", name);
         return snap;
+    }
+
+    private Object resolveDeptName(Object deptId) {
+        if (deptId == null || String.valueOf(deptId).isBlank()) return null;
+        var rows = jdbc.queryForList(
+                "SELECT dept_name FROM department WHERE id = ?::uuid"
+                        + SoftDeleteSupport.notDeletedClause(jdbc, "department", null), deptId);
+        return rows.isEmpty() ? null : rows.get(0).get("dept_name");
     }
 
     private static Object firstNonNull(Object a, Object b) {
@@ -405,5 +571,14 @@ public class DeviceScrapController {
         if (v == null) return null;
         String s = String.valueOf(v).trim();
         return s.isEmpty() || "null".equalsIgnoreCase(s) ? null : s;
+    }
+
+    private static Double toDouble(Object v) {
+        if (v == null || String.valueOf(v).isBlank() || "null".equalsIgnoreCase(String.valueOf(v))) return null;
+        try {
+            return Double.parseDouble(String.valueOf(v));
+        } catch (Exception e) {
+            return null;
+        }
     }
 }

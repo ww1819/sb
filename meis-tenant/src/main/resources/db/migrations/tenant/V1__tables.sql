@@ -1556,9 +1556,44 @@ CREATE TABLE device_scrap (
 COMMENT ON TABLE device_scrap IS '设备报废表';
 COMMENT ON COLUMN device_scrap.id IS '主键';
 COMMENT ON COLUMN device_scrap.scrap_no IS '报废编号';
-COMMENT ON COLUMN device_scrap.device_id IS '关联设备';
+COMMENT ON COLUMN device_scrap.device_id IS '关联设备（首台快照；明细见 device_scrap_item）';
 COMMENT ON COLUMN device_scrap.device_code IS '设备编码';
 COMMENT ON COLUMN device_scrap.device_name IS '设备名称';
+
+-- 4.8.1 设备报废明细（WH-UI-35 一单多设备）
+CREATE TABLE IF NOT EXISTS device_scrap_item (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    scrap_id UUID NOT NULL REFERENCES device_scrap(id),
+    scrap_no VARCHAR(30),
+    device_id UUID REFERENCES medical_device(id),
+    device_code VARCHAR(50),
+    device_name VARCHAR(200),
+    brand VARCHAR(100),
+    specification VARCHAR(200),
+    model VARCHAR(100),
+    serial_number VARCHAR(100),
+    original_value DECIMAL(15,2),
+    net_value DECIMAL(15,2),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_by UUID,
+    created_by_name VARCHAR(100),
+    updated_by_name VARCHAR(100),
+    deleted_by_name VARCHAR(100),
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    deleted_by UUID,
+    row_version INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX IF NOT EXISTS idx_device_scrap_item_scrap ON device_scrap_item(scrap_id);
+CREATE INDEX IF NOT EXISTS idx_device_scrap_item_device ON device_scrap_item(device_id);
+COMMENT ON TABLE device_scrap_item IS '设备报废明细';
+COMMENT ON COLUMN device_scrap_item.scrap_id IS '报废主单';
+COMMENT ON COLUMN device_scrap_item.scrap_no IS '报废单号快照';
+COMMENT ON COLUMN device_scrap_item.device_id IS '台账设备';
+COMMENT ON COLUMN device_scrap_item.device_code IS '设备编码快照';
+COMMENT ON COLUMN device_scrap_item.device_name IS '设备名称快照';
 COMMENT ON COLUMN device_scrap.scrap_reason IS 'scrap reason';
 COMMENT ON COLUMN device_scrap.scrap_type IS 'scrap type';
 COMMENT ON COLUMN device_scrap.applicant_id IS '关联申请人';

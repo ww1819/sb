@@ -5634,3 +5634,43 @@ ALTER TABLE demo_his_charge_detail ADD COLUMN IF NOT EXISTS dept_name VARCHAR(10
 ALTER TABLE demo_his_charge_detail ADD COLUMN IF NOT EXISTS source_system VARCHAR(20) DEFAULT 'HIS';
 ALTER TABLE demo_his_charge_detail ADD COLUMN IF NOT EXISTS source_record_id VARCHAR(100);
 
+-- ---------- device_scrap_item 报废明细（WH-UI-35 一单多设备） ----------
+CREATE TABLE IF NOT EXISTS device_scrap_item (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    scrap_id UUID NOT NULL REFERENCES device_scrap(id),
+    scrap_no VARCHAR(30),
+    device_id UUID REFERENCES medical_device(id),
+    device_code VARCHAR(50),
+    device_name VARCHAR(200),
+    brand VARCHAR(100),
+    specification VARCHAR(200),
+    model VARCHAR(100),
+    serial_number VARCHAR(100),
+    original_value DECIMAL(15,2),
+    net_value DECIMAL(15,2),
+    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_by UUID,
+    created_by_name VARCHAR(100),
+    updated_by_name VARCHAR(100),
+    deleted_by_name VARCHAR(100),
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMPTZ,
+    deleted_by UUID,
+    row_version INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX IF NOT EXISTS idx_device_scrap_item_scrap ON device_scrap_item(scrap_id);
+CREATE INDEX IF NOT EXISTS idx_device_scrap_item_device ON device_scrap_item(device_id);
+COMMENT ON TABLE device_scrap_item IS '设备报废明细（WH-UI-35；主单号+设备冗余 W.6）';
+COMMENT ON COLUMN device_scrap_item.scrap_id IS '报废主单';
+COMMENT ON COLUMN device_scrap_item.scrap_no IS '报废单号快照（W.6）';
+COMMENT ON COLUMN device_scrap_item.device_id IS '台账设备';
+COMMENT ON COLUMN device_scrap_item.device_code IS '设备编码快照';
+COMMENT ON COLUMN device_scrap_item.device_name IS '设备名称快照';
+COMMENT ON COLUMN device_scrap_item.original_value IS '账面原值快照';
+COMMENT ON COLUMN device_scrap_item.net_value IS '账面净值快照';
+COMMENT ON COLUMN device_scrap_item.created_by_name IS '制单人姓名快照（W.5）';
+COMMENT ON COLUMN device_scrap_item.updated_by_name IS '修改人姓名快照（W.5）';
+COMMENT ON COLUMN device_scrap_item.deleted_by_name IS '删除人姓名快照（W.5）';
+

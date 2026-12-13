@@ -1227,55 +1227,39 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'remark', label: '备注', type: 'textarea', group: 'remark' }
   ],
   device_scrap: [
-    /* WH-UI-35：头表流式；设备在明细框选择（formDeviceDetailBox），仍单设备主单 */
-    { prop: 'scrap_no', label: '报废单号', list: true, readonly: true, group: 'basic', width: 180, controlWidth: 160 },
-    {
-      prop: 'device_id',
-      label: '设备',
-      linkTable: 'medical_device',
-      required: true,
-      form: false,
-      group: 'basic',
-      fillFromLink: { device_code: 'device_code', device_name: 'device_name' }
-    },
-    { prop: 'device_code', label: '设备编码', list: true, readonly: true, form: false, group: 'basic', width: 130 },
-    { prop: 'device_name', label: '设备名称', list: true, readonly: true, form: false, group: 'basic', width: 160 },
+    /* WH-UI-35：头表对齐入库流式；科室在头表；设备在明细多选 */
+    { prop: 'scrap_no', label: '报废单号', list: true, readonly: true, group: 'basic', width: 180, controlWidth: 150 },
+    { prop: 'scrap_type', label: '报废类型', dictType: 'scrap_type', list: true, required: true, group: 'basic', width: 120, controlWidth: 120 },
+    { prop: 'scrap_reason', label: '报废原因', required: true, group: 'basic', controlWidth: 160 },
+    { prop: 'application_date', label: '申请日期', type: 'date', list: true, group: 'basic', width: 130, controlWidth: 138 },
     {
       prop: 'dept_id',
       label: '使用科室',
       linkTable: 'department',
-      form: false,
+      linkHideCode: true,
       group: 'basic',
-      fillFromLink: { dept_name: 'dept_name' }
+      fillFromLink: { dept_name: 'dept_name' },
+      controlWidth: 150
     },
     { prop: 'dept_name', label: '使用科室', list: true, readonly: true, form: false, group: 'basic', width: 140 },
-    { prop: 'scrap_reason', label: '报废原因', required: true, group: 'basic', controlWidth: 220 },
-    { prop: 'scrap_type', label: '报废类型', dictType: 'scrap_type', list: true, required: true, group: 'basic', width: 120, controlWidth: 120 },
-    { prop: 'application_date', label: '申请日期', type: 'date', list: true, group: 'basic', width: 130, controlWidth: 138 },
-    { prop: 'applicant_name', label: '申请人', list: true, readonly: true, form: false, group: 'basic', width: 110 },
-    { prop: 'original_value', label: '账面原值', type: 'number', list: true, readonly: true, form: false, group: 'basic', width: 120, align: 'center' },
-    { prop: 'net_value', label: '账面净值', type: 'number', readonly: true, form: false, group: 'basic', width: 120, align: 'center' },
     { prop: 'residual_value', label: '残值', type: 'number', group: 'basic', controlWidth: 120 },
     {
       prop: 'evaluator_id',
       label: '评估人',
       linkTable: 'sys_user',
+      linkHideCode: true,
       group: 'basic',
       fillFromLink: { evaluator_name: 'real_name' },
-      controlWidth: 120
+      controlWidth: 110
     },
     { prop: 'evaluator_name', label: '评估人姓名', readonly: true, form: false, group: 'basic' },
     { prop: 'evaluation_date', label: '评估日期', type: 'date', group: 'basic', controlWidth: 138 },
-    { prop: 'evaluation_result', label: '评估结论', group: 'basic', controlWidth: 200 },
+    { prop: 'evaluation_result', label: '评估结论', group: 'basic', controlWidth: 160 },
     { prop: 'disposal_method', label: '处置方式', dictType: 'disposal_method', group: 'basic', controlWidth: 120 },
-    { prop: 'disposal_destination', label: '处置去向', group: 'basic', controlWidth: 150 },
-    { prop: 'disposal_proof_url', label: '处置证明URL', group: 'basic', controlWidth: 180 },
+    { prop: 'disposal_destination', label: '处置去向', group: 'basic', controlWidth: 140 },
+    { prop: 'disposal_proof_url', label: '处置证明URL', group: 'basic', controlWidth: 160 },
     { prop: 'disposal_date', label: '处置日期', type: 'date', group: 'basic', controlWidth: 138 },
-    { prop: 'approver_name', label: '审批人', list: true, readonly: true, form: false, group: 'approval', width: 110 },
-    { prop: 'approved_at', label: '审批时间', type: 'datetime', readonly: true, form: false, group: 'approval' },
-    { prop: 'status', label: '状态', dictType: 'scrap_status', list: true, readonly: true, form: false, group: 'approval', width: 110 },
-    { prop: 'approval_status', label: '审批状态', dictType: 'approval_status', list: true, readonly: true, form: false, group: 'approval', width: 120 },
-    { prop: 'remark', label: '备注', group: 'basic', controlWidth: 220 },
+    { prop: 'remark', label: '备注', group: 'basic', controlWidth: 180 },
     {
       prop: 'create_channel',
       label: '制单途径',
@@ -1308,7 +1292,34 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
       group: 'basic',
       width: 90,
       controlWidth: 96
-    }
+    },
+    /* 列表/兼容：首台快照与合计，不进头表编辑 */
+    {
+      prop: 'device_id',
+      label: '设备',
+      linkTable: 'medical_device',
+      form: false,
+      group: 'basic'
+    },
+    { prop: 'device_code', label: '设备编码', list: true, readonly: true, form: false, group: 'basic', width: 130 },
+    { prop: 'device_name', label: '设备名称', list: true, readonly: true, form: false, group: 'basic', width: 160 },
+    { prop: 'original_value', label: '账面原值', type: 'number', list: true, readonly: true, form: false, group: 'basic', width: 120, align: 'center' },
+    { prop: 'net_value', label: '账面净值', type: 'number', readonly: true, form: false, group: 'basic', width: 120, align: 'center' },
+    { prop: 'applicant_name', label: '申请人', list: true, readonly: true, form: false, group: 'basic', width: 110 },
+    { prop: 'approver_name', label: '审批人', list: true, readonly: true, form: false, group: 'approval', width: 110 },
+    { prop: 'approved_at', label: '审批时间', type: 'datetime', readonly: true, form: false, group: 'approval' },
+    { prop: 'status', label: '状态', dictType: 'scrap_status', list: true, readonly: true, form: false, group: 'approval', width: 110 },
+    { prop: 'approval_status', label: '审批状态', dictType: 'approval_status', list: true, readonly: true, form: false, group: 'approval', width: 120 }
+  ],
+  device_scrap_item: [
+    { prop: 'scrap_no', label: '报废单号', detail: false, readonly: true, form: false, width: 140 },
+    { prop: 'device_code', label: '设备编码', detail: true, readonly: true, width: 130 },
+    { prop: 'device_name', label: '设备名称', detail: true, readonly: true, required: true, width: 160 },
+    { prop: 'original_value', label: '账面原值', type: 'number', detail: true, readonly: true, width: 110, align: 'center' },
+    { prop: 'net_value', label: '账面净值', type: 'number', detail: true, readonly: true, width: 110, align: 'center' },
+    { prop: 'brand', label: '品牌', detail: true, readonly: true, width: 100 },
+    { prop: 'specification', label: '规格型号', detail: true, readonly: true, width: 120 },
+    { prop: 'serial_number', label: '序列号', detail: true, readonly: true, width: 120 }
   ],
   inspection_type: [
     { prop: 'type_code', label: '类型编码', list: true, required: true },

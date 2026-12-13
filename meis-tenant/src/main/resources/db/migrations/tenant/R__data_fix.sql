@@ -1919,3 +1919,20 @@ INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) 
 ('manual_audit_confirm_status', 'aborted', '已中止', 'aborted', 3),
 ('manual_audit_confirm_status', 'superseded', '已取代', 'superseded', 4)
 ON CONFLICT (dict_type, dict_code) DO UPDATE SET dict_label = EXCLUDED.dict_label, dict_value = EXCLUDED.dict_value, sort_order = EXCLUDED.sort_order;
+
+-- WH-UI-35：历史单设备报废主单回填明细（可重复）
+INSERT INTO device_scrap_item (
+    id, scrap_id, scrap_no, device_id, device_code, device_name,
+    original_value, net_value, created_at, updated_at, is_deleted
+)
+SELECT uuid_generate_v4(), s.id, s.scrap_no, s.device_id, s.device_code, s.device_name,
+       s.original_value, s.net_value, COALESCE(s.created_at, NOW()), NOW(), 0
+FROM device_scrap s
+WHERE COALESCE(s.is_deleted, 0) = 0
+  AND s.device_id IS NOT NULL
+  AND NOT EXISTS (
+      SELECT 1 FROM device_scrap_item i
+      WHERE i.scrap_id = s.id
+        AND COALESCE(i.is_deleted, 0) = 0
+        AND i.device_id = s.device_id
+  );
