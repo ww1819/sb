@@ -252,8 +252,9 @@
   color: #303133;
 }
 
-/* 覆盖 global 中 system-table 行高，与表头对齐 */
-.meis-table-wrap .system-table .el-table__row {
+/* 覆盖 global 中 system-table 行高，与表头对齐；弹窗明细表同款 */
+.meis-table-wrap .system-table .el-table__row,
+.meis-table-wrap .detail-table .el-table__row {
   height: 44px;
 }
 
@@ -509,6 +510,33 @@
 
 #layout-content-root .layout-content-modal .app-modal.app-modal--report .app-modal__body--report {
   padding: 12px 16px 4px;
+}
+
+/* 主从单据：去掉左右内边距，明细表与顶栏同宽；表单字段单独保留左右留白 */
+#layout-content-root .layout-content-modal .app-modal.app-modal--report.el-dialog:has(.master-detail) .el-dialog__body {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+#layout-content-root .layout-content-modal .app-modal.app-modal--report .app-modal__body--report:has(.master-detail) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-left: 0;
+  padding-right: 0;
+  padding-bottom: 0;
+  min-height: 0;
+}
+
+#layout-content-root .layout-content-modal .app-modal.app-modal--report .app-modal__body--report:has(.master-detail) > .grouped-form {
+  flex-shrink: 0;
+  padding-left: 16px;
+  padding-right: 16px;
+}
+
+#layout-content-root .layout-content-modal .app-modal.app-modal--report .app-modal__body--report:has(.master-detail) > .master-detail {
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 #layout-content-root .layout-content-modal .app-modal.app-modal--report.el-dialog .el-dialog__footer {

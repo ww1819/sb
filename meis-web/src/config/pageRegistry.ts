@@ -86,6 +86,10 @@ export interface PageConfig {
   sortableColumns?: string[]
   /** 分组表单每行列数（如基本信息 5 列） */
   formGroupColumns?: Partial<Record<FieldGroup, number>>
+  /** 覆盖分组标题；传空串可隐藏该组标题（如设备入库去掉「基本信息」） */
+  formGroupTitles?: Partial<Record<FieldGroup, string>>
+  /** 主从明细区标题；传空串隐藏「明细信息」 */
+  detailSectionTitle?: string
   /** 头表流式排布：控件按内容宽度换行，压低高度（运维计划/执行等） */
   formFlowLayout?: boolean
   /** 表单抽屉标题（create/edit/view） */
@@ -702,6 +706,8 @@ export const pageRegistry: Record<string, PageConfig> = {
     saveUrl: '/asset/entry',
     formDrawerSize: 'xl',
     formGroupColumns: { basic: 6 },
+    formGroupTitles: { basic: '', other: '' },
+    detailSectionTitle: '',
     showRowIndex: true,
     showRowSelection: true,
     hideKeywordSearch: true,
@@ -782,7 +788,9 @@ export const pageRegistry: Record<string, PageConfig> = {
     listPageUrl: '/asset/outbound/page',
     saveUrl: '/asset/outbound',
     formDrawerSize: 'xl',
-    formGroupColumns: { basic: 7 },
+    formGroupColumns: { basic: 6 },
+    formGroupTitles: { basic: '', other: '' },
+    detailSectionTitle: '',
     showRowIndex: true,
     showRowSelection: true,
     hideKeywordSearch: true,
@@ -932,6 +940,8 @@ export const pageRegistry: Record<string, PageConfig> = {
     saveUrl: '/asset/entry',
     formDrawerSize: 'xl',
     formGroupColumns: { basic: 6 },
+    formGroupTitles: { basic: '', other: '' },
+    detailSectionTitle: '',
     showRowIndex: true,
     showRowSelection: true,
     hideKeywordSearch: true,
@@ -968,7 +978,9 @@ export const pageRegistry: Record<string, PageConfig> = {
     listPageUrl: '/asset/outbound/page',
     saveUrl: '/asset/outbound',
     formDrawerSize: 'xl',
-    formGroupColumns: { basic: 7 },
+    formGroupColumns: { basic: 6 },
+    formGroupTitles: { basic: '', other: '' },
+    detailSectionTitle: '',
     showRowIndex: true,
     showRowSelection: true,
     hideKeywordSearch: true,
@@ -1040,7 +1052,9 @@ export const pageRegistry: Record<string, PageConfig> = {
     listPageUrl: '/asset/goods-return/page',
     saveUrl: '/asset/goods-return',
     formDrawerSize: 'xl',
-    formGroupColumns: { basic: 7 },
+    formGroupColumns: { basic: 6 },
+    formGroupTitles: { basic: '', other: '' },
+    detailSectionTitle: '',
     showRowIndex: true,
     showRowSelection: true,
     hideKeywordSearch: true,

@@ -10,7 +10,13 @@
         <el-button link type="primary" @click.stop="printEntry(row)">打印</el-button>
       </template>
       <template #detail-header-actions="{ master, replaceItems }">
-        <el-button v-if="master" type="primary" plain @click="openContractRef(master, replaceItems)">
+        <el-button
+          v-if="master"
+          type="primary"
+          plain
+          :icon="Document"
+          @click="openContractRef(master, replaceItems)"
+        >
           引用合同
         </el-button>
       </template>
@@ -51,7 +57,7 @@
 import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { CircleCheck } from '@element-plus/icons-vue'
+import { CircleCheck, Document } from '@element-plus/icons-vue'
 import http from '@/api/http'
 import AppModal from '@/components/AppModal.vue'
 import MasterDetailPage from '@/components/MasterDetailPage.vue'

@@ -12,6 +12,7 @@
       <el-button
         v-if="master?.id && canIssue(master)"
         type="success"
+        :icon="CircleCheck"
         @click="issue(master, reload)"
       >
         确认发放

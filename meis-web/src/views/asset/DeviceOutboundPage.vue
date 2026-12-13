@@ -10,6 +10,7 @@
       <el-button
         v-if="master?.id && canIssue(master)"
         type="success"
+        :icon="CircleCheck"
         @click="issue(master, reload)"
       >
         确认发放
@@ -21,6 +22,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
+import { CircleCheck } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import http from '@/api/http'
 import MasterDetailPage from '@/components/MasterDetailPage.vue'

@@ -93,6 +93,7 @@
           :model="master"
           :fields="displayBasicFields"
           :group-columns="config.formGroupColumns"
+          :group-titles="config.formGroupTitles"
           :highlight-labels="formHighlightLabels"
         />
         <GroupedFormFields
@@ -101,9 +102,11 @@
           :model="master"
           :fields="displayBudgetFields"
           :group-columns="config.formGroupColumns"
+          :group-titles="config.formGroupTitles"
         />
         <MasterDetailForm
           :items="items"
+          :detail-title="config.detailSectionTitle ?? '明细信息'"
           :show-add-button="false"
           :show-operations="!isViewMode"
           :allow-delete="!isViewMode"
@@ -125,7 +128,6 @@
               :key="f.prop"
               :prop="f.prop"
               :label="f.label"
-              :width="f.width"
               :min-width="f.width ?? Math.max(120, f.label.length * 14 + 24)"
               :align="f.align ?? undefined"
               :header-align="f.align ? 'center' : undefined"
@@ -185,10 +187,13 @@
           :table="config.table"
           :model="master"
           :fields="displayExtraFields"
+          :group-titles="config.formGroupTitles"
         />
       </template>
       <template #footer>
-        <el-button v-if="!isViewMode" type="primary" plain :disabled="saving" @click="addItem">添加明细</el-button>
+        <el-button v-if="!isViewMode" type="primary" plain :icon="Plus" :disabled="saving" @click="addItem">
+          添加明细
+        </el-button>
         <slot
           name="detail-toolbar-extra"
           :master="master"
@@ -197,8 +202,12 @@
           :readonly="isViewMode || isApplyConfirmed(master) || isVoided(master)"
           :saving="saving"
         />
-        <el-button :disabled="saving" @click="detailVisible = false">{{ isViewMode ? '关闭' : '取消' }}</el-button>
-        <el-button v-if="!isViewMode" type="primary" :loading="saving" @click="saveMaster">保存</el-button>
+        <el-button :icon="isViewMode ? Close : CircleClose" :disabled="saving" @click="detailVisible = false">
+          {{ isViewMode ? '关闭' : '取消' }}
+        </el-button>
+        <el-button v-if="!isViewMode" type="primary" :icon="Select" :loading="saving" @click="saveMaster">
+          保存
+        </el-button>
         <el-button v-if="!isViewMode && canApprove" type="success" :loading="approving" :disabled="saving" @click="approvePlan">通过</el-button>
         <el-button v-if="!isViewMode && canApprove" type="danger" :loading="rejecting" :disabled="saving" @click="rejectPlan">驳回</el-button>
       </template>
@@ -208,7 +217,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { RefreshLeft, Upload } from '@element-plus/icons-vue'
+import { CircleClose, Close, Plus, RefreshLeft, Select, Upload } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import type { FieldSchema } from '@/config/pageSchemas'
 import http from '@/api/http'
@@ -308,7 +317,8 @@ const isDeviceReturn = computed(() => props.config.table === 'device_return')
 const isWarehouseStockDoc = computed(() => isGoodsReturn.value || isOutbound.value)
 /** 出库/退货：库房库存；退库：科室在用设备 */
 const isStockSelectDoc = computed(() => isWarehouseStockDoc.value || isDeviceReturn.value)
-const showDetailRowSelection = computed(() => isOutbound.value || isDeviceReturn.value)
+/** 明细表序号前统一带勾选列（非查看态） */
+const showDetailRowSelection = computed(() => true)
 const formHighlightLabels = computed(() => {
   if (isDeviceReturn.value) {
     return ['warehouse_id', 'dept_id', 'total_amount']
