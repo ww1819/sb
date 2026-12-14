@@ -1,75 +1,164 @@
 <template>
   <AppModal v-model="visible" :title="multiple ? '选择目标设备（可多选）' : '选择设备'" size="xl" @close="onClose">
-    <el-form :inline="true" class="filter-form" @submit.prevent="load">
-      <el-form-item label="资产编码">
-        <el-input v-model="filters.deviceCode" clearable placeholder="资产编码" @keyup.enter="load" />
-      </el-form-item>
-      <el-form-item label="名称">
-        <el-input v-model="filters.deviceName" clearable placeholder="名称/拼音简码" @keyup.enter="load" />
-      </el-form-item>
-      <el-form-item label="规格">
-        <el-input v-model="filters.specification" clearable placeholder="规格" @keyup.enter="load" />
-      </el-form-item>
-      <el-form-item label="型号">
-        <el-input v-model="filters.model" clearable placeholder="型号" @keyup.enter="load" />
-      </el-form-item>
-      <el-form-item label="序列号">
-        <el-input v-model="filters.serialNumber" clearable placeholder="序列号" @keyup.enter="load" />
-      </el-form-item>
-      <el-form-item label="电流标签">
-        <el-input v-model="filters.powerTagCode" clearable placeholder="电流监测编码" @keyup.enter="load" />
-      </el-form-item>
-      <el-form-item label="科室">
-        <el-input v-model="filters.deptName" clearable placeholder="科室名称" @keyup.enter="load" />
-      </el-form-item>
-      <el-form-item label="设备状态">
-        <el-select v-model="filters.deviceStatus" clearable placeholder="状态" style="width: 120px">
-          <el-option v-for="o in statusOptions" :key="o.value" :label="o.label" :value="o.value" />
-        </el-select>
-      </el-form-item>
-      <el-form-item>
-        <el-button type="primary" @click="load">查询</el-button>
-        <el-button @click="onReset">重置</el-button>
-      </el-form-item>
-    </el-form>
+    <div class="device-picker">
+      <div class="meis-query-box device-picker-query">
+        <div class="meis-query-body">
+          <div class="device-picker-row">
+            <el-input
+              v-model="filters.deviceName"
+              clearable
+              placeholder="名称/简码"
+              class="filter-item filter-text"
+              @keyup.enter="onSearch"
+            />
+            <el-input
+              v-model="filters.specification"
+              clearable
+              placeholder="规格"
+              class="filter-item filter-text"
+              @keyup.enter="onSearch"
+            />
+            <el-input
+              v-model="filters.model"
+              clearable
+              placeholder="型号"
+              class="filter-item filter-text"
+              @keyup.enter="onSearch"
+            />
+            <el-input
+              v-model="filters.serialNumber"
+              clearable
+              placeholder="序列号"
+              class="filter-item filter-text"
+              @keyup.enter="onSearch"
+            />
+            <el-input
+              v-model="filters.powerTagCode"
+              clearable
+              placeholder="电流标签"
+              class="filter-item filter-text"
+              @keyup.enter="onSearch"
+            />
+            <el-select
+              v-model="filters.deviceStatus"
+              clearable
+              placeholder="设备状态"
+              class="filter-item"
+            >
+              <el-option v-for="o in statusOptions" :key="o.value" :label="o.label" :value="o.value" />
+            </el-select>
+            <div class="filter-search-btns">
+              <el-button type="primary" :icon="Search" @click="onSearch">查询</el-button>
+              <el-button :icon="RefreshLeft" @click="onReset">重置</el-button>
+            </div>
+          </div>
+          <div class="device-picker-row">
+            <span class="filter-own-label">日期:</span>
+            <el-date-picker
+              v-model="filters.enableDateFrom"
+              type="date"
+              value-format="YYYY-MM-DD"
+              placeholder=" "
+              clearable
+              class="filter-item filter-date"
+            />
+            <span class="filter-own-label">止:</span>
+            <el-date-picker
+              v-model="filters.enableDateTo"
+              type="date"
+              value-format="YYYY-MM-DD"
+              placeholder=" "
+              clearable
+              class="filter-item filter-date"
+            />
+          </div>
+        </div>
+      </div>
 
-    <el-table
-      ref="tableRef"
-      v-loading="loading"
-      :data="rows"
-      row-key="id"
-      highlight-current-row
-      max-height="420"
-      @row-click="onRowClick"
-      @row-dblclick="onDblClick"
-      @selection-change="onSelectionChange"
-    >
-      <el-table-column v-if="multiple" type="selection" width="48" reserve-selection fixed="left" />
-      <el-table-column v-else width="48" fixed="left">
-        <template #default="{ row }">
-          <el-radio :model-value="selectedId" :value="String(row.id)" @change="selectRow(row)" />
-        </template>
-      </el-table-column>
-      <DeviceLedgerTableColumns code-fixed="left" />
-    </el-table>
+      <div class="detail-table-wrap meis-table-wrap device-picker-table">
+        <el-table
+          ref="tableRef"
+          v-loading="loading"
+          class="detail-table system-table"
+          :data="rows"
+          row-key="id"
+          highlight-current-row
+          height="100%"
+          @row-click="onRowClick"
+          @row-dblclick="onDblClick"
+          @selection-change="onSelectionChange"
+          @sort-change="onSortChange"
+        >
+          <el-table-column
+            v-if="multiple"
+            type="selection"
+            width="48"
+            align="center"
+            reserve-selection
+            fixed="left"
+            class-name="col-selection"
+            label-class-name="col-selection"
+          />
+          <el-table-column v-else width="48" align="center" fixed="left">
+            <template #default="{ row }">
+              <el-radio :model-value="selectedId" :value="String(row.id)" @change="selectRow(row)" />
+            </template>
+          </el-table-column>
+          <el-table-column
+            label="序号"
+            width="56"
+            align="center"
+            fixed="left"
+            class-name="col-row-index"
+            label-class-name="col-row-index"
+          >
+            <template #default="{ $index }">{{ (page - 1) * pageSize + $index + 1 }}</template>
+          </el-table-column>
+          <DeviceLedgerTableColumns
+            code-fixed="left"
+            :sortable-props="['device_name', 'brand', 'specification']"
+          />
+        </el-table>
+        <div class="meis-table-footer device-picker-pager">
+          <el-pagination
+            :current-page="page"
+            :page-size="pageSize"
+            :total="total"
+            layout="total, prev, pager, next"
+            background
+            @current-change="onPageChange"
+          />
+        </div>
+      </div>
+    </div>
 
     <template #footer>
-      <el-button @click="visible = false">取消</el-button>
+      <el-button :icon="CircleClose" @click="visible = false">取消</el-button>
       <el-button
         v-if="multiple"
         type="primary"
+        :icon="Select"
         :disabled="!selectedMany.length"
         @click="confirmMany"
       >
         确认（{{ selectedMany.length }}）
       </el-button>
-      <el-button v-else type="primary" :disabled="!selected" @click="confirmRow(selected!)">确认</el-button>
+      <el-button
+        v-else
+        type="primary"
+        :icon="Select"
+        :disabled="!selected"
+        @click="confirmRow(selected!)"
+      >
+        确认
+      </el-button>
     </template>
   </AppModal>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { CircleClose, RefreshLeft, Search, Select } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import http from '@/api/http'
 import AppModal from '@/components/AppModal.vue'
@@ -93,6 +182,9 @@ const visible = computed({
 
 const loading = ref(false)
 const rows = ref<Record<string, unknown>[]>([])
+const page = ref(1)
+const pageSize = 10
+const total = ref(0)
 const selected = ref<Record<string, unknown> | null>(null)
 const selectedMany = ref<Record<string, unknown>[]>([])
 const tableRef = ref()
@@ -101,53 +193,88 @@ const statusOptions = ref<{ label: string; value: string }[]>([])
 const { loadDict } = useDict()
 
 const filters = reactive({
-  deviceCode: '',
   deviceName: '',
   specification: '',
   model: '',
   serialNumber: '',
   powerTagCode: '',
-  deptName: '',
-  deviceStatus: ''
+  deviceStatus: '',
+  enableDateFrom: '',
+  enableDateTo: ''
 })
+const sortField = ref<string | null>(null)
+const sortOrder = ref<'asc' | 'desc' | null>(null)
 
 async function load() {
   loading.value = true
   try {
     const params: Record<string, string | number | boolean> = {
-      page: 1,
-      size: 100,
+      page: page.value,
+      size: pageSize,
       hide_returned: true
     }
-    if (filters.deviceCode.trim()) params.device_code = filters.deviceCode.trim()
     if (filters.deviceName.trim()) params.device_name = filters.deviceName.trim()
     if (filters.specification.trim()) params.specification = filters.specification.trim()
     if (filters.model.trim()) params.model = filters.model.trim()
     if (filters.serialNumber.trim()) params.serial_number = filters.serialNumber.trim()
     if (filters.powerTagCode.trim()) params.power_tag_code = filters.powerTagCode.trim()
-    if (filters.deptName.trim()) params.dept_name = filters.deptName.trim()
     if (filters.deviceStatus) params.device_status = filters.deviceStatus
+    if (filters.enableDateFrom) params.enable_dateFrom = filters.enableDateFrom
+    if (filters.enableDateTo) params.enable_dateTo = filters.enableDateTo
+    if (sortField.value && sortOrder.value) {
+      params.sortBy = sortField.value
+      params.sortOrder = sortOrder.value
+    }
     const { data } = await http.get('/asset/device/page', { params })
     if (data.code !== 0 && data.code !== 200) {
       ElMessage.error(data.message || '加载设备列表失败')
       rows.value = []
+      total.value = 0
       return
     }
     rows.value = (data.data?.records ?? []) as Record<string, unknown>[]
+    total.value = Number(data.data?.total ?? 0)
   } finally {
     loading.value = false
   }
 }
 
+function onSearch() {
+  page.value = 1
+  load()
+}
+
+function onPageChange(next: number) {
+  page.value = next
+  load()
+}
+
+function onSortChange(payload: { prop: string; order: string | null }) {
+  const { prop, order } = payload
+  if (!prop || !order) {
+    sortField.value = null
+    sortOrder.value = null
+  } else {
+    sortField.value = prop
+    sortOrder.value = order === 'ascending' ? 'asc' : 'desc'
+  }
+  page.value = 1
+  load()
+}
+
 function onReset() {
-  filters.deviceCode = ''
   filters.deviceName = ''
   filters.specification = ''
   filters.model = ''
   filters.serialNumber = ''
   filters.powerTagCode = ''
-  filters.deptName = ''
   filters.deviceStatus = ''
+  filters.enableDateFrom = ''
+  filters.enableDateTo = ''
+  sortField.value = null
+  sortOrder.value = null
+  tableRef.value?.clearSort?.()
+  page.value = 1
   load()
 }
 
@@ -193,6 +320,7 @@ watch(
     if (!open) return
     selected.value = null
     selectedMany.value = []
+    page.value = 1
     load()
   }
 )
@@ -207,7 +335,76 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.filter-form {
-  margin-bottom: 12px;
+.device-picker {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+  /* 上/下各留 3px：顶边框不被裁切；明细贴满后底与弹窗底栏仅留 3px */
+  padding-top: 3px;
+  padding-bottom: 3px;
+  box-sizing: border-box;
+}
+.device-picker-query {
+  margin: 0 3px 3px;
+  flex-shrink: 0;
+  border: 1px solid var(--meis-report-border, #b7d4ea);
+  background: #fff;
+  box-sizing: border-box;
+}
+.device-picker-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px 12px;
+}
+.device-picker-row + .device-picker-row {
+  margin-top: 10px;
+}
+.device-picker-query :deep(.filter-item) {
+  width: 160px;
+}
+.device-picker-query :deep(.filter-text) {
+  width: 160px;
+}
+.device-picker-query :deep(.filter-date.el-date-editor),
+.device-picker-query :deep(.filter-date) {
+  --el-date-editor-width: 150px;
+  width: 150px !important;
+  max-width: 150px !important;
+}
+.filter-own-label {
+  color: var(--el-text-color-regular);
+  font-size: 14px;
+  white-space: nowrap;
+  line-height: 32px;
+}
+.filter-search-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.filter-search-btns :deep(.el-button + .el-button) {
+  margin-left: 0;
+}
+.device-picker-table {
+  width: 100%;
+  margin-bottom: 0;
+  border-radius: 0;
+  border-left: none;
+  border-right: none;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.device-picker-table :deep(.el-table) {
+  flex: 1 1 auto;
+}
+.device-picker-pager {
+  justify-content: flex-end;
+  flex-shrink: 0;
 }
 </style>

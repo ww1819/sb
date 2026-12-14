@@ -201,12 +201,12 @@ public class DeviceScrapController {
         Object deptId = firstNonNull(body.get("dept_id"), first.get("dept_id"));
         Object deptName = firstNonNull(body.get("dept_name"), resolveDeptName(deptId));
         double sumOriginal = 0;
-        double sumNet = 0;
         for (Map<String, Object> it : normalized) {
-            Double ov = toDouble(it.get("original_value"));
-            Double nv = toDouble(it.get("net_value"));
-            if (ov != null) sumOriginal += ov;
-            if (nv != null) sumNet += nv;
+            Double price = toDouble(it.get("unit_price"));
+            if (price == null) price = toDouble(it.get("original_value"));
+            Double qty = toDouble(it.get("quantity"));
+            if (qty == null) qty = 1d;
+            if (price != null) sumOriginal += price * qty;
         }
 
         String scrapNo;
@@ -230,7 +230,7 @@ public class DeviceScrapController {
             sets.add("original_value=?");
             args.add(sumOriginal);
             sets.add("net_value=?");
-            args.add(sumNet);
+            args.add(sumOriginal);
             sets.add("scrap_reason=?");
             args.add(body.get("scrap_reason"));
             sets.add("scrap_type=?");
@@ -282,7 +282,7 @@ public class DeviceScrapController {
                 VALUES (?::uuid,?,?::uuid,?,?,?::uuid,?,?,?,?,?,?::uuid,?,?,?,?,?::uuid,?,0)
                 """, id, scrapNo, first.get("device_id"),
                     first.get("device_code"), first.get("device_name"),
-                    deptId, deptName, sumOriginal, sumNet,
+                    deptId, deptName, sumOriginal, sumOriginal,
                     body.get("scrap_reason"), body.get("scrap_type"),
                     applicantId, applicantName, body.get("application_date"), "draft", "draft",
                     audit.get("created_by"), audit.get("created_by_name"));
@@ -304,12 +304,18 @@ public class DeviceScrapController {
                 row.put("device_id", deviceId);
                 row.put("device_code", snap.get("device_code"));
                 row.put("device_name", snap.get("device_name"));
-                row.put("original_value", firstNonNull(raw.get("original_value"), snap.get("original_value")));
-                row.put("net_value", firstNonNull(raw.get("net_value"), snap.get("net_value")));
+                row.put("unit_price", firstNonNull(raw.get("unit_price"), snap.get("unit_price")));
+                row.put("original_value", row.get("unit_price"));
+                row.put("unit", firstNonNull(raw.get("unit"), snap.get("unit")));
+                Object qty = raw.get("quantity") != null ? raw.get("quantity") : 1;
+                row.put("quantity", qty);
                 row.put("brand", firstNonNull(raw.get("brand"), snap.get("brand")));
                 row.put("specification", firstNonNull(raw.get("specification"), snap.get("specification")));
                 row.put("model", firstNonNull(raw.get("model"), snap.get("model")));
                 row.put("serial_number", firstNonNull(raw.get("serial_number"), snap.get("serial_number")));
+                row.put("manufacturer_name", firstNonNull(raw.get("manufacturer_name"), snap.get("manufacturer_name")));
+                row.put("supplier_name", firstNonNull(raw.get("supplier_name"), snap.get("supplier_name")));
+                row.put("enable_date", firstNonNull(raw.get("enable_date"), snap.get("enable_date")));
                 row.put("dept_id", snap.get("dept_id"));
                 out.add(row);
             }
@@ -321,12 +327,16 @@ public class DeviceScrapController {
             row.put("device_id", body.get("device_id"));
             row.put("device_code", snap.get("device_code"));
             row.put("device_name", snap.get("device_name"));
-            row.put("original_value", firstNonNull(body.get("original_value"), snap.get("original_value")));
-            row.put("net_value", firstNonNull(body.get("net_value"), snap.get("net_value")));
+            row.put("unit_price", snap.get("unit_price"));
+            row.put("quantity", 1);
+            row.put("unit", snap.get("unit"));
             row.put("brand", snap.get("brand"));
             row.put("specification", snap.get("specification"));
             row.put("model", snap.get("model"));
             row.put("serial_number", snap.get("serial_number"));
+            row.put("manufacturer_name", snap.get("manufacturer_name"));
+            row.put("supplier_name", snap.get("supplier_name"));
+            row.put("enable_date", snap.get("enable_date"));
             row.put("dept_id", snap.get("dept_id"));
             out.add(row);
         }
@@ -360,10 +370,22 @@ public class DeviceScrapController {
                 args.add(blankToNull(item.get("model")));
                 sets.add("serial_number=?");
                 args.add(blankToNull(item.get("serial_number")));
+                sets.add("unit=?");
+                args.add(blankToNull(item.get("unit")));
+                sets.add("quantity=?");
+                args.add(item.get("quantity") != null ? item.get("quantity") : 1);
+                sets.add("unit_price=?");
+                args.add(item.get("unit_price"));
+                sets.add("manufacturer_name=?");
+                args.add(blankToNull(item.get("manufacturer_name")));
+                sets.add("supplier_name=?");
+                args.add(blankToNull(item.get("supplier_name")));
+                sets.add("enable_date=?");
+                args.add(item.get("enable_date"));
                 sets.add("original_value=?");
-                args.add(item.get("original_value"));
+                args.add(item.get("unit_price"));
                 sets.add("net_value=?");
-                args.add(item.get("net_value"));
+                args.add(item.get("unit_price"));
                 DetailLineUpsertSupport.appendRestoreIfNeeded(jdbc, "device_scrap_item", itemId, sets);
                 SoftDeleteSupport.appendUpdateAuditSets(jdbc, TableColumnCache.columns(jdbc, "device_scrap_item"), sets, args);
                 args.add(itemId);
@@ -374,18 +396,25 @@ public class DeviceScrapController {
                 jdbc.update("""
                     INSERT INTO device_scrap_item (
                         id, scrap_id, scrap_no, device_id, device_code, device_name,
-                        brand, specification, model, serial_number, original_value, net_value,
+                        brand, specification, model, serial_number,
+                        unit, quantity, unit_price, manufacturer_name, supplier_name, enable_date,
+                        original_value, net_value,
                         created_at, created_by, created_by_name, is_deleted
                     ) VALUES (
                         ?::uuid, ?::uuid, ?, ?::uuid, ?, ?,
+                        ?, ?, ?, ?,
                         ?, ?, ?, ?, ?, ?,
+                        ?, ?,
                         NOW(), ?::uuid, ?, 0
                     )
                     """,
                         itemId, scrapId, scrapNo, item.get("device_id"), item.get("device_code"), item.get("device_name"),
                         blankToNull(item.get("brand")), blankToNull(item.get("specification")),
                         blankToNull(item.get("model")), blankToNull(item.get("serial_number")),
-                        item.get("original_value"), item.get("net_value"),
+                        blankToNull(item.get("unit")), item.get("quantity") != null ? item.get("quantity") : 1,
+                        item.get("unit_price"), blankToNull(item.get("manufacturer_name")),
+                        blankToNull(item.get("supplier_name")), item.get("enable_date"),
+                        item.get("unit_price"), item.get("unit_price"),
                         audit.get("created_by"), audit.get("created_by_name"));
             }
         }
@@ -521,9 +550,14 @@ public class DeviceScrapController {
         if (deviceId != null && !String.valueOf(deviceId).isBlank()) {
             var rows = jdbc.queryForList("""
                     SELECT d.device_code, d.device_name, d.dept_id, d.original_value, d.net_value,
-                           d.brand, d.specification, d.model, d.serial_number, dept.dept_name
+                           d.contract_price, d.brand, d.specification, d.model, d.serial_number,
+                           d.enable_date, dept.dept_name, u.unit_name,
+                           mf.manufacturer_name, sp.supplier_name
                     FROM medical_device d
                     LEFT JOIN department dept ON dept.id = d.dept_id
+                    LEFT JOIN unit_dict u ON u.id = d.unit_id
+                    LEFT JOIN manufacturer mf ON mf.id = d.manufacturer_id
+                    LEFT JOIN supplier sp ON sp.id = d.supplier_id
                     WHERE d.id = ?::uuid
                     """ + SoftDeleteSupport.notDeletedClause(jdbc, "medical_device", "d"),
                     deviceId);
@@ -533,12 +567,17 @@ public class DeviceScrapController {
                 if (name == null) name = blankToNull(d.get("device_name"));
                 snap.put("dept_id", d.get("dept_id"));
                 snap.put("dept_name", d.get("dept_name"));
-                snap.put("original_value", d.get("original_value"));
-                snap.put("net_value", d.get("net_value"));
+                Object price = d.get("contract_price") != null ? d.get("contract_price") : d.get("original_value");
+                snap.put("unit_price", price);
+                snap.put("original_value", price);
+                snap.put("unit", d.get("unit_name"));
                 snap.put("brand", d.get("brand"));
                 snap.put("specification", d.get("specification"));
                 snap.put("model", d.get("model"));
                 snap.put("serial_number", d.get("serial_number"));
+                snap.put("manufacturer_name", d.get("manufacturer_name"));
+                snap.put("supplier_name", d.get("supplier_name"));
+                snap.put("enable_date", d.get("enable_date"));
             }
         }
         snap.put("device_code", code);

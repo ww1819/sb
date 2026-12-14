@@ -170,7 +170,8 @@ public class InventoryCheckController {
     private record ReportFilter(String where, List<Object> args) {}
 
     @GetMapping("/devices/candidates")
-    public Result<List<Map<String, Object>>> candidateDevices(
+    public Result<PageResult<Map<String, Object>>> candidateDevices(
+            PageQuery query,
             @RequestParam(required = false) String deptId,
             @RequestParam(required = false) String campusId,
             @RequestParam(required = false) String checkId,
@@ -181,72 +182,115 @@ public class InventoryCheckController {
             @RequestParam(required = false) String model,
             @RequestParam(required = false) String serialNumber,
             @RequestParam(required = false) String powerTagCode,
-            @RequestParam(required = false) String deviceStatus) {
-        StringBuilder sql = new StringBuilder("""
-                SELECT d.id, d.device_code, d.device_name, d.dept_id, d.campus_id, d.location_detail,
-                       dept.dept_name,
-                """);
-        sql.append(com.meis.saas.common.asset.DeviceLedgerSelectSupport.SELECT_FIELDS);
-        sql.append("""
+            @RequestParam(required = false) String deviceStatus,
+            @RequestParam(value = "enable_dateFrom", required = false) String enableDateFrom,
+            @RequestParam(value = "enable_dateTo", required = false) String enableDateTo) {
+        StringBuilder from = new StringBuilder("""
                 FROM medical_device d
                 """);
-        sql.append(com.meis.saas.common.asset.DeviceLedgerSelectSupport.relatedJoins("d"));
-        sql.append("""
+        from.append(com.meis.saas.common.asset.DeviceLedgerSelectSupport.relatedJoins("d"));
+        from.append("""
                 WHERE d.is_active = true
                 """);
-        sql.append(SoftDeleteSupport.notDeletedClause(jdbc, "medical_device", "d"));
+        from.append(SoftDeleteSupport.notDeletedClause(jdbc, "medical_device", "d"));
         List<Object> args = new ArrayList<>();
         if (deptId != null && !deptId.isBlank()) {
-            sql.append(" AND d.dept_id = ?::uuid ");
+            from.append(" AND d.dept_id = ?::uuid ");
             args.add(deptId);
         }
         if (campusId != null && !campusId.isBlank()) {
-            sql.append(" AND d.campus_id = ?::uuid ");
+            from.append(" AND d.campus_id = ?::uuid ");
             args.add(campusId);
         }
         if (checkId != null && !checkId.isBlank()) {
-            sql.append("""
+            from.append("""
                      AND d.id NOT IN (
                          SELECT device_id FROM inventory_check_item
                          WHERE check_id = ?::uuid AND device_id IS NOT NULL
                     """);
-            sql.append(SoftDeleteSupport.notDeletedClause(jdbc, "inventory_check_item", null));
-            sql.append(")");
+            from.append(SoftDeleteSupport.notDeletedClause(jdbc, "inventory_check_item", null));
+            from.append(")");
             args.add(checkId);
         }
         List<String> excludes = excludeIds == null ? List.of()
                 : excludeIds.stream().filter(id -> id != null && !id.isBlank()).distinct().toList();
         if (!excludes.isEmpty()) {
-            sql.append(" AND d.id NOT IN (");
-            sql.append(String.join(",", Collections.nCopies(excludes.size(), "?::uuid")));
-            sql.append(") ");
+            from.append(" AND d.id NOT IN (");
+            from.append(String.join(",", Collections.nCopies(excludes.size(), "?::uuid")));
+            from.append(") ");
             args.addAll(excludes);
         }
-        appendIlike(sql, args, "d.device_code", deviceCode);
+        appendIlike(from, args, "d.device_code", deviceCode);
         if (deviceName != null && !deviceName.isBlank()) {
             String like = "%" + deviceName.trim() + "%";
-            sql.append(" AND (d.device_name ILIKE ? OR COALESCE(d.pinyin_code, '') ILIKE ?) ");
+            from.append(" AND (d.device_name ILIKE ? OR COALESCE(d.pinyin_code, '') ILIKE ?) ");
             args.add(like);
             args.add(like);
         }
-        appendIlike(sql, args, "d.specification", specification);
-        appendIlike(sql, args, "d.model", model);
-        appendIlike(sql, args, "d.serial_number", serialNumber);
-        appendIlike(sql, args, "pt.tag_code", powerTagCode);
+        appendIlike(from, args, "d.specification", specification);
+        appendIlike(from, args, "d.model", model);
+        appendIlike(from, args, "d.serial_number", serialNumber);
+        appendIlike(from, args, "pt.tag_code", powerTagCode);
         if (deviceStatus != null && !deviceStatus.isBlank()) {
-            sql.append(" AND d.device_status = ? ");
+            from.append(" AND d.device_status = ? ");
             args.add(deviceStatus.trim());
         }
+        appendDateGe(from, args, "d.enable_date", enableDateFrom);
+        appendDateLe(from, args, "d.enable_date", enableDateTo);
         // SYS-B-02：候选设备对齐台账科室范围
-        DataScopeHelper.append(sql, args, jdbc, null, "d.dept_id");
-        sql.append(" ORDER BY d.device_code LIMIT 500");
-        return Result.ok(jdbc.queryForList(sql.toString(), args.toArray()));
+        DataScopeHelper.append(from, args, jdbc, null, "d.dept_id");
+
+        Long total = jdbc.queryForObject("SELECT COUNT(*) " + from, Long.class, args.toArray());
+        String orderBy = buildCandidateOrderBy(query);
+        String select = """
+                SELECT d.id, d.device_code, d.device_name, d.dept_id, d.campus_id, d.location_detail,
+                       dept.dept_name,
+                """ + com.meis.saas.common.asset.DeviceLedgerSelectSupport.SELECT_FIELDS;
+        List<Object> pageArgs = new ArrayList<>(args);
+        pageArgs.add(query.limit());
+        pageArgs.add(query.offset());
+        var rows = jdbc.queryForList(
+                select + from + orderBy + " LIMIT ? OFFSET ?",
+                pageArgs.toArray());
+        return Result.ok(PageResult.of(rows, total != null ? total : 0, query.getPage(), query.limit()));
+    }
+
+    private static String buildCandidateOrderBy(PageQuery query) {
+        String sortBy = query.getSortBy();
+        String sortOrder = query.getSortOrder();
+        if (sortBy == null || sortBy.isBlank() || sortOrder == null || sortOrder.isBlank()) {
+            return " ORDER BY d.device_code ASC";
+        }
+        String dir = "desc".equalsIgnoreCase(sortOrder) ? "DESC" : "ASC";
+        String column = switch (sortBy) {
+            case "device_code" -> "d.device_code";
+            case "device_name" -> "d.device_name";
+            case "brand" -> "d.brand";
+            case "specification" -> "d.specification";
+            default -> null;
+        };
+        if (column == null) {
+            return " ORDER BY d.device_code ASC";
+        }
+        return " ORDER BY " + column + " " + dir + " NULLS LAST, d.device_code ASC";
     }
 
     private static void appendIlike(StringBuilder sql, List<Object> args, String column, String value) {
         if (value == null || value.isBlank()) return;
         sql.append(" AND ").append(column).append(" ILIKE ? ");
         args.add("%" + value.trim() + "%");
+    }
+
+    private static void appendDateGe(StringBuilder sql, List<Object> args, String column, String value) {
+        if (value == null || value.isBlank()) return;
+        sql.append(" AND ").append(column).append(" >= ?::date ");
+        args.add(value.trim());
+    }
+
+    private static void appendDateLe(StringBuilder sql, List<Object> args, String column, String value) {
+        if (value == null || value.isBlank()) return;
+        sql.append(" AND ").append(column).append(" <= ?::date ");
+        args.add(value.trim());
     }
 
     @GetMapping("/{id:" + UUID_PATH + "}")

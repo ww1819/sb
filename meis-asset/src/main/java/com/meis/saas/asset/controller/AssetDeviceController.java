@@ -882,6 +882,7 @@ public class AssetDeviceController {
         String column = switch (sortBy) {
             case "device_code" -> "d.device_code";
             case "device_name" -> "d.device_name";
+            case "brand" -> "d.brand";
             case "specification" -> "d.specification";
             case "dept_id", "dept_name" -> "use_dept.dept_name";
             default -> null;

@@ -13,10 +13,23 @@
     prop="device_name"
     :label="nameLabel"
     :min-width="nameMinWidth"
+    :sortable="sortableOf('device_name')"
     show-overflow-tooltip
   />
-  <el-table-column prop="brand" label="品牌" width="90" show-overflow-tooltip />
-  <el-table-column prop="specification" label="规格" width="100" show-overflow-tooltip />
+  <el-table-column
+    prop="brand"
+    label="品牌"
+    width="90"
+    :sortable="sortableOf('brand')"
+    show-overflow-tooltip
+  />
+  <el-table-column
+    prop="specification"
+    label="规格"
+    width="100"
+    :sortable="sortableOf('specification')"
+    show-overflow-tooltip
+  />
   <el-table-column prop="model" label="型号" width="100" show-overflow-tooltip />
   <el-table-column prop="registration_no" label="医疗器械注册证号" width="140" show-overflow-tooltip />
   <el-table-column prop="production_date" label="生产日期" width="110">
@@ -55,7 +68,7 @@
 import TableCellValue from '@/components/table/TableCellValue.vue'
 import { formatDisplayDate } from '@/utils/datetime'
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     showCode?: boolean
     showName?: boolean
@@ -64,6 +77,8 @@ withDefaults(
     codeWidth?: number
     nameMinWidth?: number
     codeFixed?: boolean | 'left' | 'right'
+    /** 启用自定义排序的列 prop（需父表监听 sort-change） */
+    sortableProps?: string[]
   }>(),
   {
     showCode: true,
@@ -72,7 +87,12 @@ withDefaults(
     nameLabel: '资产名称',
     codeWidth: 120,
     nameMinWidth: 140,
-    codeFixed: false
+    codeFixed: false,
+    sortableProps: () => []
   }
 )
+
+function sortableOf(prop: string): false | 'custom' {
+  return props.sortableProps.includes(prop) ? 'custom' : false
+}
 </script>

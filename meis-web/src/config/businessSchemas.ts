@@ -1234,14 +1234,14 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'application_date', label: '申请日期', type: 'date', list: true, group: 'basic', width: 130, controlWidth: 138 },
     {
       prop: 'dept_id',
-      label: '使用科室',
+      label: '申请科室',
       linkTable: 'department',
       linkHideCode: true,
       group: 'basic',
       fillFromLink: { dept_name: 'dept_name' },
       controlWidth: 150
     },
-    { prop: 'dept_name', label: '使用科室', list: true, readonly: true, form: false, group: 'basic', width: 140 },
+    { prop: 'dept_name', label: '申请科室', list: true, readonly: true, form: false, group: 'basic', width: 140 },
     { prop: 'residual_value', label: '残值', type: 'number', group: 'basic', controlWidth: 120 },
     {
       prop: 'evaluator_id',
@@ -1301,9 +1301,9 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
       form: false,
       group: 'basic'
     },
-    { prop: 'device_code', label: '设备编码', list: true, readonly: true, form: false, group: 'basic', width: 130 },
-    { prop: 'device_name', label: '设备名称', list: true, readonly: true, form: false, group: 'basic', width: 160 },
-    { prop: 'original_value', label: '账面原值', type: 'number', list: true, readonly: true, form: false, group: 'basic', width: 120, align: 'center' },
+    { prop: 'device_code', label: '设备编码', list: false, readonly: true, form: false, group: 'basic', width: 130 },
+    { prop: 'device_name', label: '设备名称', list: false, readonly: true, form: false, group: 'basic', width: 160 },
+    { prop: 'original_value', label: '金额', type: 'number', list: true, readonly: true, form: false, group: 'basic', width: 120, align: 'center' },
     { prop: 'net_value', label: '账面净值', type: 'number', readonly: true, form: false, group: 'basic', width: 120, align: 'center' },
     { prop: 'applicant_name', label: '申请人', list: true, readonly: true, form: false, group: 'basic', width: 110 },
     { prop: 'approver_name', label: '审批人', list: true, readonly: true, form: false, group: 'approval', width: 110 },
@@ -1315,11 +1315,15 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'scrap_no', label: '报废单号', detail: false, readonly: true, form: false, width: 140 },
     { prop: 'device_code', label: '设备编码', detail: true, readonly: true, width: 130 },
     { prop: 'device_name', label: '设备名称', detail: true, readonly: true, required: true, width: 160 },
-    { prop: 'original_value', label: '账面原值', type: 'number', detail: true, readonly: true, width: 110, align: 'center' },
-    { prop: 'net_value', label: '账面净值', type: 'number', detail: true, readonly: true, width: 110, align: 'center' },
+    { prop: 'unit_price', label: '单价', type: 'number', detail: true, readonly: true, width: 100, align: 'center' },
     { prop: 'brand', label: '品牌', detail: true, readonly: true, width: 100 },
     { prop: 'specification', label: '规格型号', detail: true, readonly: true, width: 120 },
-    { prop: 'serial_number', label: '序列号', detail: true, readonly: true, width: 120 }
+    { prop: 'serial_number', label: '序列号', detail: true, readonly: true, width: 120 },
+    { prop: 'unit', label: '单位', detail: true, readonly: true, width: 72 },
+    { prop: 'quantity', label: '数量', type: 'number', detail: true, readonly: true, width: 72 },
+    { prop: 'manufacturer_name', label: '生产厂家', detail: true, readonly: true, width: 140 },
+    { prop: 'supplier_name', label: '供应商', detail: true, readonly: true, width: 140 },
+    { prop: 'enable_date', label: '启用日期', type: 'date', detail: true, readonly: true, width: 110 }
   ],
   inspection_type: [
     { prop: 'type_code', label: '类型编码', list: true, required: true },

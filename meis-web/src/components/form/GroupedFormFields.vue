@@ -403,6 +403,16 @@ watch(
   max-width: 100%;
 }
 
+/* 多列栅格（如报废头表 8 列）控件铺满单元格，避免定宽撑破一行 */
+.form-grid--dense :deep(.form-item--compact .el-select),
+.form-grid--dense :deep(.form-item--compact .el-input),
+.form-grid--dense :deep(.form-item--compact .el-input-number),
+.form-grid--dense :deep(.form-item--compact .el-date-editor),
+.form-grid--dense :deep(.form-item--compact .field-readonly-text) {
+  width: 100% !important;
+  max-width: 100% !important;
+}
+
 .form-grid--flow {
   display: flex;
   flex-wrap: wrap;

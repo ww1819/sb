@@ -97,7 +97,7 @@ export interface PageConfig {
   /** 保存成功后是否保持表单抽屉打开（默认关闭） */
   keepFormOpenAfterSave?: boolean
   /** 表单抽屉尺寸（默认 lg） */
-  formDrawerSize?: 'sm' | 'md' | 'lg' | 'xl'
+  formDrawerSize?: 'sm' | 'md' | 'lg' | 'xl' | 'xxl'
   /**
    * 单设备主单：头表下方「设备明细」框选设备并回填主单字段（报废等，WH-UI-35）
    * 仍无明细表；仅 UI 对齐入库主从观感。
@@ -922,7 +922,8 @@ export const pageRegistry: Record<string, PageConfig> = {
     saveUrl: '/asset/scrap',
     deleteUrl: '/asset/scrap',
     formDrawerSize: 'xl',
-    formFlowLayout: true,
+    formFlowLayout: false,
+    formGroupColumns: { basic: 8 },
     formGroupTitles: { basic: '', approval: '', other: '' },
     formDeviceDetailBox: true,
     showRowIndex: true,
@@ -930,8 +931,6 @@ export const pageRegistry: Record<string, PageConfig> = {
     hideKeywordSearch: true,
     columns: [
       'scrap_no',
-      'device_code',
-      'device_name',
       'dept_name',
       'original_value',
       'scrap_type',
@@ -943,8 +942,7 @@ export const pageRegistry: Record<string, PageConfig> = {
     ],
     listFilters: [
       { key: 'scrap_no', label: '单号', type: 'text' },
-      { key: 'dept_id', label: '使用科室', linkTable: 'department', multiple: true },
-      { key: 'device_code', label: '设备编码', type: 'text' },
+      { key: 'dept_id', label: '申请科室', linkTable: 'department', multiple: true },
       { key: 'application_dateFrom', label: '日期', type: 'date', ownRow: true },
       { key: 'application_dateTo', label: '止', type: 'date', ownRow: true },
       { key: 'status', label: '状态', dictType: 'scrap_status', multiple: true, ownRow: true },
@@ -1197,7 +1195,8 @@ export const pageRegistry: Record<string, PageConfig> = {
     saveUrl: '/asset/scrap',
     deleteUrl: '/asset/scrap',
     formDrawerSize: 'xl',
-    formFlowLayout: true,
+    formFlowLayout: false,
+    formGroupColumns: { basic: 8 },
     formGroupTitles: { basic: '', approval: '', other: '' },
     formDeviceDetailBox: true,
     showRowIndex: true,
@@ -1205,8 +1204,6 @@ export const pageRegistry: Record<string, PageConfig> = {
     hideKeywordSearch: true,
     columns: [
       'scrap_no',
-      'device_code',
-      'device_name',
       'dept_name',
       'original_value',
       'scrap_type',
@@ -1218,8 +1215,7 @@ export const pageRegistry: Record<string, PageConfig> = {
     ],
     listFilters: [
       { key: 'scrap_no', label: '单号', type: 'text' },
-      { key: 'dept_id', label: '使用科室', linkTable: 'department', multiple: true },
-      { key: 'device_code', label: '设备编码', type: 'text' },
+      { key: 'dept_id', label: '申请科室', linkTable: 'department', multiple: true },
       { key: 'application_dateFrom', label: '日期', type: 'date', ownRow: true },
       { key: 'application_dateTo', label: '止', type: 'date', ownRow: true },
       { key: 'status', label: '状态', dictType: 'scrap_status', multiple: true, ownRow: true },
@@ -1235,7 +1231,8 @@ export const pageRegistry: Record<string, PageConfig> = {
     hideAdd: true,
     enableView: true,
     formDrawerSize: 'xl',
-    formFlowLayout: true,
+    formFlowLayout: false,
+    formGroupColumns: { basic: 8 },
     formGroupTitles: { basic: '', approval: '', other: '' },
     formDeviceDetailBox: true,
     showRowIndex: true,
@@ -1244,8 +1241,6 @@ export const pageRegistry: Record<string, PageConfig> = {
     listParams: { status: 'pending' },
     columns: [
       'scrap_no',
-      'device_code',
-      'device_name',
       'dept_name',
       'original_value',
       'scrap_type',
@@ -1257,8 +1252,7 @@ export const pageRegistry: Record<string, PageConfig> = {
     ],
     listFilters: [
       { key: 'scrap_no', label: '单号', type: 'text' },
-      { key: 'dept_id', label: '使用科室', linkTable: 'department', multiple: true },
-      { key: 'device_code', label: '设备编码', type: 'text' },
+      { key: 'dept_id', label: '申请科室', linkTable: 'department', multiple: true },
       { key: 'application_dateFrom', label: '日期', type: 'date', ownRow: true },
       { key: 'application_dateTo', label: '止', type: 'date', ownRow: true },
       { key: 'scrap_type', label: '报废类型', dictType: 'scrap_type', multiple: true, ownRow: true }
@@ -1273,7 +1267,8 @@ export const pageRegistry: Record<string, PageConfig> = {
     hideAdd: true,
     enableView: true,
     formDrawerSize: 'xl',
-    formFlowLayout: true,
+    formFlowLayout: false,
+    formGroupColumns: { basic: 8 },
     formGroupTitles: { basic: '', approval: '', other: '' },
     formDeviceDetailBox: true,
     showRowIndex: true,
@@ -1285,8 +1280,7 @@ export const pageRegistry: Record<string, PageConfig> = {
     ],
     moreSearchFields: [
       { key: 'scrap_no', label: '报废单号' },
-      { key: 'device_code', label: '设备编码' },
-      { key: 'device_name', label: '设备名称' }
+      { key: 'dept_id', label: '申请科室', linkTable: 'department' }
     ]
   },
   // AST-INSP-DUAL-01：旧 /asset/inspection 已废弃，统一 /inspect/*

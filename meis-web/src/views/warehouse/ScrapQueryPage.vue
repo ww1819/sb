@@ -113,11 +113,11 @@
           :index="summaryIndexMethod"
         />
         <el-table-column prop="dept_code" label="科室编码" width="110" align="center" header-align="center" />
-        <el-table-column prop="dept_name" label="使用科室" min-width="160" show-overflow-tooltip header-align="center" />
+        <el-table-column prop="dept_name" label="申请科室" min-width="160" show-overflow-tooltip header-align="center" />
         <el-table-column prop="scrap_count" label="报废台数" width="110" align="center" header-align="center" />
         <el-table-column
           prop="total_original_value"
-          label="账面原值合计"
+          label="金额合计"
           width="140"
           align="center"
           header-align="center"
@@ -355,7 +355,7 @@ async function exportSummary() {
       })
       rows = data.data?.records ?? []
     }
-    const header = ['科室编码', '使用科室', '报废台数', '账面原值合计']
+    const header = ['科室编码', '申请科室', '报废台数', '金额合计']
     const lines = [header.join(',')]
     for (const r of rows) {
       lines.push(

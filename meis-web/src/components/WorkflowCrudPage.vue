@@ -46,11 +46,15 @@
       <template v-if="form">
         <el-form
           class="ops-doc-form"
-          :class="{ 'ops-doc-form--flow': !!config.formFlowLayout }"
+          :class="{
+            'grouped-form': !!config.formDeviceDetailBox,
+            'ops-doc-form--flow': !!config.formFlowLayout,
+            'ops-doc-form--grid8': (config.formGroupColumns?.basic ?? 0) >= 8
+          }"
           :disabled="headerReadonly"
-          :label-position="config.formFlowLayout ? 'right' : 'left'"
-          :label-width="config.formFlowLayout ? undefined : '100px'"
-          size="small"
+          label-position="right"
+          :label-width="headerLabelWidth"
+          :size="(config.formGroupColumns?.basic ?? 0) >= 8 ? 'default' : 'small'"
         >
           <GroupedFormFields
             :table="config.table"
@@ -138,6 +142,12 @@ const mergedConfig = computed<PageConfig>(() => ({
   ...props.config,
   saveUrl: props.config.saveUrl ?? props.saveUrl
 }))
+
+const headerLabelWidth = computed(() => {
+  if (props.config.formFlowLayout) return undefined
+  if ((props.config.formGroupColumns?.basic ?? 0) >= 8) return '64px'
+  return '100px'
+})
 
 const headerReadonly = computed(
   () =>
@@ -325,5 +335,30 @@ defineExpose({
 .ops-doc-form :deep(.el-form-item--default),
 .ops-doc-form :deep(.el-form-item--small) {
   margin-bottom: 2px;
+}
+.ops-doc-form--grid8 :deep(.form-grid) {
+  gap: 4px 8px;
+}
+.ops-doc-form--grid8 :deep(.el-form-item__label) {
+  width: 64px !important;
+  min-width: 64px !important;
+  max-width: 72px;
+  font-size: 13px;
+  line-height: 32px;
+  padding-right: 6px;
+}
+.ops-doc-form--grid8 :deep(.el-input__wrapper),
+.ops-doc-form--grid8 :deep(.el-select__wrapper) {
+  min-height: 32px;
+}
+.ops-doc-form--grid8 :deep(.el-select),
+.ops-doc-form--grid8 :deep(.el-input),
+.ops-doc-form--grid8 :deep(.el-input-number),
+.ops-doc-form--grid8 :deep(.el-date-editor),
+.ops-doc-form--grid8 :deep(.form-item--compact .el-select),
+.ops-doc-form--grid8 :deep(.form-item--compact .el-input),
+.ops-doc-form--grid8 :deep(.form-item--compact .el-date-editor) {
+  width: 100% !important;
+  max-width: 100% !important;
 }
 </style>
