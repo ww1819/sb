@@ -1,4 +1,4 @@
-# MEIS 设备管理系统 — 需求与问题跟踪
+﻿# MEIS 设备管理系统 — 需求与问题跟踪
 
 
 
@@ -22082,3 +22082,27 @@ isk_level 宜补进 R__data_fix（PLT-DICT-SEED-01） |
 | ReportController | brandTop10/deptValue/importDomestic/age/newDevices 滤软删 |
 | 大菜单 | blur/外点/Esc 关闭 |
 | risk_level 种子 | 写入 R__data_fix |
+
+
+### 代码审查记录（ww1819 · 972c124..3cb7d10 · 2026-12-14）
+
+范围：报废一单多设备（device_scrap_item）、主从布局、计划弹窗、弹窗 z-index、以及 68ab87c 越权/交互修复等（约 52 文件）。三次提交检查结论：
+
+| 级别 | 项 |
+|------|-----|
+| High | 审批通过 utoDisposeScrap 只处置头表首台，未遍历明细，多设备漏报废 |
+| Medium | 报废查询「报废台数」仍按主单 COUNT；明细缺 (scrap_id,device_id) 存活唯一约束 |
+| Medium | 保养/巡检计划「明细」模式下底栏无法「添加设备」（footer+headerReadonly 回归） |
+| Low | 审批中仍显示保存按钮，点了会 400 |
+
+
+
+### 三次审查修复（2026-12-14）
+
+| 项 | 处理 |
+|----|------|
+| autoDisposeScrap 漏明细 | 遍历 device_scrap_item 全量置 scrap；无明细回落头表 |
+| 报废汇总台数 | 按明细设备数汇总（无明细回落头表 1） |
+| 明细唯一约束 | uk_scrap_item_device_alive 写入 V1 + R__（先软删重复） |
+| 计划明细加设备 | 保养/巡检 footer 不再依赖 !headerReadonly |
+| 审批中保存 | WorkflowCrudPage pending 时隐藏保存 |

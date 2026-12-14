@@ -5686,3 +5686,17 @@ COMMENT ON COLUMN device_scrap_item.created_by_name IS '制单人姓名快照（
 COMMENT ON COLUMN device_scrap_item.updated_by_name IS '修改人姓名快照（W.5）';
 COMMENT ON COLUMN device_scrap_item.deleted_by_name IS '删除人姓名快照（W.5）';
 
+-- 同单设备唯一（存活行）；建索引前软删重复
+UPDATE device_scrap_item t SET is_deleted = 1, deleted_at = COALESCE(t.deleted_at, NOW()), updated_at = NOW()
+WHERE COALESCE(t.is_deleted, 0) = 0 AND t.device_id IS NOT NULL
+  AND t.ctid NOT IN (
+    SELECT DISTINCT ON (scrap_id, device_id) ctid FROM device_scrap_item
+    WHERE COALESCE(is_deleted, 0) = 0 AND device_id IS NOT NULL
+    ORDER BY scrap_id, device_id, created_at ASC NULLS LAST, id ASC);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uk_scrap_item_device_alive
+    ON device_scrap_item (scrap_id, device_id)
+    WHERE COALESCE(is_deleted, 0) = 0 AND device_id IS NOT NULL;
+
+COMMENT ON INDEX uk_scrap_item_device_alive IS '唯一：报废明细未删行(scrap_id,device_id)';
+

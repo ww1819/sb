@@ -179,6 +179,8 @@ const showApprovalWhenReadonly = computed(() => {
 const showSave = computed(() => {
   if (!mergedConfig.value.saveUrl) return false
   if (editorMode.value === 'view') return false
+  // 审批中不可改，隐藏保存避免点了撞 assertMutable 400
+  if (form.value?.approval_status === 'pending') return false
   if (editorMode.value === 'items') return true
   return form.value?.approval_status !== 'approved'
 })

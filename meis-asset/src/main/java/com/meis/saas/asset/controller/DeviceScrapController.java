@@ -64,6 +64,15 @@ public class DeviceScrapController {
             @RequestParam(required = false) String application_dateTo) {
         FilterWhere fw = buildFilter(query, "s", status, approval_status, scrap_type, scrap_no, device_code,
                 device_name, dept_id, application_dateFrom, application_dateTo);
+        String itemNotDel = SoftDeleteSupport.notDeletedClause(jdbc, "device_scrap_item", "i");
+        // 台数=明细设备数；无明细时回落头表首台（与 WH-UI-35 / dispose 口径一致）
+        String deviceCntExpr = """
+                CASE WHEN (SELECT COUNT(*) FROM device_scrap_item i
+                            WHERE i.scrap_id = s.id""" + itemNotDel + """) > 0
+                     THEN (SELECT COUNT(*) FROM device_scrap_item i
+                            WHERE i.scrap_id = s.id""" + itemNotDel + """)
+                     WHEN s.device_id IS NOT NULL THEN 1 ELSE 0 END
+                """;
         String from = " FROM device_scrap s LEFT JOIN department dept ON dept.id = s.dept_id ";
         String groupSql = "SELECT s.dept_id " + from + fw.where + " GROUP BY s.dept_id ";
         Long total = jdbc.queryForObject("SELECT COUNT(*) FROM (" + groupSql + ") t", Long.class, fw.args.toArray());
@@ -75,7 +84,7 @@ public class DeviceScrapController {
                        s.dept_id,
                        COALESCE(MAX(dept.dept_code), '') AS dept_code,
                        COALESCE(MAX(dept.dept_name), MAX(s.dept_name), '未分配科室') AS dept_name,
-                       COUNT(*)::bigint AS scrap_count,
+                       COALESCE(SUM(""" + deviceCntExpr + """), 0)::bigint AS scrap_count,
                        COALESCE(SUM(s.original_value), 0) AS total_original_value
                 """;
         List<Map<String, Object>> rows = jdbc.queryForList(
@@ -85,7 +94,8 @@ public class DeviceScrapController {
                         + " LIMIT ? OFFSET ?",
                 pageArgs.toArray());
         Map<String, Object> sum = jdbc.queryForMap(
-                "SELECT COUNT(*)::bigint AS scrap_count, COALESCE(SUM(s.original_value), 0) AS sum_original_value "
+                "SELECT COALESCE(SUM(" + deviceCntExpr + "), 0)::bigint AS scrap_count, "
+                        + "COALESCE(SUM(s.original_value), 0) AS sum_original_value "
                         + from + fw.where,
                 fw.args.toArray());
         Map<String, Object> aggregates = new LinkedHashMap<>();

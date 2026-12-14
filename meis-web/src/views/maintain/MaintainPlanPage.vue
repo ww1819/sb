@@ -174,9 +174,10 @@
         />
       </div>
     </template>
-    <template #footer-before="{ form, editorMode, headerReadonly }">
+    <template #footer-before="{ form, editorMode }">
+      <!-- items 模式下头表只读，但仍应可加明细（对齐 PmPlanPage）；审批中不可改 -->
       <el-button
-        v-if="form && editorMode !== 'view' && !headerReadonly"
+        v-if="form && editorMode !== 'view' && form.approval_status !== 'pending'"
         type="primary"
         plain
         :icon="Plus"

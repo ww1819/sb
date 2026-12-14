@@ -1588,6 +1588,10 @@ CREATE TABLE IF NOT EXISTS device_scrap_item (
 );
 CREATE INDEX IF NOT EXISTS idx_device_scrap_item_scrap ON device_scrap_item(scrap_id);
 CREATE INDEX IF NOT EXISTS idx_device_scrap_item_device ON device_scrap_item(device_id);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_scrap_item_device_alive
+    ON device_scrap_item (scrap_id, device_id)
+    WHERE COALESCE(is_deleted, 0) = 0 AND device_id IS NOT NULL;
+COMMENT ON INDEX uk_scrap_item_device_alive IS '唯一：报废明细未删行(scrap_id,device_id)';
 COMMENT ON TABLE device_scrap_item IS '设备报废明细';
 COMMENT ON COLUMN device_scrap_item.scrap_id IS '报废主单';
 COMMENT ON COLUMN device_scrap_item.scrap_no IS '报废单号快照';

@@ -498,18 +498,35 @@ public class ApprovalInstanceService {
     }
 
     private void autoDisposeScrap(UUID id) {
-        var row = jdbc.queryForList("SELECT device_id FROM device_scrap WHERE id = ?::uuid", id);
+        var row = jdbc.queryForList(
+                "SELECT device_id FROM device_scrap WHERE id = ?::uuid"
+                        + SoftDeleteSupport.notDeletedClause(jdbc, "device_scrap", null),
+                id);
         if (row.isEmpty()) return;
-        if (row.get(0).get("device_id") != null) {
-            jdbc.update("UPDATE medical_device SET device_status = 'scrap', updated_at = NOW() WHERE id = ?::uuid",
-                    row.get(0).get("device_id"));
+        // WH-UI-35：一单多设备 — 审批通过须遍历明细；无明细时回落头表首台快照（与 dispose 对齐）
+        Set<Object> deviceIds = new LinkedHashSet<>();
+        var items = jdbc.queryForList(
+                "SELECT device_id FROM device_scrap_item WHERE scrap_id = ?::uuid AND device_id IS NOT NULL"
+                        + SoftDeleteSupport.notDeletedClause(jdbc, "device_scrap_item", null),
+                id);
+        for (Map<String, Object> it : items) {
+            if (it.get("device_id") != null) deviceIds.add(it.get("device_id"));
+        }
+        if (deviceIds.isEmpty() && row.get(0).get("device_id") != null) {
+            deviceIds.add(row.get(0).get("device_id"));
+        }
+        for (Object deviceId : deviceIds) {
+            jdbc.update(
+                    "UPDATE medical_device SET device_status = 'scrap', updated_at = NOW() WHERE id = ?::uuid"
+                            + SoftDeleteSupport.notDeletedClause(jdbc, "medical_device", null),
+                    deviceId);
         }
         // 审批通过：设备置报废；物理处置归档仍走 dispose 接口写去向/证明
         jdbc.update("""
                 UPDATE device_scrap SET status = 'approved', approval_status = 'approved',
                 scrap_date = COALESCE(scrap_date, CURRENT_DATE), updated_at = NOW()
                 WHERE id = ?::uuid
-                """, id);
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "device_scrap", null), id);
     }
 
     private void createPurchaseAcceptance(UUID contractId) {
