@@ -12,6 +12,7 @@
           class="detail-table system-table"
           style="width: 100%"
           :height="tablePixelHeight"
+          @selection-change="onSelectionChange"
         >
           <el-table-column
             v-if="showRowSelection"
@@ -88,7 +89,14 @@ const props = withDefaults(
     tableHeight: 420
   }
 )
-defineEmits<{ 'add-item': [] }>()
+const emit = defineEmits<{
+  'add-item': []
+  'selection-change': [rows: Record<string, unknown>[]]
+}>()
+
+function onSelectionChange(rows: Record<string, unknown>[]) {
+  emit('selection-change', rows)
+}
 
 const wrapRef = ref<HTMLElement | null>(null)
 const tablePixelHeight = ref(props.tableHeight)

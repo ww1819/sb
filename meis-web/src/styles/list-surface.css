@@ -541,7 +541,8 @@
   min-height: 0;
 }
 
-#layout-content-root .layout-content-modal .app-modal.app-modal--report .app-modal__body--report:has(.master-detail) > .grouped-form {
+#layout-content-root .layout-content-modal .app-modal.app-modal--report .app-modal__body--report:has(.master-detail) > .grouped-form,
+#layout-content-root .layout-content-modal .app-modal.app-modal--report .app-modal__body--report:has(.master-detail) > .ops-doc-form {
   flex-shrink: 0;
   padding-left: 16px;
   padding-right: 16px;
@@ -550,6 +551,11 @@
 #layout-content-root .layout-content-modal .app-modal.app-modal--report .app-modal__body--report:has(.master-detail) > .master-detail {
   flex: 1 1 auto;
   min-height: 0;
+}
+
+#layout-content-root .layout-content-modal .app-modal.app-modal--report .app-modal__body--report:has(.master-detail) > .plan-extra-panels {
+  flex-shrink: 0;
+  padding: 8px 16px 3px;
 }
 
 /* 采购审批查看等：中间包一层 approval-view-body，仍对齐入库左右留白 + 明细撑高贴底 */

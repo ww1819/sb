@@ -435,8 +435,8 @@ watch(
   min-width: unset;
   max-width: none;
   padding: 0 4px 0 0;
-  font-size: 12px;
-  line-height: 24px;
+  font-size: 13px;
+  line-height: 32px;
   height: auto !important;
   white-space: nowrap;
   text-align: right;
@@ -486,8 +486,8 @@ watch(
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
-  line-height: 24px;
+  font-size: 13px;
+  line-height: 32px;
   vertical-align: middle;
 }
 

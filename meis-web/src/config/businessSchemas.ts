@@ -1353,14 +1353,15 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'is_active', label: '启用', type: 'boolean', list: true }
   ],
   inspection_plan: [
-    { prop: 'plan_no', label: '计划单号', list: true, readonly: true, group: 'basic', width: 150 },
-    { prop: 'plan_name', label: '计划名称', list: true, required: true, group: 'basic', width: 180 },
+    { prop: 'plan_no', label: '计划单号', list: true, readonly: true, group: 'basic', width: 150, controlWidth: 150 },
+    { prop: 'plan_name', label: '计划名称', list: true, required: true, group: 'basic', width: 180, controlWidth: 160 },
     {
       prop: 'template_id',
       label: '巡检模板',
       linkTable: 'inspection_template',
       list: false,
       group: 'basic',
+      controlWidth: 160,
       fillFromLink: {
         template_name: 'template_name',
         inspection_type_id: 'inspection_type_id',
@@ -1370,27 +1371,28 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
       }
     },
     { prop: 'template_name', label: '模板', list: true, readonly: true, form: false, group: 'basic', width: 160 },
-    { prop: 'inspection_type_id', label: '巡检类别', linkTable: 'inspection_type', list: true, group: 'basic', width: 130 },
-    { prop: 'dept_id', label: '责任科室', linkTable: 'department', list: true, group: 'basic', width: 140 },
+    { prop: 'inspection_type_id', label: '巡检类别', linkTable: 'inspection_type', list: true, group: 'basic', width: 130, controlWidth: 140 },
+    { prop: 'dept_id', label: '责任科室', linkTable: 'department', list: true, group: 'basic', width: 140, controlWidth: 150 },
     {
       prop: 'assigned_inspector_id',
       label: '责任人',
       linkTable: 'sys_user',
       linkHideCode: true,
       group: 'basic',
+      controlWidth: 110,
       fillFromLink: { assigned_inspector_name: 'real_name' }
     },
     { prop: 'assigned_inspector_name', label: '责任人', list: true, readonly: true, form: false, group: 'basic', width: 110 },
-    { prop: 'cycle_type', label: '周期类型', dictType: 'cycle_type', list: false, group: 'basic' },
-    { prop: 'cycle_value', label: '周期值', type: 'number', group: 'basic' },
-    { prop: 'cycle_days', label: '周期(天)', type: 'number', list: true, readonly: true, form: true, group: 'basic', width: 90, align: 'center' },
-    { prop: 'next_due_date', label: '最近到期', type: 'date', list: true, readonly: true, group: 'basic', width: 120 },
-    { prop: 'approval_status', label: '审核状态', dictType: 'inspect_approval_status', list: true, group: 'basic', width: 110 },
-    { prop: 'status', label: '计划状态', dictType: 'plan_status', list: true, group: 'basic', width: 100 },
-    { prop: 'created_by_name', label: '制单人', list: false, readonly: true, form: true, group: 'approval', width: 90 },
-    { prop: 'created_at', label: '制单时间', type: 'datetime', list: false, readonly: true, form: true, group: 'approval', width: 160 },
-    { prop: 'approved_by_name', label: '审核人', list: false, readonly: true, form: true, group: 'approval', width: 90 },
-    { prop: 'approved_at', label: '审核时间', type: 'datetime', list: false, readonly: true, form: true, group: 'approval', width: 160 }
+    { prop: 'cycle_type', label: '周期类型', dictType: 'cycle_type', list: false, group: 'basic', controlWidth: 120 },
+    { prop: 'cycle_value', label: '周期值', type: 'number', group: 'basic', controlWidth: 100 },
+    { prop: 'cycle_days', label: '周期(天)', type: 'number', list: true, readonly: true, form: true, group: 'basic', width: 90, align: 'center', controlWidth: 100 },
+    { prop: 'next_due_date', label: '最近到期', type: 'date', list: true, readonly: true, group: 'basic', width: 120, controlWidth: 138 },
+    { prop: 'approval_status', label: '审核状态', dictType: 'inspect_approval_status', list: true, group: 'basic', width: 110, controlWidth: 120 },
+    { prop: 'status', label: '计划状态', dictType: 'plan_status', list: true, group: 'basic', width: 100, controlWidth: 110 },
+    { prop: 'created_by_name', label: '制单人', list: false, readonly: true, form: true, group: 'basic', width: 90, controlWidth: 110 },
+    { prop: 'created_at', label: '制单时间', type: 'datetime', list: false, readonly: true, form: true, group: 'basic', width: 160, controlWidth: 168 },
+    { prop: 'approved_by_name', label: '审核人', list: false, readonly: true, form: true, group: 'basic', width: 90, controlWidth: 110 },
+    { prop: 'approved_at', label: '审核时间', type: 'datetime', list: false, readonly: true, form: true, group: 'basic', width: 160, controlWidth: 168 }
   ],
   inspection_execution: [
     { prop: 'execution_no', label: '执行单号', list: true, readonly: true, group: 'basic', width: 150 },
@@ -1665,14 +1667,15 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'is_active', label: '启用', type: 'boolean', list: true }
   ],
   maintenance_plan: [
-    { prop: 'plan_no', label: '计划单号', list: true, readonly: true, group: 'basic', width: 140 },
-    { prop: 'plan_name', label: '计划名称', list: true, required: true, group: 'basic', width: 160 },
+    { prop: 'plan_no', label: '计划单号', list: true, readonly: true, group: 'basic', width: 140, controlWidth: 150 },
+    { prop: 'plan_name', label: '计划名称', list: true, required: true, group: 'basic', width: 160, controlWidth: 160 },
     {
       prop: 'template_id',
       label: '保养模板',
       linkTable: 'maintenance_template',
       list: false,
       group: 'basic',
+      controlWidth: 160,
       fillFromLink: {
         template_name: 'template_name',
         maintenance_level_id: 'maintenance_level_id',
@@ -1683,28 +1686,29 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
       }
     },
     { prop: 'template_name', label: '模板', list: true, readonly: true, form: false, group: 'basic', width: 160 },
-    { prop: 'maintenance_level', label: '保养级别', list: true, group: 'basic', width: 90 },
-    { prop: 'dept_id', label: '责任科室', linkTable: 'department', list: true, group: 'basic', width: 120 },
-    { prop: 'campus_id', label: '院区', linkTable: 'campus', group: 'basic' },
+    { prop: 'maintenance_level', label: '保养级别', list: true, group: 'basic', width: 90, controlWidth: 110 },
+    { prop: 'dept_id', label: '责任科室', linkTable: 'department', list: true, group: 'basic', width: 120, controlWidth: 150 },
+    { prop: 'campus_id', label: '院区', linkTable: 'campus', group: 'basic', controlWidth: 130 },
     {
       prop: 'assigned_user_id',
       label: '责任人',
       linkTable: 'sys_user',
       linkHideCode: true,
       group: 'basic',
+      controlWidth: 110,
       fillFromLink: { assigned_user_name: 'real_name' }
     },
     { prop: 'assigned_user_name', label: '责任人', list: true, readonly: true, form: false, group: 'basic', width: 90 },
-    { prop: 'cycle_type', label: '周期类型', dictType: 'cycle_type', list: false, group: 'basic' },
-    { prop: 'cycle_value', label: '周期值', type: 'number', group: 'basic' },
-    { prop: 'cycle_days', label: '周期(天)', type: 'number', list: true, readonly: true, form: true, group: 'basic', width: 90 },
-    { prop: 'next_due_date', label: '最近到期', type: 'date', list: true, readonly: true, group: 'basic', width: 110 },
-    { prop: 'approval_status', label: '审核状态', dictType: 'maintain_approval_status', list: true, group: 'basic', width: 100 },
-    { prop: 'status', label: '计划状态', dictType: 'maintain_plan_status', list: true, group: 'basic', width: 90 },
-    { prop: 'created_by_name', label: '制单人', list: true, readonly: true, form: true, group: 'approval', width: 90 },
-    { prop: 'created_at', label: '制单时间', type: 'datetime', list: true, readonly: true, form: true, group: 'approval', width: 160 },
-    { prop: 'approved_by_name', label: '审核人', list: true, readonly: true, form: true, group: 'approval', width: 90 },
-    { prop: 'approved_at', label: '审核时间', type: 'datetime', list: true, readonly: true, form: true, group: 'approval', width: 160 }
+    { prop: 'cycle_type', label: '周期类型', dictType: 'cycle_type', list: false, group: 'basic', controlWidth: 120 },
+    { prop: 'cycle_value', label: '周期值', type: 'number', group: 'basic', controlWidth: 100 },
+    { prop: 'cycle_days', label: '周期(天)', type: 'number', list: true, readonly: true, form: true, group: 'basic', width: 90, controlWidth: 100 },
+    { prop: 'next_due_date', label: '最近到期', type: 'date', list: true, readonly: true, group: 'basic', width: 110, controlWidth: 138 },
+    { prop: 'approval_status', label: '审核状态', dictType: 'maintain_approval_status', list: true, group: 'basic', width: 100, controlWidth: 120 },
+    { prop: 'status', label: '计划状态', dictType: 'maintain_plan_status', list: true, group: 'basic', width: 90, controlWidth: 110 },
+    { prop: 'created_by_name', label: '制单人', list: true, readonly: true, form: true, group: 'basic', width: 90, controlWidth: 110 },
+    { prop: 'created_at', label: '制单时间', type: 'datetime', list: true, readonly: true, form: true, group: 'basic', width: 160, controlWidth: 168 },
+    { prop: 'approved_by_name', label: '审核人', list: true, readonly: true, form: true, group: 'basic', width: 90, controlWidth: 110 },
+    { prop: 'approved_at', label: '审核时间', type: 'datetime', list: true, readonly: true, form: true, group: 'basic', width: 160, controlWidth: 168 }
   ],
   maintenance_execution: [
     { prop: 'execution_no', label: '执行单号', list: true, readonly: true, group: 'basic', width: 140 },

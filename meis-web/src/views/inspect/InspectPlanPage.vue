@@ -83,27 +83,17 @@
       </template>
     </template>
     <template #drawer-extra="{ form, editorMode, reload }">
-      <FormSection title="设备明细（权威到期日）" class="items-section">
-        <div class="items-toolbar">
-          <el-button v-if="editorMode !== 'view'" type="primary" size="small" @click="addDevice(form)">添加设备</el-button>
-          <template v-if="form?.approval_status === 'approved' && editorMode !== 'view'">
-            <el-button type="success" size="small" @click="genSelected(form, reload)">生成执行（勾选）</el-button>
-            <el-button type="warning" size="small" @click="backfillSelected(form, reload)">执行补录（勾选）</el-button>
-          </template>
-        </div>
-        <el-table
-          ref="itemTableRef"
-          :data="(form.items as Record<string, unknown>[]) || []"
-          border
-          size="small"
-          row-key="id"
-          @selection-change="onItemSelection"
-        >
-          <el-table-column
-            v-if="form?.approval_status === 'approved' && editorMode !== 'view'"
-            type="selection"
-            width="48"
-          />
+      <MasterDetailForm
+        :items="ensureItems(form)"
+        detail-title=""
+        :show-add-button="false"
+        :show-row-index="true"
+        :show-row-selection="form?.approval_status === 'approved' && editorMode !== 'view'"
+        :show-operations="false"
+        :allow-delete="editorMode !== 'view'"
+        @selection-change="onItemSelection"
+      >
+        <template #detail-columns>
           <DeviceLedgerTableColumns code-label="资产编码" name-label="资产名称" />
           <el-table-column label="上次完成" width="140">
             <template #default="{ row }">
@@ -150,22 +140,49 @@
               <el-button link type="warning" @click="backfillOneItem(form, row, reload)">补录</el-button>
             </template>
           </el-table-column>
-          <el-table-column v-if="editorMode !== 'view'" label="操作" width="80" fixed="right">
-            <template #default="{ $index }">
-              <el-button link type="danger" @click="removeItem(form, $index)">删除</el-button>
-            </template>
-          </el-table-column>
-        </el-table>
-      </FormSection>
-      <OpsPlanIncludePanel
-        v-if="form?.id && form.approval_status === 'approved'"
-        module="inspect"
-        :plan-id="String(form.id)"
-        :can-confirm="editorMode !== 'view'"
-        :can-initiate="editorMode !== 'view'"
-        @reloaded="reload?.()"
-      />
-      <el-alert v-if="dueList.length" :title="`近7天到期 ${dueList.length} 项`" type="warning" show-icon class="due-alert" />
+        </template>
+        <template v-if="editorMode !== 'view'" #row-actions="{ index }">
+          <el-button link type="danger" @click="removeItem(form, index)">删除</el-button>
+        </template>
+      </MasterDetailForm>
+      <div
+        v-if="(form?.id && form.approval_status === 'approved') || dueList.length"
+        class="plan-extra-panels"
+      >
+        <div
+          v-if="form?.approval_status === 'approved' && editorMode !== 'view'"
+          class="items-toolbar"
+        >
+          <el-button type="success" size="small" @click="genSelected(form, reload)">生成执行（勾选）</el-button>
+          <el-button type="warning" size="small" @click="backfillSelected(form, reload)">执行补录（勾选）</el-button>
+        </div>
+        <OpsPlanIncludePanel
+          v-if="form?.id && form.approval_status === 'approved'"
+          module="inspect"
+          :plan-id="String(form.id)"
+          :can-confirm="editorMode !== 'view'"
+          :can-initiate="editorMode !== 'view'"
+          @reloaded="reload?.()"
+        />
+        <el-alert
+          v-if="dueList.length"
+          :title="`近7天到期 ${dueList.length} 项`"
+          type="warning"
+          show-icon
+          class="due-alert"
+        />
+      </div>
+    </template>
+    <template #footer-before="{ form, editorMode, headerReadonly }">
+      <el-button
+        v-if="form && editorMode !== 'view' && !headerReadonly"
+        type="primary"
+        plain
+        :icon="Plus"
+        @click="addDevice(form)"
+      >
+        添加设备
+      </el-button>
     </template>
   </WorkflowCrudPage>
 
@@ -176,11 +193,12 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
+import { Plus } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import http from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
 import WorkflowCrudPage from '@/components/WorkflowCrudPage.vue'
-import FormSection from '@/components/form/FormSection.vue'
+import MasterDetailForm from '@/components/MasterDetailForm.vue'
 import AssetDevicePicker from '@/components/form/AssetDevicePicker.vue'
 import DeviceLedgerTableColumns from '@/components/table/DeviceLedgerTableColumns.vue'
 import OpsPlanBackfillDialog from '@/views/ops/OpsPlanBackfillDialog.vue'
@@ -310,11 +328,6 @@ function backfillOneItem(form: Record<string, unknown>, row: Record<string, unkn
   })
 }
 
-async function activate(form: Record<string, unknown>, reload?: () => void) {
-  await http.post(`/inspect/plan/${form.id}/activate`)
-  reload?.()
-}
-
 async function loadDue() {
   const { data } = await http.get('/inspect/plan/due')
   dueList.value = data.data ?? []
@@ -356,8 +369,13 @@ function removeItem(form: Record<string, unknown>, index: number) {
 </script>
 
 <style scoped>
-.items-section { margin-top: 16px; }
-.items-toolbar { margin-bottom: 8px; display: flex; gap: 8px; flex-wrap: wrap; }
-.due-alert { margin-top: 12px; }
+.items-toolbar {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.due-alert {
+  margin-top: 8px;
+}
 </style>
-

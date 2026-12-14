@@ -1413,7 +1413,9 @@ export const pageRegistry: Record<string, PageConfig> = {
     showRowIndex: true,
     showRowSelection: true,
     hideKeywordSearch: true,
-    formGroupColumns: { basic: 4, workflow: 4, approval: 4 },
+    formDrawerSize: 'xl',
+    formGroupColumns: { basic: 6, approval: 6 },
+    formGroupTitles: { basic: '', approval: '' },
     formFlowLayout: true,
     columns: [
       'plan_no',
@@ -1509,7 +1511,9 @@ export const pageRegistry: Record<string, PageConfig> = {
     showRowIndex: true,
     showRowSelection: true,
     hideKeywordSearch: true,
-    formGroupColumns: { basic: 4, workflow: 4, approval: 4 },
+    formDrawerSize: 'xl',
+    formGroupColumns: { basic: 6, approval: 6 },
+    formGroupTitles: { basic: '', approval: '' },
     formFlowLayout: true,
     columns: [
       'plan_no',

@@ -44,31 +44,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onActivated, onDeactivated, onMounted, ref, shallowRef } from 'vue'
+import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { LAYOUT_CONTENT_ROOT_ID } from '@/config/app'
-
-const appendTarget = shallowRef<string | HTMLElement>(`#${LAYOUT_CONTENT_ROOT_ID}`)
-/** 低于顶栏下拉（z-index 5000），避免遮挡系统菜单 */
-const layoutModalZIndex = 100
-/**
- * 弹窗 append 到 #layout-content-root，不随 keep-alive 页一起卸载。
- * 页签切走：临时关显且不 destroy（保留 modelValue/表单）；切回再打开（PLT-TAB-01）。
- * 用户点关闭 / 侧栏重建卸载：正常 destroy。
- */
-const hostActive = ref(true)
-
-onMounted(() => {
-  const root = document.getElementById(LAYOUT_CONTENT_ROOT_ID)
-  if (root) appendTarget.value = root
-})
-
-onActivated(() => {
-  hostActive.value = true
-})
-
-onDeactivated(() => {
-  hostActive.value = false
-})
+import { acquireModalZIndex, releaseModalZIndex } from '@/composables/useModalStack'
 
 const props = withDefaults(
   defineProps<{
@@ -87,6 +65,56 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>()
+
+const appendTarget = shallowRef<string | HTMLElement>(`#${LAYOUT_CONTENT_ROOT_ID}`)
+/**
+ * 弹窗 append 到 #layout-content-root，不随 keep-alive 页一起卸载。
+ * 页签切走：临时关显且不 destroy（保留 modelValue/表单）；切回再打开（PLT-TAB-01）。
+ * 用户点关闭 / 侧栏重建卸载：正常 destroy。
+ * 嵌套弹窗（如计划内「添加设备」）按打开顺序递增 z-index，仍低于顶栏下拉（5000）。
+ */
+const hostActive = ref(true)
+const layoutModalZIndex = ref(100)
+let holdingStackSlot = false
+
+function holdStack() {
+  if (holdingStackSlot) return
+  layoutModalZIndex.value = acquireModalZIndex()
+  holdingStackSlot = true
+}
+
+function releaseStack() {
+  if (!holdingStackSlot) return
+  releaseModalZIndex()
+  holdingStackSlot = false
+  layoutModalZIndex.value = 100
+}
+
+onMounted(() => {
+  const root = document.getElementById(LAYOUT_CONTENT_ROOT_ID)
+  if (root) appendTarget.value = root
+})
+
+onActivated(() => {
+  hostActive.value = true
+})
+
+onDeactivated(() => {
+  hostActive.value = false
+})
+
+onUnmounted(() => {
+  releaseStack()
+})
+
+watch(
+  () => props.modelValue && hostActive.value,
+  (visible) => {
+    if (visible) holdStack()
+    else releaseStack()
+  },
+  { immediate: true }
+)
 
 /** 宿主页签可见时才真正展示；失活不改父级 modelValue */
 const dialogVisible = computed(() => props.modelValue && hostActive.value)

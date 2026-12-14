@@ -47,14 +47,16 @@
         <el-form
           class="ops-doc-form"
           :class="{
-            'grouped-form': !!config.formDeviceDetailBox,
+            'grouped-form': !!config.formDeviceDetailBox || !!config.formFlowLayout,
             'ops-doc-form--flow': !!config.formFlowLayout,
             'ops-doc-form--grid8': (config.formGroupColumns?.basic ?? 0) >= 8
           }"
           :disabled="headerReadonly"
           label-position="right"
           :label-width="headerLabelWidth"
-          :size="(config.formGroupColumns?.basic ?? 0) >= 8 ? 'default' : 'small'"
+          :size="
+            config.formFlowLayout || (config.formGroupColumns?.basic ?? 0) >= 8 ? 'default' : 'small'
+          "
         >
           <GroupedFormFields
             :table="config.table"
@@ -88,8 +90,18 @@
         >
           添加明细
         </el-button>
-        <el-button @click="visible = false">{{ editorMode === 'view' ? '关闭' : '取消' }}</el-button>
-        <el-button v-if="showSave" type="primary" @click="save">保存</el-button>
+        <slot
+          name="footer-before"
+          :form="form"
+          :reload="reloadForm"
+          :editor-mode="editorMode"
+          :header-readonly="headerReadonly"
+          :show-save="showSave"
+        />
+        <el-button :icon="editorMode === 'view' ? Close : CircleClose" @click="visible = false">
+          {{ editorMode === 'view' ? '关闭' : '取消' }}
+        </el-button>
+        <el-button v-if="showSave" type="primary" :icon="Select" @click="save">保存</el-button>
       </template>
     </AppModal>
 
@@ -100,7 +112,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { Plus } from '@element-plus/icons-vue'
+import { CircleClose, Close, Plus, Select } from '@element-plus/icons-vue'
 import http from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
 import CrudPage from './CrudPage.vue'
@@ -331,6 +343,10 @@ defineExpose({
 }
 .ops-doc-form--flow :deep(.el-form-item) {
   margin-right: 0;
+}
+.ops-doc-form--flow :deep(.el-input__wrapper),
+.ops-doc-form--flow :deep(.el-select__wrapper) {
+  min-height: 32px;
 }
 .ops-doc-form :deep(.el-form-item--default),
 .ops-doc-form :deep(.el-form-item--small) {
