@@ -2959,3 +2959,218 @@ JOIN (VALUES
 ) AS v(id, bno, sname, contact, phone, brand, spec, amt, wp, pref, win, sort)
   ON i.bidding_no = v.bno AND COALESCE(i.is_deleted, 0) = 0
 WHERE NOT EXISTS (SELECT 1 FROM purchase_plan_item_bid_supplier WHERE id = v.id);
+
+-- =====================================================================
+-- TRACE-LINK / Q-D1：项目·付款·预台账·议价·多设备报废（幂等 a1000026-*）
+-- =====================================================================
+
+-- T1) 采购项目（追溯页硬依赖 project.plan_id → contract.project_id）
+INSERT INTO purchase_project (
+    id, project_code, project_name, plan_id, purchase_method,
+    total_amount, budget_amount, bid_open_date, award_date,
+    status, approval_status, business_chain_no,
+    is_deleted, created_at, updated_at
+)
+SELECT 'a1000026-0000-4000-8000-000000000001'::uuid,
+       'PJ-DEMO-004', '麻醉机采购项目（演示）',
+       p.id, 'open_tender',
+       680000.00, 680000.00, '2025-05-15'::date, '2025-05-18'::date,
+       'awarded', 'approved', 'CH-DEMO-004',
+       0, '2025-05-18 16:30:00+08'::timestamptz, CURRENT_TIMESTAMP
+FROM purchase_plan p
+WHERE p.plan_code = 'PP-DEMO-LC-004' AND COALESCE(p.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM purchase_project WHERE id = 'a1000026-0000-4000-8000-000000000001'::uuid)
+  AND NOT EXISTS (SELECT 1 FROM purchase_project WHERE project_code = 'PJ-DEMO-004' AND COALESCE(is_deleted, 0) = 0)
+LIMIT 1;
+
+UPDATE purchase_contract ct
+SET project_id = pj.id,
+    updated_at = CURRENT_TIMESTAMP
+FROM purchase_project pj
+WHERE ct.contract_code = 'CT-DEMO-004' AND COALESCE(ct.is_deleted, 0) = 0
+  AND pj.project_code = 'PJ-DEMO-004' AND COALESCE(pj.is_deleted, 0) = 0
+  AND (ct.project_id IS NULL OR ct.project_id IS DISTINCT FROM pj.id);
+
+UPDATE purchase_acceptance a
+SET project_id = pj.id,
+    updated_at = CURRENT_TIMESTAMP
+FROM purchase_project pj
+WHERE a.acceptance_no = 'AC-DEMO-004' AND COALESCE(a.is_deleted, 0) = 0
+  AND pj.project_code = 'PJ-DEMO-004' AND COALESCE(pj.is_deleted, 0) = 0
+  AND (a.project_id IS NULL OR a.project_id IS DISTINCT FROM pj.id);
+
+UPDATE device_entry e
+SET project_id = pj.id,
+    updated_at = CURRENT_TIMESTAMP
+FROM purchase_project pj
+WHERE e.entry_no = 'EN-DEMO-004' AND COALESCE(e.is_deleted, 0) = 0
+  AND pj.project_code = 'PJ-DEMO-004' AND COALESCE(pj.is_deleted, 0) = 0
+  AND (e.project_id IS NULL OR e.project_id IS DISTINCT FROM pj.id);
+
+-- T2) 合同付款两期
+INSERT INTO contract_payment (
+    id, contract_id, payment_no, payment_stage, payment_amount, payment_ratio,
+    payment_condition, payment_date, actual_payment_date,
+    status, approval_status, confirm_status, confirmed_at, confirmed_by_name, paid_flag,
+    is_deleted, created_at, remark
+)
+SELECT 'a1000026-0000-4000-8000-000000000010'::uuid, ct.id,
+       'PAY-DEMO-004-1', 'advance', 204000.00, 30.00,
+       '合同签订后预付 30%', '2025-06-05'::date, '2025-06-06'::date,
+       'paid', 'approved', 'confirmed', '2025-06-06 10:00:00+08'::timestamptz, '演示财务', 1,
+       0, '2025-06-05 09:00:00+08'::timestamptz, 'TRACE-LINK 演示预付款'
+FROM purchase_contract ct
+WHERE ct.contract_code = 'CT-DEMO-004' AND COALESCE(ct.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM contract_payment WHERE id = 'a1000026-0000-4000-8000-000000000010'::uuid)
+  AND NOT EXISTS (SELECT 1 FROM contract_payment WHERE payment_no = 'PAY-DEMO-004-1' AND COALESCE(is_deleted, 0) = 0)
+LIMIT 1;
+
+INSERT INTO contract_payment (
+    id, contract_id, payment_no, payment_stage, payment_amount, payment_ratio,
+    payment_condition, payment_date,
+    status, approval_status, confirm_status, paid_flag,
+    is_deleted, created_at, remark
+)
+SELECT 'a1000026-0000-4000-8000-000000000011'::uuid, ct.id,
+       'PAY-DEMO-004-2', 'acceptance', 476000.00, 70.00,
+       '验收合格后支付 70%', '2025-07-25'::date,
+       'pending', 'approved', 'draft', 0,
+       0, '2025-07-20 09:00:00+08'::timestamptz, 'TRACE-LINK 演示验收款待确认'
+FROM purchase_contract ct
+WHERE ct.contract_code = 'CT-DEMO-004' AND COALESCE(ct.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM contract_payment WHERE id = 'a1000026-0000-4000-8000-000000000011'::uuid)
+  AND NOT EXISTS (SELECT 1 FROM contract_payment WHERE payment_no = 'PAY-DEMO-004-2' AND COALESCE(is_deleted, 0) = 0)
+LIMIT 1;
+
+-- T3) 预台账（已转正，挂 DEMO-HIST-004）
+INSERT INTO purchase_pre_device (
+    id, pre_no, acceptance_id, acceptance_device_id, contract_id, plan_id, chain_no,
+    device_name, specification, brand, model, quantity, unit_price, serial_number,
+    supplier_name, status, device_id, converted_at, remark,
+    is_deleted, created_by_name, create_channel, created_at, updated_at
+)
+SELECT 'a1000026-0000-4000-8000-000000000020'::uuid,
+       'PD-DEMO-004', ac.id,
+       (SELECT id FROM purchase_acceptance_device WHERE id = 'a1000022-0000-4000-8000-000000000020'::uuid LIMIT 1),
+       ct.id, p.id, 'CH-DEMO-004',
+       '麻醉机', '多功能麻醉工作站', 'DemoAnes', 'DA-400', 1, 680000.00, 'SN-DEMO-004',
+       '安斯医疗经销商（演示）', 'converted', d.id,
+       '2025-07-20 11:00:00+08'::timestamptz, 'TRACE-LINK 演示预台账已转正',
+       0, '演示种子', 'web', '2025-07-16 10:00:00+08'::timestamptz, CURRENT_TIMESTAMP
+FROM purchase_acceptance ac
+JOIN purchase_contract ct ON ct.id = ac.contract_id AND COALESCE(ct.is_deleted, 0) = 0
+JOIN purchase_plan p ON p.plan_code = 'PP-DEMO-LC-004' AND COALESCE(p.is_deleted, 0) = 0
+JOIN medical_device d ON d.device_code = 'DEMO-HIST-004' AND COALESCE(d.is_deleted, 0) = 0
+WHERE ac.acceptance_no = 'AC-DEMO-004' AND COALESCE(ac.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM purchase_pre_device WHERE id = 'a1000026-0000-4000-8000-000000000020'::uuid)
+  AND NOT EXISTS (SELECT 1 FROM purchase_pre_device WHERE pre_no = 'PD-DEMO-004' AND COALESCE(is_deleted, 0) = 0)
+LIMIT 1;
+
+-- T4) 议价字段贴合（成功招标行）
+UPDATE purchase_plan_item i
+SET order_no = COALESCE(NULLIF(TRIM(i.order_no), ''), 'OR-DEMO-004'),
+    bargain_at = COALESCE(i.bargain_at, '2025-04-10 14:00:00+08'::timestamptz),
+    bargain_meeting_location = COALESCE(NULLIF(TRIM(i.bargain_meeting_location), ''), '装备部会议室'),
+    bargain_meeting_time = COALESCE(i.bargain_meeting_time, '2025-04-10'::date),
+    bargain_meeting_content = COALESCE(NULLIF(TRIM(i.bargain_meeting_content), ''), '麻醉机议价会：核对配置与保修'),
+    bargain_meeting_conclusion = COALESCE(NULLIF(TRIM(i.bargain_meeting_conclusion), ''), '同意按 68 万议价通过'),
+    bargain_review_result = COALESCE(NULLIF(TRIM(i.bargain_review_result), ''), 'passed'),
+    bargain_reviewed_at = COALESCE(i.bargain_reviewed_at, '2025-04-11 10:00:00+08'::timestamptz),
+    bargain_reviewed_by_name = COALESCE(NULLIF(TRIM(i.bargain_reviewed_by_name), ''), '演示装备审核人'),
+    updated_at = CURRENT_TIMESTAMP
+WHERE i.bidding_no = 'BD-DEMO-004' AND COALESCE(i.is_deleted, 0) = 0;
+
+INSERT INTO purchase_plan_item_bargain_supplier (
+    id, plan_item_id, plan_id, plan_code, order_no, sort_order,
+    supplier_name, contact_name, contact_phone, quoted_price, brand_model, remark,
+    is_deleted, created_by_name, create_channel
+)
+SELECT 'a1000026-0000-4000-8000-000000000030'::uuid, i.id, i.plan_id, p.plan_code, 'OR-DEMO-004', 1,
+       '安斯医疗经销商（演示）', '陈经理', '13800001110', 680000.00, 'DemoAnes DA-400', '议价中标供应商',
+       0, '演示种子', 'web'
+FROM purchase_plan_item i
+JOIN purchase_plan p ON p.id = i.plan_id AND COALESCE(p.is_deleted, 0) = 0
+WHERE i.bidding_no = 'BD-DEMO-004' AND COALESCE(i.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM purchase_plan_item_bargain_supplier WHERE id = 'a1000026-0000-4000-8000-000000000030'::uuid)
+LIMIT 1;
+
+INSERT INTO purchase_plan_item_bargain_supplier (
+    id, plan_item_id, plan_id, plan_code, order_no, sort_order,
+    supplier_name, contact_name, contact_phone, quoted_price, brand_model, remark,
+    is_deleted, created_by_name, create_channel
+)
+SELECT 'a1000026-0000-4000-8000-000000000031'::uuid, i.id, i.plan_id, p.plan_code, 'OR-DEMO-004', 2,
+       '华东医疗设备有限公司', '王工', '13800001101', 688000.00, 'DemoAnes DA-400', '议价未入选',
+       0, '演示种子', 'web'
+FROM purchase_plan_item i
+JOIN purchase_plan p ON p.id = i.plan_id AND COALESCE(p.is_deleted, 0) = 0
+WHERE i.bidding_no = 'BD-DEMO-004' AND COALESCE(i.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM purchase_plan_item_bargain_supplier WHERE id = 'a1000026-0000-4000-8000-000000000031'::uuid)
+LIMIT 1;
+
+-- T5) 多设备报废 SC-DEMO-001（DEMO-HIST-001/002/003；勿动 DEMO-HIST-004）
+INSERT INTO device_scrap (
+    id, scrap_no, device_id, device_code, device_name,
+    scrap_reason, scrap_type, application_date, scrap_date,
+    status, approval_status, applicant_name, created_by_name,
+    dept_id, dept_name, original_value, net_value,
+    is_deleted, create_channel, created_at, remark
+)
+SELECT 'a1000026-0000-4000-8000-000000000040'::uuid,
+       'SC-DEMO-001',
+       d.id, d.device_code, d.device_name,
+       '演示：多设备报废列表摘要（等N台）', 'normal',
+       '2025-11-01'::date, NULL,
+       'pending', 'pending', '演示种子', '演示种子',
+       d.dept_id, COALESCE(dept.dept_name, '演示科室'),
+       450000.00, 180000.00,
+       0, 'web', '2025-11-01 09:00:00+08'::timestamptz, 'TRACE-LINK / WH-UI-35 演示'
+FROM medical_device d
+LEFT JOIN department dept ON dept.id = d.dept_id
+WHERE d.device_code = 'DEMO-HIST-001' AND COALESCE(d.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM device_scrap WHERE id = 'a1000026-0000-4000-8000-000000000040'::uuid)
+  AND NOT EXISTS (SELECT 1 FROM device_scrap WHERE scrap_no = 'SC-DEMO-001' AND COALESCE(is_deleted, 0) = 0)
+LIMIT 1;
+
+INSERT INTO device_scrap_item (
+    id, scrap_id, scrap_no, device_id, device_code, device_name,
+    brand, specification, model, serial_number, original_value, net_value,
+    is_deleted, created_by_name, created_at
+)
+SELECT v.id, s.id, s.scrap_no, d.id, d.device_code, d.device_name,
+       d.brand, d.specification, d.model, d.serial_number,
+       COALESCE(d.original_value, 0), COALESCE(d.net_value, 0),
+       0, '演示种子', '2025-11-01 09:00:00+08'::timestamptz
+FROM device_scrap s
+JOIN (VALUES
+  ('a1000026-0000-4000-8000-000000000041'::uuid, 'DEMO-HIST-001'),
+  ('a1000026-0000-4000-8000-000000000042'::uuid, 'DEMO-HIST-002'),
+  ('a1000026-0000-4000-8000-000000000043'::uuid, 'DEMO-HIST-003')
+) AS v(id, dcode) ON TRUE
+JOIN medical_device d ON d.device_code = v.dcode AND COALESCE(d.is_deleted, 0) = 0
+WHERE s.scrap_no = 'SC-DEMO-001' AND COALESCE(s.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM device_scrap_item WHERE id = v.id);
+
+-- T6) 单设备报废回落（仅头表，无明细）
+INSERT INTO device_scrap (
+    id, scrap_no, device_id, device_code, device_name,
+    scrap_reason, scrap_type, application_date,
+    status, approval_status, applicant_name, created_by_name,
+    dept_id, dept_name, original_value, net_value,
+    is_deleted, create_channel, created_at, remark
+)
+SELECT 'a1000026-0000-4000-8000-000000000050'::uuid,
+       'SC-DEMO-002',
+       d.id, d.device_code, d.device_name,
+       '演示：无明细回落头表摘要', 'normal',
+       '2025-11-05'::date,
+       'draft', 'draft', '演示种子', '演示种子',
+       d.dept_id, COALESCE(dept.dept_name, '演示科室'),
+       COALESCE(d.original_value, 0), COALESCE(d.net_value, 0),
+       0, 'web', '2025-11-05 09:00:00+08'::timestamptz, 'TRACE-LINK 单台回落演示'
+FROM medical_device d
+LEFT JOIN department dept ON dept.id = d.dept_id
+WHERE d.device_code = 'DEMO-HIST-002' AND COALESCE(d.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM device_scrap WHERE id = 'a1000026-0000-4000-8000-000000000050'::uuid)
+  AND NOT EXISTS (SELECT 1 FROM device_scrap WHERE scrap_no = 'SC-DEMO-002' AND COALESCE(is_deleted, 0) = 0)
+LIMIT 1;

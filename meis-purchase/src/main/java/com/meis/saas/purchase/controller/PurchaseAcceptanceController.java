@@ -7,7 +7,10 @@ import com.meis.saas.common.page.PageResult;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
 import com.meis.saas.common.result.Result;
 import com.meis.saas.common.workflow.ApprovalInstanceService;
+import com.meis.saas.common.ops.OpsClientChannel;
 import com.meis.saas.purchase.support.AcceptanceChecklistService;
+import com.meis.saas.purchase.support.PurchaseBizChainService;
+import com.meis.saas.purchase.support.PurchaseChainService;
 import com.meis.saas.purchase.support.PurchaseComplianceSupport;
 import com.meis.saas.purchase.support.PurchasePageQueries;
 import com.meis.saas.purchase.support.PurchaseValidators;
@@ -25,6 +28,7 @@ import java.util.*;
 public class PurchaseAcceptanceController {
     private final JdbcTemplate jdbc;
     private final ApprovalInstanceService approvalService;
+    private final PurchaseBizChainService bizChainService;
 
     @GetMapping("/page")
     public Result<PageResult<Map<String, Object>>> page(PageQuery query,
@@ -267,9 +271,26 @@ public class PurchaseAcceptanceController {
         Object chainNo = blankToNull(body.get("business_chain_no"));
         if (chainNo == null && contractId != null) {
             var c = jdbc.queryForList(
-                    "SELECT business_chain_no FROM purchase_contract WHERE id = ?"
+                    "SELECT business_chain_no, project_id FROM purchase_contract WHERE id = ?"
                             + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_contract", null), contractId);
-            if (!c.isEmpty()) chainNo = c.get(0).get("business_chain_no");
+            if (!c.isEmpty()) {
+                chainNo = blankToNull(c.get(0).get("business_chain_no"));
+                if (projectId == null && c.get(0).get("project_id") != null) {
+                    projectId = UUID.fromString(c.get(0).get("project_id").toString());
+                }
+            }
+        }
+        // TRACE-LINK：链号空时回退项目/计划正式 business_chain_no（禁伪 trace_no）
+        if (chainNo == null && projectId != null) {
+            var pj = jdbc.queryForList(
+                    "SELECT plan_id, business_chain_no FROM purchase_project WHERE id = ?"
+                            + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_project", null), projectId);
+            if (!pj.isEmpty()) {
+                chainNo = blankToNull(pj.get(0).get("business_chain_no"));
+                if (chainNo == null && pj.get(0).get("plan_id") != null) {
+                    chainNo = PurchaseChainService.resolvePlanChainNo(jdbc, pj.get(0).get("plan_id"));
+                }
+            }
         }
         boolean exists = !jdbc.queryForList(
                 "SELECT 1 FROM purchase_acceptance WHERE id = ?::uuid"
@@ -291,6 +312,7 @@ public class PurchaseAcceptanceController {
                 installation_completed=?, installer_id=?, installation_date=?, installation_report_url=?,
                 clinical_checker_id=?, argument_summary=?, report_url=?, remark=?,
                 trial_run_days=?, rectify_count=?, rectify_deadline=?, rectify_note=?,
+                business_chain_no=COALESCE(NULLIF(TRIM(business_chain_no), ''), ?),
                 updated_at=NOW()
                 WHERE id=?
                 """,
@@ -307,7 +329,7 @@ public class PurchaseAcceptanceController {
                     blankToNull(body.get("report_url")), blankToNull(body.get("remark")),
                     toIntOrNull(body.get("trial_run_days")), toIntOrNull(body.get("rectify_count")),
                     toDateOrNull(body.get("rectify_deadline")), blankToNull(body.get("rectify_note")),
-                    id);
+                    chainNo, id);
         } else {
             String acceptanceNo = blankToNull(body.get("acceptance_no"));
             if (acceptanceNo == null) acceptanceNo = "AC" + System.currentTimeMillis();
@@ -356,6 +378,27 @@ public class PurchaseAcceptanceController {
         }
         if (contractId != null && AcceptanceChecklistService.refreshContractAcceptanceStatus(jdbc, contractId)) {
             SoftDeleteSupport.applyChannels(jdbc, "purchase_contract", contractId, body, "update_channel");
+        }
+        // TRACE-LINK：写出/回填链号后确保链行存在
+        UUID ensurePlanId = null;
+        if (projectId != null) {
+            var pj = jdbc.queryForList(
+                    "SELECT plan_id FROM purchase_project WHERE id = ?"
+                            + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_project", null), projectId);
+            if (!pj.isEmpty() && pj.get(0).get("plan_id") != null) {
+                ensurePlanId = UUID.fromString(pj.get(0).get("plan_id").toString());
+            }
+        }
+        if (ensurePlanId != null) {
+            Map<String, Object> chain = bizChainService.ensureFromPlan(ensurePlanId, OpsClientChannel.of(body));
+            Object formalNo = chain.get("chain_no");
+            if (formalNo != null && !formalNo.toString().isBlank()) {
+                jdbc.update("""
+                        UPDATE purchase_acceptance
+                        SET business_chain_no = COALESCE(NULLIF(TRIM(business_chain_no), ''), ?)
+                        WHERE id = ?::uuid
+                        """, formalNo.toString(), id);
+            }
         }
         List<String> warnings = PurchaseComplianceSupport.acceptanceFailedBreachWarnings(
                 body.getOrDefault("acceptance_status", "pending"));
@@ -448,7 +491,7 @@ public class PurchaseAcceptanceController {
         UUID supplierId = parseUuid(acc.get("supplier_id"));
         UUID projectId = parseUuid(acc.get("project_id"));
         UUID planId = null;
-        Object chainNo = acc.get("business_chain_no");
+        Object chainNo = blankToNull(acc.get("business_chain_no"));
         String traceNo = null;
         Map<String, Object> contract = null;
 
@@ -460,20 +503,29 @@ public class PurchaseAcceptanceController {
             contract = contractRows.get(0);
             if (supplierId == null) supplierId = parseUuid(contract.get("supplier_id"));
             if (projectId == null) projectId = parseUuid(contract.get("project_id"));
-            if (chainNo == null) chainNo = contract.get("business_chain_no");
+            if (chainNo == null) chainNo = blankToNull(contract.get("business_chain_no"));
             traceNo = PurchaseValidators.buildTraceNo(jdbc, contractId);
-            if (chainNo == null) chainNo = traceNo;
             if (projectId != null) {
                 var pj = jdbc.queryForList(
-                        "SELECT plan_id FROM purchase_project WHERE id = ?"
+                        "SELECT plan_id, business_chain_no FROM purchase_project WHERE id = ?"
                                 + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_project", null), projectId);
-                if (!pj.isEmpty() && pj.get(0).get("plan_id") != null) {
-                    planId = UUID.fromString(pj.get(0).get("plan_id").toString());
+                if (!pj.isEmpty()) {
+                    if (pj.get(0).get("plan_id") != null) {
+                        planId = UUID.fromString(pj.get(0).get("plan_id").toString());
+                    }
+                    if (chainNo == null) chainNo = blankToNull(pj.get(0).get("business_chain_no"));
                 }
+            }
+            // TRACE-LINK：链号空时优先计划 business_chain_no；禁止把拼接 trace_no 写入链号
+            if (chainNo == null && planId != null) {
+                chainNo = PurchaseChainService.resolvePlanChainNo(jdbc, planId);
+            }
+            if (planId != null) {
+                Map<String, Object> chain = bizChainService.ensureFromPlan(planId, "web");
+                if (chainNo == null) chainNo = blankToNull(chain.get("chain_no"));
             }
         } else {
             traceNo = "AC-" + acc.get("acceptance_no");
-            if (chainNo == null) chainNo = traceNo;
         }
 
         var devices = jdbc.queryForList("""
@@ -504,10 +556,19 @@ public class PurchaseAcceptanceController {
                     item.get("manufacturer_id"), item.get("manufacturer_name"));
         }
 
-        jdbc.update("""
-            UPDATE purchase_acceptance SET acceptance_status='passed', entry_id=?, updated_at=NOW()
-            WHERE id=?
-            """, entryId, id);
+        // TRACE-LINK：pass 解析出正式链号后回写验收单（供预台账等下游读取）
+        if (chainNo != null && blankToNull(acc.get("business_chain_no")) == null) {
+            jdbc.update("""
+                UPDATE purchase_acceptance SET acceptance_status='passed', entry_id=?,
+                  business_chain_no=?, updated_at=NOW()
+                WHERE id=?
+                """, entryId, chainNo, id);
+        } else {
+            jdbc.update("""
+                UPDATE purchase_acceptance SET acceptance_status='passed', entry_id=?, updated_at=NOW()
+                WHERE id=?
+                """, entryId, id);
+        }
         if (contractId != null) {
             AcceptanceChecklistService.refreshContractAcceptanceStatus(jdbc, contractId);
         }

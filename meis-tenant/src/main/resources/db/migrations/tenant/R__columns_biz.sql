@@ -5171,6 +5171,9 @@ ALTER TABLE purchase_pre_device ADD COLUMN IF NOT EXISTS status VARCHAR(20);
 
 ALTER TABLE purchase_pre_device ADD COLUMN IF NOT EXISTS device_id UUID;
 
+ALTER TABLE purchase_pre_device ADD COLUMN IF NOT EXISTS converted_at TIMESTAMPTZ;
+COMMENT ON COLUMN purchase_pre_device.converted_at IS '预台账转正时间（PUR-PRELEDGER-01 / TRACE-LINK）';
+
 ALTER TABLE purchase_pre_device ADD COLUMN IF NOT EXISTS remark TEXT;
 
 ALTER TABLE purchase_pre_device ADD COLUMN IF NOT EXISTS create_channel VARCHAR(20);

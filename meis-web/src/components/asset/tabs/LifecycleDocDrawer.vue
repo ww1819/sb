@@ -150,7 +150,7 @@ const tableBlocks = computed(() => {
       columns: t.columns,
       rows: Array.isArray(d[t.key]) ? (d[t.key] as Record<string, unknown>[]) : []
     }))
-    .filter((b) => b.rows.length > 0 || ['items', 'devices', 'payments', 'suppliers'].includes(b.key))
+    .filter((b) => b.rows.length > 0 || ['items', 'devices', 'payments', 'suppliers', 'members'].includes(b.key))
 })
 
 function cell(prop: string) {

@@ -6014,6 +6014,7 @@ CREATE TABLE IF NOT EXISTS purchase_pre_device (
     supplier_name VARCHAR(200),
     status VARCHAR(20) NOT NULL DEFAULT 'draft',
     device_id UUID,
+    converted_at TIMESTAMP WITH TIME ZONE,
     remark TEXT,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
@@ -6053,6 +6054,7 @@ COMMENT ON COLUMN purchase_pre_device.supplier_id IS '供应商';
 COMMENT ON COLUMN purchase_pre_device.supplier_name IS '供应商名称快照';
 COMMENT ON COLUMN purchase_pre_device.status IS 'draft/pending_review/approved/converted/cancelled';
 COMMENT ON COLUMN purchase_pre_device.device_id IS '转正后正式台账ID';
+COMMENT ON COLUMN purchase_pre_device.converted_at IS '预台账转正时间（PUR-PRELEDGER-01 / TRACE-LINK）';
 COMMENT ON COLUMN purchase_pre_device.remark IS '备注';
 COMMENT ON COLUMN purchase_pre_device.created_by_name IS '创建人姓名快照';
 COMMENT ON COLUMN purchase_pre_device.updated_by_name IS '更新人姓名快照';

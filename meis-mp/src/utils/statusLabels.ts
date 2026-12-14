@@ -282,10 +282,14 @@ const ZH: Record<string, Record<string, string>> = {
     engineer_review: '工程师审核',
     argumentation: '论证',
     demand_submit: '需求提报',
+    bargain: '议价',
+    project: '采购项目',
     bidding: '招标',
     repack: '重新组包',
     contract: '合同',
+    payment: '付款',
     acceptance: '验收',
+    pre_device: '预台账',
     entry: '入库',
     issue: '出库',
     in_use: '使用期事件',
@@ -300,11 +304,22 @@ const ZH: Record<string, Record<string, string>> = {
     failed_bid: '流标',
     cancelled: '已取消',
     repacked: '已重新组包',
-    completed: '已完成'
+    completed: '已完成',
+    discovered: '可投影未正式关联'
   },
   lifecycle_link_type: {
     formal: '入库正式关联',
-    backfill: '事后补关联'
+    backfill: '事后补关联',
+    discovered: '可投影未正式关联'
+  },
+  bargain_review_result: {
+    passed: '议价通过',
+    rejected: '议价未通过'
+  },
+  acceptance_check_result: {
+    pending: '待检',
+    passed: '合格',
+    failed: '不合格'
   },
   fin_sync_status: {
     draft: '草稿',

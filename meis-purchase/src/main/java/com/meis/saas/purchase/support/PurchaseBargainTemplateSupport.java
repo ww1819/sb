@@ -34,6 +34,7 @@ public class PurchaseBargainTemplateSupport {
                        i.bargain_participant_depts, i.bargain_dept_opinion, i.bargain_meeting_content,
                        i.bargain_meeting_conclusion, i.bargain_at, i.bargain_by_name,
                        i.bargain_record_url, i.bargain_review_result, i.bargain_review_comment,
+                       i.bargain_reviewed_at, i.bargain_reviewed_by_name,
                        p.plan_code, d.dept_name
                 FROM purchase_plan_item i
                 JOIN purchase_plan p ON p.id = i.plan_id

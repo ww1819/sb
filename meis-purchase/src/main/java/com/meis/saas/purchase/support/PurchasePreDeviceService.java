@@ -124,6 +124,10 @@ public class PurchasePreDeviceService {
                 }
             }
         }
+        // TRACE-LINK：仍空则回退计划正式链号
+        if ((chainNo == null || chainNo.isBlank()) && planId != null) {
+            chainNo = PurchaseChainService.resolvePlanChainNo(jdbc, planId);
+        }
         if (supplierName == null && supplierId != null) {
             var s = jdbc.queryForList(
                     "SELECT supplier_name FROM supplier WHERE id = ?::uuid"

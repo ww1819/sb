@@ -9,6 +9,9 @@ import com.meis.saas.common.persistence.TableColumnCache;
 import com.meis.saas.common.result.Result;
 import com.meis.saas.common.tenant.TenantContext;
 import com.meis.saas.common.workflow.ApprovalInstanceService;
+import com.meis.saas.common.ops.OpsClientChannel;
+import com.meis.saas.purchase.support.PurchaseBizChainService;
+import com.meis.saas.purchase.support.PurchaseChainService;
 import com.meis.saas.purchase.support.PurchaseComplianceSupport;
 import com.meis.saas.purchase.support.PurchasePageQueries;
 import com.meis.saas.purchase.support.PurchaseValidators;
@@ -25,6 +28,7 @@ import java.util.*;
 public class PurchaseContractController {
     private final JdbcTemplate jdbc;
     private final ApprovalInstanceService approvalService;
+    private final PurchaseBizChainService bizChainService;
 
     @GetMapping("/page")
     public Result<PageResult<Map<String, Object>>> page(PageQuery query,
@@ -45,6 +49,20 @@ public class PurchaseContractController {
     public Result<PageResult<Map<String, Object>>> refItems(PageQuery query,
             @RequestParam(required = false) UUID contract_id) {
         return Result.ok(PurchasePageQueries.contractRefItemPage(jdbc, query, contract_id));
+    }
+
+    /** TRACE-LINK：生命周期付款节点下钻 */
+    @GetMapping("/payments/{paymentId:[0-9a-fA-F\\-]{36}}")
+    public Result<Map<String, Object>> getPayment(@PathVariable UUID paymentId) {
+        var rows = jdbc.queryForList("""
+                SELECT cp.*, pc.contract_code, pc.contract_name
+                FROM contract_payment cp
+                LEFT JOIN purchase_contract pc ON pc.id = cp.contract_id
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_contract", "pc") + """
+                WHERE cp.id = ?::uuid
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "contract_payment", "cp"), paymentId);
+        if (rows.isEmpty()) throw new BizException(404, "付款明细不存在");
+        return Result.ok(rows.get(0));
     }
 
     @GetMapping("/{id:[0-9a-fA-F\\-]{36}}")
@@ -103,11 +121,21 @@ public class PurchaseContractController {
             }
         }
         Object chainNo = blankToNull(body.get("business_chain_no"));
-        if (chainNo == null && projectId != null) {
+        UUID planId = null;
+        if (projectId != null) {
             var pj = jdbc.queryForList(
-                    "SELECT business_chain_no FROM purchase_project WHERE id = ?::uuid"
+                    "SELECT plan_id, business_chain_no FROM purchase_project WHERE id = ?::uuid"
                             + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_project", null), projectId);
-            if (!pj.isEmpty()) chainNo = pj.get(0).get("business_chain_no");
+            if (!pj.isEmpty()) {
+                if (pj.get(0).get("plan_id") != null) {
+                    planId = UUID.fromString(pj.get(0).get("plan_id").toString());
+                }
+                if (chainNo == null) chainNo = blankToNull(pj.get(0).get("business_chain_no"));
+            }
+        }
+        // TRACE-LINK：项目链号空时回退计划正式链号
+        if (chainNo == null && planId != null) {
+            chainNo = PurchaseChainService.resolvePlanChainNo(jdbc, planId);
         }
         if (exists) {
             PurchaseValidators.checkVersion(jdbc, "purchase_contract", id, body.get("version"));
@@ -119,7 +147,9 @@ public class PurchaseContractController {
                 parent_contract_id=?, amend_no=COALESCE(?, amend_no, 1),
                 core_parts_warranty_months=?, core_parts_warranty_note=?,
                 response_hours=?, response_sla_note=?,
-                approval_status=?, status=?, remark=?, version=COALESCE(version,1)+1, updated_at=NOW()
+                approval_status=?, status=?, remark=?,
+                business_chain_no=COALESCE(NULLIF(TRIM(business_chain_no), ''), ?),
+                version=COALESCE(version,1)+1, updated_at=NOW()
                 WHERE id=?
                 """, body.get("contract_name"), projectId, supplierId,
                     toDecimalOrNull(body.get("contract_amount")), toDateOrNull(body.get("sign_date")),
@@ -134,7 +164,8 @@ public class PurchaseContractController {
                     toIntOrNull(body.get("core_parts_warranty_months")), blankToNull(body.get("core_parts_warranty_note")),
                     toIntOrNull(body.get("response_hours")), blankToNull(body.get("response_sla_note")),
                     body.getOrDefault("approval_status", "draft"),
-                    body.getOrDefault("status", "active"), blankToNull(body.get("remark")), id);
+                    body.getOrDefault("status", "active"), blankToNull(body.get("remark")),
+                    chainNo, id);
         } else {
             jdbc.update("""
                 INSERT INTO purchase_contract (id, contract_code, contract_name, project_id, supplier_id, contract_amount,
@@ -265,13 +296,25 @@ public class PurchaseContractController {
                         jdbc, projectId, pj.get(0).get("purchase_method")));
             }
         }
+        // TRACE-LINK：合同保存确保链行存在；并把正式链号回写合同（若仍空）
+        if (planId != null) {
+            Map<String, Object> chain = bizChainService.ensureFromPlan(planId, OpsClientChannel.of(body));
+            Object formalNo = chain.get("chain_no");
+            if (formalNo != null && !formalNo.toString().isBlank()) {
+                jdbc.update("""
+                        UPDATE purchase_contract
+                        SET business_chain_no = COALESCE(NULLIF(TRIM(business_chain_no), ''), ?)
+                        WHERE id = ?::uuid
+                        """, formalNo.toString(), id);
+            }
+        }
         return get(id).withWarnings(warnings);
     }
 
     /** 已审批未完结合同：仅同步付款计划（Q-F5 / PUR-PAY-CONFIRM）。 */
     private Result<Map<String, Object>> savePaymentsOnly(UUID id, Map<String, Object> body) {
         var heads = jdbc.queryForList(
-                "SELECT contract_amount FROM purchase_contract WHERE id = ?::uuid"
+                "SELECT contract_amount, project_id, business_chain_no FROM purchase_contract WHERE id = ?::uuid"
                         + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_contract", null), id);
         if (heads.isEmpty()) throw new BizException(404, "合同不存在");
         Object contractAmount = heads.get(0).get("contract_amount");
@@ -361,6 +404,30 @@ public class PurchaseContractController {
         }
         PurchaseValidators.recalcContractPaymentProgress(jdbc, id);
         SoftDeleteSupport.applyChannels(jdbc, "purchase_contract", id, body, "update_channel");
+        // TRACE-LINK：已审合同仅改付款时也补链行，并回写空链号
+        UUID payPlanId = null;
+        Object payProjectId = heads.get(0).get("project_id");
+        if (payProjectId != null) {
+            var pj = jdbc.queryForList(
+                    "SELECT plan_id, business_chain_no FROM purchase_project WHERE id = ?::uuid"
+                            + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_project", null),
+                    payProjectId);
+            if (!pj.isEmpty() && pj.get(0).get("plan_id") != null) {
+                payPlanId = UUID.fromString(pj.get(0).get("plan_id").toString());
+            }
+        }
+        if (payPlanId != null) {
+            Map<String, Object> chain = bizChainService.ensureFromPlan(payPlanId, OpsClientChannel.of(body));
+            Object formalNo = chain.get("chain_no");
+            if (formalNo != null && !formalNo.toString().isBlank()
+                    && blankToNull(heads.get(0).get("business_chain_no")) == null) {
+                jdbc.update("""
+                        UPDATE purchase_contract
+                        SET business_chain_no = COALESCE(NULLIF(TRIM(business_chain_no), ''), ?)
+                        WHERE id = ?::uuid
+                        """, formalNo.toString(), id);
+            }
+        }
         return get(id);
     }
 
@@ -387,6 +454,23 @@ public class PurchaseContractController {
             newCode = oldCode + "-V" + (parentAmend + 1) + "-" + (System.currentTimeMillis() % 10000);
         }
         String newName = Objects.toString(src.get("contract_name"), "") + "（变更版" + (parentAmend + 1) + "）";
+        Object chainNo = blankToNull(src.get("business_chain_no"));
+        UUID planId = null;
+        UUID projectId = parseUuid(src.get("project_id"));
+        if (projectId != null) {
+            var pj = jdbc.queryForList(
+                    "SELECT plan_id, business_chain_no FROM purchase_project WHERE id = ?::uuid"
+                            + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_project", null), projectId);
+            if (!pj.isEmpty()) {
+                if (pj.get(0).get("plan_id") != null) {
+                    planId = UUID.fromString(pj.get(0).get("plan_id").toString());
+                }
+                if (chainNo == null) chainNo = blankToNull(pj.get(0).get("business_chain_no"));
+            }
+        }
+        if (chainNo == null && planId != null) {
+            chainNo = PurchaseChainService.resolvePlanChainNo(jdbc, planId);
+        }
         jdbc.update("""
                 INSERT INTO purchase_contract (
                   id, contract_code, contract_name, project_id, supplier_id, contract_amount,
@@ -417,7 +501,7 @@ public class PurchaseContractController {
                 blankToNull(body != null ? body.get("remark") : null) != null
                         ? blankToNull(body.get("remark"))
                         : ("变更自 " + oldCode),
-                src.get("business_chain_no"));
+                chainNo);
         var items = jdbc.queryForList("""
                 SELECT * FROM purchase_contract_item WHERE contract_id = ?::uuid
                 """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_contract_item", null), id);
@@ -459,6 +543,10 @@ public class PurchaseContractController {
                     p.get("payment_date"), p.get("invoice_no"), p.get("invoice_url"), p.get("payee_account"),
                     p.get("remark"));
             SoftDeleteSupport.applyChannels(jdbc, "contract_payment", payId, channelBody, "create_channel");
+        }
+        // TRACE-LINK：变更版同样确保链行（源链号空时已按项目回填）
+        if (planId != null) {
+            bizChainService.ensureFromPlan(planId, OpsClientChannel.of(channelBody));
         }
         return get(newId);
     }

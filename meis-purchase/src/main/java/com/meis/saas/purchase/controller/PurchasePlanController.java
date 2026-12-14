@@ -443,6 +443,8 @@ public class PurchasePlanController {
         } else {
             SoftDeleteSupport.applyChannels(jdbc, "purchase_plan", id, body, "update_channel");
         }
+        // TRACE-LINK：新建与更新均确保链行（历史计划缺链时补齐）
+        bizChainService.ensureFromPlan(id, OpsClientChannel.of(body));
         Result<Map<String, Object>> result = get(id);
         List<String> warnings = new ArrayList<>(catalogHints);
         warnings.addAll(PurchaseComplianceSupport.centralizedWarningsForPlanItems(items, body.get("purchase_method")));

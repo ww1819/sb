@@ -1293,7 +1293,7 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
       width: 90,
       controlWidth: 96
     },
-    /* 列表/兼容：首台快照与合计，不进头表编辑 */
+    /* 列表/兼容：首台快照与合计，不进头表编辑；WH-UI-35 列表充实台数/摘要 */
     {
       prop: 'device_id',
       label: '设备',
@@ -1303,6 +1303,8 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     },
     { prop: 'device_code', label: '设备编码', list: false, readonly: true, form: false, group: 'basic', width: 130 },
     { prop: 'device_name', label: '设备名称', list: false, readonly: true, form: false, group: 'basic', width: 160 },
+    { prop: 'item_count', label: '台数', type: 'number', list: true, readonly: true, form: false, group: 'basic', width: 72, align: 'center' },
+    { prop: 'device_summary', label: '设备摘要', list: true, readonly: true, form: false, group: 'basic', width: 260 },
     { prop: 'original_value', label: '金额', type: 'number', list: true, readonly: true, form: false, group: 'basic', width: 120, align: 'center' },
     { prop: 'net_value', label: '账面净值', type: 'number', readonly: true, form: false, group: 'basic', width: 120, align: 'center' },
     { prop: 'applicant_name', label: '申请人', list: true, readonly: true, form: false, group: 'basic', width: 110 },

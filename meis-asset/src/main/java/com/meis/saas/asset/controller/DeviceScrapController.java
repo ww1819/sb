@@ -47,6 +47,7 @@ public class DeviceScrapController {
         var rows = jdbc.queryForList(
                 "SELECT * FROM device_scrap" + fw.where + " ORDER BY created_at DESC NULLS LAST LIMIT ? OFFSET ?",
                 pageArgs.toArray());
+        enrichScrapListRows(rows);
         return Result.ok(PageResult.of(rows, total != null ? total : 0, query.getPage(), query.getSize()));
     }
 
@@ -66,27 +67,23 @@ public class DeviceScrapController {
                 device_name, dept_id, application_dateFrom, application_dateTo);
         String itemNotDel = SoftDeleteSupport.notDeletedClause(jdbc, "device_scrap_item", "i");
         // 台数=明细设备数；无明细时回落头表首台（与 WH-UI-35 / dispose 口径一致）
-        String deviceCntExpr = """
-                CASE WHEN (SELECT COUNT(*) FROM device_scrap_item i
-                            WHERE i.scrap_id = s.id""" + itemNotDel + """) > 0
-                     THEN (SELECT COUNT(*) FROM device_scrap_item i
-                            WHERE i.scrap_id = s.id""" + itemNotDel + """)
-                     WHEN s.device_id IS NOT NULL THEN 1 ELSE 0 END
-                """;
+        String deviceCntExpr = "CASE WHEN (SELECT COUNT(*) FROM device_scrap_item i"
+                + " WHERE i.scrap_id = s.id" + itemNotDel + ") > 0"
+                + " THEN (SELECT COUNT(*) FROM device_scrap_item i"
+                + " WHERE i.scrap_id = s.id" + itemNotDel + ")"
+                + " WHEN s.device_id IS NOT NULL THEN 1 ELSE 0 END";
         String from = " FROM device_scrap s LEFT JOIN department dept ON dept.id = s.dept_id ";
         String groupSql = "SELECT s.dept_id " + from + fw.where + " GROUP BY s.dept_id ";
         Long total = jdbc.queryForObject("SELECT COUNT(*) FROM (" + groupSql + ") t", Long.class, fw.args.toArray());
         List<Object> pageArgs = new ArrayList<>(fw.args);
         pageArgs.add(query.limit());
         pageArgs.add(query.offset());
-        String select = """
-                SELECT COALESCE(s.dept_id::text, '__none__') AS id,
-                       s.dept_id,
-                       COALESCE(MAX(dept.dept_code), '') AS dept_code,
-                       COALESCE(MAX(dept.dept_name), MAX(s.dept_name), '未分配科室') AS dept_name,
-                       COALESCE(SUM(""" + deviceCntExpr + """), 0)::bigint AS scrap_count,
-                       COALESCE(SUM(s.original_value), 0) AS total_original_value
-                """;
+        String select = "SELECT COALESCE(s.dept_id::text, '__none__') AS id,"
+                + " s.dept_id,"
+                + " COALESCE(MAX(dept.dept_code), '') AS dept_code,"
+                + " COALESCE(MAX(dept.dept_name), MAX(s.dept_name), '未分配科室') AS dept_name,"
+                + " COALESCE(SUM(" + deviceCntExpr + "), 0)::bigint AS scrap_count,"
+                + " COALESCE(SUM(s.original_value), 0) AS total_original_value";
         List<Map<String, Object>> rows = jdbc.queryForList(
                 select + from + fw.where
                         + " GROUP BY s.dept_id "
@@ -526,6 +523,53 @@ public class DeviceScrapController {
                 method, body.get("disposal_destination"), body.get("disposal_proof_url"),
                 body.get("disposal_date"), id);
         return get(id);
+    }
+
+    /**
+     * WH-UI-35：列表充实明细台数与设备摘要（禁止行级 N+1，约定包 §5.20）。
+     * 无明细时回落头表首台快照。
+     */
+    private void enrichScrapListRows(List<Map<String, Object>> rows) {
+        if (rows == null || rows.isEmpty()) return;
+        List<Object> ids = new ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            if (row.get("id") != null) ids.add(row.get("id"));
+        }
+        if (ids.isEmpty()) return;
+        String placeholders = String.join(",", Collections.nCopies(ids.size(), "?::uuid"));
+        String itemNotDel = SoftDeleteSupport.notDeletedClause(jdbc, "device_scrap_item", "i");
+        Map<String, Map<String, Object>> byScrap = new HashMap<>();
+        var stats = jdbc.queryForList(
+                "SELECT i.scrap_id, COUNT(*)::bigint AS item_count, "
+                        + "string_agg(NULLIF(TRIM(COALESCE(i.device_code,'')), ''), ',' "
+                        + "ORDER BY i.device_code) AS device_codes, "
+                        + "string_agg(NULLIF(TRIM(COALESCE(i.device_name,'')), ''), ',' "
+                        + "ORDER BY i.device_code) AS device_names "
+                        + "FROM device_scrap_item i WHERE i.scrap_id IN (" + placeholders + ")"
+                        + itemNotDel + " GROUP BY i.scrap_id",
+                ids.toArray());
+        for (Map<String, Object> s : stats) {
+            byScrap.put(String.valueOf(s.get("scrap_id")), s);
+        }
+        for (Map<String, Object> row : rows) {
+            String sid = String.valueOf(row.get("id"));
+            Map<String, Object> st = byScrap.get(sid);
+            long count = 0L;
+            if (st != null && st.get("item_count") != null) {
+                count = ((Number) st.get("item_count")).longValue();
+            }
+            String codes = st == null || st.get("device_codes") == null ? "" : String.valueOf(st.get("device_codes"));
+            String names = st == null || st.get("device_names") == null ? "" : String.valueOf(st.get("device_names"));
+            var summarized = com.meis.saas.asset.support.DeviceScrapListSummary.summarize(
+                    count,
+                    codes,
+                    names,
+                    row.get("device_id"),
+                    blankToNull(row.get("device_code")),
+                    blankToNull(row.get("device_name")));
+            row.put("item_count", summarized.itemCount());
+            row.put("device_summary", summarized.deviceSummary());
+        }
     }
 
     private Map<String, Object> load(UUID id) {

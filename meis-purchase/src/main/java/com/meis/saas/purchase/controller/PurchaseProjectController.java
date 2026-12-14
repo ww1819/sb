@@ -10,7 +10,9 @@ import com.meis.saas.common.rbac.PermissionContext;
 import com.meis.saas.common.rbac.PermissionInterceptor;
 import com.meis.saas.common.result.Result;
 import com.meis.saas.common.workflow.ApprovalInstanceService;
+import com.meis.saas.common.ops.OpsClientChannel;
 import com.meis.saas.purchase.support.PurchaseBargainTemplateSupport;
+import com.meis.saas.purchase.support.PurchaseBizChainService;
 import com.meis.saas.purchase.support.PurchaseChainService;
 import com.meis.saas.purchase.support.PurchaseComplianceSupport;
 import com.meis.saas.purchase.support.PurchasePageQueries;
@@ -34,6 +36,7 @@ public class PurchaseProjectController {
     private final JdbcTemplate jdbc;
     private final ApprovalInstanceService approvalService;
     private final PurchaseBargainTemplateSupport bargainTemplateSupport;
+    private final PurchaseBizChainService bizChainService;
     private static final Map<String, Set<String>> TRANSITIONS = Map.of(
             "draft", Set.of("bidding"), "bidding", Set.of("awarded"), "awarded", Set.of("closed"));
 
@@ -342,7 +345,9 @@ public class PurchaseProjectController {
                 argument_report_url=?, bid_agency=?, notice_date=?, control_price=?,
                 announcement_media=?, bid_deadline=?, open_time=?,
                 abnormal_low_price_flag=?, abnormal_low_price_note=?,
-                status=?, version=COALESCE(version,1)+1, updated_at=NOW()
+                status=?,
+                business_chain_no=COALESCE(NULLIF(TRIM(business_chain_no), ''), ?),
+                version=COALESCE(version,1)+1, updated_at=NOW()
                 WHERE id=?::uuid
                 """,
                     body.get("project_name"), body.get("plan_id"), body.get("purchase_method"), body.get("supplier_id"),
@@ -351,7 +356,7 @@ public class PurchaseProjectController {
                     body.get("bid_agency"), body.get("notice_date"), body.get("control_price"),
                     body.get("announcement_media"), body.get("bid_deadline"), body.get("open_time"),
                     body.getOrDefault("abnormal_low_price_flag", false), body.get("abnormal_low_price_note"),
-                    body.getOrDefault("status", "draft"), id);
+                    body.getOrDefault("status", "draft"), chainNo, id);
         } else {
             jdbc.update("""
                 INSERT INTO purchase_project (id, project_code, project_name, plan_id, purchase_method, supplier_id,
@@ -371,6 +376,11 @@ public class PurchaseProjectController {
         }
         SoftDeleteSupport.applyChannels(jdbc, "purchase_project", id, body,
                 exists ? "update_channel" : "create_channel");
+        // TRACE-LINK：保存项目时确保链行存在（单计划项目；非 BID-PACK 多申请组包）
+        if (body.get("plan_id") != null && !body.get("plan_id").toString().isBlank()) {
+            bizChainService.ensureFromPlan(UUID.fromString(body.get("plan_id").toString()),
+                    OpsClientChannel.of(body));
+        }
         return get(id).withWarnings(
                 PurchaseComplianceSupport.centralizedWarningsForProject(jdbc, id, body.get("purchase_method")));
     }
@@ -429,7 +439,16 @@ public class PurchaseProjectController {
         if (!existing.isEmpty()) throw new BizException(400, "该项目已有关联合同");
         UUID contractId = UUID.randomUUID();
         String code = "CT" + System.currentTimeMillis();
-        Object chainNo = project.get("business_chain_no");
+        Object chainNo = blankToNull(project.get("business_chain_no"));
+        Object planIdObj = project.get("plan_id");
+        if (chainNo == null && planIdObj != null) {
+            chainNo = PurchaseChainService.resolvePlanChainNo(jdbc, planIdObj);
+        }
+        if (planIdObj != null && !planIdObj.toString().isBlank()) {
+            Map<String, Object> chain = bizChainService.ensureFromPlan(
+                    UUID.fromString(planIdObj.toString()), "web");
+            if (chainNo == null) chainNo = blankToNull(chain.get("chain_no"));
+        }
         jdbc.update("""
             INSERT INTO purchase_contract (id, contract_code, contract_name, project_id, supplier_id,
             contract_amount, approval_status, status, acceptance_status, business_chain_no)

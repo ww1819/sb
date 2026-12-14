@@ -166,8 +166,23 @@ public class PurchaseBizChainService {
                 SELECT * FROM purchase_biz_chain WHERE chain_no = ?
                 """ + SoftDeleteSupport.notDeletedClause(jdbc, CHAIN, null) + " LIMIT 1", no);
         if (!existing.isEmpty()) {
-            ensureInitialAttempt(UUID.fromString(existing.get(0).get("id").toString()), client);
-            return existing.get(0);
+            Map<String, Object> row = new LinkedHashMap<>(existing.get(0));
+            if (planId != null && row.get("plan_id") == null) {
+                jdbc.update("""
+                        UPDATE purchase_biz_chain SET plan_id = ?::uuid, updated_at = NOW()
+                        WHERE id = ?::uuid AND plan_id IS NULL
+                        """, planId, row.get("id"));
+                row.put("plan_id", planId);
+            }
+            if (deptId != null && row.get("dept_id") == null) {
+                jdbc.update("""
+                        UPDATE purchase_biz_chain SET dept_id = ?::uuid, updated_at = NOW()
+                        WHERE id = ?::uuid AND dept_id IS NULL
+                        """, deptId, row.get("id"));
+                row.put("dept_id", deptId);
+            }
+            ensureInitialAttempt(UUID.fromString(row.get("id").toString()), client);
+            return row;
         }
         UUID id = UUID.randomUUID();
         Map<String, Object> row = new LinkedHashMap<>();

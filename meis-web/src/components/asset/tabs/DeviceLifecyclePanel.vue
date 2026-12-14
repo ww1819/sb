@@ -4,15 +4,24 @@
       <el-button size="small" :loading="loading" @click="load">刷新</el-button>
       <el-button v-if="!readonly" size="small" type="primary" @click="openLink">关联采购过程</el-button>
     </div>
+    <el-alert
+      v-if="needsFormalLink"
+      type="warning"
+      :closable="false"
+      show-icon
+      class="formal-hint"
+      title="合同链号可投影但未正式关联"
+      :description="discoveredChainNo ? `发现链号 ${discoveredChainNo}；请入库完成或手工「关联采购过程」，查看态不会自动 formal。` : '请入库完成或手工关联采购过程；查看态不会自动 formal。'"
+    />
 
     <el-tabs v-model="mainTab" class="lc-tabs">
       <el-tab-pane label="台账" name="ledger">
-        <el-table v-loading="loading" :data="nodes" size="small" empty-text="暂无生命周期节点" max-height="520">
+        <el-table v-loading="loading" :data="nodes" size="small" empty-text="暂无生命周期节点">
           <el-table-column prop="occurred_at" label="时间" min-width="150">
             <template #default="{ row }">{{ formatTime(row.occurred_at) }}</template>
           </el-table-column>
           <el-table-column prop="stageLabel" label="阶段" width="110" />
-          <el-table-column prop="resultLabel" label="结果" width="150">
+          <el-table-column prop="resultLabel" label="结果" min-width="180">
             <template #default="{ row }">
               <el-tag size="small" :type="resultTag(row.result)">{{ displayResult(row) }}</el-tag>
               <el-tag v-if="isInterrupt(row.result)" size="small" type="danger" class="ml">中断</el-tag>
@@ -174,6 +183,8 @@ const props = withDefaults(
 )
 
 const loading = ref(false)
+const needsFormalLink = ref(false)
+const discoveredChainNo = ref('')
 const linking = ref(false)
 const chainLoading = ref(false)
 const mainTab = ref('ledger')
@@ -192,6 +203,39 @@ const docBizNo = ref('')
 const docConfig = ref<DrillConfig | null>(null)
 
 /** AST-LC-UX-02：富只读下钻配置 */
+/** 议价与招标同表 purchase_plan_item，按 stage 分流 */
+const BARGAIN_DRILL: DrillConfig = {
+  title: '议价',
+  url: '/purchase/project/approved-items/{id}/bargain',
+  fields: [
+    { prop: 'order_no', label: '订单号' },
+    { prop: 'plan_code', label: '计划编码' },
+    { prop: 'device_name', label: '设备名称' },
+    { prop: 'bargain_meeting_location', label: '会议地点' },
+    { prop: 'bargain_meeting_time', label: '会议时间' },
+    { prop: 'bargain_meeting_conclusion', label: '会议结论' },
+    { prop: 'bargain_review_result', label: '议价审核', dictType: 'bargain_review_result' },
+    { prop: 'bargain_review_comment', label: '审核意见' },
+    { prop: 'bargain_reviewed_at', label: '审核时间' },
+    { prop: 'bargain_reviewed_by_name', label: '审核人' }
+  ],
+  tables: [
+    {
+      key: 'suppliers',
+      title: '议价供应商',
+      columns: [
+        { prop: 'supplier_name', label: '供应商', minWidth: 140 },
+        { prop: 'contact_name', label: '联系人' },
+        { prop: 'contact_phone', label: '电话' },
+        { prop: 'brand_model', label: '品牌型号', minWidth: 120 },
+        { prop: 'quoted_price', label: '报价' },
+        { prop: 'remark', label: '备注' }
+      ]
+    }
+  ],
+  fileEntityType: 'purchase_bargain'
+}
+
 const DRILL_BY_TABLE: Record<string, DrillConfig> = {
   purchase_plan_item: {
     kind: 'bidding',
@@ -268,13 +312,59 @@ const DRILL_BY_TABLE: Record<string, DrillConfig> = {
     url: '/purchase/front-stage/{id}',
     fields: [
       { prop: 'stage_no', label: '单号' },
-      { prop: 'stage', label: '阶段' },
+      { prop: 'stage', label: '阶段', dictType: 'lifecycle_stage' },
       { prop: 'result', label: '结果', dictType: 'lifecycle_result' },
       { prop: 'title', label: '标题' },
       { prop: 'remark', label: '备注' },
       { prop: 'occurred_at', label: '发生时间' }
     ],
     fileEntityType: 'purchase_front_stage'
+  },
+  /* TRACE-LINK：单计划采购项目（标包替身，非 BID-PACK 多申请组包） */
+  purchase_project: {
+    title: '采购项目',
+    url: '/purchase/project/{id}',
+    fields: [
+      { prop: 'project_code', label: '项目编号' },
+      { prop: 'project_name', label: '项目名称' },
+      { prop: 'status', label: '状态', dictType: 'project_status' },
+      { prop: 'approval_status', label: '审批', dictType: 'approval_status' },
+      { prop: 'purchase_method', label: '采购方式', dictType: 'purchase_method' },
+      { prop: 'total_amount', label: '金额' },
+      { prop: 'bid_open_date', label: '开标日' },
+      { prop: 'award_date', label: '定标日' },
+      { prop: 'business_chain_no', label: '业务链编号' }
+    ],
+    fileEntityType: 'purchase_project'
+  },
+  contract_payment: {
+    title: '合同付款',
+    url: '/purchase/contract/payments/{id}',
+    fields: [
+      { prop: 'payment_no', label: '付款单号' },
+      { prop: 'contract_code', label: '合同编号' },
+      { prop: 'payment_stage', label: '付款阶段', dictType: 'payment_stage' },
+      { prop: 'payment_amount', label: '金额' },
+      { prop: 'payment_ratio', label: '比例%' },
+      { prop: 'status', label: '付款状态', dictType: 'payment_status' },
+      { prop: 'confirm_status', label: '确认', dictType: 'payment_confirm_status' },
+      { prop: 'approval_status', label: '审批', dictType: 'approval_status' },
+      { prop: 'payment_date', label: '计划日期' },
+      { prop: 'actual_payment_date', label: '实付日期' },
+      { prop: 'remark', label: '备注' }
+    ]
+  },
+  purchase_pre_device: {
+    title: '预台账',
+    url: '/purchase/pre-device/{id}',
+    fields: [
+      { prop: 'pre_no', label: '预台账号' },
+      { prop: 'device_name', label: '设备名称' },
+      { prop: 'status', label: '状态', dictType: 'pre_device_status' },
+      { prop: 'chain_no', label: '业务链编号' },
+      { prop: 'converted_at', label: '转正时间' },
+      { prop: 'remark', label: '备注' }
+    ]
   },
   purchase_contract: {
     title: '采购合同',
@@ -345,10 +435,20 @@ const DRILL_BY_TABLE: Record<string, DrillConfig> = {
         key: 'items',
         title: '验收清单',
         columns: [
+          { prop: 'item_name', label: '检查项', minWidth: 140 },
+          { prop: 'check_standard', label: '标准', minWidth: 160 },
+          { prop: 'check_result', label: '结果', dictType: 'acceptance_check_result' },
+          { prop: 'remark', label: '备注' }
+        ]
+      },
+      {
+        key: 'members',
+        title: '验收成员',
+        columns: [
           { prop: 'member_role', label: '角色' },
           { prop: 'member_name', label: '成员' },
           { prop: 'acceptance_content', label: '内容', minWidth: 160 },
-          { prop: 'acceptance_result', label: '结果' }
+          { prop: 'acceptance_result', label: '结果', dictType: 'acceptance_result' }
         ]
       }
     ],
@@ -575,7 +675,7 @@ const DRILL_BY_TABLE: Record<string, DrillConfig> = {
     fields: [
       { prop: 'chain_no', label: '链编号' },
       { prop: 'title', label: '标题' },
-      { prop: 'status', label: '状态' },
+      { prop: 'status', label: '状态', dictType: 'purchase_chain_status' },
       { prop: 'remark', label: '备注' }
     ]
   },
@@ -585,7 +685,7 @@ const DRILL_BY_TABLE: Record<string, DrillConfig> = {
     fields: [
       { prop: 'chain_no', label: '链编号' },
       { prop: 'title', label: '标题' },
-      { prop: 'status', label: '状态' }
+      { prop: 'status', label: '状态', dictType: 'purchase_attempt_status' }
     ]
   }
 }
@@ -701,16 +801,23 @@ function isInterrupt(result: unknown) {
   return ['failed_bid', 'rejected', 'cancelled', 'repacked'].includes(String(result ?? ''))
 }
 
+function resolveDrill(row: Record<string, unknown>): DrillConfig | undefined {
+  const table = String(row.refTable ?? '')
+  const stage = String(row.stage ?? '')
+  if (table === 'purchase_plan_item' && stage === 'bargain') return BARGAIN_DRILL
+  return DRILL_BY_TABLE[table]
+}
+
 function canDrill(row: Record<string, unknown>) {
   const table = String(row.refTable ?? '')
   const id = row.refId
   if (table === 'purchase_biz_attempt') return false
-  return !!DRILL_BY_TABLE[table] && id != null && id !== ''
+  return !!resolveDrill(row) && id != null && id !== ''
 }
 
 function openDoc(row: Record<string, unknown>) {
   const table = String(row.refTable ?? '')
-  const cfg = DRILL_BY_TABLE[table]
+  const cfg = resolveDrill(row)
   const id = row.refId
   if (!cfg || id == null || id === '') {
     ElMessage.info('该节点暂无详情')
@@ -740,6 +847,8 @@ async function load() {
     const payload = data.data ?? {}
     nodes.value = Array.isArray(payload.nodes) ? payload.nodes : []
     links.value = Array.isArray(payload.links) ? payload.links : []
+    needsFormalLink.value = !!payload.needs_formal_link
+    discoveredChainNo.value = payload.discovered_chain_no ? String(payload.discovered_chain_no) : ''
   } catch (e: unknown) {
     const err = e as { response?: { data?: { message?: string } } }
     ElMessage.error(err?.response?.data?.message || '加载生命周期失败')
@@ -822,12 +931,13 @@ onMounted(load)
   gap: 8px;
   margin-bottom: 8px;
 }
+.formal-hint {
+  margin-bottom: 10px;
+}
 .lc-tabs :deep(.el-tabs__header) {
   margin-bottom: 12px;
 }
 .flow-board {
-  max-height: 560px;
-  overflow: auto;
   padding-right: 4px;
 }
 .flow-lane {
@@ -894,6 +1004,7 @@ onMounted(load)
 }
 .link-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   font-size: 13px;

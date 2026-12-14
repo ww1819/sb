@@ -1512,10 +1512,14 @@ INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) 
 ('lifecycle_stage', 'engineer_review', '工程师审核', 'engineer_review', 40),
 ('lifecycle_stage', 'argumentation', '论证', 'argumentation', 50),
 ('lifecycle_stage', 'demand_submit', '需求提报', 'demand_submit', 60),
+('lifecycle_stage', 'bargain', '议价', 'bargain', 65),
+('lifecycle_stage', 'project', '采购项目', 'project', 68),
 ('lifecycle_stage', 'bidding', '招标', 'bidding', 70),
 ('lifecycle_stage', 'repack', '重新组包', 'repack', 80),
 ('lifecycle_stage', 'contract', '合同', 'contract', 90),
+('lifecycle_stage', 'payment', '付款', 'payment', 95),
 ('lifecycle_stage', 'acceptance', '验收', 'acceptance', 100),
+('lifecycle_stage', 'pre_device', '预台账', 'pre_device', 105),
 ('lifecycle_stage', 'entry', '入库', 'entry', 110),
 ('lifecycle_stage', 'issue', '出库', 'issue', 120),
 ('lifecycle_stage', 'in_use', '使用期事件', 'in_use', 130),
@@ -1529,18 +1533,32 @@ INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) 
 ('lifecycle_result', 'failed_bid', '流标', 'failed_bid', 4),
 ('lifecycle_result', 'cancelled', '已取消', 'cancelled', 5),
 ('lifecycle_result', 'repacked', '已重新组包', 'repacked', 6),
-('lifecycle_result', 'completed', '已完成', 'completed', 7)
+('lifecycle_result', 'completed', '已完成', 'completed', 7),
+('lifecycle_result', 'discovered', '可投影未正式关联', 'discovered', 8),
+('lifecycle_result', 'draft', '草稿', 'draft', 9)
 ON CONFLICT (dict_type, dict_code) DO NOTHING;
 
 INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
 ('lifecycle_link_type', 'formal', '入库正式关联', 'formal', 1),
-('lifecycle_link_type', 'backfill', '事后补关联', 'backfill', 2)
+('lifecycle_link_type', 'backfill', '事后补关联', 'backfill', 2),
+('lifecycle_link_type', 'discovered', '可投影未正式关联', 'discovered', 3)
 ON CONFLICT (dict_type, dict_code) DO NOTHING;
 
 INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
 ('bidding_review_result', 'passed', '招标通过', 'passed', 1),
 ('bidding_review_result', 'rejected', '招标未通过', 'rejected', 2),
 ('bidding_review_result', 'failed_bid', '流标', 'failed_bid', 3)
+ON CONFLICT (dict_type, dict_code) DO NOTHING;
+
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('bargain_review_result', 'passed', '议价通过', 'passed', 1),
+('bargain_review_result', 'rejected', '议价未通过', 'rejected', 2)
+ON CONFLICT (dict_type, dict_code) DO NOTHING;
+
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('acceptance_check_result', 'pending', '待检', 'pending', 1),
+('acceptance_check_result', 'passed', '合格', 'passed', 2),
+('acceptance_check_result', 'failed', '不合格', 'failed', 3)
 ON CONFLICT (dict_type, dict_code) DO NOTHING;
 
 -- 存量 business_chain_no → purchase_biz_chain + attempt#1

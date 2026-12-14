@@ -932,6 +932,8 @@ export const pageRegistry: Record<string, PageConfig> = {
     columns: [
       'scrap_no',
       'dept_name',
+      'item_count',
+      'device_summary',
       'original_value',
       'scrap_type',
       'application_date',
@@ -1205,6 +1207,8 @@ export const pageRegistry: Record<string, PageConfig> = {
     columns: [
       'scrap_no',
       'dept_name',
+      'item_count',
+      'device_summary',
       'original_value',
       'scrap_type',
       'application_date',
@@ -1242,6 +1246,8 @@ export const pageRegistry: Record<string, PageConfig> = {
     columns: [
       'scrap_no',
       'dept_name',
+      'item_count',
+      'device_summary',
       'original_value',
       'scrap_type',
       'application_date',
@@ -1274,6 +1280,19 @@ export const pageRegistry: Record<string, PageConfig> = {
     showRowIndex: true,
     showRowSelection: true,
     hideKeywordSearch: true,
+    columns: [
+      'scrap_no',
+      'dept_name',
+      'item_count',
+      'device_summary',
+      'original_value',
+      'scrap_type',
+      'application_date',
+      'applicant_name',
+      'approver_name',
+      'status',
+      'approval_status'
+    ],
     listFilters: [
       { key: 'status', label: '状态', dictType: 'scrap_status', multiple: true },
       { key: 'scrap_type', label: '报废类型', dictType: 'scrap_type', multiple: true }

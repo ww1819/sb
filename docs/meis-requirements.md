@@ -6300,6 +6300,7 @@ standby_current_min_ma DECIMAL(10,2)  -- 待机电流下限(mA)
 
 |------|------|------|----------|
 
+| 2.426 | 2026-12-14 | — | TRACE-LINK 演示种子 a1000026 + 测例 + 追溯/生命周期布局；`converted_at` 列；报废摘要抽 helper |
 | 2.425 | 2026-12-14 | — | PLT-TAB-01 补：AppModal 嵌套叠层递增 z-index，修复「添加设备」被父窗挡住 |
 | 2.424 | 2026-12-14 | — | INS-UI-04：巡检计划弹窗对齐 MT-UI-04/报废明细（藏标题/流式/明细贴边） |
 | 2.423 | 2026-12-14 | — | MT-UI-04：保养计划弹窗对齐设备入库；INS/PM 计划同结构入 BACKLOG |
@@ -7351,7 +7352,7 @@ standby_current_min_ma DECIMAL(10,2)  -- 待机电流下限(mA)
 | BACKLOG-PUR-ACCEPT-PROC-01 | 采购 | 验收：部分引用合同明细；进程可挂明细；头表含「部分合格」 | [PUR-FLOW-DESIGN-01](#pur-flow-design-01) Q-F4/F10 | P1 | 勾选追加；占用数量硬拦；整单部分合格；结构版本 16 | 已完成 |
 | BACKLOG-PUR-PAY-CONFIRM-01 | 采购 | 合同付款明细强化+确认固化；本期不与验收硬挂钩 | [PUR-FLOW-DESIGN-01](#pur-flow-design-01) Q-F5/F11；§5.17 | P1 | 挂合同；确认固化；结构版本 15 | 已完成 |
 | BACKLOG-PUR-BARGAIN-FLOW-01 | 采购 | 议价保留并纳入组包可选前置：组包池展示议价状态；追溯含议价节点（非从零新建） | [PUR-FLOW-DESIGN-01](#pur-flow-design-01) Q-F9；用户确认 | P1 | 叠 PUR-UI-10/11/12 + BARGAIN-TPL；与 BID-PACK 同批或紧前 | 可排期 |
-| BACKLOG-PUR-TRACE-LINK-01 | 采购 | 全链路关联追溯补强：申请→FRONT→议价→标包→合同→付款→验收→台账可按单号串通 | [PUR-FLOW-DESIGN-01](#pur-flow-design-01) 衍生 | P1 | 正式 FK/`origin*` + chain_no；禁路径猜归属 | 可排期（待衍生拍板） |
+| BACKLOG-PUR-TRACE-LINK-01 | 采购 | 全链路关联追溯补强：申请→FRONT→议价→标包→合同→付款→验收→台账可按单号串通 | [PUR-FLOW-DESIGN-01](#pur-flow-design-01) 衍生 | P1 | soft-complete pending BID-PACK/Q-RFP-1/下游chain_id；只读投影+写路径链行+追溯反查已齐 | 部分完成 |
 | BACKLOG-PUR-RAD-01 | 采购 | 放射类叠加许可（预评/环评/控评/辐射与放射诊疗） | PUR-FLOW-GAP-01 GAP-PUR-RAD-01；Q-F6 | P2 | 本期明确不做 | 可排期 |
 | BACKLOG-PUR-BUDGET-POOL-01 | 采购 | 独立年度预算池主数据（形态 B） | PUR-FLOW-DESIGN-01 Q-F7 | P2 | 本期明确不做 | 可排期 |
 
@@ -22106,3 +22107,220 @@ isk_level 宜补进 R__data_fix（PLT-DICT-SEED-01） |
 | 明细唯一约束 | uk_scrap_item_device_alive 写入 V1 + R__（先软删重复） |
 | 计划明细加设备 | 保养/巡检 footer 不再依赖 !headerReadonly |
 | 审批中保存 | WorkflowCrudPage pending 时隐藏保存 |
+
+
+### 设备进程阶段与业务功能缺口盘点（2026-12-14）
+
+> 来源：文末「检查进程缺口 / 业务功能缺口」。对照第 3 章模块地图、第 7 章 BACKLOG、CUST-RFP §9 波次与 GAP-RFP 表；结合菜单/pageRegistry 与近期报废一单多设备等落地。本轮**只盘点**，不开发。
+
+#### 1. 进程阶段缺口（设备全生命周期）
+
+| 进程阶段 | 现状 | 关键缺口 | 证据 |
+|----------|------|----------|------|
+| ① 设备需求五环节（申请→审→参数→参审→提报） | **薄/断** | 无独立需求对象与环节态机；FRONT/参数单像采购拼装；演示 15 min 不够 | GAP-RFP-DEMAND/PARAM-*/SUBMIT；**Q-RFP-1 阻塞 W5** |
+| ② 参数模板/行级审/提报函 | **薄** | 缺类别模板库+版本冻结、行级裁定+diff、公文提报函 | GAP-RFP-PARAM-TPL/REV/SUBMIT；PARAM-TPL-DIFF 仅评估 |
+| ③ 招标组包 / 议价 / 流废标人工 | **薄** | 组包、议价前置、军队网人工登记+接口预留未齐 | BACKLOG-PUR-BID-PACK/BARGAIN；W4 MANUAL-API；W3 前可并行 |
+| ④ 合同→付款→验收→入库 | **有** | 分段验收、付款与验收硬挂、履约里程碑偏弱；追溯未一贯到需求号 | GAP-PUR-ACCEPT-PHASE/PAY-LINK；PUR-TRACE-LINK；DEV-LINK 部分有 |
+| ⑤ 出库/领用→在用台账 | **有** | 主路径完整；与采购链 origin* 贯穿、需求号反查仍弱 | pageRegistry entry/outbound/device；GAP-RFP-REQ-ASSET |
+| ⑥ 调拨/转科/位置/责任人区间 | **有** | 人员区间等部分完成；批量禁绕过已做 | AST-OWN / PERSON；真变更/纠错约定已落 |
+| ⑦ 盘点（科室/设备） | **有（偏薄报表）** | 盘点主流程有；科室报表/动态统计仍部分完成或可排期 | BACKLOG-AST-07/08；盘亏 AST-YK 已完成 |
+| ⑧ 维修工单进程段 | **有** | 进程段/验收/换件出库（W1）已落；高额维修与采购挂接、移动验收仍有缺口 | REP-F-02 完成；REP-HIGH / MOB-04 可排期 |
+| ⑨ 保养 / 巡检 / 计量 / PM | **有** | 计划+执行主路径有；计量分析报表、风险驱动频次、质控使用端提示弱 | GAP-RFP-MET-RPT/QC-FLAG/RISK；计划明细加设备刚修 |
+| ⑩ 共享借调 / 锁柜 / 无人值守 | **薄** | 借调有；柜主数据+Mock、损坏遗失责任闭环、费用结算未齐 | W3 CABINET；SHR-LOCK 部分完成；GAP-RFP-LOAN-LOSS / AST-JYFY |
+| ⑪ 报废审批→处置归档 | **有** | 一单多设备已落；审批自动置 scrap 刚补明细遍历；子状态粒度仍粗 | WH-UI-35；三次审查修复；GAP 报废子状态 P1 |
+| ⑫ 效益对照→核算→决策清单 | **薄→骨架增强** | W2 区间/种子/接通已落；分层核算 A/B/C、决策看板、完整报表仍缺 | ANA-MAP-PERIOD 完成；GAP-RFP-BEN-LAYER；W6 DECIDE |
+| ⑬ 全生命周期时间线（台账查看） | **部分完成** | 后半段可演；需求/论证前端与报告导出未齐；中断节点展示续做 | BACKLOG-AST-LC-01；PUR-CHAIN 一期 |
+
+#### 2. 进程链断裂风险（TOP5）
+
+| # | 风险 | 说明 |
+|---|------|------|
+| 1 | **需求域未定（Q-RFP-1）** | W5 整包（门禁+五环节+模板+提报+追溯）不能大拆表；应标演示易停在「采购申请+附件」 |
+| 2 | **采购链→台账追溯不完整** | 申请→FRONT→合同→验收→台账可部分串；**需求号贯穿**与 TRACE-LINK 未收口，生命周期时间线前半段空 |
+| 3 | **运维→库存→费用** | W1 换件出库已解除★冲突；高额维修转采购、维保考核结算仍可能断链 |
+| 4 | **报废多设备一致性** | 明细+dispose/审批自动处置刚对齐；历史单若无明细仅头表首台，需靠回落逻辑与数据修补 |
+| 5 | **效益→决策** | W2 有演示数与区间；无 W6 决策清单/报告时，「用数决策」阶段仍断 |
+
+#### 3. 业务功能缺口（开放池摘要）
+
+**波次进度（CUST-RFP §9）**
+
+| 波次 | 状态 | 备注 |
+|------|------|------|
+| W0 / W1 / W2 | **已完成或本批已落地** | 换件出库、效益种子+区间对照 |
+| W3 共享硬件 | **未开** | CABINET + 硬件模式 |
+| W4 采购人工预留 | **未开** | MANUAL-API，可与 W3 并行 |
+| W5 需求闭环 | **阻塞** | 必须先拍 **Q-RFP-1**（及建议 Q-RFP-7） |
+| W6 决策加分 | **未开** | 依赖 W2 有数；Q-RFP-8 形态 |
+| W7 暂缓 | 搁置 | 国产化/真 IoT/OCR99% 等 |
+
+**仍开放的高优先级（抽样）**
+
+| 级别 | 编号/缺口 | 模块 | 摘要 |
+|------|-----------|------|------|
+| P0·GAP | GAP-RFP-DEMAND/PARAM-TPL/REV/SUBMIT | 采购/需求 | 五环节+模板+行审+提报函（W5） |
+| P0·GAP | GAP-RFP-BEN-LAYER | 效益 | A/B/C 分层核算（W2 之上） |
+| P0·BACKLOG | BACKLOG-AST-KD-01 | 集成 | 金蝶/外部资产契约 |
+| P0·BACKLOG | BACKLOG-AST-BEN-01 | 效益 | 对照→审核→设备效益报表最小闭环 |
+| P1 | BID-PACK / BARGAIN / TRACE-LINK | 采购 | 组包、议价、全链路追溯 |
+| P1 | GATE-01 / PUR-RESEARCH-FORM | 采购 | 门禁开关；调研五字段（可先于或并入 W5） |
+| P1 | AST-LC-01 续 / AST-08 / AST-11 | 资产 | 时间线补全、动态统计、铭牌 OCR |
+| P1 | MOB-04/05/06、MP-02 | 移动 | 验收确认、消息、我的报修 |
+| P1 | CABINET / SHR-LOCK 续 | 共享 | 柜+锁绑定历史（W3） |
+
+第 7 章约 **161** 条 BACKLOG：已完成约 **98**，开放/部分完成约 **60+**（含暂缓）；**真正未完成的 P0 已很少**，主矛盾转移到 **GAP-RFP（应标）与 W3–W6**。
+
+#### 4. 建议下一动作（待你拍板）
+
+1. **先定 Q-RFP-1**（需求独立域 A / 扩申请 B / 仅演示 C）——否则进程①②与 W5 无法收口。  
+2. **并行可排**：W3 柜 Mock、W4 人工预留、PUR-RESEARCH-FORM、TRACE-LINK 设计拍板。  
+3. **W6 前**：确认 Q-RFP-8 决策清单形态；效益侧用 AST-BEN-01 / BEN-LAYER 补「可决策」厚度。  
+4. **进程 continuity**：AST-LC-01 续做「中断/流标节点 + 需求号反查」，避免时间线只剩后半段。  
+
+**状态**：盘点完成；不改代码。确认优先波次或 Q-RFP-1 选项后，再拆开发包写入第 7 章/开工。
+
+#### 5. 有菜单但能力偏薄（现场观感风险）
+
+| 路由 | 缺口性质 | 对应 |
+|------|----------|------|
+| /asset/dynamic-stats | 无完整指标/导出 | BACKLOG-AST-08 |
+| /analytics/efficiency | 效率分析未齐 | BACKLOG-ANA-01 |
+| /analytics/benefit-query | 效益查询未闭环 | BACKLOG-ANA-02；叠 AST-BEN-01 |
+| /analytics/charge-audit | 收费项目审核未齐 | BACKLOG-ANA-03 |
+| /analytics/asset-usage 等折旧/增减类 | 多前端示意、未接后台 | BACKLOG-ANA-04～12（P2） |
+| /analytics/fee-manual | 费用登记示意不落库 | BACKLOG-ANA-13 |
+| /asset/dept-inventory-* | 盘点申请/报表体验续 | BACKLOG-AST-07（部分完成） |
+| /asset/finance-sync | 财务建档壳+Mock | BACKLOG-AST-FIN-SYNC-01 |
+| 需求调研 FRONT | 有环节无结构化五字段 | BACKLOG-PUR-RESEARCH-FORM-01 |
+| 设备参数单 | 缺类别模板库/版本 | GAP-RFP-PARAM-TPL-01 |
+
+说明：/warehouse/scrap-review 等报废审核 **不计入**（BACKLOG-AST-10 已完成）。
+
+#### 6. 补充：开放 P0 应标包与已关闭对照
+
+| 仍开放 P0 | 说明 |
+|-----------|------|
+| GAP-RFP-DEMAND / PARAM-TPL / PARAM-REV / SUBMIT | W5；Q-RFP-1/7 |
+| GAP-RFP-BEN-LAYER、BACKLOG-AST-BEN-01 | W2 之上补审核/报表闭环 |
+| GAP-RFP-DECIDE-01 | W6；待 Q-RFP-8 |
+| BACKLOG-AST-KD-01 | 金蝶契约；冲突策略未定 |
+
+**勿再当缺口（已关闭）**：REP-F-02 / SPARE-STK、BEN-SEED、ANA-MAP-PERIOD、AST-10 报废审核等。第 4 章债：PLT-X-11 审批接入、PLT-X-13/14 电流判定仍待处理。
+
+#### 7. 进程子代理补充（阶段间交接）
+
+对照 Controller/pageRegistry 抽检：**多数阶段有页有 API**，缺口主要在**门禁与阶段自动交接**，而非空白模块。
+
+| 补充断链点 | 说明 |
+|------------|------|
+| 验收 ↔ 建档/付款 | 建档主路径可不走验收入库（Q-01）；付款与验收**不硬挂钩**（Q-F11）——制度链在系统中故意断开，若院方要「验完才建档/才付款」需另开 GAP-PUR-PAY-LINK / 验收门禁产品确认 |
+| 招标组包 ↔ 合同 ↔ 追溯 | BID-PACK / TRACE-LINK 未齐时，多申请一标、单号串台账易断 |
+| 运维成本 ↔ 效益/决策 | 维修成本未贯通分层核算时，报废/购置决策缺数（BEN-LAYER / DECIDE） |
+| 生命线投影 | 后半段可演；采购前节点、需求贯穿、耗时/报告仍有洞（AST-LC-01 续） |
+
+
+
+
+### 对象与数据关联缺口盘点（2026-12-14）
+
+> 来源：文末「检查对象和数据之间关联的缺口」。对照约定包 §5.11.1 / §6.2–§6.3、AST-SNJ-01、PLT-PUR-DEV-LINK、AST-LC / PUR-CHAIN、TRACE-LINK；结合 DeviceLifecycleService、PurchaseChainService、purchase_doc_item_device 等实现。本轮**只盘点**，不开发。
+
+#### 1. 关联缺口表（生命周期序）
+
+| # | 从对象 | 到对象 | 现状 | 缺口 | 证据 |
+|---|--------|--------|------|------|------|
+| 1 | 需求/论证（RFP） | medical_device | 无独立需求主数据、无 demand_no | **需求号无法贯穿至资产号**，难反查来源 | GAP-RFP-REQ-ASSET-01；Q-RFP-1 |
+| 2 | 申请/FRONT→…→台账 | 全链各环 | 局部 FK + usiness_chain_no；	race 拼链 | **正式 origin* Link 未收口**；议价/标包/预台账未统一串 | BACKLOG-PUR-TRACE-LINK-01 |
+| 3 | Chain / Attempt | 合同/付款/验收 | Chain/Attempt 表有；origin_chain_id 再组包有 | 下游多靠 **chain_no 字符串对齐**，非 Attempt 级 FK | DeviceLifecycleService.projectPurchaseNodes |
+| 4 | 采购明细 | 台账 | purchase_doc_item_device 多态 1:N 已通 | 台账侧**按资产号反查全链** UI/契约弱 | DEV-LINK 已完成；叠 REQ-ASSET |
+| 5 | contract_payment | 验收/设备 | 挂 contract_id | 付款↔验收不硬挂（设计）；生命周期**已投影付款**（2026-12-14） | Q-F11；DeviceLifecycleService |
+| 6 | 验收/预台账 | 台账 | DEV-LINK；转正写关联+chain | 未转正预台账不写 device_id（设计如此）；转正前设备侧采购前节点靠补关联 | PUR-PRELEDGER-01 |
+| 7 | 入库明细 | 台账 | 有 device_id；W.6 列多在 R__ | V1/R__ 对齐与存量写点依赖 SCHEMA-ALIGN | BACKLOG-PUR-SCHEMA-ALIGN-01 |
+| 8 | 生命周期投影 | 采购前节点 | /asset/device/{id}/lifecycle 后半段可演 | 付款/议价/采购项目（单计划替身）已投影；仍缺**真标包**/可点需求号 | AST-LC-01 续；GAP-RFP-LC-* |
+| 9 | 合同 usiness_chain_no | device_lifecycle_link | 查看态**已禁**自动 formal；仅返回 needs_formal_link | 仍待入库事务写 formal / 手工补关联 | DeviceLifecycleService.ensureAutoDiscover |
+| 10 | 业务追溯页 | 设备/需求号 | /purchase/trace 按计划/合同/chain_no | **资产编号反查已通**；需求号仍待 Q-RFP-1 | PurchaseChainService.trace |
+| 11 | 效益对照 | 台账/时间线 | enefit_mapping.device_id+快照有 | 对照未进生命周期；核算闭环弱 | AST-BEN-01；BEN-LAYER |
+| 12 | 报废头表 | 全部明细设备 | device_scrap_item 有；筛选 EXISTS 明细 | 列表已充实 `item_count`/`device_summary`（2026-12-14 续修） | DeviceScrapController page |
+| 13 | lifecycle_link JOIN | chain/attempt | link 自身滤软删 | JOIN 已加软删过滤（2026-12-14） | listLinks LEFT JOIN |
+| 14 | 采购子表 | W.5/W.6 快照 | 部分 *_by_name | 单号/姓名双写下沉未齐 | PUR-SCHEMA-ALIGN / BASELINE-02 |
+| 15 | 档案聚合 | 合同/采购附件 | 
+ow_kind=ref+origin* | 关联缺失时档案侧采购附件空洞 | AST-SNJ / PUR-FILE |
+
+#### 2. Top 5 关联断裂风险
+
+1. **需求号→资产号**（GAP-RFP-REQ-ASSET / Q-RFP-1）— 无需求对象则全程反查失败。  
+2. **TRACE-LINK 部分落地** — 付款/议价可投影、资产号可反查；标包/origin* 仍软串风险。  
+3. **生命周期标包 + 需求号盲区** — 付款/议价已补；标包与可点需求号仍缺。  
+4. **ensureAutoDiscover 已禁查看 formal** — 正式入库挂链仍待业务写点收口。  
+5. **报废摘要已补；追溯需求号入口仍弱** — 列表多设备摘要已落地。
+
+#### 3. 已相对健全（避免全盘否定）
+
+| 关联 | 说明 |
+|------|------|
+| purchase_doc_item_device | 明细↔台账正式多态表；申请/计划/合同/验收/招标 UI 已接通（DEV-LINK 完成） |
+| Chain / Attempt + device_lifecycle_link | 流标再招、repack、台账生命周期 Tab 后半段可演 |
+| 验收→入库→台账 | cceptance_id/contract_id/usiness_chain_no；预台账转正回写 DEV-LINK |
+| 维修换件→备件出库 | REP-F-02：stock_out_txn_id ↔ spare_part_transaction |
+| 使用期单据 W.6 | 报废明细/借调/调拨/出库等：device_id+编码名称较齐 |
+
+#### 4. 建议（待拍板）
+
+1. **TRACE-LINK**：软完成；余量仅 BID-PACK 真标包 / 下游 `chain_id` 迁库 / Q-RFP-1。  
+2. **生命周期**：单计划采购项目替身已投影；真标包仍等 BID-PACK；付款/议价/软删 JOIN/ensureAutoDiscover 已处理。  
+3. **需求贯穿**：绑 Q-RFP-1；确定 demand_no 落点后再开 REQ-ASSET。  
+4. **报废列表**：已落地台数/设备摘要（2026-12-14 续修）。  
+
+**状态**：盘点后已开工 TRACE-LINK 一期+续修；细节见下节。与上文「进程缺口 §7」「业务功能缺口」互补。
+
+
+### TRACE-LINK / ensureAutoDiscover 开工（2026-12-14）
+
+> 用户确认「需要」推进关联缺口建议：收紧查看态自动 formal + TRACE-LINK 一期。Q-D1～D6 **已于 2026-12-07 确认**，本轮不再等拍板。
+
+#### 本批已落地（一期～四轮续修）
+
+| 项 | 处理 |
+|----|------|
+| ensureAutoDiscover | 查看态禁 formal；`needs_formal_link` 面板提示 |
+| 生命周期投影/下钻 | 议价/招标分流、付款、采购项目替身、预台账；FRONT 阶段中文；验收清单/成员列对齐 |
+| 合同/链行 | FK 兜底；`ensureFromPlan`（计划新建/项目保存/合同保存·变更）；`plan_id` 回填 |
+| 验收链号 | save UPDATE 回填；pass 回写验收单；禁伪 `trace_no` |
+| 业务追溯 | 多单号反查（含付款/预台账/FRONT）；FRONT+明细+预台账展示；DEV-LINK 嵌套软删 |
+| 报废列表 | `item_count`/`device_summary` |
+
+#### 仍待（已声明阻塞，不再微修）
+
+| 项 | 说明 |
+|----|------|
+| BID-PACK 真标包 | 多申请入一标头/明细 |
+| 下游表统一 `chain_id` | 迁库未开 |
+| 需求号贯穿 | Q-RFP-1 / GAP-RFP-REQ-ASSET |
+
+**状态**：**TRACE-LINK soft-complete pending BID-PACK/Q-RFP-1**。BACKLOG-PUR-TRACE-LINK-01 仍标部分完成（阻塞项未开）。
+
+#### 续修记录
+
+- **晚①**：报废多设备摘要 + 生命周期议价投影。
+- **晚②**：采购项目投影、合同 FK 兜底、追溯扩号、计划·项目 ensureFromPlan、验收入库禁伪链号。
+- **晚③**：议价/付款/预台账下钻；合同 ensureFromPlan；追溯付款/预台账/FRONT；needs_formal 提示。
+- **晚④**：验收 save/pass 链号回填；合同 amend ensureFromPlan；项目 UPDATE 回填链号；验收下钻列修正；议价审核字段；DEV-LINK 嵌套软删；文档收口 soft-complete。
+
+#### 检查记录（2026-12-14 晚）
+
+用户「做一次检查」：Bugbot **High 5 / Medium 8 / Low 3**。
+
+
+用户「请修复」：已按 High→Low 修补（OR+软删括号、合同 FK 串链、合同/验收/计划 ensure 与链号回退、字典种子+Web/MP catalog、设备反查收窄、预台账链号回退计划）。编译通过。
+
+
+#### 演示·测例·布局（2026-12-14）
+
+用户「生成模拟数据，补全测试用例，修补前端布局」已落地：
+
+1. **迁库**：`purchase_pre_device.converted_at`（V1 + `R__columns_biz`）。
+2. **演示种子**（`R__demo_history_seed.sql` 幂等 `a1000026-*`）：`PJ-DEMO-004` + 回填合同/验收/入库 `project_id`；`PAY-DEMO-004-1/2`；`PD-DEMO-004`（converted）；议价 `OR-DEMO-004`+供应商；`SC-DEMO-001`×3 台（001/002/003）与 `SC-DEMO-002` 头表回落。**不**报废 `DEMO-HIST-004`。
+3. **测例**：`PurchaseChainService*Test`（空词/计划命中/付款·预台账反查/设备 lifecycle_link）；`DeviceLifecycleServiceFormalHintTest` / `ProjectionTest`；`DeviceScrapListSummaryTest`。`mvn -pl meis-purchase,meis-asset` 指定测例通过。
+4. **前端**：追溯页桌面可滚、空段隐藏、列 `min-width`+tooltip；生命周期去掉双重滚动、结果列加宽、links 可换行；报废 `device_summary` 宽 260；顺带修 `dept-summary` 非法文本块拼接。
+
+验收：重启 tenant 后搜 `PP-DEMO-LC-004` / `PJ-DEMO-004` / `PAY-DEMO-004-1` / `PD-DEMO-004` / `DEMO-HIST-004`；台账生命周期见议价/项目/付款/预台账；报废列表 `SC-DEMO-001` 摘要「等3台」。
