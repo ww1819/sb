@@ -90,6 +90,9 @@ INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, 
 ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
 INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('purchase_apply', 'purchase_plan_group', '采购申请', 'menu', '/purchase/apply', NULL, 1, TRUE)
 ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
+-- PUR-APPLY-SPLIT-01：设备科处理（会签/台账/确认）
+INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('purchase_apply_handle', 'purchase_plan_group', '采购申请处理', 'menu', '/purchase/apply-handle', NULL, 2, TRUE)
+ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
 INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('purchase_front', 'purchase_bidding_group', '招标前阶段', 'menu', '/purchase/front-stage', NULL, 1, TRUE)
 ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
 -- 历史页「采购计划」路由保留停用；分组名已占用 purchase_plan_group
@@ -158,7 +161,8 @@ INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, 
 ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
 INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('power_tag', 'mod_power', '标签维护', 'menu', '/power/tag', NULL, 2, TRUE)
 ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
-INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('purchase_approval', 'purchase_plan_group', '采购审批', 'menu', '/purchase/approval', NULL, 2, TRUE)
+-- PUR-APPLY-SPLIT-01：原「采购审批」更名为「采购申请审批」，专司审批流
+INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('purchase_approval', 'purchase_plan_group', '采购申请审批', 'menu', '/purchase/approval', NULL, 3, TRUE)
 ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
 INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('qc_adverse', 'mod_quality', '不良事件', 'menu', '/qc/adverse', NULL, 2, FALSE)
 ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
@@ -214,7 +218,7 @@ INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, 
 ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
 INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('power_status', 'mod_power', '设备运行状态', 'menu', '/power/status', NULL, 3, TRUE)
 ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
-INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('purchase_project', 'purchase_plan_group', '设备采购计划表', 'menu', '/purchase/project', NULL, 3, TRUE)
+INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('purchase_project', 'purchase_plan_group', '设备采购计划表', 'menu', '/purchase/project', NULL, 4, TRUE)
 ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
 INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('qc_adverse_query', 'qc_adverse_group', '不良事件查询', 'menu', '/qc/adverse/query', NULL, 3, TRUE)
 ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
@@ -482,6 +486,7 @@ INSERT INTO sys_package_menu (package_code, menu_code) VALUES
 ('flagship','purchase_central_catalog'),
 ('flagship','purchase_device_param'),
 ('flagship','purchase_apply'),
+('flagship','purchase_apply_handle'),
 ('flagship','purchase_front'),
 ('flagship','purchase_approval'),
 ('flagship','purchase_bidding'),
@@ -689,6 +694,7 @@ INSERT INTO sys_package_menu (package_code, menu_code) VALUES
 ('standard','purchase_central_catalog'),
 ('standard','purchase_device_param'),
 ('standard','purchase_apply'),
+('standard','purchase_apply_handle'),
 ('standard','purchase_front'),
 ('standard','purchase_approval'),
 ('standard','purchase_bidding'),

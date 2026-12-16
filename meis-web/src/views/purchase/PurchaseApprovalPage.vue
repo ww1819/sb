@@ -1,6 +1,6 @@
 ﻿<template>
   <div class="purchase-approval-page">
-    <SystemPageCard title="采购审批" :loading="loading" show-pager v-model:page="page" v-model:size="size" :total="total" @page-change="load">
+    <SystemPageCard title="采购申请审批" :loading="loading" show-pager v-model:page="page" v-model:size="size" :total="total" @page-change="load">
       <template #filterBar>
         <PageFilterBar hide-keyword @search="onSearch" @reset="onReset">
           <template #filters>
@@ -22,14 +22,12 @@
               class="filter-item"
               @change="onSearch"
             >
-              <el-option v-if="businessType === 'purchase_plan'" label="未提交" value="draft" />
-              <el-option v-if="businessType === 'purchase_plan'" label="审批中" value="in_review" />
-              <el-option label="待审批" value="pending" />
+              <el-option label="待审核" value="pending" />
               <el-option label="已通过" value="approved" />
               <el-option label="已驳回" value="rejected" />
             </el-select>
             <el-select v-model="businessType" placeholder="业务类型" clearable class="filter-item" @change="onSearch">
-              <el-option label="采购计划" value="purchase_plan" />
+              <el-option label="采购申请" value="purchase_plan" />
               <el-option label="采购项目" value="purchase_project" />
               <el-option label="采购合同" value="purchase_contract" />
               <el-option label="安装验收" value="purchase_acceptance" />
@@ -46,9 +44,7 @@
       </template>
 
       <template #tableBarActions>
-        <el-button type="primary" :icon="CircleCheck" @click="openActDialog('approve')">
-          {{ businessType === 'purchase_plan' ? '审核完成' : '审核' }}
-        </el-button>
+        <el-button type="primary" :icon="CircleCheck" @click="openActDialog('approve')">审核</el-button>
         <el-button type="danger" plain :icon="CircleClose" @click="openActDialog('reject')">驳回</el-button>
         <el-button type="primary" :icon="Download" @click="exportCsv">导出</el-button>
       </template>
@@ -105,15 +101,14 @@
             <TableCellValue :field="planTypeField" :value="row.plan_type" />
           </template>
         </el-table-column>
-        <el-table-column
-          v-if="businessType !== 'purchase_plan'"
-          prop="approved_by_name"
-          label="审核人"
-          width="100"
-          header-align="center"
-        />
+        <el-table-column prop="approved_by_name" label="审核人" width="100" header-align="center" />
         <el-table-column prop="approved_at" label="审核完成时间" width="170" show-overflow-tooltip align="center" header-align="center">
           <template #default="{ row }">{{ formatDateTime(row.approved_at) }}</template>
+        </el-table-column>
+        <el-table-column prop="accept_status" label="受理" width="90" align="center" header-align="center">
+          <template #default="{ row }">
+            <StatusTag :value="row.accept_status ?? 'none'" dict-type="accept_status" />
+          </template>
         </el-table-column>
         <el-table-column prop="approval_status" label="审批状态" width="110" align="center" header-align="center">
           <template #default="{ row }">
@@ -121,7 +116,6 @@
           </template>
         </el-table-column>
         <el-table-column
-          v-if="businessType !== 'purchase_plan'"
           prop="approval_comment"
           label="审核建议"
           min-width="140"
@@ -131,18 +125,50 @@
           <template #default="{ row }">{{ row.approval_comment || '-' }}</template>
         </el-table-column>
         <el-table-column
-          label="操作"
-          width="140"
-          fixed="right"
+          label="查看"
+          width="48"
           align="center"
           header-align="center"
-          class-name="col-operations"
+          fixed="right"
+          class-name="col-op-fn"
+          label-class-name="col-op-fn"
         >
           <template #default="{ row }">
-            <div class="table-actions">
-              <el-button link type="primary" @click.stop="openDetail(row)">查看</el-button>
-              <el-button link type="primary" @click.stop="openProgress(row)">进度</el-button>
-            </div>
+            <el-button link type="primary" @click.stop="openDetail(row)">查看</el-button>
+          </template>
+        </el-table-column>
+        <el-table-column
+          label="进度"
+          width="48"
+          align="center"
+          header-align="center"
+          fixed="right"
+          class-name="col-op-fn"
+          label-class-name="col-op-fn"
+        >
+          <template #default="{ row }">
+            <el-button link type="primary" @click.stop="openProgress(row)">进度</el-button>
+          </template>
+        </el-table-column>
+        <el-table-column
+          label="驳回"
+          width="48"
+          align="center"
+          header-align="center"
+          fixed="right"
+          class-name="col-op-fn"
+          label-class-name="col-op-fn"
+        >
+          <template #default="{ row }">
+            <el-button
+              v-if="isPending(row)"
+              link
+              type="danger"
+              @click.stop="rejectOne(row)"
+            >
+              驳回
+            </el-button>
+            <span v-else class="op-dash">—</span>
           </template>
         </el-table-column>
       </el-table>
@@ -158,11 +184,11 @@
 
     <AppModal
       v-model="actVisible"
-      :title="actMode === 'approve' ? (businessType === 'purchase_plan' ? '审核完成' : '审核') : '驳回'"
+      :title="actMode === 'approve' ? '审核' : '驳回'"
       size="sm"
     >
       <el-form label-width="88px">
-        <el-form-item v-if="businessType !== 'purchase_plan' || actMode === 'reject'" label="审核建议" required>
+        <el-form-item label="审核建议" required>
           <el-input
             v-model="actComment"
             type="textarea"
@@ -172,19 +198,7 @@
             placeholder="请填写审核建议"
           />
         </el-form-item>
-        <el-alert
-          v-if="businessType === 'purchase_plan' && actMode === 'approve'"
-          type="info"
-          :closable="false"
-          show-icon
-          title="将对待处理单据执行「审核完成」：须已添加手工进程且全部条级确认；成功后写入审核完成时间并置已通过。"
-          class="act-alert"
-        />
-        <div class="act-hint">
-          将处理已勾选且可操作的 {{ pendingSelectedCount }} 条单据
-          <template v-if="businessType === 'purchase_plan'">（未提交/审批中）</template>
-          <template v-else>（审批中）</template>
-        </div>
+        <div class="act-hint">将处理已勾选且「审批中」的 {{ pendingSelectedCount }} 条单据</div>
       </el-form>
       <template #footer>
         <el-button @click="actVisible = false">取消</el-button>
@@ -193,7 +207,7 @@
           :loading="actSubmitting"
           @click="submitAct"
         >
-          确认{{ actMode === 'approve' ? (businessType === 'purchase_plan' ? '审核完成' : '审核') : '驳回' }}
+          确认{{ actMode === 'approve' ? '审核' : '驳回' }}
         </el-button>
       </template>
     </AppModal>
@@ -240,6 +254,9 @@
           <div class="detail-amount-summary">
             <span class="detail-amount-summary__label">合计</span>
             <span class="detail-amount-summary__item"
+              >数量：<em class="detail-amount-summary__num">{{ detailQuantityTotalText }}</em></span
+            >
+            <span class="detail-amount-summary__item"
               >金额：<em class="detail-amount-summary__num">{{ detailAmountTotalText }}</em></span
             >
           </div>
@@ -261,7 +278,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { CircleCheck, CircleClose, Download } from '@element-plus/icons-vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import http from '@/api/http'
 import SystemPageCard from '@/components/system/SystemPageCard.vue'
 import PageFilterBar from '@/components/system/PageFilterBar.vue'
@@ -343,6 +360,14 @@ const viewHeaderFields = computed(() =>
 const viewDetailFields = computed(() =>
   getDetailFields('purchase_plan_item').map((f) => ({ ...f, readonly: true }))
 )
+const detailQuantityTotalText = computed(() => {
+  let sum = 0
+  for (const row of planItems.value) {
+    const n = Number(row.quantity)
+    if (Number.isFinite(n)) sum += n
+  }
+  return Math.round(sum).toLocaleString('zh-CN', { maximumFractionDigits: 0 })
+})
 const detailAmountTotalText = computed(() => {
   let sum = 0
   for (const row of planItems.value) {
@@ -433,12 +458,10 @@ function rowSerial(index: number) {
   return (page.value - 1) * size.value + index + 1
 }
 
-/** 申请类：draft/pending/in_review 待处理；其它类型：仅 pending（PUR-APPROVAL-01） */
+/** PUR-APPLY-SPLIT-01：审批菜单一律走系统审批实例，仅 pending 可审 */
 function isPending(row: Record<string, unknown> | undefined) {
   if (!row) return false
   const s = String(row.approval_status ?? row.status ?? '')
-  const bt = String(row.business_type ?? businessType.value ?? '')
-  if (bt === 'purchase_plan') return s === 'pending' || s === 'draft' || s === 'in_review'
   return s === 'pending'
 }
 
@@ -493,18 +516,27 @@ function onReset() {
   onSearch()
 }
 
+function isAcceptedRow(row: Record<string, unknown> | undefined) {
+  return String(row?.accept_status ?? 'none') === 'accepted'
+}
+
 function openActDialog(mode: 'approve' | 'reject') {
   if (selectedCount.value === 0) {
     ElMessage.warning('请先勾选要处理的单据')
     return
   }
   if (pendingSelectedCount.value === 0) {
-    ElMessage.warning(
-      businessType.value === 'purchase_plan'
-        ? '勾选行中没有可处理单据（未提交/审批中）'
-        : '勾选行中没有「审批中」的单据'
-    )
+    ElMessage.warning('勾选行中没有「审批中」的单据')
     return
+  }
+  if (mode === 'approve') {
+    const pending = selectedIds()
+      .map((id) => selectedRowMap.value.get(id))
+      .filter((row): row is Record<string, unknown> => !!row && isPending(row))
+    if (pending.some((row) => !isAcceptedRow(row))) {
+      ElMessage.warning('存在未受理单据，请先在「采购申请处理」受理后再审核')
+      return
+    }
   }
   actMode.value = mode
   actComment.value = mode === 'approve' ? '同意审批' : '驳回'
@@ -512,9 +544,8 @@ function openActDialog(mode: 'approve' | 'reject') {
 }
 
 async function submitAct() {
-  const isPlan = businessType.value === 'purchase_plan'
   const comment = actComment.value.trim()
-  if ((!isPlan || actMode.value === 'reject') && !comment) {
+  if (!comment) {
     ElMessage.warning('请填写审核建议')
     return
   }
@@ -539,27 +570,12 @@ async function submitAct() {
   try {
     for (const row of targets) {
       try {
-        if (String(row.business_type) === 'purchase_plan' || isPlan) {
-          const planId = planIdOf(row)
-          const path = actMode.value === 'approve' ? 'complete-audit' : 'reject-audit'
-          const { data } = await http.post(`/purchase/plan/${planId}/${path}`, {
-            client: 'web',
-            comment: comment || undefined
-          })
-          if (data.code !== 0 && data.code !== 200) {
-            fail++
-            if (data.message) failMsgs.push(String(data.message))
-          } else {
-            ok++
-          }
-        } else {
-          const path = actMode.value === 'approve' ? 'approve' : 'reject'
-          await http.post(`/system/approval/${row.id}/${path}`, {
-            approverId,
-            comment
-          })
-          ok++
-        }
+        const path = actMode.value === 'approve' ? 'approve' : 'reject'
+        await http.post(`/system/approval/${row.id}/${path}`, {
+          approverId,
+          comment
+        })
+        ok++
       } catch (e: unknown) {
         fail++
         const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message
@@ -567,17 +583,11 @@ async function submitAct() {
       }
     }
     if (ok && !fail) {
-      ElMessage.success(
-        actMode.value === 'approve'
-          ? isPlan
-            ? `已审核完成 ${ok} 条`
-            : `已审核通过 ${ok} 条`
-          : `已驳回 ${ok} 条`
-      )
+      ElMessage.success(actMode.value === 'approve' ? `已审核通过 ${ok} 条` : `已驳回 ${ok} 条`)
     } else if (ok && fail) {
       ElMessage.warning(`成功 ${ok} 条，失败 ${fail} 条` + (failMsgs[0] ? `：${failMsgs[0]}` : ''))
     } else {
-      ElMessage.error(failMsgs[0] || '操作失败（申请类须先完成手工进程条级确认）')
+      ElMessage.error(failMsgs[0] || '操作失败')
     }
     actVisible.value = false
     clearAll(tableRef.value)
@@ -674,9 +684,28 @@ async function exportCsv() {
   }
 }
 
+/** 审批实例行：business_id 为业务单；兼容 camelCase */
+function resolvePlanId(row: Record<string, unknown>) {
+  const bid = row.business_id ?? (row as { businessId?: unknown }).businessId
+  if (bid != null && String(bid).trim()) return String(bid).trim()
+  return ''
+}
+
+function resolveBusinessType(row: Record<string, unknown>) {
+  return String(
+    row.business_type ?? (row as { businessType?: unknown }).businessType ?? businessType.value ?? ''
+  )
+}
+
 async function openDetail(row: Record<string, unknown>) {
-  if (String(row.business_type) !== 'purchase_plan' || !row.business_id) {
+  const bt = resolveBusinessType(row)
+  const planId = resolvePlanId(row)
+  if (bt && bt !== 'purchase_plan') {
     ElMessage.warning('当前仅支持查看采购计划类单据')
+    return
+  }
+  if (!planId) {
+    ElMessage.warning('无法定位业务单据')
     return
   }
   visible.value = true
@@ -684,8 +713,8 @@ async function openDetail(row: Record<string, unknown>) {
   planMaster.value = null
   planItems.value = []
   try {
-    const { data } = await http.get(`/purchase/plan/${row.business_id}`)
-    if (data.code === 0 && data.data) {
+    const { data } = await http.get(`/purchase/plan/${planId}`)
+    if ((data.code === 0 || data.code === 200) && data.data) {
       const { items, ...master } = data.data as Record<string, unknown> & { items?: Record<string, unknown>[] }
       planMaster.value = master
       planItems.value = items ?? []
@@ -693,8 +722,9 @@ async function openDetail(row: Record<string, unknown>) {
       ElMessage.error(data.message || '加载单据失败')
       visible.value = false
     }
-  } catch {
-    ElMessage.error('加载单据失败')
+  } catch (e: unknown) {
+    const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message
+    ElMessage.error(msg || '加载单据失败')
     visible.value = false
   } finally {
     planLoading.value = false
@@ -702,12 +732,42 @@ async function openDetail(row: Record<string, unknown>) {
 }
 
 function openProgress(row: Record<string, unknown>) {
-  progressBusinessType.value = String(row.business_type ?? businessType.value ?? 'purchase_plan')
-  progressBusinessId.value = String(row.business_id ?? row.id ?? '')
+  progressBusinessType.value = resolveBusinessType(row) || 'purchase_plan'
+  progressBusinessId.value = resolvePlanId(row) || String(row.id ?? '')
   progressDocumentStatus.value = String(row.approval_status ?? row.status ?? '')
   const code = row.plan_code != null ? String(row.plan_code) : String(row.business_no ?? '')
   progressTitle.value = code ? `审批进度 · ${code}` : '审批进度'
   progressVisible.value = true
+}
+
+/** 行级驳回：走系统审批实例 reject */
+async function rejectOne(row: Record<string, unknown>) {
+  if (!isPending(row) || row.id == null) return
+  const approverId = auth.user?.userId
+  if (!approverId) {
+    ElMessage.error('未登录或无法获取当前用户')
+    return
+  }
+  try {
+    const { value } = await ElMessageBox.prompt('请填写驳回意见', '驳回', {
+      type: 'warning',
+      confirmButtonText: '确认驳回',
+      inputPlaceholder: '驳回意见',
+      inputValue: '驳回',
+      inputValidator: (v: string) => (!!v && v.trim() ? true : '请填写驳回意见')
+    })
+    await http.post(`/system/approval/${row.id}/reject`, {
+      approverId,
+      comment: String(value || '').trim()
+    })
+    ElMessage.success('已驳回')
+    await load()
+  } catch (e: unknown) {
+    if (e === 'cancel' || e === 'close') return
+    if ((e as { isBizError?: boolean })?.isBizError) return
+    const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message
+    ElMessage.error(msg || '驳回失败')
+  }
 }
 
 watch(visible, (v) => {
@@ -757,6 +817,27 @@ onMounted(async () => {
   justify-content: center;
   gap: 4px;
   white-space: nowrap;
+}
+.op-dash {
+  color: var(--el-text-color-placeholder);
+}
+:deep(.col-op-fn.el-table__cell),
+:deep(th.col-op-fn.el-table__cell) {
+  padding: 0 !important;
+}
+:deep(.col-op-fn .cell) {
+  padding-left: 2px !important;
+  padding-right: 2px !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  white-space: nowrap !important;
+  text-align: center;
+}
+:deep(.col-op-fn .el-button.is-link) {
+  padding: 0 1px;
+  margin: 0;
+  height: auto;
+  min-height: 0;
 }
 :deep(.el-table .cell) {
   padding-left: 14px;

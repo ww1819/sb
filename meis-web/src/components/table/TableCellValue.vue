@@ -73,8 +73,13 @@ watch(
 const showStatus = computed(
   () => isStatusField(props.field.prop, props.field.dictType) || isBooleanField(props.field.prop, props.value)
 )
-const showAmount = computed(() => isAmountField(props.field.prop, props.field.type))
-const showNumeric = computed(() => isNumericField(props.field.prop, props.field.type))
+// 有字典的枚举/是否字段禁止走金额/数字格式（如 in_annual_budget）
+const showAmount = computed(
+  () => !props.field.dictType && isAmountField(props.field.prop, props.field.type)
+)
+const showNumeric = computed(
+  () => !props.field.dictType && isNumericField(props.field.prop, props.field.type)
+)
 /** 列 align 优先；未设时金额/数字仍右齐（与 columnAlign 一致） */
 const numberAlignStyle = computed(() => {
   const align = props.field.align

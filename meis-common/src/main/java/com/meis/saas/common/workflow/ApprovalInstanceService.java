@@ -173,6 +173,22 @@ public class ApprovalInstanceService {
     private Map<String, Object> act(UUID instanceId, UUID approverId, String action, String comment) {
         Map<String, Object> inst = getInstance(instanceId);
         if (!"pending".equals(inst.get("status"))) throw new BizException(400, "instance not pending");
+        // PUR-APPLY-ACCEPT-01 / SUSPEND-01：采购申请须先受理且未挂起才可系统审批通过（驳回不拦挂起）
+        if ("approve".equals(action) && "purchase_plan".equals(String.valueOf(inst.get("business_type")))) {
+            UUID businessId = UUID.fromString(String.valueOf(inst.get("business_id")));
+            List<Map<String, Object>> plans = jdbc.queryForList(
+                    "SELECT accept_status, suspend_status FROM purchase_plan WHERE id = ?::uuid"
+                            + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", null),
+                    businessId);
+            if (!plans.isEmpty()) {
+                if ("suspended".equals(String.valueOf(plans.get(0).get("suspend_status")))) {
+                    throw new BizException(400, "申请单已挂起，请先恢复");
+                }
+                if (!"accepted".equals(String.valueOf(plans.get(0).get("accept_status")))) {
+                    throw new BizException(400, "请先受理");
+                }
+            }
+        }
         int nodeOrder = ((Number) inst.get("current_node_order")).intValue();
         jdbc.update(
                 "INSERT INTO sys_approval_record (id, instance_id, node_order, approver_id, action, comment) VALUES (?,?,?,?,?,?)",

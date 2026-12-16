@@ -185,6 +185,64 @@ public class PurchaseDocItemDeviceService {
         }
     }
 
+    /**
+     * 保存单据时落关联（PLT-PUR-DEV-LINK-01）：明细/主单已落库后调用；幂等跳过已关联设备。
+     * 支持新增态前端先带 linked_device_ids，保存同事务写入关联表。
+     */
+    @Transactional
+    public void ensureLinksOnSave(String itemEntityType, UUID itemId, UUID docId,
+                                  Collection<UUID> deviceIds, Map<String, Object> channelBody) {
+        if (deviceIds == null || deviceIds.isEmpty()) return;
+        ItemMeta meta = requireMeta(itemEntityType);
+        Map<String, Object> item = loadItem(meta, itemId);
+        assertDocWritable(meta.docEntityType, docId);
+        int qty = toInt(item.get("quantity"), 1);
+        for (UUID deviceId : deviceIds) {
+            if (deviceId == null) continue;
+            if (linkExists(itemEntityType, itemId, deviceId)) continue;
+            if (existsOnDoc(meta.docEntityType, docId, deviceId)) continue;
+            int existing = countByItem(itemEntityType, itemId);
+            if (existing >= qty) {
+                throw new BizException(400, "关联台账数量不得超过明细数量 " + qty);
+            }
+            Map<String, Object> device = loadDevice(deviceId);
+            insertLink(itemEntityType, itemId, meta.docEntityType, docId,
+                    bizNoOf(meta.docEntityType, docId), device, channelBody);
+        }
+    }
+
+    /** 从明细 payload 解析 linked_device_ids / link_device_id（非表字段）。 */
+    public static List<UUID> parseLinkedDeviceIds(Map<String, Object> item) {
+        if (item == null) return List.of();
+        LinkedHashSet<UUID> ids = new LinkedHashSet<>();
+        Object raw = item.get("linked_device_ids");
+        if (raw instanceof Collection<?> col) {
+            for (Object o : col) {
+                UUID u = tryUuid(o);
+                if (u != null) ids.add(u);
+            }
+        } else if (raw instanceof String s && !s.isBlank()) {
+            for (String part : s.split(",")) {
+                UUID u = tryUuid(part.trim());
+                if (u != null) ids.add(u);
+            }
+        }
+        UUID single = tryUuid(item.get("link_device_id"));
+        if (single != null) ids.add(single);
+        return new ArrayList<>(ids);
+    }
+
+    private static UUID tryUuid(Object o) {
+        if (o == null) return null;
+        String s = String.valueOf(o).trim();
+        if (s.isEmpty() || "null".equalsIgnoreCase(s)) return null;
+        try {
+            return UUID.fromString(s);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
     private Map<String, Object> insertLink(String itemEntityType, UUID itemId, String docEntityType, UUID docId,
                                            String bizNo, Map<String, Object> device, Map<String, Object> channelBody) {
         UUID id = UUID.randomUUID();

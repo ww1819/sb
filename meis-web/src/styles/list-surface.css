@@ -161,10 +161,14 @@
 .meis-table-wrap .el-table th.el-table__cell .cell {
   color: #303133 !important;
   font-weight: 700;
-  line-height: 24px;
+  line-height: 1.35;
   min-height: 24px;
   text-align: center;
   justify-content: center;
+  white-space: normal !important;
+  word-break: break-word;
+  overflow: visible !important;
+  text-overflow: clip !important;
 }
 
 .table-wrap .el-table th.el-table__cell .table-sort-header__label,
@@ -195,6 +199,16 @@
   white-space: nowrap;
   overflow: visible;
   text-overflow: clip;
+}
+
+/* 定长日期/时间：完整显示，禁止内容省略号（YYYY-MM-DD / YYYY-MM-DD HH:mm:ss） */
+.table-wrap .el-table td.col-date-fixed .cell,
+.table-wrap .el-table th.col-date-fixed .cell,
+.meis-table-wrap .el-table td.col-date-fixed .cell,
+.meis-table-wrap .el-table th.col-date-fixed .cell {
+  white-space: nowrap !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
 }
 
 /* 明细表底栏横向滚动条加粗，便于拖动 */

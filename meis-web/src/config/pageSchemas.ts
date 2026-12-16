@@ -47,6 +47,8 @@ export interface FieldSchema {
   detailSortable?: boolean
   /** 数量等：保存时须严格大于该值（如 0） */
   minExclusive?: number
+  /** 数字控件小数位；数量类建议 0 */
+  precision?: number
   width?: number
   /** 表单控件固定/最大宽度（px）；未设则随栅格撑满 */
   controlWidth?: number
@@ -54,8 +56,15 @@ export interface FieldSchema {
   placeholder?: string
   /** 列表单元格对齐；未设时走 columnAlign 默认（金额/数字右齐） */
   align?: 'left' | 'center' | 'right'
+  /**
+   * 明细/列表长文本：左对齐、顶对齐、可换行（设备名称/规格等）
+   * 为 true 时默认 align=left，并关闭单行省略
+   */
+  wrap?: boolean
   /** 列表列固定：left / right */
   fixed?: 'left' | 'right'
+  /** 表格列 class（如状态窄列 col-status-fn） */
+  className?: string
   /** 是否出现在表单，默认 true；false 仅列表等展示 */
   form?: boolean
   /** textarea 行数，默认 3 */

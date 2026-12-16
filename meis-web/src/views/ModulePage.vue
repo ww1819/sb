@@ -12,7 +12,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, defineAsyncComponent, h } from 'vue'
+import { computed, defineAsyncComponent, h, provide } from 'vue'
 import { useRoute } from 'vue-router'
 import { getPageConfig } from '@/config/pageRegistry'
 import CrudPage from '@/components/CrudPage.vue'
@@ -26,12 +26,15 @@ const frozenPath = (() => {
   const sub = route.params.sub != null && String(route.params.sub) !== '' ? String(route.params.sub) : ''
   return sub ? `/${module}/${page}/${sub}` : `/${module}/${page}`
 })()
+/** 供异步子页注入：子组件 setup 时全局 route 可能已切走，禁止再用 live route.path 判模式 */
+provide('moduleFrozenPath', frozenPath)
 const path = computed(() => frozenPath)
 const config = computed(() => getPageConfig(frozenPath))
 
 const pageMap: Record<string, ReturnType<typeof defineAsyncComponent>> = {
   '/purchase/plan': defineAsyncComponent(() => import('@/views/purchase/PurchasePlanPage.vue')),
   '/purchase/apply': defineAsyncComponent(() => import('@/views/purchase/PurchaseApplyPage.vue')),
+  '/purchase/apply-handle': defineAsyncComponent(() => import('@/views/purchase/PurchaseApplyPage.vue')),
   '/purchase/approval': defineAsyncComponent(() => import('@/views/purchase/PurchaseApprovalPage.vue')),
   '/purchase/project': defineAsyncComponent(() => import('@/views/purchase/PurchaseProjectPage.vue')),
   '/purchase/bidding': defineAsyncComponent(() => import('@/views/purchase/PurchaseBiddingPage.vue')),

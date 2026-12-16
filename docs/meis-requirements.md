@@ -6286,6 +6286,9 @@ standby_current_min_ma DECIMAL(10,2)  -- 待机电流下限(mA)
 | Q-20 | 采购 | 申请/单据明细与台账关联：关系模型与本期推广范围 | 见 PLT-PUR-DEV-LINK-01 | **已确认**（2026-12-05）：1A 一对多；2 每台一条明细+幂等；3 P3 全链路（分期落地）；4 废弃明细 device_id |
 
 | Q-21 | 采购 | 《设备采购模块》详设缺口：本迭代做哪些？工程师/论证升格？控制价·集采硬拦还是预警？验收→草稿台账要否？ | 见 [PUR-DOC-GAP-01](#pur-doc-gap-01-对照设备采购模块详设缺口分析审查定稿2026-12-06) | **已确认并开工落地**（2026-12-06）：D1～D5/D8 预警 + 预台账独立表；控制价/集采=**预警**；验收明细二选一（关联已有 \| 生成预台账）+预台账审核转正 |
+| Q-23 | 采购申请 | 提交/受理/审核/采购状态是否独立字段？时间线如何看全？ | 见 [PUR-APPLY-STATUS-FIELDS-01](#pur-apply-status-fields-01-提交受理审核采购态定稿2026-12-17) / [PUR-APPLY-TIMELINE-UI-01](#pur-apply-timeline-ui-01-采购申请历程ui定稿2026-12-17) | **已确认并落地**（2026-12-17）：状态字段 + 历程抽屉聚合 |
+| Q-22 | 采购申请 | 多级审核中断、审完后暂停等状态是否完整？ | 见 [PUR-APPLY-STATUS-REVIEW-01](#pur-apply-status-review-01-审核中断与审后暂停状态审查2026-12-16) / [PUR-APPLY-SUSPEND-01](#pur-apply-suspend-01-挂起作废与驳回后状态定稿2026-12-17) | **已确认并落地**（2026-12-17）：挂起可恢复+列表可见+独立标记；作废=流程不再往下；整单不通过；已驳回可改重提禁作废；pending/in_review 拆中文 |
+
 | Q-F6～F12 | 采购 | 流程增强开工前余问：放射/预算池B/许可进招标/议价与组包序/部分合格/付款挂钩/开发顺序 | 见 [PUR-FLOW-DESIGN-01](#pur-flow-design-01)「已确认清单」 | **已确认**（2026-12-07）：F6/F7 不做；F8 预警；F9 组包前议价可选；F10 要部分合格；F11 付款不挂验收；F12 按建议序；另要求保留议价+全链路关联追溯（衍生见同节） |
 
 ---
@@ -6300,6 +6303,33 @@ standby_current_min_ma DECIMAL(10,2)  -- 待机电流下限(mA)
 
 |------|------|------|----------|
 
+| 2.438 | 2026-12-16 | — | 定长日期/时间列完整显示，禁止省略号 |
+| 2.451 | 2026-12-17 | — | PUR-APPLY-TIMELINE-UI-01：申请历程抽屉+聚合 API；收口 BACKLOG-PUR-APPLY-TIMELINE-01 |
+| 2.450 | 2026-12-17 | — | PUR-APPLY-STATUS-FIELDS-01：submit_status+purchase_phase+文案链；历程 BACKLOG；结构版本 25 |
+| 2.449 | 2026-12-17 | — | Q-23 部分确认：要 submit_status；采购态拟显式 phase 防悬空；全程确认后再开发 |
+| 2.448 | 2026-12-17 | — | PUR-APPLY-TIMELINE-01：状态正交字段与申请时间线审查入第5章 Q-23 |
+| 2.447 | 2026-12-17 | — | PUR-APPLY-SUSPEND-01：挂起/恢复+作废边界+整单不通过+驳回后矩阵；结构版本 24 |
+| 2.446 | 2026-12-17 | — | Q-22 部分确认：挂起可恢复+列表可见+独立标记；作废定义与驳回固化待补 |
+| 2.445 | 2026-12-16 | — | PUR-APPLY-STATUS-REVIEW：审核中断/审后暂停状态完整性审查入第5章 Q-22 |
+| 2.444 | 2026-12-16 | — | 修复处理页异步挂载误读 route 冻成申请模式致受理/打回列消失 |
+| 2.443 | 2026-12-16 | — | 从台账添加/关联台账选择器过滤本单已选台账 |
+| 2.442 | 2026-12-16 | — | 采购申请新增/修改恢复「从台账添加」，保存自动关联台账 |
+| 2.441 | 2026-12-16 | — | 受理/打回仅已提交未受理；已受理禁打回；打回后改未提交 |
+| 2.440 | 2026-12-16 | — | 操作/状态列居中；申请快照查看；处理受理/打回紧随查看 |
+| 2.439 | 2026-12-16 | — | PUR-APPLY-ACCEPT-01：受理固化+处理只读仅关联台账+打回填报快照 |
+| 2.438 | 2026-12-16 | — | PUR-APPLY-SPLIT：驳回=审批、打回=处理；申请清出通过/确认/作废等高权限按钮 |
+| 2.437 | 2026-12-16 | — | 明细数量整数显示；合计同时显示数量与金额 |
+| 2.437 | 2026-12-16 | — | PUR-APPLY-SPLIT：处理/审批去掉修改、补驳回；修复查看等按钮无响应（页签冻结+详情加载） |
+| 2.436 | 2026-12-16 | — | 列表表头可换行禁省略号；数量/金额右对齐 |
+| 2.435 | 2026-12-16 | — | 明细长文本左上换行；状态/作废窄列完整显示 |
+| 2.434 | 2026-12-16 | — | 采购申请功能分列：col-op-fn 压左右留白，表头两字完整显示 |
+| 2.433 | 2026-12-16 | — | PUR-APPLY-SPLIT-01 定稿落地：采购申请/采购申请处理/采购申请审批三菜单 |
+| 2.432 | 2026-12-16 | — | PUR-APPLY-SPLIT-01：采购申请三菜单命名建议（申请/处理/审批）待确认 |
+| 2.431 | 2026-12-16 | — | 采购申请列表：作废显示是/否；功能列短名+业务序重排；状态列名缩短 |
+| 2.430 | 2026-12-16 | — | 采购申请：列表操作功能分列（取消更多）；列入年度预算勿按金额直出英文码 |
+| 2.429 | 2026-12-16 | — | 查看关联：详情嵌 linked_devices；count 勿按金额两位小数；查看优先用详情数据 |
+| 2.428 | 2026-12-16 | — | 恢复新增态「从台账添加」：本地明细+linked_device_ids，保存同事务落关联；关联台账可暂存 |
+| 2.427 | 2026-12-16 | — | 采购申请新增误点「从台账添加」：以 selectedId/persisted 门禁，避免客户端 UUID 调后端 404；去重 toast |
 | 2.426 | 2026-12-14 | — | TRACE-LINK 演示种子 a1000026 + 测例 + 追溯/生命周期布局；`converted_at` 列；报废摘要抽 helper |
 | 2.425 | 2026-12-14 | — | PLT-TAB-01 补：AppModal 嵌套叠层递增 z-index，修复「添加设备」被父窗挡住 |
 | 2.424 | 2026-12-14 | — | INS-UI-04：巡检计划弹窗对齐 MT-UI-04/报废明细（藏标题/流式/明细贴边） |
@@ -7348,6 +7378,7 @@ standby_current_min_ma DECIMAL(10,2)  -- 待机电流下限(mA)
 | BACKLOG-PUR-BUDGET-01 | 采购 | 采购申请「预算情况」形态 A（列入年度预算/占用金额/科目文本）；提交不硬拦余额；池 B 不做 | [PUR-FLOW-DESIGN-01](#pur-flow-design-01) Q-F1/F7 | P1 | 申请头五字段；占用金额默认同总预算；提交不硬拦；结构版本 17 | 已完成 |
 | BACKLOG-PUR-LICENSE-UI-01 | 采购 | 申请/明细配置许可录入：证号+甲乙类+证照附件+办理状态；进招标默认预警 | [PUR-FLOW-DESIGN-01](#pur-flow-design-01) Q-F2/F8 | P1 | 大型行展开；BizDocFiles；进招标默认预警可改 block；结构版本 17 | 已完成 |
 | BACKLOG-PUR-APPLY-REJECT-01 | 采购/平台 | 手工审核进程支持「不通过」；申请头明确通过/不通过 | [PUR-FLOW-DESIGN-01](#pur-flow-design-01) Q-F3；PLT-APPLY | P1 | 进程行结果+头表终态；与审核完成划界；结构版本 14 | 已完成 |
+| BACKLOG-PUR-APPLY-TIMELINE-01 | 采购 | 采购申请「历程」抽屉：聚合提交/受理/会签/挂起/确认/作废/下游节点 | [PUR-APPLY-TIMELINE-UI-01](#pur-apply-timeline-ui-01-采购申请历程ui定稿2026-12-17)；Q-23 | P1 | 列表历程入口 + `/timeline` 聚合 | 已完成 |
 | BACKLOG-PUR-BID-PACK-01 | 采购 | 招标组包：多申请入一标；标包明细支持设备/耗材/配件/服务等；组包前议价可选 | [PUR-FLOW-DESIGN-01](#pur-flow-design-01) Q-F4/F9；CHAIN | P1 | 大改招标；与 Chain/Attempt/议价对齐 | 可排期 |
 | BACKLOG-PUR-ACCEPT-PROC-01 | 采购 | 验收：部分引用合同明细；进程可挂明细；头表含「部分合格」 | [PUR-FLOW-DESIGN-01](#pur-flow-design-01) Q-F4/F10 | P1 | 勾选追加；占用数量硬拦；整单部分合格；结构版本 16 | 已完成 |
 | BACKLOG-PUR-PAY-CONFIRM-01 | 采购 | 合同付款明细强化+确认固化；本期不与验收硬挂钩 | [PUR-FLOW-DESIGN-01](#pur-flow-design-01) Q-F5/F11；§5.17 | P1 | 挂合同；确认固化；结构版本 15 | 已完成 |
@@ -19408,7 +19439,7 @@ AST-SD-01 / W5-01 / W6-01 / W01 / T-OWN-01 / CH-01 / DUP-01~03。
 
 |------|------|----------------|
 
-| A | 通用业务附件：iz_doc_file（上传/下载/预览；图片旋转角落库） | 扩 PLT-APPLY / PUR-FILE |
+| A | 通用业务附件：biz_doc_file（上传/下载/预览；图片旋转角落库） | 扩 PLT-APPLY / PUR-FILE |
 
 | B | 申请单 Word 套打导出（内置通用模板；院方模板可后换）+ 签字件挂附件 | BACKLOG-PLT-APPLY-01 |
 
@@ -19432,7 +19463,7 @@ AST-SD-01 / W5-01 / W6-01 / W01 / T-OWN-01 / CH-01 / DUP-01~03。
 
 - BACKLOG-PUR-PARAM-01 / BARGAIN-TPL-01 / FRONT-AUD-01（有模板/轨迹后再加深）  
 
-- BACKLOG-PUR-FILE-01 全节点通检（本批用通用 iz_doc_file 挂招标/合同关键单）  
+- BACKLOG-PUR-FILE-01 全节点通检（本批用通用 biz_doc_file 挂招标/合同关键单）  
 
 - 电子签 / 采购网 / AI（Q-18 待定）
 
@@ -19442,7 +19473,7 @@ AST-SD-01 / W5-01 / W6-01 / W01 / T-OWN-01 / CH-01 / DUP-01~03。
 
 
 
-- 已落地：iz_doc_file / iz_manual_audit_process / 
+- 已落地：biz_doc_file / biz_manual_audit_process / 
 
 epair_high_apply；采购申请与高额维修申请 Word 导出；附件预览旋转；配件途径字段；R__demo_history_seed.sql；菜单「高额维修申请」。
 
@@ -21237,27 +21268,27 @@ MEIS:  purchase_plan ◄── purchase_front_stage (N, stage=…)
 
 | 项 | 现状 | 缺口 |
 |----|------|------|
-| 表 iz_manual_audit_process | 行级 confirm_status=draft\|confirmed；udit_result=passed\|rejected\|record_only | **无**进程级 borted / 	erminated / interrupted / closed / superseded |
+| 表 biz_manual_audit_process | 行级 confirm_status=draft\|confirmed；audit_result=passed\|rejected\|record_only | **无**进程级 aborted / terminated / interrupted / closed / superseded |
 | API | 增改草稿、确认、删草稿 | 已确认不可改删；**不能**表达「这条会签作废/中止」 |
-| 挂接对象 | 申请头、验收（可挂 cceptance_device_id） | 合同/付款/招标/议价/参数/预台账 **未挂**（多数不需要整套会签） |
+| 挂接对象 | 申请头、验收（可挂 acceptance_device_id） | 合同/付款/招标/议价/参数/预台账 **未挂**（多数不需要整套会签） |
 | 途径 | 无 *_channel | P2 可补 |
 | 链中断 | Attempt 结果推导；列表/DAG 可筛 | **已覆盖**（CHAIN）；整链 cancelled 字典有、写入口无（P2） |
 
-**建议（待确认）**：进程行补旁路态 borted（未生效作废）+ superseded（驳回重提后旧不通过行）；**不要**把 Chain 中断塞进进程表。
+**建议（待确认）**：进程行补旁路态 aborted（未生效作废）+ superseded（驳回重提后旧不通过行）；**不要**把 Chain 中断塞进进程表。
 
 #### 2. 分对象对照（头态 / 明细态 / 进程 / 缺口）
 
 | 对象 | 头表业务态 | 明细业务态 | 进程 | 主要缺口 | 级别 / 归属 |
 |------|------------|------------|------|----------|-------------|
-| 申请 purchase_plan | pproval_status draft/in_review/approved/rejected；确认/作废 | 明细无行级申请态 | 手工进程（头） | 进程无终止态；进程无途径 | 进程终止 **P1 待确认**；驳回/确认 **已完成** APPLY-REJECT |
+| 申请 purchase_plan | approval_status draft/in_review/approved/rejected；确认/作废 | 明细无行级申请态 | 手工进程（头） | 进程无终止态；进程无途径 | 进程终止 **P1 待确认**；驳回/确认 **已完成** APPLY-REJECT |
 | 申请明细 purchase_plan_item | — | 议价/招标结果同行；有证号 | 无 | 许可办理态、预算情况（头） | **进行中/可排期** LICENSE、BUDGET |
 | FRONT | stage 
 esult 含取消/完成 | 专家 recommend | 无（阶段结果即终态） | 不强制门禁（已定）；不必再套申请进程 | P2；FRONT 已完成 |
-| 议价 | 无独立头 | argain_review_result 可覆盖写 | 无 | 未固化；组包池展示待做 | **P1** BARGAIN-FLOW（随 BID-PACK） |
+| 议价 | 无独立头 | bargain_review_result 可覆盖写 | 无 | 未固化；组包池展示待做 | **P1** BARGAIN-FLOW（随 BID-PACK） |
 | 招标/项目 | project status + 审批 | 明细 bidding 结果（含流标） | 项目审批实例 | 无标包；项目头无显式中断 | **P1** BID-PACK |
 | 合同 | 审批通过；status 字典含 completed/terminated 但无独立动作 | 无行态；有 occupied_qty | 无 | **缺完结/终止动作与锁定**；不建议为对齐强行复制申请会签 | **P1 待确认**（未入池） |
 | 付款行 | — | 确认固化 + paid + 审批 | 无 | 确认已有；红冲 P2 | **已完成** PAY-CONFIRM |
-| 验收 | cceptance_result 含部分合格；另有 cceptance_status/pproval_status | 行 line_accept_result | 可挂头/行 | **列表审核不校验进程齐套与行结果**；无整单确认/作废；分段验收未做 | 门禁 **P1 待确认**；分段 P2（流程 GAP，未入第7章） |
+| 验收 | acceptance_result 含部分合格；另有 acceptance_status/approval_status | 行 line_accept_result | 可挂头/行 | **列表审核不校验进程齐套与行结果**；无整单确认/作废；分段验收未做 | 门禁 **P1 待确认**；分段 P2（流程 GAP，未入第7章） |
 | 预台账 | draft→…→converted/cancelled | 无 | 无 | 状态机够用 | P2；PRELEDGER 已完成 |
 | 参数单 | draft/submitted | 无 | 无 | 无驳回/作废（可撤回） | P2 |
 | Chain/Attempt | 链 open/closed；Attempt 结果含中断类 | — | 无 | 显式取消整链 P2；中断可查已完成 | CHAIN 已完成 |
@@ -21276,7 +21307,7 @@ esult 含取消/完成 | 专家 recommend | 无（阶段结果即终态） | 不
 
 | 建议编号 | 内容 | 建议默认 |
 |----------|------|----------|
-| **Q-S1** | 进程行旁路态：borted / superseded（申请+验收共用平台组件） | **本期做** P1 |
+| **Q-S1** | 进程行旁路态：aborted / superseded（申请+验收共用平台组件） | **本期做** P1 |
 | **Q-S2** | 验收列表/整单审核门禁：进程须齐套确认，且与整单/行结果一致；禁止无条件写成已验收 | **本期做** P1 |
 | **Q-S3** | 合同显式「完结」「终止」动作 + 锁定（字典态已有） | **本期做** P1 |
 | **Q-S4** | 付款红冲/更正行 | **二期** P2 |
@@ -21290,7 +21321,7 @@ esult 含取消/完成 | 专家 recommend | 无（阶段结果即终态） | 不
 
 | # | 结论 |
 |---|------|
-| **Q-S1** | 进程旁路态 borted / superseded：**本期做** → BACKLOG-PUR-PROC-ABORT-01 |
+| **Q-S1** | 进程旁路态 aborted / superseded：**本期做** → BACKLOG-PUR-PROC-ABORT-01 |
 | **Q-S2** | 验收审核门禁（进程齐套 + 与整单/行结果一致）：**本期做** → BACKLOG-PUR-ACCEPT-GATE-01 |
 | **Q-S3** | 合同显式完结/终止 + 锁定：**本期做** → BACKLOG-PUR-CONTRACT-CLOSE-01 |
 | **Q-S4** | 付款红冲：**二期** |
@@ -22073,12 +22104,12 @@ isk_level 宜补进 R__data_fix（PLT-DICT-SEED-01） |
 
 | 项 | 处理 |
 |----|------|
-| RiskAssessment DataScope | 经设备 dept_id 子查询收窄；ppendForTable 同步 |
-| AssetQueryPage 双表 selection | -show→-if；导出超 5000 提示 |
+| RiskAssessment DataScope | 经设备 dept_id 子查询收窄；appendForTable 同步 |
+| AssetQueryPage 双表 selection | v-show→v-if；导出超 5000 提示 |
 | CrudPage/设备打印 | 跨页行缓存 + 打印按 ids 补齐 |
 | warehouse_id | create/update 存在性校验；R__columns_biz 加 FK |
 | DeptInventoryReportPage | 去掉空勾选列 |
-| KpiCarousel | keep-alive 下重置 nimating |
+| KpiCarousel | keep-alive 下重置 animating |
 | ensureExtraMenus | 仅迁移已授权库存叶子，无库房时回补资产 |
 | ReportController | brandTop10/deptValue/importDomestic/age/newDevices 滤软删 |
 | 大菜单 | blur/外点/Esc 关闭 |
@@ -22091,7 +22122,7 @@ isk_level 宜补进 R__data_fix（PLT-DICT-SEED-01） |
 
 | 级别 | 项 |
 |------|-----|
-| High | 审批通过 utoDisposeScrap 只处置头表首台，未遍历明细，多设备漏报废 |
+| High | 审批通过 autoDisposeScrap 只处置头表首台，未遍历明细，多设备漏报废 |
 | Medium | 报废查询「报废台数」仍按主单 COUNT；明细缺 (scrap_id,device_id) 存活唯一约束 |
 | Medium | 保养/巡检计划「明细」模式下底栏无法「添加设备」（footer+headerReadonly 回归） |
 | Low | 审批中仍显示保存按钮，点了会 400 |
@@ -22230,16 +22261,16 @@ isk_level 宜补进 R__data_fix（PLT-DICT-SEED-01） |
 | # | 从对象 | 到对象 | 现状 | 缺口 | 证据 |
 |---|--------|--------|------|------|------|
 | 1 | 需求/论证（RFP） | medical_device | 无独立需求主数据、无 demand_no | **需求号无法贯穿至资产号**，难反查来源 | GAP-RFP-REQ-ASSET-01；Q-RFP-1 |
-| 2 | 申请/FRONT→…→台账 | 全链各环 | 局部 FK + usiness_chain_no；	race 拼链 | **正式 origin* Link 未收口**；议价/标包/预台账未统一串 | BACKLOG-PUR-TRACE-LINK-01 |
+| 2 | 申请/FRONT→…→台账 | 全链各环 | 局部 FK + business_chain_no；trace 拼链 | **正式 origin* Link 未收口**；议价/标包/预台账未统一串 | BACKLOG-PUR-TRACE-LINK-01 |
 | 3 | Chain / Attempt | 合同/付款/验收 | Chain/Attempt 表有；origin_chain_id 再组包有 | 下游多靠 **chain_no 字符串对齐**，非 Attempt 级 FK | DeviceLifecycleService.projectPurchaseNodes |
 | 4 | 采购明细 | 台账 | purchase_doc_item_device 多态 1:N 已通 | 台账侧**按资产号反查全链** UI/契约弱 | DEV-LINK 已完成；叠 REQ-ASSET |
 | 5 | contract_payment | 验收/设备 | 挂 contract_id | 付款↔验收不硬挂（设计）；生命周期**已投影付款**（2026-12-14） | Q-F11；DeviceLifecycleService |
 | 6 | 验收/预台账 | 台账 | DEV-LINK；转正写关联+chain | 未转正预台账不写 device_id（设计如此）；转正前设备侧采购前节点靠补关联 | PUR-PRELEDGER-01 |
 | 7 | 入库明细 | 台账 | 有 device_id；W.6 列多在 R__ | V1/R__ 对齐与存量写点依赖 SCHEMA-ALIGN | BACKLOG-PUR-SCHEMA-ALIGN-01 |
 | 8 | 生命周期投影 | 采购前节点 | /asset/device/{id}/lifecycle 后半段可演 | 付款/议价/采购项目（单计划替身）已投影；仍缺**真标包**/可点需求号 | AST-LC-01 续；GAP-RFP-LC-* |
-| 9 | 合同 usiness_chain_no | device_lifecycle_link | 查看态**已禁**自动 formal；仅返回 needs_formal_link | 仍待入库事务写 formal / 手工补关联 | DeviceLifecycleService.ensureAutoDiscover |
+| 9 | 合同 business_chain_no | device_lifecycle_link | 查看态**已禁**自动 formal；仅返回 needs_formal_link | 仍待入库事务写 formal / 手工补关联 | DeviceLifecycleService.ensureAutoDiscover |
 | 10 | 业务追溯页 | 设备/需求号 | /purchase/trace 按计划/合同/chain_no | **资产编号反查已通**；需求号仍待 Q-RFP-1 | PurchaseChainService.trace |
-| 11 | 效益对照 | 台账/时间线 | enefit_mapping.device_id+快照有 | 对照未进生命周期；核算闭环弱 | AST-BEN-01；BEN-LAYER |
+| 11 | 效益对照 | 台账/时间线 | benefit_mapping.device_id+快照有 | 对照未进生命周期；核算闭环弱 | AST-BEN-01；BEN-LAYER |
 | 12 | 报废头表 | 全部明细设备 | device_scrap_item 有；筛选 EXISTS 明细 | 列表已充实 `item_count`/`device_summary`（2026-12-14 续修） | DeviceScrapController page |
 | 13 | lifecycle_link JOIN | chain/attempt | link 自身滤软删 | JOIN 已加软删过滤（2026-12-14） | listLinks LEFT JOIN |
 | 14 | 采购子表 | W.5/W.6 快照 | 部分 *_by_name | 单号/姓名双写下沉未齐 | PUR-SCHEMA-ALIGN / BASELINE-02 |
@@ -22260,7 +22291,7 @@ ow_kind=ref+origin* | 关联缺失时档案侧采购附件空洞 | AST-SNJ / PUR
 |------|------|
 | purchase_doc_item_device | 明细↔台账正式多态表；申请/计划/合同/验收/招标 UI 已接通（DEV-LINK 完成） |
 | Chain / Attempt + device_lifecycle_link | 流标再招、repack、台账生命周期 Tab 后半段可演 |
-| 验收→入库→台账 | cceptance_id/contract_id/usiness_chain_no；预台账转正回写 DEV-LINK |
+| 验收→入库→台账 | acceptance_id/contract_id/business_chain_no；预台账转正回写 DEV-LINK |
 | 维修换件→备件出库 | REP-F-02：stock_out_txn_id ↔ spare_part_transaction |
 | 使用期单据 W.6 | 报废明细/借调/调拨/出库等：device_id+编码名称较齐 |
 
@@ -22324,3 +22355,247 @@ ow_kind=ref+origin* | 关联缺失时档案侧采购附件空洞 | AST-SNJ / PUR
 4. **前端**：追溯页桌面可滚、空段隐藏、列 `min-width`+tooltip；生命周期去掉双重滚动、结果列加宽、links 可换行；报废 `device_summary` 宽 260；顺带修 `dept-summary` 非法文本块拼接。
 
 验收：重启 tenant 后搜 `PP-DEMO-LC-004` / `PJ-DEMO-004` / `PAY-DEMO-004-1` / `PD-DEMO-004` / `DEMO-HIST-004`；台账生命周期见议价/项目/付款/预台账；报废列表 `SC-DEMO-001` 摘要「等3台」。
+
+#### 采购申请「从台账添加」（定稿·2026-12-16，2026-12-16 补）
+
+> 用户：不应取消直接添加台账；选择台账后应写入单据明细并记录对应关联。
+> 补：采购申请**新增/修改**须可引用台账新增明细；从台账新增的明细在**保存时自动关联台账**。
+
+| 项 | 定稿 |
+|----|------|
+| **入口** | 仅**采购申请**详情底栏「从台账添加」（处理菜单按 ACCEPT-01 不挂此按钮） |
+| **已落库** | 调 `from-devices`：每台 1 明细+1 关联，幂等跳过 |
+| **新增未保存** | 前端 `appendItemsFromDevices` 写入明细（qty=1）并暂存 `linked_device_ids`；**保存**时 `ensureLinksOnSave` 同事务写 `purchase_doc_item_device` |
+| **关联台账（行内）** | 申请可编态可查看/暂存关联；明细未落库时暂存 pending，保存后生效；已落库走原 link API |
+| **勿** | 仅用 master.id（客户端 UUID）冒充已落库去调 from-devices |
+| **已选过滤（2026-12-16 补）** | 「从台账添加」「关联台账」选择器排除本单已关联/待关联 `device_id`；「查看关联」仍展示已关联列表（不在此过滤）。API：`/asset/device/page?excludeIds=` CSV |
+
+
+#### 查看关联看不到台账（2026-12-16）
+
+现象：已从台账添加且「已关联台账」显示 1.00，点「查看关联」仍空。
+
+| 原因 | 处理 |
+|------|------|
+| linked_device_count 被 isAmountField（prop 含 count）格式成金额 1.00 | _count 后缀排除金额格式 |
+| 「查看关联」仅二次请求 /item-device，失败/空时无回落 | 详情 get 批量嵌 linked_devices；抽屉优先展示并刷新 |
+| 新增未保存仅有 pending | _pending_links / linked_devices 同步，待保存可预览 |
+
+#### 采购申请列表：操作分列 + 列入年度预算（定稿·2026-12-16）
+
+| 项 | 定稿 |
+|----|------|
+| 操作 | 功能分列；列名与按钮同文（查看/修改/删除/进度/进程/确认/打印/Word/参数/作废），窄列完整显示；**从左到右**业务序：查看→修改→删除→进度→进程→确认→打印→Word→参数→作废；不可用显示「—」 |
+| 作废 | void_status 列名「作废」，内容 **是/否**；操作列「作废」为动作按钮 |
+| 列入预算 | in_annual_budget 中文是/否/未知；列表列名缩短为「列入预算」；审批/确认列名缩短避免表头截断 |
+
+
+#### PUR-APPLY-SPLIT-01 采购申请三菜单拆分（定稿 2026-12-16）
+
+**状态**：已确认并落地。
+
+| 菜单名 | menu_code | 路由 | 使用方 | 职责 |
+|--------|-----------|------|--------|------|
+| **采购申请** | purchase_apply | /purchase/apply | 临床 | 草稿/编辑/提交/撤回；查看进度；**可从台账添加明细**（保存自动关联）；**无**会签录入、确认、作废、套打处理 |
+| **采购申请处理** | purchase_apply_handle | /purchase/apply-handle | 设备科 | 手工审核进程与附件、关联台账、打印/Word、参数、确认/作废；补录渠道 |
+| **采购申请审批** | purchase_approval（原名采购审批） | /purchase/approval | 审批流用户 | 系统审批流通过/驳回/进度；与手工会签双渠并存，菜单不隐藏 |
+
+**口径**：确认/作废仅处理菜单；申请侧「从台账添加」写入明细并保存自动关联；处理侧行内「关联台账」可对已有明细补关联；审批菜单始终可选，医院自选手工处理或线上审批流。
+
+**列表功能列样式**：功能分列使用 col-op-fn，左右 padding 压至 2px，避免全局 cell 16px 导致窄列标题裁切。
+
+**操作列边界（2026-12-16 补）**：
+| 菜单 | 勿挂 | 须有 | 说明 |
+|------|------|------|------|
+| 采购申请 | 通过 / 驳回 / 打回 / 确认 / 作废 | 查看 / 修改 / 删除 / 进度 / 提交 / 撤回；详情「从台账添加」 | 临床填报；保存自动关联台账；详情底栏不挂审 |
+| 采购申请处理 | **修改**、系统流通过/驳回、改数量单价 | 查看 / **处理**（只读+关联台账）/ 进度 / 进程 / **受理** / **打回** / 确认 / 打印 / Word / 参数 / 作废 | 详情只读；受理见 ACCEPT-01 |
+| 采购申请审批 | **修改**、打回、确认、作废 | 查看 / 进度 / **驳回**（待审）+ 工具栏审核/驳回 | 仅系统审批流；查看按 `business_id` |
+
+**驳回 vs 打回（2026-12-16 定稿）**：
+
+| 动作 | 菜单 | 语义 | API | 终态 |
+|------|------|------|-----|------|
+| **驳回** | 仅采购申请审批 | 系统审批流不同意 | `POST /system/approval/{instanceId}/reject` | `approval_status=rejected` |
+| **打回** | 仅采购申请处理 | 设备科手工会签退回补正；仅已提交未受理 | `POST /purchase/plan/{id}/reject-audit` | `approval_status=draft` + `submit_status=draft`（待提交）+ `reject_reason`；清空受理、撤回待审实例；临床改后重提须再受理 |
+
+二者**入口与文案区分**（处理侧「打回意见」、审批侧「驳回意见」）；打回终态为待提交，驳回终态为 `rejected`；提交态见 [PUR-APPLY-STATUS-FIELDS-01](#pur-apply-status-fields-01-提交受理审核采购态定稿2026-12-17)。
+
+**三菜单高权限按钮矩阵**：
+
+| 操作 | 申请 | 处理 | 审批 |
+|------|:----:|:----:|:----:|
+| 查看 / 进度 | 有 | 有 | 有 |
+| 修改 / 删除 / 提交 / 撤回 | 有 | — | — |
+| 处理（只读+关联台账）/ 进程 / 打印 / Word / 参数 | — | 有 | — |
+| **受理** | — | 有 | — |
+| **打回** | — | 有 | — |
+| 审核完成（进程抽屉内，须已受理） | — | 有 | — |
+| **确认 / 作废** | — | 有 | — |
+| **通过 / 驳回** | — | — | 有 |
+
+**页签保活**：处理/申请页以 `ModulePage` 注入的 `moduleFrozenPath` + `config.listMode` 冻结模式（PLT-TAB-01）；禁止异步子页 setup 时读 live `route.path`，否则处理页会冻成申请模式丢失受理/打回。
+
+#### PUR-APPLY-ACCEPT-01 受理固化 + 处理只读 + 打回快照（定稿 2026-12-16）
+
+**状态**：已确认并落地。
+
+| 概念 | 说明 |
+|------|------|
+| **受理** | 设备科预审固化科室填报；状态未受理/`none`、已受理/`accepted`；记 `accepted_at/by/by_name` + `accept_channel` |
+| **确认** | 现有 `apply_confirm_status` 终锁（会签/审完后）；与受理划界 |
+| **打回** | 处理侧退回科室；仅**已提交未受理**；落 `return` 快照后 `approval_status=draft` + `submit_status=draft`（待提交），清空受理并撤回待审实例；科室改后重提须再受理 |
+
+**受理/打回门禁（2026-12-16 补）**：仅 `approval_status=pending` 且 `accept_status≠accepted`；**已受理不可打回**；打回后状态为待提交。
+
+**处理详情**：头表+明细只读（禁止改数量/单价）；无「添加明细 / 从台账添加 / 保存」；行内仅 **关联台账 / 查看关联**（未确认未作废时可写关联）。
+
+**门禁**：未受理不可系统审批通过、不可「审核完成」、不可写会签进程；后端 400「请先受理」。
+
+**快照表** `purchase_plan_fill_snapshot`：`snapshot_type`=`accept`|`return`；`payload` JSONB（主表关键+明细）；不入 EntityChangeLog TRACKED，事件走 `DocChangeLog`（`accept` / `return`）。
+
+**API**：`POST /purchase/plan/{id}/accept`；打回沿用 `reject-audit`（先快照）；`GET /purchase/plan/{id}/fill-snapshots`；`GET .../fill-snapshots/{snapshotId}`（含 payload）。
+
+**UI（2026-12-16 补）**：
+- 操作列按钮、状态列标签：**水平垂直居中**（`col-op-fn` / `col-status-fn`）。
+- **采购申请**：操作列「快照」查看受理/打回填报快照。
+- **采购申请处理**：操作列序为 查看 → **受理** → **打回** → 处理 → …
+- **采购申请新增/修改**：底栏「从台账添加」；保存自动写台账关联（见上节「从台账添加」）。
+- **台账选择器**：本单已选台账在「从台账添加 / 关联台账」中过滤；查看关联抽屉仍列已关联。
+- **处理页操作列**：须含 查看→受理→打回→处理→…；若仅见快照/修改/删除则为模式串台（已修注入冻结路径）。
+
+
+#### PUR-APPLY-STATUS-REVIEW-01 审核中断与审后暂停状态审查（2026-12-16）
+
+**状态**：已由 [PUR-APPLY-SUSPEND-01](#pur-apply-suspend-01-挂起作废与驳回后状态定稿2026-12-17) **定稿落地**（2026-12-17）。下列为审查纪要，实施以 SUSPEND-01 为准。
+
+##### 1. 现有头表状态（并列）
+
+| 字段 | 主要码 | 说明 |
+|------|--------|------|
+| `approval_status` | draft / pending / in_review / approved / rejected / withdrawn | 审核主态；pending 与 in_review 须拆中文 |
+| `accept_status` | none / accepted | 受理门禁 |
+| `apply_confirm_status` | draft / confirmed | 审完后方可确认 |
+| `void_status` | normal / voided | 下游前可作废 |
+
+##### 2. 审查结论（已落地）
+
+- 正常路径够用；缺口为「挂起可恢复」与「受理后整单不通过」。
+- **勿**把暂停塞进 `approval_status`；用正交 `suspend_status`。
+- 作废=流程不再往下；挂起=可恢复中断；已驳回可改重提、禁作废/禁挂起。
+
+
+#### PUR-APPLY-SUSPEND-01 挂起作废与驳回后状态定稿（2026-12-17）
+
+**状态**：已确认并落地（Q-22）。结构版本 **24**。
+
+##### 概念划界
+
+| 概念 | 含义 | 头表表达 |
+|------|------|----------|
+| **挂起（中断）** | 流程暂停，**可恢复**后继续；后续既可能作废也可能继续往下采购 | 正交字段 `suspend_status=suspended`（**不**改 `approval_status`） |
+| **作废** | 采购流程**肯定不再往下走**的终断；与挂起不同时间节点/语义 | `void_status=voided` |
+| **打回** | 仅已提交未受理；退回科室改单 | `approval_status=draft` + `submit_status=draft` + 清空受理 |
+| **整单不通过 / 系统驳回** | 审核否定终态 | `approval_status=rejected` |
+
+##### 挂起规则
+
+- 字段：`suspend_status`（`none`/`suspended`）、`suspended_at/by/by_name`、`suspend_reason`、`suspend_channel`
+- 可挂起：`approval_status ∈ {pending,in_review,approved}` 且未作废、未驳回
+- 挂起中：禁止受理推进类（审核完成、确认、系统流通过）；可恢复；未驳回且无下游时可作废
+- **列表一眼可见**：处理/申请列表挂「挂起」列 + 可筛
+- API：`POST /purchase/plan/{id}/suspend`、`/resume`
+
+##### 作废规则
+
+- 语义：确定不再进入/继续下游采购
+- **已驳回不可作废**；已入下游（有采购项目）不可作废；已作废不可重复
+- 挂起单可作废（作废=终断）；作废不要求先恢复挂起
+
+##### 整单不通过（受理后）
+
+- 已受理（含会签中）：进程抽屉「整单不通过」→ `approval_status=rejected`（`reject-audit` 已受理分支）
+- 未受理：仍为「打回」→ draft
+- 与系统审批驳回同终态 `rejected`
+
+##### 审批中文（码不变；STATUS-FIELDS-01 修订）
+
+| 码 | 中文 |
+|----|------|
+| `pending` | **待审核** |
+| `in_review` | **会签中** |
+
+##### 已驳回之后（不固化，可改后重提）
+
+| # | 情况 | 头表变化 | 说明 |
+|---|------|----------|------|
+| R1 | 保持已驳回、暂不处理 | `rejected`，未挂起，未作废 | **不可作废** |
+| R2 | 科室修改后保存 | 仍 `rejected` | **不固化**业务字段 |
+| R3 | 修改后重新提交 | → `pending`，`accept_status=none`，`submit_status=submitted` | 须再受理 |
+| R4 | 重提后受理 | `pending`/`in_review` + `accepted` | 正常会签/审批 |
+| R5 | 重提后未受理被打回 | → `draft` + `submit_status=draft` | 与首次打回相同 |
+| R6 | 再次整单不通过/系统驳回 | → `rejected` | 可多次循环 |
+| R7 | 已驳回误点作废 | **拒绝**（400） | 定稿禁作废 |
+| R8 | 已驳回后挂起 | **不允许** | 挂起仅 pending/in_review/approved |
+
+##### 文案/入口
+
+- 处理列表：挂起 / 恢复；作废（禁已驳回）；受理/打回不变
+- 进程抽屉：未受理→打回；已受理→整单不通过
+
+#### PUR-APPLY-STATUS-FIELDS-01 提交/受理/审核/采购态定稿（2026-12-17）
+
+**状态**：已确认并落地状态字段；历程 UI 见第 7 章 `BACKLOG-PUR-APPLY-TIMELINE-01`（申请功能完整后再做）。
+
+**来源**：第 5 章 Q-23；用户确认（2026-12-17）：①要独立提交态；②除中断/驳回/挂起等申请侧操作外，组包/招标等跟随下游；③撤回文案用「已撤回」而非「未提交」；④主进度文案链 待提交→待受理→待审核；⑤历程 UI 延后。
+
+| 字段 | 存哪 | 取值 | 谁写 | 说明 |
+|------|------|------|------|------|
+| `submit_status` | `purchase_plan` | `draft` 待提交 / `submitted` 已提交 / `withdrawn` 已撤回 | 提交/撤回/未受理打回 | **独立**；与 `approval_status` 正交；**已撤回 ≠ 待提交**（体现曾进入设备科流程，避免科室扯皮） |
+| `accept_status` | 同上 | `none` / `accepted` | 受理/打回清空 | 已有；提交后主进度读「待受理」直至受理 |
+| `approval_status` | 同上 | `draft`/`pending`/`in_review`/`approved`/`rejected`/`withdrawn` | 审批流+会签 | 受理后主进度才读「待审核」；`pending` 中文 **待审核**（非待审批） |
+| `suspend_status` / `void_status` | 同上 | 见 SUSPEND-01 | 申请侧挂起/作废 | 中断类；与采购下游正交 |
+| `purchase_phase` | 同上 | 见下表 | **仅系统下游钩子** | 默认 `none` 防悬空；禁止临床手改 |
+
+**`purchase_phase` 枚举**（前进写入，`aborted`/`closed` 旁路）：
+
+| 码 | 中文 | 典型推进点 |
+|----|------|------------|
+| `none` | 未进入采购 | 新建默认 |
+| `bargaining` | 议价中 | 议价会议保存 |
+| `packaged` | 已组包 | 采购项目/计划表关联申请 |
+| `bidding` | 招标中 | 项目 status=bidding |
+| `awarded` | 已定标 | 项目 status=awarded |
+| `contracted` | 已签合同 | 合同保存关联计划 |
+| `accepting` | 验收中 | 验收单落库 |
+| `closed` | 采购闭环 | 验收通过/完成 |
+| `aborted` | 采购中止 | 下游中止（预留） |
+
+**主进度文案链（列表 `flow_stage_label`）**：作废/挂起/驳回/通过/已撤回优先；否则 **待提交**（submit≠submitted）→ **待受理**（已提交未受理）→ **待审核**（已受理且 pending）/会签中。独立列仍展示提交/受理/审核/采购阶段。
+
+**双写约定**：`POST .../submit` → `submit_status=submitted`；`.../withdraw` → `withdrawn`；未受理打回 → `submit_status=draft` + `approval_status=draft`。
+
+**历程 UI**：见 [PUR-APPLY-TIMELINE-UI-01](#pur-apply-timeline-ui-01-采购申请历程ui定稿2026-12-17)。
+
+**结构**：tenant 固定槽 `R__columns_biz` / `V1__tables` 补列；字典 `R__data_fix`；`meis.schema.structure-version=25`。
+
+**落地**（2026-12-17）：列/字典/双写/下游钩子/列表进度文案与筛选已交付。
+
+#### PUR-APPLY-TIMELINE-UI-01 采购申请历程 UI（定稿 2026-12-17）
+
+**状态**：已确认并落地（收口 `BACKLOG-PUR-APPLY-TIMELINE-01`）。
+
+**边界**
+
+| 项 | 定稿 |
+|----|------|
+| **入口** | 申请/处理列表操作列「历程」；与「进度」（会签链）**并存**，不合并 |
+| **呈现** | 右侧抽屉 `el-timeline`（只读）；不塞进「进程」抽屉 |
+| **聚合** | 提交/撤回、受理/打回、会签进程逐条、审核完成、整单不通过、挂起/恢复、确认、作废、`purchase_phase` 下游节点 |
+| **下游深度** | 仅 phase 里程碑文案；**不下钻**合同/验收整单（追溯页另责） |
+| **写路径** | 关键动作写 `sys_doc_change_log`；phase 前进在 `PurchasePlanPhaseSupport.advance` 写 `phase_*` |
+| **历史回补** | 无日志时用头表 `*_at` 合成事件，标记「回补」；提交无独立时间戳时用受理/审完/更新时间近似 |
+| **会签粒度** | 历程展示**每一条**手工进程；「进度」仍只看会签链状态 |
+
+**API**：`GET /api/purchase/plan/{id}/timeline` → `{ summary, events[] }`（`event_type` / `event_type_label` / `occurred_at` / `operator_name` / `client` / `remark` / `synthesized`）。
+
+**UI**：`PurchaseApplyTimelineDrawer`；申请与处理菜单均可开。

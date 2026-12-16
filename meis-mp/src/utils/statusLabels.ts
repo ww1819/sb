@@ -57,9 +57,41 @@ const ZH: Record<string, Record<string, string>> = {
     draft: '未确认',
     confirmed: '已确认'
   },
+  accept_status: {
+    none: '未受理',
+    accepted: '已受理'
+  },
+  suspend_status: {
+    none: '否',
+    suspended: '已挂起'
+  },
+  approval_status: {
+    draft: '待提交',
+    pending: '待审核',
+    in_review: '会签中',
+    approved: '已通过',
+    rejected: '已驳回',
+    withdrawn: '已撤回'
+  },
+  submit_status: {
+    draft: '待提交',
+    submitted: '已提交',
+    withdrawn: '已撤回'
+  },
+  purchase_phase: {
+    none: '未进入采购',
+    bargaining: '议价中',
+    packaged: '已组包',
+    bidding: '招标中',
+    awarded: '已定标',
+    contracted: '已签合同',
+    accepting: '验收中',
+    closed: '采购闭环',
+    aborted: '采购中止'
+  },
   void_status: {
-    normal: '正常',
-    voided: '已作废'
+    normal: '否',
+    voided: '是'
   },
   loan_status: {
     draft: '草稿',
@@ -380,9 +412,41 @@ const ZH: Record<string, Record<string, string>> = {
     draft: '未确认',
     confirmed: '已确认'
   },
+  accept_status: {
+    none: '未受理',
+    accepted: '已受理'
+  },
+  suspend_status: {
+    none: '否',
+    suspended: '已挂起'
+  },
+  approval_status: {
+    draft: '待提交',
+    pending: '待审核',
+    in_review: '会签中',
+    approved: '已通过',
+    rejected: '已驳回',
+    withdrawn: '已撤回'
+  },
+  submit_status: {
+    draft: '待提交',
+    submitted: '已提交',
+    withdrawn: '已撤回'
+  },
+  purchase_phase: {
+    none: '未进入采购',
+    bargaining: '议价中',
+    packaged: '已组包',
+    bidding: '招标中',
+    awarded: '已定标',
+    contracted: '已签合同',
+    accepting: '验收中',
+    closed: '采购闭环',
+    aborted: '采购中止'
+  },
   void_status: {
-    normal: '正常',
-    voided: '已作废'
+    normal: '否',
+    voided: '是'
   },
   contract_status: {
     active: '生效',

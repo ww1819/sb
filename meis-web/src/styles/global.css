@@ -335,8 +335,13 @@ body {
   font-weight: 600;
 }
 
+/* 表头允许换行，避免「申报占用…」类省略号（列表列名完整显示） */
 .system-table .el-table__header th .cell {
-  white-space: nowrap;
+  white-space: normal;
+  word-break: break-word;
+  line-height: 1.35;
+  overflow: visible;
+  text-overflow: clip;
 }
 
 .system-table .el-table__row {

@@ -297,7 +297,7 @@ public class BizManualAuditProcessController {
         if (entityId == null || entityType == null || entityType.isBlank()) return;
         if ("purchase_plan".equals(entityType)) {
             var rows = jdbc.queryForList(
-                    "SELECT apply_confirm_status, void_status, approval_status FROM purchase_plan WHERE id = ?::uuid"
+                    "SELECT apply_confirm_status, void_status, approval_status, accept_status FROM purchase_plan WHERE id = ?::uuid"
                             + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", null),
                     entityId);
             if (!rows.isEmpty()) {
@@ -309,6 +309,9 @@ public class BizManualAuditProcessController {
                 }
                 if ("approved".equals(String.valueOf(rows.get(0).get("approval_status")))) {
                     throw new BizException(400, "申请单已审核完成，不可再改审核进程");
+                }
+                if (!"accepted".equals(String.valueOf(rows.get(0).get("accept_status")))) {
+                    throw new BizException(400, "请先受理");
                 }
             }
             return;

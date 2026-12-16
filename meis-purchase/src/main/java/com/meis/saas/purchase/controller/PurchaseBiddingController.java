@@ -12,6 +12,7 @@ import com.meis.saas.common.result.Result;
 import com.meis.saas.purchase.support.PurchaseBizChainService;
 import com.meis.saas.purchase.support.PurchaseComplianceSupport;
 import com.meis.saas.purchase.support.PurchasePageQueries;
+import com.meis.saas.purchase.support.PurchasePlanPhaseSupport;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,6 +28,7 @@ import java.util.*;
 public class PurchaseBiddingController {
     private final JdbcTemplate jdbc;
     private final PurchaseBizChainService bizChainService;
+    private final PurchasePlanPhaseSupport planPhaseSupport;
 
     @GetMapping("/page")
     public Result<PageResult<Map<String, Object>>> page(PageQuery query,
@@ -171,6 +173,13 @@ public class PurchaseBiddingController {
                     winner, order++,
                     actorId, actorName, actorId, actorName);
         }
+        // PUR-APPLY-STATUS-FIELDS-01：录入招标供应商 → bidding
+        var planForPhase = jdbc.queryForList("""
+                SELECT plan_id FROM purchase_plan_item WHERE id = ?::uuid
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan_item", null), itemId);
+        if (!planForPhase.isEmpty() && planForPhase.get(0).get("plan_id") != null) {
+            planPhaseSupport.advance(UUID.fromString(planForPhase.get(0).get("plan_id").toString()), "bidding");
+        }
         return listSuppliers(itemId).withWarnings(licenseWarnings);
     }
 
@@ -211,14 +220,22 @@ public class PurchaseBiddingController {
                     updated_at = NOW()
                 WHERE id = ?::uuid
                 """, result, comment, actorId, actorName, itemId);
+        var planRows = jdbc.queryForList("""
+                SELECT plan_id FROM purchase_plan_item WHERE id = ?::uuid
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan_item", null), itemId);
+        UUID planId = null;
+        if (!planRows.isEmpty() && planRows.get(0).get("plan_id") != null) {
+            planId = UUID.fromString(planRows.get(0).get("plan_id").toString());
+        }
+        // PUR-APPLY-STATUS-FIELDS-01：招标审核推进申请头 phase
+        if (planId != null) {
+            if ("passed".equals(result)) planPhaseSupport.advance(planId, "awarded");
+            else planPhaseSupport.advance(planId, "bidding");
+        }
         boolean openAttempt = Boolean.TRUE.equals(body.get("open_new_attempt"))
                 || "true".equalsIgnoreCase(String.valueOf(body.get("open_new_attempt")));
         if (openAttempt && ("failed_bid".equals(result) || "rejected".equals(result))) {
-            var planRows = jdbc.queryForList("""
-                    SELECT plan_id FROM purchase_plan_item WHERE id = ?::uuid
-                    """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan_item", null), itemId);
-            if (!planRows.isEmpty() && planRows.get(0).get("plan_id") != null) {
-                UUID planId = UUID.fromString(planRows.get(0).get("plan_id").toString());
+            if (planId != null) {
                 var chain = bizChainService.ensureFromPlan(planId, OpsClientChannel.of(body));
                 UUID chainId = UUID.fromString(chain.get("id").toString());
                 String fork = "failed_bid".equals(result) ? "rebidding" : "rejected_retry";

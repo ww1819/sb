@@ -16,6 +16,7 @@ import com.meis.saas.purchase.support.PurchaseBizChainService;
 import com.meis.saas.purchase.support.PurchaseChainService;
 import com.meis.saas.purchase.support.PurchaseComplianceSupport;
 import com.meis.saas.purchase.support.PurchasePageQueries;
+import com.meis.saas.purchase.support.PurchasePlanPhaseSupport;
 import com.meis.saas.purchase.support.PurchaseValidators;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
@@ -37,6 +38,7 @@ public class PurchaseProjectController {
     private final ApprovalInstanceService approvalService;
     private final PurchaseBargainTemplateSupport bargainTemplateSupport;
     private final PurchaseBizChainService bizChainService;
+    private final PurchasePlanPhaseSupport planPhaseSupport;
     private static final Map<String, Set<String>> TRANSITIONS = Map.of(
             "draft", Set.of("bidding"), "bidding", Set.of("awarded"), "awarded", Set.of("closed"));
 
@@ -174,6 +176,10 @@ public class PurchaseProjectController {
         bargainTemplateSupport.replaceSuppliers(
                 itemId, meta, body.get("suppliers"), PurchaseBargainTemplateSupport.channelOf(body));
         SoftDeleteSupport.applyChannels(jdbc, "purchase_plan_item", itemId, body, "update_channel");
+        // PUR-APPLY-STATUS-FIELDS-01：议价落库 → 申请头 purchase_phase=bargaining
+        if (rows.get(0).get("plan_id") != null) {
+            planPhaseSupport.advance(UUID.fromString(rows.get(0).get("plan_id").toString()), "bargaining");
+        }
         return Result.ok(bargainTemplateSupport.loadBargainBundle(itemId));
     }
 
@@ -378,8 +384,14 @@ public class PurchaseProjectController {
                 exists ? "update_channel" : "create_channel");
         // TRACE-LINK：保存项目时确保链行存在（单计划项目；非 BID-PACK 多申请组包）
         if (body.get("plan_id") != null && !body.get("plan_id").toString().isBlank()) {
-            bizChainService.ensureFromPlan(UUID.fromString(body.get("plan_id").toString()),
-                    OpsClientChannel.of(body));
+            UUID planId = UUID.fromString(body.get("plan_id").toString());
+            bizChainService.ensureFromPlan(planId, OpsClientChannel.of(body));
+            // PUR-APPLY-STATUS-FIELDS-01：下游组包/计划表 → 申请头 purchase_phase
+            String st = String.valueOf(body.getOrDefault("status", exists ? "" : "draft"));
+            if ("bidding".equals(st)) planPhaseSupport.advance(planId, "bidding");
+            else if ("awarded".equals(st)) planPhaseSupport.advance(planId, "awarded");
+            else if ("closed".equals(st)) planPhaseSupport.advance(planId, "closed");
+            else planPhaseSupport.advance(planId, "packaged");
         }
         return get(id).withWarnings(
                 PurchaseComplianceSupport.centralizedWarningsForProject(jdbc, id, body.get("purchase_method")));
@@ -418,6 +430,15 @@ public class PurchaseProjectController {
                     jdbc, UUID.fromString(rows.get(0).get("plan_id").toString()));
         }
         jdbc.update("UPDATE purchase_project SET status = ?, updated_at = NOW() WHERE id = ?::uuid", target, id);
+        // PUR-APPLY-STATUS-FIELDS-01：项目流转推进申请头 purchase_phase
+        Object planIdObj = rows.get(0).get("plan_id");
+        if (planIdObj != null && !planIdObj.toString().isBlank()) {
+            UUID planId = UUID.fromString(planIdObj.toString());
+            if ("bidding".equals(target)) planPhaseSupport.advance(planId, "bidding");
+            else if ("awarded".equals(target)) planPhaseSupport.advance(planId, "awarded");
+            else if ("closed".equals(target)) planPhaseSupport.advance(planId, "closed");
+            else if ("packaged".equals(target)) planPhaseSupport.advance(planId, "packaged");
+        }
         return get(id).withWarnings(licenseWarnings);
     }
 
@@ -457,6 +478,9 @@ public class PurchaseProjectController {
                 contractId, code, project.get("project_name") + " 采购合同",
                 id, project.get("supplier_id"), project.get("total_amount"), "draft", "active", "pending", chainNo);
         SoftDeleteSupport.applyChannels(jdbc, "purchase_contract", contractId, Map.of("client", "web"), "create_channel");
+        if (planIdObj != null && !planIdObj.toString().isBlank()) {
+            planPhaseSupport.advance(UUID.fromString(planIdObj.toString()), "contracted");
+        }
         return Result.ok(Map.of("id", contractId, "contract_code", code));
     }
 

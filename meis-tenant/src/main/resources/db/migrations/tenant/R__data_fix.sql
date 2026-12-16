@@ -9,9 +9,9 @@
 -- =============================================================================
 
 -- ---------- 数据修正与字典（非 DDL，可重复） ----------
--- 审批状态 draft 展示为「未提交」
-UPDATE sys_dict SET dict_label = '未提交'
-WHERE dict_type = 'approval_status' AND dict_code = 'draft' AND dict_label IS DISTINCT FROM '未提交';
+-- 审批状态 draft 展示为「待提交」（PUR-APPLY-STATUS-FIELDS-01）
+UPDATE sys_dict SET dict_label = '待提交'
+WHERE dict_type = 'approval_status' AND dict_code = 'draft' AND dict_label IS DISTINCT FROM '待提交';
 
 -- 采购申请确认状态（PLT-APPLY-UI-02/03；界面不用「固化」）
 INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
@@ -19,10 +19,17 @@ INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) 
 ('apply_confirm_status', 'confirmed', '已确认', 'confirmed', 2)
 ON CONFLICT (dict_type, dict_code) DO UPDATE SET dict_label = EXCLUDED.dict_label, dict_value = EXCLUDED.dict_value, sort_order = EXCLUDED.sort_order;
 
+
+-- 采购申请受理状态（PUR-APPLY-ACCEPT-01）
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('accept_status', 'none', '未受理', 'none', 1),
+('accept_status', 'accepted', '已受理', 'accepted', 2)
+ON CONFLICT (dict_type, dict_code) DO UPDATE SET dict_label = EXCLUDED.dict_label, dict_value = EXCLUDED.dict_value, sort_order = EXCLUDED.sort_order;
+
 -- 采购申请作废状态（PLT-APPLY-UI-07）
 INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
-('void_status', 'normal', '正常', 'normal', 1),
-('void_status', 'voided', '已作废', 'voided', 2)
+('void_status', 'normal', '否', 'normal', 1),
+('void_status', 'voided', '是', 'voided', 2)
 ON CONFLICT (dict_type, dict_code) DO UPDATE SET dict_label = EXCLUDED.dict_label, dict_value = EXCLUDED.dict_value, sort_order = EXCLUDED.sort_order;
 
 -- PLT-PUR-CLEAN-01：已确认但无明细 → 回退未确认（可重复）
@@ -1893,6 +1900,19 @@ UPDATE purchase_plan
 SET in_annual_budget = 'unknown'
 WHERE in_annual_budget IS NULL;
 
+-- 演示单给明确取值，避免列表全是「未知」（仍保留 unknown 字典项供业务未填）
+UPDATE purchase_plan
+SET in_annual_budget = 'yes'
+WHERE plan_code IN ('PP-DEMO-APPROVED', 'PP-DEMO-LC-004')
+  AND COALESCE(is_deleted, 0) = 0
+  AND COALESCE(in_annual_budget, 'unknown') = 'unknown';
+
+UPDATE purchase_plan
+SET in_annual_budget = 'no'
+WHERE plan_code = 'PP-DEMO-PENDING'
+  AND COALESCE(is_deleted, 0) = 0
+  AND COALESCE(in_annual_budget, 'unknown') = 'unknown';
+
 UPDATE purchase_plan
 SET budget_occupied_amount = total_budget
 WHERE budget_occupied_amount IS NULL AND total_budget IS NOT NULL;
@@ -1954,3 +1974,31 @@ WHERE COALESCE(s.is_deleted, 0) = 0
         AND COALESCE(i.is_deleted, 0) = 0
         AND i.device_id = s.device_id
   );
+
+-- PUR-APPLY-SUSPEND-01：挂起字典 + 审批中文拆分
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('suspend_status', 'none', '否', 'none', 1),
+('suspend_status', 'suspended', '已挂起', 'suspended', 2)
+ON CONFLICT (dict_type, dict_code) DO UPDATE SET dict_label = EXCLUDED.dict_label, dict_value = EXCLUDED.dict_value, sort_order = EXCLUDED.sort_order;
+
+UPDATE sys_dict SET dict_label = '会签中'
+WHERE dict_type = 'approval_status' AND dict_code = 'in_review' AND dict_label IS DISTINCT FROM '会签中';
+
+-- PUR-APPLY-STATUS-FIELDS-01 字典 + 审核文案
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('submit_status', 'draft', '待提交', 'draft', 1),
+('submit_status', 'submitted', '已提交', 'submitted', 2),
+('submit_status', 'withdrawn', '已撤回', 'withdrawn', 3),
+('purchase_phase', 'none', '未进入采购', 'none', 1),
+('purchase_phase', 'bargaining', '议价中', 'bargaining', 2),
+('purchase_phase', 'packaged', '已组包', 'packaged', 3),
+('purchase_phase', 'bidding', '招标中', 'bidding', 4),
+('purchase_phase', 'awarded', '已定标', 'awarded', 5),
+('purchase_phase', 'contracted', '已签合同', 'contracted', 6),
+('purchase_phase', 'accepting', '验收中', 'accepting', 7),
+('purchase_phase', 'closed', '采购闭环', 'closed', 8),
+('purchase_phase', 'aborted', '采购中止', 'aborted', 9)
+ON CONFLICT (dict_type, dict_code) DO UPDATE SET dict_label = EXCLUDED.dict_label, dict_value = EXCLUDED.dict_value, sort_order = EXCLUDED.sort_order;
+
+UPDATE sys_dict SET dict_label = '待审核'
+WHERE dict_type = 'approval_status' AND dict_code = 'pending' AND dict_label IS DISTINCT FROM '待审核';

@@ -17,6 +17,9 @@ import com.meis.saas.purchase.support.PurchaseChainService;
 import com.meis.saas.purchase.support.PurchaseComplianceSupport;
 import com.meis.saas.purchase.support.PurchaseDocItemDeviceService;
 import com.meis.saas.purchase.support.PurchasePageQueries;
+import com.meis.saas.purchase.support.PurchasePlanAcceptSupport;
+import com.meis.saas.purchase.support.PurchasePlanSuspendSupport;
+import com.meis.saas.purchase.support.PurchasePlanTimelineSupport;
 import com.meis.saas.purchase.support.PurchaseValidators;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
@@ -39,12 +42,19 @@ public class PurchasePlanController {
     private final PurchaseBizChainService bizChainService;
     private final PurchaseDocItemDeviceService itemDeviceService;
     private final RepairHighDocArchiveService repairHighArchiveService;
+    private final PurchasePlanAcceptSupport acceptSupport;
+    private final PurchasePlanSuspendSupport suspendSupport;
+    private final PurchasePlanTimelineSupport timelineSupport;
 
     @GetMapping("/page")
     public Result<PageResult<Map<String, Object>>> page(PageQuery query,
             @RequestParam(required = false) String approval_status,
             @RequestParam(required = false) String apply_confirm_status,
+            @RequestParam(required = false) String accept_status,
             @RequestParam(required = false) String void_status,
+            @RequestParam(required = false) String suspend_status,
+            @RequestParam(required = false) String submit_status,
+            @RequestParam(required = false) String purchase_phase,
             @RequestParam(required = false) Integer plan_year,
             @RequestParam(required = false) String plan_type,
             @RequestParam(required = false) String dept_id,
@@ -53,7 +63,8 @@ public class PurchasePlanController {
             @RequestParam(required = false) String fill_dateFrom,
             @RequestParam(required = false) String fill_dateTo) {
         return Result.ok(PurchasePageQueries.planPage(jdbc, query, approval_status, apply_confirm_status,
-                plan_year, plan_type, dept_id, void_status, plan_code, campus_id, fill_dateFrom, fill_dateTo));
+                accept_status, plan_year, plan_type, dept_id, void_status, suspend_status,
+                submit_status, purchase_phase, plan_code, campus_id, fill_dateFrom, fill_dateTo));
     }
 
     @GetMapping("/{id:[0-9a-fA-F\\-]{36}}")
@@ -77,12 +88,13 @@ public class PurchasePlanController {
                 plan.put("fill_date", ldt.toLocalDate().toString());
             }
         }
-        // 批量填充每行关联台账数（禁止 N+1）
+        // 批量填充每行关联台账数 + 关联明细（禁止 N+1；供「查看关联」直出）
         if (!items.isEmpty()) {
             List<String> itemIds = new ArrayList<>();
             for (Map<String, Object> it : items) {
                 if (it.get("id") != null) itemIds.add(it.get("id").toString());
                 it.put("linked_device_count", 0);
+                it.put("linked_devices", new ArrayList<Map<String, Object>>());
             }
             if (!itemIds.isEmpty()) {
                 StringBuilder in = new StringBuilder();
@@ -92,24 +104,27 @@ public class PurchasePlanController {
                     in.append("?::uuid");
                     args.add(itemIds.get(i));
                 }
-                List<Map<String, Object>> counts = jdbc.queryForList("""
-                        SELECT item_id::text AS item_id, COUNT(*)::int AS cnt
+                List<Map<String, Object>> linkRows = jdbc.queryForList("""
+                        SELECT id, item_id::text AS item_id, device_id, device_code, device_name,
+                               doc_entity_type, doc_id, biz_no, created_at
                         FROM purchase_doc_item_device
                         WHERE item_entity_type = 'purchase_plan_item' AND item_id IN (""" + in + ")"
                         + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_doc_item_device", null)
-                        + " GROUP BY item_id", args.toArray());
-                Map<String, Integer> byId = new HashMap<>();
-                for (Map<String, Object> c : counts) {
-                    byId.put(String.valueOf(c.get("item_id")),
-                            c.get("cnt") instanceof Number n ? n.intValue() : 0);
+                        + " ORDER BY created_at ASC NULLS LAST, id", args.toArray());
+                Map<String, List<Map<String, Object>>> byItem = new HashMap<>();
+                for (Map<String, Object> link : linkRows) {
+                    String iid = String.valueOf(link.get("item_id"));
+                    byItem.computeIfAbsent(iid, k -> new ArrayList<>()).add(link);
                 }
                 for (Map<String, Object> it : items) {
-                    Integer cnt = byId.get(String.valueOf(it.get("id")));
-                    if (cnt != null) it.put("linked_device_count", cnt);
+                    List<Map<String, Object>> links = byItem.getOrDefault(String.valueOf(it.get("id")), List.of());
+                    it.put("linked_devices", links);
+                    it.put("linked_device_count", links.size());
                 }
             }
         }
         plan.put("items", items);
+        PurchasePageQueries.enrichFlowStageLabel(plan);
         PurchasePageQueries.enrichManualAuditFlags(jdbc, List.of(plan));
         return Result.ok(plan);
     }
@@ -406,6 +421,11 @@ public class PurchasePlanController {
                         blankToNull(item.get("license_handle_status")));
                 SoftDeleteSupport.applyChannels(jdbc, "purchase_plan_item", itemId, body, "create_channel");
             }
+            // PLT-PUR-DEV-LINK-01：新增/编辑保存时落暂存的台账关联（linked_device_ids）
+            List<UUID> linkIds = PurchaseDocItemDeviceService.parseLinkedDeviceIds(item);
+            if (!linkIds.isEmpty()) {
+                itemDeviceService.ensureLinksOnSave("purchase_plan_item", itemId, id, linkIds, body);
+            }
         }
         List<UUID> removed = new ArrayList<>();
         for (UUID oldId : oldItemIds) {
@@ -498,6 +518,59 @@ public class PurchasePlanController {
         return get(id);
     }
 
+    /** PUR-APPLY-ACCEPT-01：受理固化科室填报 */
+    @PostMapping("/{id}/accept")
+    @Transactional
+    @OperationLog(module = "purchase", description = "采购申请受理")
+    public Result<Map<String, Object>> accept(@PathVariable UUID id,
+                                              @RequestBody(required = false) Map<String, Object> body) {
+        Map<String, Object> existing = loadPlanRow(id);
+        suspendSupport.assertNotSuspended(existing);
+        acceptSupport.accept(id, body != null ? body : Map.of());
+        return get(id);
+    }
+
+    /** PUR-APPLY-SUSPEND-01：挂起 */
+    @PostMapping("/{id}/suspend")
+    @Transactional
+    @OperationLog(module = "purchase", description = "采购申请挂起")
+    public Result<Map<String, Object>> suspend(@PathVariable UUID id,
+                                               @RequestBody(required = false) Map<String, Object> body) {
+        suspendSupport.suspend(id, body != null ? body : Map.of());
+        return get(id);
+    }
+
+    /** PUR-APPLY-SUSPEND-01：恢复挂起 */
+    @PostMapping("/{id}/resume")
+    @Transactional
+    @OperationLog(module = "purchase", description = "采购申请恢复挂起")
+    public Result<Map<String, Object>> resume(@PathVariable UUID id,
+                                              @RequestBody(required = false) Map<String, Object> body) {
+        suspendSupport.resume(id, body != null ? body : Map.of());
+        return get(id);
+    }
+
+    /** PUR-APPLY-ACCEPT-01：受理/打回填报快照列表 */
+    @GetMapping("/{id:[0-9a-fA-F\\-]{36}}/fill-snapshots")
+    public Result<List<Map<String, Object>>> fillSnapshots(@PathVariable UUID id) {
+        loadPlanRow(id);
+        return Result.ok(acceptSupport.listSnapshots(id));
+    }
+
+    /** PUR-APPLY-ACCEPT-01：单条填报快照（含 payload） */
+    @GetMapping("/{id:[0-9a-fA-F\\-]{36}}/fill-snapshots/{snapshotId:[0-9a-fA-F\\-]{36}}")
+    public Result<Map<String, Object>> fillSnapshot(@PathVariable UUID id, @PathVariable UUID snapshotId) {
+        loadPlanRow(id);
+        return Result.ok(acceptSupport.getSnapshot(id, snapshotId));
+    }
+
+    /** PUR-APPLY-TIMELINE-UI-01：申请单全历程（提交/受理/会签/挂起/确认/作废/下游） */
+    @GetMapping("/{id:[0-9a-fA-F\\-]{36}}/timeline")
+    public Result<Map<String, Object>> timeline(@PathVariable UUID id) {
+        Map<String, Object> plan = loadPlanRow(id);
+        return Result.ok(timelineSupport.build(id, plan));
+    }
+
     /**
      * PLT-APPLY-UI-09：显式「审核完成」——会签齐套后点完成，写审核完成时间并将单据置已审核。
      */
@@ -509,6 +582,8 @@ public class PurchasePlanController {
         Map<String, Object> existing = loadPlanRow(id);
         assertNotVoided(existing);
         assertNotApplyConfirmed(existing);
+        suspendSupport.assertNotSuspended(existing);
+        acceptSupport.assertAccepted(existing);
         if ("approved".equals(String.valueOf(existing.get("approval_status")))) {
             return get(id);
         }
@@ -537,29 +612,49 @@ public class PurchasePlanController {
                 + " WHERE id = ?::uuid"
                 + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", null), args.toArray());
         SoftDeleteSupport.applyChannels(jdbc, "purchase_plan", id, body, "update_channel");
+        timelineSupport.logEvent(id, planCodeOf(existing), "audit_complete",
+                OpsClientChannel.of(body), "审核完成");
         return get(id);
     }
 
-    /** PUR-APPROVAL-01 / PUR-APPLY-REJECT-01：整单审核不通过 */
+    /**
+     * 未受理：打回 → draft（PUR-APPLY-ACCEPT-01）。
+     * 已受理：整单不通过 → rejected（PUR-APPLY-SUSPEND-01 / Q-22）。
+     */
     @PostMapping("/{id}/reject-audit")
     @Transactional
-    @OperationLog(module = "purchase", description = "采购申请审核驳回")
+    @OperationLog(module = "purchase", description = "采购申请打回或整单不通过")
     public Result<Map<String, Object>> rejectAudit(@PathVariable UUID id,
                                                    @RequestBody(required = false) Map<String, Object> body) {
         Map<String, Object> existing = loadPlanRow(id);
         assertNotVoided(existing);
         assertNotApplyConfirmed(existing);
-        if ("approved".equals(String.valueOf(existing.get("approval_status")))) {
-            throw new BizException(400, "申请单已审核完成，不可驳回");
-        }
-        if ("rejected".equals(String.valueOf(existing.get("approval_status")))) {
-            return get(id);
-        }
         String reason = body == null ? null : (body.get("comment") != null
                 ? String.valueOf(body.get("comment")).trim()
                 : (body.get("reject_reason") != null ? String.valueOf(body.get("reject_reason")).trim() : null));
         if (reason == null || reason.isBlank() || "null".equalsIgnoreCase(reason)) {
-            throw new BizException(400, "整单不通过须填写审核意见");
+            throw new BizException(400, PurchasePlanAcceptSupport.isAccepted(existing) ? "整单不通过须填写意见" : "打回须填写意见");
+        }
+        if (PurchasePlanAcceptSupport.isAccepted(existing)) {
+            return rejectFull(id, existing, reason, body);
+        }
+        return returnToDraft(id, existing, reason, body);
+    }
+
+    /** 受理后整单不通过 → rejected */
+    private Result<Map<String, Object>> rejectFull(UUID id, Map<String, Object> existing, String reason,
+                                                    Map<String, Object> body) {
+        if ("rejected".equals(String.valueOf(existing.get("approval_status")))) {
+            return get(id);
+        }
+        if ("approved".equals(String.valueOf(existing.get("approval_status")))) {
+            throw new BizException(400, "已审核完成，不可整单不通过");
+        }
+        var inst = approvalService.getByBusiness("purchase_plan", id);
+        if (inst != null && "pending".equals(String.valueOf(inst.get("status"))) && inst.get("id") != null) {
+            jdbc.update(
+                    "UPDATE sys_approval_instance SET status = 'rejected', updated_at = NOW() WHERE id = ?::uuid",
+                    UUID.fromString(String.valueOf(inst.get("id"))));
         }
         UUID userId = currentUserUuid();
         List<String> sets = new ArrayList<>();
@@ -571,6 +666,46 @@ public class PurchasePlanController {
         sets.add("approved_at = NULL");
         sets.add("approved_by = NULL");
         sets.add("approved_by_name = NULL");
+        if (userId != null) {
+            sets.add("rejected_by = ?::uuid");
+            args.add(userId);
+            sets.add("rejected_by_name = ?");
+            args.add(SoftDeleteSupport.resolveUserDisplayName(jdbc, userId));
+        }
+        SoftDeleteSupport.appendUpdateAuditSets(jdbc, TableColumnCache.columns(jdbc, "purchase_plan"), sets, args);
+        args.add(id);
+        jdbc.update("UPDATE purchase_plan SET " + String.join(", ", sets)
+                + " WHERE id = ?::uuid"
+                + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", null), args.toArray());
+        SoftDeleteSupport.applyChannels(jdbc, "purchase_plan", id, body, "update_channel");
+        timelineSupport.logEvent(id, planCodeOf(existing), "reject",
+                OpsClientChannel.of(body), reason);
+        return get(id);
+    }
+
+    /** 未受理打回 → draft + 快照 + 清受理 */
+    private Result<Map<String, Object>> returnToDraft(UUID id, Map<String, Object> existing, String reason,
+                                                       Map<String, Object> body) {
+        acceptSupport.assertSubmittedUnaccepted(existing, "打回");
+        acceptSupport.insertSnapshot(id, "return", body != null ? body : Map.of());
+        var inst = approvalService.getByBusiness("purchase_plan", id);
+        if (inst != null && "pending".equals(String.valueOf(inst.get("status"))) && inst.get("id") != null) {
+            jdbc.update(
+                    "UPDATE sys_approval_instance SET status = 'withdrawn', updated_at = NOW() WHERE id = ?::uuid",
+                    UUID.fromString(String.valueOf(inst.get("id"))));
+        }
+        UUID userId = currentUserUuid();
+        List<String> sets = new ArrayList<>();
+        List<Object> args = new ArrayList<>();
+        sets.add("approval_status = 'draft'");
+        sets.add("submit_status = 'draft'");
+        sets.add("reject_reason = ?");
+        args.add(reason);
+        sets.add("rejected_at = NOW()");
+        sets.add("approved_at = NULL");
+        sets.add("approved_by = NULL");
+        sets.add("approved_by_name = NULL");
+        acceptSupport.clearAcceptOnReturn(id, sets, args);
         if (userId != null) {
             sets.add("rejected_by = ?::uuid");
             args.add(userId);
@@ -595,6 +730,7 @@ public class PurchasePlanController {
         Map<String, Object> existing = loadPlanRow(id);
         assertNotVoided(existing);
         assertNotApplyConfirmed(existing);
+        suspendSupport.assertNotSuspended(existing);
         assertHeadAuditCompleted(existing);
         UUID userId = currentUserUuid();
         List<String> sets = new ArrayList<>();
@@ -611,6 +747,8 @@ public class PurchasePlanController {
                 + " WHERE id = ?::uuid"
                 + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", null), args.toArray());
         SoftDeleteSupport.applyChannels(jdbc, "purchase_plan", id, body, "confirm_channel", "update_channel");
+        timelineSupport.logEvent(id, planCodeOf(existing), "confirm",
+                OpsClientChannel.of(body), "单据确认");
         return get(id);
     }
 
@@ -622,6 +760,9 @@ public class PurchasePlanController {
                                                  @RequestBody(required = false) Map<String, Object> body) {
         Map<String, Object> existing = loadPlanRow(id);
         assertNotVoided(existing);
+        if ("rejected".equals(String.valueOf(existing.get("approval_status")))) {
+            throw new BizException(400, "已驳回不可作废");
+        }
         if (hasDownstream(id)) {
             throw new BizException(400, "已进入下游采购流程，不可作废");
         }
@@ -640,10 +781,13 @@ public class PurchasePlanController {
                 + " WHERE id = ?::uuid"
                 + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", null), args.toArray());
         SoftDeleteSupport.applyChannels(jdbc, "purchase_plan", id, body, "void_channel", "update_channel");
+        timelineSupport.logEvent(id, planCodeOf(existing), "void",
+                OpsClientChannel.of(body), "作废");
         return get(id);
     }
 
     @PostMapping("/{id}/submit")
+    @Transactional
     @OperationLog(module = "purchase", description = "提交采购计划审批")
     public Result<Map<String, Object>> submit(@PathVariable UUID id, @RequestBody Map<String, Object> body) {
         Map<String, Object> plan = get(id).getData();
@@ -654,10 +798,17 @@ public class PurchasePlanController {
                 "采购计划 " + plan.get("plan_code"),
                 UUID.fromString(body.get("applicantId").toString()),
                 plan.get("total_budget") != null ? ((Number) plan.get("total_budget")).doubleValue() : 0);
+        // PUR-APPLY-STATUS-FIELDS-01：提交态独立
+        jdbc.update("UPDATE purchase_plan SET submit_status = 'submitted', updated_at = NOW() WHERE id = ?::uuid"
+                        + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", null),
+                id);
+        timelineSupport.logEvent(id, planCodeOf(plan), "submit",
+                OpsClientChannel.of(body), "提交申请");
         return get(id);
     }
 
     @PostMapping("/{id}/withdraw")
+    @Transactional
     @OperationLog(module = "purchase", description = "撤回采购计划审批")
     public Result<Map<String, Object>> withdraw(@PathVariable UUID id, @RequestBody Map<String, Object> body) {
         Map<String, Object> existing = loadPlanRow(id);
@@ -671,6 +822,12 @@ public class PurchasePlanController {
             approvalService.withdraw(UUID.fromString(inst.get("id").toString()),
                     UUID.fromString(body.get("applicantId").toString()));
         }
+        // 已撤回（与待提交区分，体现曾进入设备科流程）
+        jdbc.update("UPDATE purchase_plan SET submit_status = 'withdrawn', updated_at = NOW() WHERE id = ?::uuid"
+                        + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", null),
+                id);
+        timelineSupport.logEvent(id, planCodeOf(existing), "withdraw",
+                OpsClientChannel.of(body), "撤回申请");
         return get(id);
     }
 
@@ -1035,6 +1192,12 @@ public class PurchasePlanController {
                         + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", null), id);
         if (plans.isEmpty()) throw new BizException(404, "plan not found");
         return plans.get(0);
+    }
+
+    private static String planCodeOf(Map<String, Object> plan) {
+        if (plan == null || plan.get("plan_code") == null) return null;
+        String code = String.valueOf(plan.get("plan_code")).trim();
+        return code.isEmpty() || "null".equalsIgnoreCase(code) ? null : code;
     }
 
     private static void assertNotApplyConfirmed(Map<String, Object> row) {

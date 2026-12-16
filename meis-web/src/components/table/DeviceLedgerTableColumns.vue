@@ -32,13 +32,35 @@
   />
   <el-table-column prop="model" label="型号" width="100" show-overflow-tooltip />
   <el-table-column prop="registration_no" label="医疗器械注册证号" width="140" show-overflow-tooltip />
-  <el-table-column prop="production_date" label="生产日期" width="110">
+  <!-- 定长日期：列宽够放 YYYY-MM-DD，禁止省略号 -->
+  <el-table-column
+    prop="production_date"
+    label="生产日期"
+    width="120"
+    align="center"
+    class-name="col-date-fixed"
+    label-class-name="col-date-fixed"
+  >
     <template #default="{ row }">{{ formatDisplayDate(row.production_date) }}</template>
   </el-table-column>
-  <el-table-column prop="acceptance_date" label="验收日期" width="110">
+  <el-table-column
+    prop="acceptance_date"
+    label="验收日期"
+    width="120"
+    align="center"
+    class-name="col-date-fixed"
+    label-class-name="col-date-fixed"
+  >
     <template #default="{ row }">{{ formatDisplayDate(row.acceptance_date) }}</template>
   </el-table-column>
-  <el-table-column prop="enable_date" label="启用日期" width="110">
+  <el-table-column
+    prop="enable_date"
+    label="启用日期"
+    width="120"
+    align="center"
+    class-name="col-date-fixed"
+    label-class-name="col-date-fixed"
+  >
     <template #default="{ row }">{{ formatDisplayDate(row.enable_date) }}</template>
   </el-table-column>
   <el-table-column prop="serial_number" label="序列号" width="120" show-overflow-tooltip />

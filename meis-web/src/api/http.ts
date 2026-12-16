@@ -48,8 +48,13 @@ http.interceptors.response.use(
       data.code !== 0
     ) {
       const msg = data.message || '操作失败'
-      if (data.code === 409) ElMessage.warning(msg)
-      else ElMessage.error(msg)
+      const skipToast = Boolean(
+        (response.config as { skipBizToast?: boolean } | undefined)?.skipBizToast
+      )
+      if (!skipToast) {
+        if (data.code === 409) ElMessage.warning(msg)
+        else ElMessage.error(msg)
+      }
       const err = Object.assign(new Error(msg), {
         isBizError: true,
         response

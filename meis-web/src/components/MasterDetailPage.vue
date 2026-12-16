@@ -4,9 +4,11 @@
       ref="crudRef"
       :config="config"
       detail-mode
+      :hide-add="hideAdd"
       :can-edit="canEditRow"
       :can-delete="canDeleteRow"
       :operation-column-width="operationColumnWidth"
+      :hide-operation-column="hideOperationColumn"
       @detail="(row) => openDetail(row, 'edit')"
       @view="(row) => openDetail(row, 'view')"
       @add="openCreate"
@@ -20,9 +22,9 @@
           :get-selected-rows="getSelectedRows"
         />
       </template>
-      <template v-if="showApproval || $slots['table-bar-after-add']" #table-bar-after-add>
+      <template v-if="(showApproval && showApprovalToolbar) || $slots['table-bar-after-add']" #table-bar-after-add>
         <el-button
-          v-if="showApproval"
+          v-if="showApproval && showApprovalToolbar"
           type="primary"
           :icon="Upload"
           :loading="submitting"
@@ -32,7 +34,7 @@
           提交
         </el-button>
         <el-button
-          v-if="showApproval"
+          v-if="showApproval && showApprovalToolbar"
           :icon="RefreshLeft"
           :loading="withdrawing"
           :disabled="saving || submitting"
@@ -50,9 +52,12 @@
       <template #toolbar-extra>
         <slot name="toolbar-extra" :master="master" :reload="reloadList" :get-selected-rows="getSelectedRows" />
       </template>
+      <template v-if="$slots['extra-columns']" #extra-columns>
+        <slot name="extra-columns" />
+      </template>
       <template #row-actions-before="{ row }">
         <el-button
-          v-if="showApproval && showProgressAction(row)"
+          v-if="!hideOperationColumn && showApproval && showProgressAction(row)"
           link
           type="primary"
           @click.stop="openProgress(row)"
@@ -110,9 +115,9 @@
           :items="items"
           :detail-title="config.detailSectionTitle ?? '明细信息'"
           :show-add-button="false"
-          :show-operations="!isViewMode"
-          :allow-delete="!isViewMode"
-          :show-row-selection="showDetailRowSelection && !isViewMode"
+          :show-operations="!isViewMode && !isHandleContentReadonly"
+          :allow-delete="!isViewMode && !isHandleContentReadonly"
+          :show-row-selection="showDetailRowSelection && !isViewMode && !isHandleContentReadonly"
           @add-item="addItem"
         >
           <template #row-actions="{ row }">
@@ -131,10 +136,12 @@
               :prop="f.prop"
               :label="f.label"
               :min-width="f.width ?? Math.max(120, f.label.length * 14 + 24)"
-              :align="f.align ?? undefined"
-              :header-align="f.align ? 'center' : undefined"
+              :align="f.wrap ? 'left' : f.align ?? undefined"
+              :header-align="f.wrap ? 'left' : f.align ? 'center' : undefined"
+              :class-name="f.wrap ? 'col-cell-wrap' : undefined"
+              :label-class-name="f.wrap ? 'col-cell-wrap' : undefined"
               :sortable="f.detailSortable || false"
-              show-overflow-tooltip
+              :show-overflow-tooltip="!f.wrap"
             >
               <template #header>
                 <span :class="{ 'detail-col-required': f.required && !isViewMode }">{{ f.label }}</span>
@@ -175,6 +182,7 @@
                   v-else-if="f.type === 'number'"
                   v-model="row[f.prop]"
                   :min="numberMin(f)"
+                  :precision="numberPrecision(f)"
                   :controls="false"
                   style="width:100%"
                   @change="() => onDetailFieldChange(row, f.prop)"
@@ -186,6 +194,9 @@
         </MasterDetailForm>
         <div v-if="showDetailAmountTotal" class="detail-amount-summary">
           <span class="detail-amount-summary__label">合计</span>
+          <span class="detail-amount-summary__item"
+            >数量：<em class="detail-amount-summary__num">{{ detailQuantityTotalText }}</em></span
+          >
           <span class="detail-amount-summary__item"
             >金额：<em class="detail-amount-summary__num">{{ detailAmountTotalText }}</em></span
           >
@@ -200,7 +211,14 @@
         />
       </template>
       <template #footer>
-        <el-button v-if="!isViewMode" type="primary" plain :icon="Plus" :disabled="saving" @click="addItem">
+        <el-button
+          v-if="!isViewMode && !isHandleContentReadonly"
+          type="primary"
+          plain
+          :icon="Plus"
+          :disabled="saving"
+          @click="addItem"
+        >
           添加明细
         </el-button>
         <slot
@@ -208,17 +226,42 @@
           :master="master"
           :items="items"
           :reload="reloadMaster"
-          :readonly="isViewMode || isApplyConfirmed(master) || isVoided(master)"
+          :readonly="isViewMode || isHandleContentReadonly || isApplyConfirmed(master) || isVoided(master)"
           :saving="saving"
+          :creating="creating"
+          :persisted="!!selectedId"
         />
-        <el-button :icon="isViewMode ? Close : CircleClose" :disabled="saving" @click="detailVisible = false">
-          {{ isViewMode ? '关闭' : '取消' }}
+        <el-button :icon="isViewMode || isHandleContentReadonly ? Close : CircleClose" :disabled="saving" @click="detailVisible = false">
+          {{ isViewMode || isHandleContentReadonly ? '关闭' : '取消' }}
         </el-button>
-        <el-button v-if="!isViewMode" type="primary" :icon="Select" :loading="saving" @click="saveMaster">
+        <el-button
+          v-if="!isViewMode && !isHandleContentReadonly"
+          type="primary"
+          :icon="Select"
+          :loading="saving"
+          @click="saveMaster"
+        >
           保存
         </el-button>
-        <el-button v-if="!isViewMode && canApprove" type="success" :loading="approving" :disabled="saving" @click="approvePlan">通过</el-button>
-        <el-button v-if="!isViewMode && canApprove" type="danger" :loading="rejecting" :disabled="saving" @click="rejectPlan">驳回</el-button>
+        <!-- PUR-APPLY-ACCEPT-01：处理详情可受理/打回；无改明细/保存 -->
+        <el-button
+          v-if="canAcceptHandle"
+          type="success"
+          :loading="accepting"
+          :disabled="saving"
+          @click="acceptHandlePlan"
+        >
+          受理
+        </el-button>
+        <el-button
+          v-if="canReturnHandle"
+          type="danger"
+          :loading="rejecting"
+          :disabled="saving"
+          @click="returnHandlePlan"
+        >
+          打回
+        </el-button>
       </template>
     </AppModal>
   </div>
@@ -227,7 +270,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { CircleClose, Close, Plus, RefreshLeft, Select, Upload } from '@element-plus/icons-vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FieldSchema } from '@/config/pageSchemas'
 import http from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
@@ -250,6 +293,18 @@ const props = withDefaults(
     businessType?: string
     /** 操作列加宽（行级多按钮时） */
     operationColumnWidth?: number
+    /** 隐藏默认操作列，由 #extra-columns 功能分列（约定包 §5.7 / U.14） */
+    hideOperationColumn?: boolean
+    /** 隐藏工具栏新增（处理菜单） */
+    hideAdd?: boolean
+    /** 是否展示提交/撤回（申请菜单有；处理菜单无） */
+    showApprovalToolbar?: boolean
+    /**
+     * 可编策略：clinical=草稿/驳回；handle=未确认未作废均可补录（PUR-APPLY-SPLIT-01）
+     */
+    editPolicy?: 'clinical' | 'handle'
+    /** 非新建编辑态标题后缀，默认「修改」；处理菜单传「处理」 */
+    detailEditTitle?: string
     beforeSave?: (ctx: {
       master: Record<string, unknown>
       items: Record<string, unknown>[]
@@ -257,7 +312,14 @@ const props = withDefaults(
     }) => Promise<Record<string, unknown> | void>
     beforeSubmit?: (row: Record<string, unknown>) => Promise<void>
   }>(),
-  { operationColumnWidth: undefined }
+  {
+    operationColumnWidth: undefined,
+    hideOperationColumn: false,
+    hideAdd: false,
+    showApprovalToolbar: true,
+    editPolicy: 'clinical',
+    detailEditTitle: undefined
+  }
 )
 
 const auth = useAuthStore()
@@ -266,9 +328,15 @@ const detailVisible = ref(false)
 const editorMode = ref<'edit' | 'view'>('edit')
 const creating = ref(false)
 const isViewMode = computed(() => editorMode.value === 'view')
+/** 处理菜单：头表/明细内容只读（PUR-APPLY-ACCEPT-01），关联台账仍可写 */
+const isHandleContentReadonly = computed(
+  () => props.editPolicy === 'handle' && props.businessType === 'purchase_plan'
+)
 const detailModalTitle = computed(() => {
   if (isViewMode.value) return `${props.config.title} 查看`
-  return `${props.config.title} ${creating.value ? '新增' : '修改'}`
+  if (creating.value) return `${props.config.title} 新增`
+  const editLabel = (props.detailEditTitle || '').trim() || '修改'
+  return `${props.config.title} ${editLabel}`
 })
 const master = ref<Record<string, unknown> | null>(null)
 const items = ref<Record<string, unknown>[]>([])
@@ -277,8 +345,8 @@ const approvalInstanceId = ref('')
 const saving = ref(false)
 const submitting = ref(false)
 const withdrawing = ref(false)
-const approving = ref(false)
 const rejecting = ref(false)
+const accepting = ref(false)
 const progressVisible = ref(false)
 const progressBusinessId = ref('')
 const progressTitle = ref('审批进度')
@@ -301,23 +369,35 @@ const extraFormFields = computed(() =>
     return g !== 'basic' && g !== 'approval' && g !== 'budget'
   })
 )
+const formFieldsReadonly = computed(() => isViewMode.value || isHandleContentReadonly.value)
 const displayBasicFields = computed(() =>
-  isViewMode.value ? basicFormFields.value.map((f) => ({ ...f, readonly: true })) : basicFormFields.value
+  formFieldsReadonly.value ? basicFormFields.value.map((f) => ({ ...f, readonly: true })) : basicFormFields.value
 )
 const displayBudgetFields = computed(() =>
-  isViewMode.value ? budgetFormFields.value.map((f) => ({ ...f, readonly: true })) : budgetFormFields.value
+  formFieldsReadonly.value ? budgetFormFields.value.map((f) => ({ ...f, readonly: true })) : budgetFormFields.value
 )
 const displayExtraFields = computed(() =>
-  isViewMode.value ? extraFormFields.value.map((f) => ({ ...f, readonly: true })) : extraFormFields.value
+  formFieldsReadonly.value ? extraFormFields.value.map((f) => ({ ...f, readonly: true })) : extraFormFields.value
 )
 const displayDetailFields = computed(() => {
-  const fields = isViewMode.value
+  const fields = formFieldsReadonly.value
     ? detailFields.value.map((f) => ({ ...f, readonly: true }))
     : detailFields.value
   return fields.filter((f) => !f.visibleWhen || items.value.some((row) => detailFieldActive(row, f)))
 })
-/** 明细含金额列时，表底展示合计（采购申请等） */
+/** 明细含金额列时，表底展示数量+金额合计（采购申请等） */
 const showDetailAmountTotal = computed(() => detailFields.value.some((f) => f.prop === 'total_price'))
+const detailQuantityTotal = computed(() => {
+  let sum = 0
+  for (const row of items.value) {
+    const q = toNumber(row.quantity)
+    if (q != null) sum += q
+  }
+  return Math.round(sum)
+})
+const detailQuantityTotalText = computed(() =>
+  detailQuantityTotal.value.toLocaleString('zh-CN', { maximumFractionDigits: 0 })
+)
 const detailAmountTotal = computed(() => {
   let sum = 0
   for (const row of items.value) {
@@ -329,9 +409,21 @@ const detailAmountTotal = computed(() => {
 const detailAmountTotalText = computed(() =>
   detailAmountTotal.value.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 )
-const canApprove = computed(
-  () => !!selectedId.value && !!props.businessType && !!approvalInstanceId.value && master.value?.approval_status === 'pending'
-)
+/** 处理菜单：仅已提交未受理可受理/打回；已受理不可打回 */
+function isSubmittedUnacceptedMaster(row: Record<string, unknown> | null) {
+  if (!row) return false
+  if (isApplyConfirmed(row) || isVoided(row)) return false
+  if (String(row.accept_status ?? 'none') === 'accepted') return false
+  return String(row.approval_status ?? '') === 'pending'
+}
+const canReturnHandle = computed(() => {
+  if (!selectedId.value || props.editPolicy !== 'handle' || props.businessType !== 'purchase_plan') return false
+  return isSubmittedUnacceptedMaster(master.value)
+})
+const canAcceptHandle = computed(() => {
+  if (!selectedId.value || props.editPolicy !== 'handle' || props.businessType !== 'purchase_plan') return false
+  return isSubmittedUnacceptedMaster(master.value)
+})
 
 const isGoodsReturn = computed(() => props.config.table === 'device_goods_return')
 const isOutbound = computed(() => props.config.table === 'device_outbound')
@@ -473,12 +565,19 @@ function canEditRow(row: Record<string, unknown>) {
   if (isApplyConfirmed(row)) return false
   const st = String(row.status ?? '')
   if (st === 'completed' || st === 'issued' || st === 'returned') return false
+  if (props.editPolicy === 'handle') {
+    // 设备科处理：确认前可补录明细/台账关联
+    return true
+  }
   const s = approvalStatusOf(row)
   return s === 'draft' || s === 'rejected'
 }
 
 function canDeleteRow(row: Record<string, unknown>) {
-  return canEditRow(row)
+  // 删除仍仅草稿/驳回（处理菜单也不删已提交单）
+  if (isVoided(row) || isApplyConfirmed(row)) return false
+  const s = approvalStatusOf(row)
+  return s === 'draft' || s === 'rejected'
 }
 
 /** 未提交不显示进度；已提交（审批中/已通过/已驳回）显示 */
@@ -529,6 +628,13 @@ function numberMin(f: FieldSchema): number {
   if (f.minExclusive == null) return 0
   // 数量等整数：大于 0 → 控件最小为 1
   return Number.isInteger(f.minExclusive) ? f.minExclusive + 1 : f.minExclusive
+}
+
+/** 数量类整数 0 位小数；其余金额等默认不限（跟控件） */
+function numberPrecision(f: FieldSchema): number | undefined {
+  if (typeof f.precision === 'number') return f.precision
+  if (f.prop === 'quantity' || /_count$/i.test(f.prop)) return 0
+  return undefined
 }
 
 function recalcLineAmount(row: Record<string, unknown>) {
@@ -666,21 +772,35 @@ async function loadApprovalState() {
 }
 
 async function openDetail(row: Record<string, unknown>, mode: 'edit' | 'view' = 'edit') {
+  const id = row?.id != null ? String(row.id).trim() : ''
+  if (!id) {
+    ElMessage.warning('单据无效')
+    return
+  }
   editorMode.value = mode
   creating.value = false
-  selectedId.value = String(row.id)
-  const { data } = await http.get(`${props.saveUrl}/${row.id}`)
-  const plan = (data.data ?? {}) as Record<string, unknown>
-  if (mode === 'edit') applyCurrentUserDefaults(plan)
-  master.value = plan
-  items.value = ((data.data?.items as Record<string, unknown>[]) ?? []).map((it) => {
-    const rowItem = { ...it }
-    recalcLineAmount(rowItem)
-    return rowItem
-  })
-  syncTotalBudget()
-  detailVisible.value = true
-  await loadApprovalState()
+  selectedId.value = id
+  try {
+    const { data } = await http.get(`${props.saveUrl}/${id}`)
+    if (data.code !== 0 && data.code !== 200) {
+      ElMessage.error(data.message || '加载单据失败')
+      return
+    }
+    const plan = (data.data ?? {}) as Record<string, unknown>
+    if (mode === 'edit') applyCurrentUserDefaults(plan)
+    master.value = plan
+    items.value = ((data.data?.items as Record<string, unknown>[]) ?? []).map((it) => {
+      const rowItem = { ...it }
+      recalcLineAmount(rowItem)
+      return rowItem
+    })
+    syncTotalBudget()
+    detailVisible.value = true
+    await loadApprovalState()
+  } catch (e: unknown) {
+    const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message
+    ElMessage.error(msg || '加载单据失败')
+  }
 }
 
 async function openCreate() {
@@ -1029,33 +1149,52 @@ async function withdrawApproval() {
   }
 }
 
-async function approvePlan() {
-  if (!approvalInstanceId.value || approving.value) return
-  approving.value = true
+async function acceptHandlePlan() {
+  if (!canAcceptHandle.value || accepting.value || !selectedId.value) return
   try {
-    await http.post(`/system/approval/${approvalInstanceId.value}/approve`, {
-      approverId: auth.user?.userId,
-      comment: '同意'
-    })
-    ElMessage.success('已通过')
-  } finally {
-    approving.value = false
-  }
-  await reloadMaster()
-  crudRef.value?.load()
-}
-
-async function rejectPlan() {
-  if (!approvalInstanceId.value || rejecting.value) return
-  rejecting.value = true
-  try {
-    await http.post(`/system/approval/${approvalInstanceId.value}/reject`, {
-      approverId: auth.user?.userId,
-      comment: '驳回'
-    })
-    ElMessage.success('已驳回')
+    await ElMessageBox.confirm(
+      '受理后将固化当前科室填报数据，之后方可审批与会签处理。是否继续？',
+      '受理申请单',
+      { type: 'warning', confirmButtonText: '确认受理' }
+    )
+    accepting.value = true
+    await http.post(`${props.saveUrl}/${selectedId.value}/accept`, { client: 'web' })
+    ElMessage.success('已受理')
     await reloadMaster()
     crudRef.value?.load()
+  } catch (e: unknown) {
+    if (e === 'cancel' || e === 'close') return
+    if ((e as { isBizError?: boolean })?.isBizError) return
+    const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message
+    ElMessage.error(msg || '受理失败')
+  } finally {
+    accepting.value = false
+  }
+}
+
+/** 处理详情「打回」：仅 reject-audit，不走系统审批流 reject */
+async function returnHandlePlan() {
+  if (!canReturnHandle.value || rejecting.value || !selectedId.value) return
+  try {
+    const { value } = await ElMessageBox.prompt('请填写打回意见', '打回', {
+      type: 'warning',
+      confirmButtonText: '确认打回',
+      inputPlaceholder: '打回意见',
+      inputValidator: (v: string) => (!!v && v.trim() ? true : '请填写打回意见')
+    })
+    rejecting.value = true
+    await http.post(`${props.saveUrl}/${selectedId.value}/reject-audit`, {
+      client: 'web',
+      comment: String(value || '').trim()
+    })
+    ElMessage.success('已打回')
+    await reloadMaster()
+    crudRef.value?.load()
+  } catch (e: unknown) {
+    if (e === 'cancel' || e === 'close') return
+    if ((e as { isBizError?: boolean })?.isBizError) return
+    const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message
+    ElMessage.error(msg || '打回失败')
   } finally {
     rejecting.value = false
   }
@@ -1085,7 +1224,97 @@ function reloadList() {
   void reloadMaster()
 }
 
-defineExpose({ selectedId, resolveTargetRow, getSelectedRows, reloadList, reloadMaster, master, items })
+/** 从台账添加（未落库）：每台一条明细 qty=1，并暂存 linked_device_ids 供保存时写关联表 */
+function appendItemsFromDevices(devices: Record<string, unknown>[]) {
+  if (!devices?.length) return { added: 0, skipped: 0 }
+  const linked = new Set<string>()
+  for (const it of items.value) {
+    const ids = it.linked_device_ids
+    if (Array.isArray(ids)) {
+      for (const id of ids) {
+        if (id != null && String(id).trim()) linked.add(String(id))
+      }
+    }
+  }
+  let added = 0
+  let skipped = 0
+  for (const d of devices) {
+    const deviceId = d.id != null ? String(d.id) : ''
+    if (!deviceId) continue
+    if (linked.has(deviceId)) {
+      skipped++
+      continue
+    }
+    const row = defaultItem()
+    row.device_name = d.device_name ?? ''
+    row.specification = d.specification ?? d.model ?? ''
+    row.brand_intent = d.brand ?? ''
+    if (d.category_id != null) row.category_id = d.category_id
+    if (d.unit != null) row.unit = d.unit
+    row.quantity = 1
+    row.estimated_price = d.original_value ?? d.net_value ?? d.contract_price ?? 0
+    row.linked_device_ids = [deviceId]
+    row.linked_device_count = 1
+    const pending = {
+      device_id: deviceId,
+      device_code: d.device_code ?? '',
+      device_name: d.device_name ?? ''
+    }
+    row._pending_links = [pending]
+    // 与详情接口 linked_devices 同形，便于「查看关联」未保存也能看到
+    row.linked_devices = [{ ...pending, _pending: true }]
+    recalcLineAmount(row)
+    items.value.push(row)
+    linked.add(deviceId)
+    added++
+  }
+  syncTotalBudget()
+  return { added, skipped }
+}
+
+function removeRow(row: Record<string, unknown>) {
+  return crudRef.value?.remove?.(row)
+}
+
+/** 本单已关联/待关联台账 ID（选择器排除用） */
+function linkedDeviceIds(): string[] {
+  const set = new Set<string>()
+  for (const it of items.value) {
+    const ids = it.linked_device_ids
+    if (Array.isArray(ids)) {
+      for (const id of ids) {
+        if (id != null && String(id).trim()) set.add(String(id))
+      }
+    }
+    for (const key of ['_pending_links', 'linked_devices'] as const) {
+      const rows = it[key]
+      if (!Array.isArray(rows)) continue
+      for (const r of rows) {
+        const id = (r as Record<string, unknown>)?.device_id
+        if (id != null && String(id).trim()) set.add(String(id))
+      }
+    }
+  }
+  return [...set]
+}
+
+defineExpose({
+  selectedId,
+  resolveTargetRow,
+  getSelectedRows,
+  reloadList,
+  reloadMaster,
+  master,
+  items,
+  appendItemsFromDevices,
+  linkedDeviceIds,
+  openDetail,
+  openProgress,
+  showProgressAction,
+  canEditRow,
+  canDeleteRow,
+  remove: removeRow
+})
 </script>
 
 <style scoped>

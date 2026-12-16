@@ -15,9 +15,9 @@
           auditCompleted
             ? '已审核完成'
             : auditRejected
-              ? '已整单不通过'
+              ? `已${rejectAuditActionLabel}`
               : hasRejectedProcess
-                ? '存在不通过进程，请改用整单不通过'
+                ? `存在不通过进程，请改用${rejectAuditActionLabel}`
                 : processesReady
                   ? '写入审核完成时间并将单据置为已审核'
                   : '请先添加进程并全部条级确认'
@@ -35,7 +35,7 @@
         :loading="rejecting"
         @click="rejectAudit"
       >
-        {{ auditRejected ? '已不通过' : '整单不通过' }}
+        {{ auditRejected ? `已${rejectAuditActionLabel}` : rejectAuditActionLabel }}
       </el-button>
     </div>
     <el-alert
@@ -43,7 +43,7 @@
       :closable="false"
       show-icon
       class="hint"
-      title="审批级别不限层数，可按实际会签多次添加。进程结果可选通过/不通过/仅记录；全部确认且无「不通过」后点「审核完成」。若有不通过须点「整单不通过」。"
+          :title="`审批级别不限层数，可按实际会签多次添加。进程结果可选通过/不通过/仅记录；全部确认且无「不通过」后点「审核完成」。若有不通过须点「${rejectAuditActionLabel}」。`"
     />
 
     <div v-if="adding" class="add-form">
@@ -179,13 +179,17 @@ const props = defineProps<{
   auditRejected?: boolean
   /** 完成 API，如 /purchase/plan/{id}/complete-audit */
   completeAuditUrl?: string
-  /** 整单不通过 API，如 /purchase/plan/{id}/reject-audit */
+  /** 整单不通过 / 打回 API，如 /purchase/plan/{id}/reject-audit */
   rejectAuditUrl?: string
+  /** 退回动作文案：处理菜单传「打回」，默认「整单不通过」 */
+  rejectAuditActionLabel?: string
   /** 验收明细进程；空表示整单或非验收单据 */
   acceptanceDeviceId?: string
   /** 只列出未挂明细的整单进程 */
   headerOnly?: boolean
 }>()
+
+const rejectAuditActionLabel = computed(() => props.rejectAuditActionLabel?.trim() || '整单不通过')
 
 const emit = defineEmits<{
   completed: []
@@ -378,12 +382,13 @@ async function confirmRow(row: Row) {
 
 async function rejectAudit() {
   if (!props.rejectAuditUrl || props.auditCompleted || props.auditRejected) return
+  const action = rejectAuditActionLabel.value
   let comment = ''
   try {
-    const { value } = await ElMessageBox.prompt('请填写整单不通过意见', '整单不通过', {
+    const { value } = await ElMessageBox.prompt(`请填写${action}意见`, action, {
       inputType: 'textarea',
       inputPlaceholder: '必填',
-      confirmButtonText: '确认不通过',
+      confirmButtonText: `确认${action}`,
       cancelButtonText: '取消',
       type: 'warning',
       inputValidator: (v) => (!!v && !!String(v).trim()) || '须填写意见'
@@ -396,15 +401,15 @@ async function rejectAudit() {
   try {
     const { data } = await http.post(props.rejectAuditUrl, { client: 'web', comment })
     if (data.code !== 0 && data.code !== 200) {
-      ElMessage.error(data.message || '整单不通过失败')
+      ElMessage.error(data.message || `${action}失败`)
       return
     }
-    ElMessage.success('已整单不通过')
+    ElMessage.success(`已${action}`)
     emit('rejected')
     emit('changed')
   } catch (e: unknown) {
     const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message
-    ElMessage.error(msg || '整单不通过失败')
+    ElMessage.error(msg || `${action}失败`)
   } finally {
     rejecting.value = false
   }

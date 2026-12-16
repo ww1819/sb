@@ -18,8 +18,19 @@ export function isStatusField(prop: string, dictType?: string) {
 
 export function isAmountField(prop: string, type?: string) {
   if (/(^|_)year$/i.test(prop)) return false
+  // 台数/条数/数量：禁止按金额两位小数（设备数量显示 1 而非 1.00）
+  if (
+    /_count$/i.test(prop) ||
+    /(^|_)(item_count|qty_count|quantity)(_|$)/i.test(prop) ||
+    /^quantity$/i.test(prop)
+  ) {
+    return false
+  }
+  // 含 budget 但非金额：列入年度预算 / 科目 / 备注 / 年度
+  if (/^(in_annual_budget|budget_subject|budget_remark|budget_year)$/i.test(prop)) return false
   if (type === 'number' && AMOUNT_PROP_PATTERN.test(prop)) return true
-  return /amount|budget|price|total|cost|fee/i.test(prop)
+  // 勿用裸 /budget/：否则 in_annual_budget 会被当成金额直出英文码
+  return /(^|_)(amount|price|cost|fee)(_|$)|total_budget|unit_budget|budget_occupied/i.test(prop)
 }
 
 export function isNumericField(prop: string, type?: string) {
@@ -43,6 +54,10 @@ export function formatCellNumber(value: unknown, asAmount = false) {
   if (asAmount) {
     return n.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   }
+  // 整数数量等：不显示小数位
+  if (Number.isInteger(n)) {
+    return n.toLocaleString('zh-CN', { maximumFractionDigits: 0 })
+  }
   return n.toLocaleString('zh-CN')
 }
 
@@ -54,7 +69,7 @@ export function statusTagType(value: unknown): StatusTagType {
   if (s === 'passed') return 'success'
   if (s === 'partial_passed' || s === 'in_progress') return 'warning'
   // 未提交/草稿：中性灰蓝，与「审批中」橙色区分（须先于泛匹配「待」）
-  if (s === 'draft' || s.includes('未提交') || s === '草稿') return 'info'
+  if (s === 'draft' || s.includes('未提交') || s.includes('待提交') || s === '草稿') return 'info'
   if (['active', 'enabled', 'approved', 'completed', 'done', 'normal', '在用', '启用', '正常', '已通过', '已完成'].some((k) => s.includes(k))) {
     return 'success'
   }

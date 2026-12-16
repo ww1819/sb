@@ -166,8 +166,13 @@ import DeviceLedgerTableColumns from '@/components/table/DeviceLedgerTableColumn
 import { useDict } from '@/composables/useDict'
 
 const props = withDefaults(
-  defineProps<{ modelValue: boolean; multiple?: boolean }>(),
-  { multiple: false }
+  defineProps<{
+    modelValue: boolean
+    multiple?: boolean
+    /** 本单/本行已选台账，列表中排除（PLT-PUR-DEV-LINK / 采购申请） */
+    excludeIds?: string[]
+  }>(),
+  { multiple: false, excludeIds: () => [] }
 )
 const emit = defineEmits<{
   'update:modelValue': [v: boolean]
@@ -225,6 +230,8 @@ async function load() {
       params.sortBy = sortField.value
       params.sortOrder = sortOrder.value
     }
+    const ban = (props.excludeIds ?? []).map(String).filter(Boolean)
+    if (ban.length) params.excludeIds = ban.join(',')
     const { data } = await http.get('/asset/device/page', { params })
     if (data.code !== 0 && data.code !== 200) {
       ElMessage.error(data.message || '加载设备列表失败')

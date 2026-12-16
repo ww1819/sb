@@ -507,6 +507,7 @@ async function onFromDevices(devices: Record<string, unknown>[]) {
     }
     crudRef.value?.load?.()
   } catch (e: unknown) {
+    if ((e as { isBizError?: boolean })?.isBizError) return
     const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message
     ElMessage.error(msg || '添加失败')
   }

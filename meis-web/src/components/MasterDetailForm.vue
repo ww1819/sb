@@ -173,20 +173,23 @@ watch(
   border-right: none;
   overflow: hidden;
 }
-/* 列间隙收紧；行高仍 44；单元格一律不换行 */
+/* 列间隙收紧；默认可换行列顶对齐，非 wrap 仍单行省略 */
 .detail-table-wrap :deep(.el-table th.el-table__cell),
 .detail-table-wrap :deep(.el-table td.el-table__cell) {
   padding: 8px 6px !important;
-  height: 44px !important;
+  height: auto !important;
+  min-height: 44px !important;
   box-sizing: border-box !important;
+  vertical-align: top !important;
 }
 .detail-table-wrap :deep(.el-table__row) {
-  height: 44px !important;
+  height: auto !important;
 }
 .detail-table-wrap :deep(.el-table th.el-table__cell) {
   background-color: var(--meis-report-header-bg, #d6ebf8) !important;
   color: #303133 !important;
   font-weight: 700;
+  vertical-align: middle !important;
 }
 .detail-table-wrap :deep(.el-table th.el-table__cell .cell),
 .detail-table-wrap :deep(.el-table td.el-table__cell .cell) {
@@ -199,6 +202,18 @@ watch(
 }
 .detail-table-wrap :deep(.el-table th.el-table__cell .cell) {
   font-weight: 700;
+}
+/* 设备名称/规格等长文本：左上对齐、可换行 */
+.detail-table-wrap :deep(td.col-cell-wrap.el-table__cell) {
+  vertical-align: top !important;
+}
+.detail-table-wrap :deep(.col-cell-wrap .cell) {
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  word-break: break-word;
+  line-height: 1.4;
+  text-align: left;
 }
 .detail-table-wrap :deep(.el-table .col-selection .cell) {
   display: flex;

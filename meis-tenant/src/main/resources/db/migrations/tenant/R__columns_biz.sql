@@ -5703,3 +5703,100 @@ CREATE UNIQUE INDEX IF NOT EXISTS uk_scrap_item_device_alive
 
 COMMENT ON INDEX uk_scrap_item_device_alive IS '唯一：报废明细未删行(scrap_id,device_id)';
 
+-- ---------- purchase_plan 受理固化 + 填报快照 PUR-APPLY-ACCEPT-01 ----------
+
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS accept_status VARCHAR(20) NOT NULL DEFAULT 'none';
+
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS accepted_at TIMESTAMPTZ;
+
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS accepted_by UUID;
+
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS accepted_by_name VARCHAR(100);
+
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS accept_channel VARCHAR(20);
+
+COMMENT ON COLUMN purchase_plan.accept_status IS '受理状态 none|accepted（PUR-APPLY-ACCEPT-01）';
+
+COMMENT ON COLUMN purchase_plan.accepted_at IS '受理时间';
+
+COMMENT ON COLUMN purchase_plan.accepted_by IS '受理人';
+
+COMMENT ON COLUMN purchase_plan.accepted_by_name IS '受理人姓名快照';
+
+COMMENT ON COLUMN purchase_plan.accept_channel IS '受理途径 web/app/mp';
+
+UPDATE purchase_plan SET accept_status = 'none' WHERE accept_status IS NULL OR TRIM(accept_status) = '';
+
+CREATE TABLE IF NOT EXISTS purchase_plan_fill_snapshot (
+
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+
+    plan_id UUID NOT NULL REFERENCES purchase_plan(id),
+
+    plan_code VARCHAR(30),
+
+    snapshot_type VARCHAR(20) NOT NULL,
+
+    payload JSONB NOT NULL,
+
+    create_channel VARCHAR(20),
+
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+
+    created_by UUID,
+
+    updated_by UUID,
+
+    created_by_name VARCHAR(100),
+
+    updated_by_name VARCHAR(100),
+
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+
+    deleted_at TIMESTAMP WITH TIME ZONE,
+
+    deleted_by UUID,
+
+    deleted_by_name VARCHAR(100)
+
+);
+
+COMMENT ON TABLE purchase_plan_fill_snapshot IS '采购申请填报快照（受理/打回；PUR-APPLY-ACCEPT-01）';
+
+COMMENT ON COLUMN purchase_plan_fill_snapshot.snapshot_type IS 'accept|return';
+
+COMMENT ON COLUMN purchase_plan_fill_snapshot.payload IS '主表关键字段+items明细 JSON';
+
+CREATE INDEX IF NOT EXISTS idx_plan_fill_snapshot_plan ON purchase_plan_fill_snapshot (plan_id, created_at DESC);
+
+-- ---------- PUR-APPLY-SUSPEND-01：采购申请挂起（结构版本 24） ----------
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS suspend_status VARCHAR(20) NOT NULL DEFAULT 'none';
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS suspended_at TIMESTAMPTZ;
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS suspended_by UUID;
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS suspended_by_name VARCHAR(100);
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS suspend_reason VARCHAR(500);
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS suspend_channel VARCHAR(20);
+COMMENT ON COLUMN purchase_plan.suspend_status IS '挂起状态 none|suspended（PUR-APPLY-SUSPEND-01；正交于 approval_status）';
+COMMENT ON COLUMN purchase_plan.suspended_at IS '挂起时间';
+COMMENT ON COLUMN purchase_plan.suspended_by IS '挂起人';
+COMMENT ON COLUMN purchase_plan.suspended_by_name IS '挂起人姓名快照';
+COMMENT ON COLUMN purchase_plan.suspend_reason IS '挂起原因';
+COMMENT ON COLUMN purchase_plan.suspend_channel IS '挂起途径 web/app/mp';
+UPDATE purchase_plan SET suspend_status = 'none' WHERE suspend_status IS NULL OR TRIM(suspend_status) = '';
+
+-- ---------- PUR-APPLY-STATUS-FIELDS-01（结构版本 25） ----------
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS submit_status VARCHAR(20) NOT NULL DEFAULT 'draft';
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS purchase_phase VARCHAR(20) NOT NULL DEFAULT 'none';
+COMMENT ON COLUMN purchase_plan.submit_status IS '提交态 draft|submitted|withdrawn（PUR-APPLY-STATUS-FIELDS-01）';
+COMMENT ON COLUMN purchase_plan.purchase_phase IS '采购下游阶段 none|bargaining|packaged|bidding|awarded|contracted|accepting|closed|aborted';
+-- backfill from approval_status
+UPDATE purchase_plan SET submit_status = 'draft' WHERE COALESCE(submit_status,'') = '' OR submit_status = 'draft';
+UPDATE purchase_plan SET submit_status = 'submitted'
+ WHERE COALESCE(approval_status,'') IN ('pending','in_review','approved','rejected')
+   AND COALESCE(submit_status,'draft') IN ('draft','');
+UPDATE purchase_plan SET submit_status = 'withdrawn'
+ WHERE COALESCE(approval_status,'') = 'withdrawn'
+   AND COALESCE(submit_status,'draft') IN ('draft','');
+UPDATE purchase_plan SET purchase_phase = 'none' WHERE purchase_phase IS NULL OR TRIM(purchase_phase) = '';

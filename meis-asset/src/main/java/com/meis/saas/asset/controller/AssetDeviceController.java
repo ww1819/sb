@@ -131,7 +131,8 @@ public class AssetDeviceController {
             @RequestParam(value = "asset_category_kw", required = false) String asset_category_kw,
             @RequestParam(value = "finance_category_kw", required = false) String finance_category_kw,
             @RequestParam(value = "stock_scope", required = false) String stock_scope,
-            @RequestParam(value = "hide_returned", required = false) Boolean hide_returned) {
+            @RequestParam(value = "hide_returned", required = false) Boolean hide_returned,
+            @RequestParam(value = "excludeIds", required = false) String excludeIds) {
         FilterBuild fb = buildListFilter(query, enable_dateFrom, enable_dateTo,
                 created_atFrom, created_atTo, production_dateFrom, production_dateTo,
                 acceptance_dateFrom, acceptance_dateTo,
@@ -141,6 +142,7 @@ public class AssetDeviceController {
                 dept_name, manage_dept_name, serial_number, device_code, device_status,
                 warehouse_id, category_id, asset_category_id, finance_category_id,
                 category_kw, asset_category_kw, finance_category_kw, stock_scope, hide_returned);
+        fb = withExcludeIds(fb, excludeIds);
         long total = Optional.ofNullable(jdbc.queryForObject(
                 "SELECT COUNT(*) " + fb.fromFilter + fb.where, Long.class, fb.args.toArray())).orElse(0L);
         List<Object> args = new ArrayList<>(fb.args);
@@ -660,6 +662,25 @@ public class AssetDeviceController {
 
     /** fromFilter：聚合/取 id；fromSelect：分页展示名称列。 */
     private record FilterBuild(String fromFilter, String fromSelect, String where, List<Object> args) {}
+
+    /** 选择器排除本单/本行已关联台账（CSV UUID） */
+    private static FilterBuild withExcludeIds(FilterBuild fb, String excludeIdsCsv) {
+        List<String> excludes = FilterCsvSupport.split(excludeIdsCsv);
+        if (excludes.isEmpty()) return fb;
+        if (excludes.size() > 2000) {
+            excludes = excludes.subList(0, 2000);
+        }
+        StringBuilder where = new StringBuilder(fb.where());
+        List<Object> args = new ArrayList<>(fb.args());
+        where.append(" AND d.id NOT IN (");
+        for (int i = 0; i < excludes.size(); i++) {
+            if (i > 0) where.append(',');
+            where.append("?::uuid");
+            args.add(excludes.get(i));
+        }
+        where.append(") ");
+        return new FilterBuild(fb.fromFilter(), fb.fromSelect(), where.toString(), args);
+    }
 
     private static boolean hasText(String value) {
         return value != null && !value.isBlank();

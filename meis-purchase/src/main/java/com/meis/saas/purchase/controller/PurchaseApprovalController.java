@@ -32,10 +32,7 @@ public class PurchaseApprovalController {
             @RequestParam(required = false) String dateFrom,
             @RequestParam(required = false) String dateTo,
             @RequestParam(required = false) String plan_type) {
-        // PUR-APPROVAL-01：申请类以 purchase_plan 表头为准（手工会签+审核完成），不再依赖系统审批实例
-        if (businessType != null && "purchase_plan".equals(businessType.trim())) {
-            return Result.ok(planApprovalPage(query, status, plan_code, dept_id, campus_id, dateFrom, dateTo, plan_type));
-        }
+        // PUR-APPLY-SPLIT-01：采购申请审批菜单专司系统审批流；手工会签在「采购申请处理」
         return Result.ok(instanceApprovalPage(query, status, businessType, plan_code, dept_id, campus_id, dateFrom, dateTo, plan_type));
     }
 
@@ -139,8 +136,6 @@ public class PurchaseApprovalController {
         }
         instWhere.append(") ");
         instWhere.append(SoftDeleteSupport.notDeletedClause(jdbc, "sys_approval_instance", "i0"));
-        // 申请类已改手工会签，实例列表中排除 purchase_plan，避免双轨混显
-        instWhere.append(" AND i0.business_type <> 'purchase_plan' ");
         FilterCsvSupport.appendStrIn(instWhere, args, "i0.status", status);
         FilterCsvSupport.appendStrIn(instWhere, args, "i0.business_type", businessType);
 
@@ -218,6 +213,7 @@ public class PurchaseApprovalController {
                        p.total_budget, p.plan_year, p.plan_type,
                        p.approved_by, COALESCE(p.approved_by_name, au.real_name) AS approved_by_name, p.approved_at,
                        COALESCE(p.approval_status, i.status) AS approval_status,
+                       COALESCE(p.accept_status, 'none') AS accept_status,
                        last_rec.comment AS approval_comment,
                        p.benefit_analysis_url, p.dept_argument_url
                 """ + from + outerWhere + " ORDER BY i.created_at DESC LIMIT ? OFFSET ?", pageArgs.toArray());
@@ -229,27 +225,15 @@ public class PurchaseApprovalController {
         Map<String, Object> result = new LinkedHashMap<>();
         long totalPending = 0;
         for (String type : PURCHASE_TYPES) {
-            long n;
-            if ("purchase_plan".equals(type)) {
-                StringBuilder where = new StringBuilder(
-                        " WHERE approval_status IN ('draft','pending','in_review') ");
-                where.append(SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", null));
-                List<Object> args = new ArrayList<>();
-                com.meis.saas.common.rbac.DataScopeHelper.append(where, args, jdbc, "applicant_id", "dept_id");
-                Long pending = jdbc.queryForObject(
-                        "SELECT COUNT(*) FROM purchase_plan" + where, Long.class, args.toArray());
-                n = pending != null ? pending : 0;
-            } else {
-                StringBuilder where = new StringBuilder(
-                        " WHERE business_type=? AND status='pending' ");
-                where.append(SoftDeleteSupport.notDeletedClause(jdbc, "sys_approval_instance", null));
-                List<Object> args = new ArrayList<>();
-                args.add(type);
-                com.meis.saas.common.rbac.DataScopeHelper.append(where, args, jdbc, "applicant_id", null);
-                Long pending = jdbc.queryForObject(
-                        "SELECT COUNT(*) FROM sys_approval_instance" + where, Long.class, args.toArray());
-                n = pending != null ? pending : 0;
-            }
+            StringBuilder where = new StringBuilder(
+                    " WHERE business_type=? AND status='pending' ");
+            where.append(SoftDeleteSupport.notDeletedClause(jdbc, "sys_approval_instance", null));
+            List<Object> args = new ArrayList<>();
+            args.add(type);
+            com.meis.saas.common.rbac.DataScopeHelper.append(where, args, jdbc, "applicant_id", null);
+            Long pending = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM sys_approval_instance" + where, Long.class, args.toArray());
+            long n = pending != null ? pending : 0;
             result.put(type, n);
             totalPending += n;
         }

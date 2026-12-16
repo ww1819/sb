@@ -583,6 +583,34 @@ COMMENT ON COLUMN purchase_plan.rejected_at IS '整单不通过时间';
 COMMENT ON COLUMN purchase_plan.rejected_by IS '整单不通过操作人';
 COMMENT ON COLUMN purchase_plan.rejected_by_name IS '整单不通过操作人姓名快照';
 
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS accept_status VARCHAR(20) NOT NULL DEFAULT 'none';
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS accepted_at TIMESTAMPTZ;
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS accepted_by UUID;
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS accepted_by_name VARCHAR(100);
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS accept_channel VARCHAR(20);
+COMMENT ON COLUMN purchase_plan.accept_status IS '受理状态 none|accepted（PUR-APPLY-ACCEPT-01）';
+
+CREATE TABLE IF NOT EXISTS purchase_plan_fill_snapshot (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    plan_id UUID NOT NULL REFERENCES purchase_plan(id),
+    plan_code VARCHAR(30),
+    snapshot_type VARCHAR(20) NOT NULL,
+    payload JSONB NOT NULL,
+    create_channel VARCHAR(20),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_by UUID,
+    created_by_name VARCHAR(100),
+    updated_by_name VARCHAR(100),
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    deleted_by UUID,
+    deleted_by_name VARCHAR(100)
+);
+COMMENT ON TABLE purchase_plan_fill_snapshot IS '采购申请填报快照（受理/打回；PUR-APPLY-ACCEPT-01）';
+
+
 
 -- 3.2 采购计划明细表
 CREATE TABLE purchase_plan_item (
@@ -6261,3 +6289,17 @@ ALTER TABLE contract_payment ADD COLUMN IF NOT EXISTS delete_channel VARCHAR(20)
 COMMENT ON COLUMN contract_payment.create_channel IS '制单途径 web/app/mp（PUR-CH-01）';
 COMMENT ON COLUMN contract_payment.update_channel IS '修改途径 web/app/mp（PUR-CH-01）';
 COMMENT ON COLUMN contract_payment.delete_channel IS '删除途径 web/app/mp（PUR-CH-01）';
+-- PUR-APPLY-SUSPEND-01
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS suspend_status VARCHAR(20) NOT NULL DEFAULT 'none';
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS suspended_at TIMESTAMPTZ;
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS suspended_by UUID;
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS suspended_by_name VARCHAR(100);
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS suspend_reason VARCHAR(500);
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS suspend_channel VARCHAR(20);
+COMMENT ON COLUMN purchase_plan.suspend_status IS '挂起状态 none|suspended（PUR-APPLY-SUSPEND-01）';
+
+-- PUR-APPLY-STATUS-FIELDS-01
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS submit_status VARCHAR(20) NOT NULL DEFAULT 'draft';
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS purchase_phase VARCHAR(20) NOT NULL DEFAULT 'none';
+COMMENT ON COLUMN purchase_plan.submit_status IS '提交态 draft|submitted|withdrawn';
+COMMENT ON COLUMN purchase_plan.purchase_phase IS '采购下游阶段';

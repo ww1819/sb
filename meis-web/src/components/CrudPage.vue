@@ -208,10 +208,13 @@
         :prop="f.prop"
         :label="f.label"
         header-align="center"
-        :align="f.align ?? columnAlign(f.prop, f.type)"
-        :min-width="f.width ?? 120"
+        :align="f.wrap ? 'left' : f.align ?? columnAlign(f.prop, f.type)"
+        :min-width="dateTimeColWidth(f)"
+        :width="dateTimeFixedWidth(f)"
         :fixed="f.fixed"
-        show-overflow-tooltip
+        :class-name="listColClass(f)"
+        :label-class-name="listColClass(f)"
+        :show-overflow-tooltip="!f.wrap && !isDateTimeField(f)"
       >
         <template v-if="isSortable(f.prop)" #header>
           <TableColumnSortHeader
@@ -593,6 +596,31 @@ function isSortable(prop: string) {
 /** 资产编码等：点击即查看 */
 function isCodeViewLink(prop: string) {
   return prop === 'device_code' || prop === 'asset_code'
+}
+
+function isDateTimeField(f: { type?: string; prop?: string }) {
+  if (f.type === 'date' || f.type === 'datetime') return true
+  // 无 type 时按 prop 后缀识别定长日期列
+  return /(_date|_at|_time)$/i.test(String(f.prop ?? '')) && !/_status$/i.test(String(f.prop ?? ''))
+}
+
+function dateTimeFixedWidth(f: { type?: string; prop?: string; width?: number }) {
+  if (!isDateTimeField(f)) return undefined
+  if (f.type === 'datetime' || /_at$/i.test(String(f.prop ?? ''))) return Math.max(f.width ?? 0, 168)
+  return Math.max(f.width ?? 0, 120)
+}
+
+function dateTimeColWidth(f: { type?: string; prop?: string; width?: number }) {
+  const fixed = dateTimeFixedWidth(f)
+  if (fixed != null) return fixed
+  return f.width ?? 120
+}
+
+function listColClass(f: { type?: string; prop?: string; className?: string }) {
+  const parts: string[] = []
+  if (f.className) parts.push(f.className)
+  if (isDateTimeField(f)) parts.push('col-date-fixed')
+  return parts.length ? parts.join(' ') : undefined
 }
 
 function displayCode(row: Record<string, unknown>, prop: string) {
@@ -1201,6 +1229,58 @@ defineExpose({
   align-items: center;
   gap: 8px;
   flex-wrap: nowrap;
+}
+/* 功能分列窄列：覆盖全局 cell 16px 左右内边距，表头两字完整显示（§5.7 / U.14） */
+:deep(.col-op-fn.el-table__cell),
+:deep(th.col-op-fn.el-table__cell) {
+  padding: 0 !important;
+}
+:deep(.col-op-fn .cell) {
+  display: flex !important;
+  justify-content: center;
+  align-items: center;
+  padding-left: 2px !important;
+  padding-right: 2px !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  white-space: nowrap !important;
+  text-align: center;
+}
+:deep(.col-op-fn .el-button.is-link) {
+  padding: 0 1px;
+  margin: 0;
+  height: auto;
+  min-height: 0;
+}
+/* 状态窄列：审批/确认/作废等，压留白、标签完整；值水平垂直居中 */
+:deep(.col-status-fn.el-table__cell),
+:deep(th.col-status-fn.el-table__cell) {
+  padding: 0 !important;
+}
+:deep(.col-status-fn .cell) {
+  display: flex !important;
+  justify-content: center;
+  align-items: center;
+  padding-left: 4px !important;
+  padding-right: 4px !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  white-space: nowrap !important;
+  text-align: center;
+}
+:deep(.col-status-fn .el-tag) {
+  margin: 0;
+  max-width: 100%;
+  height: auto;
+  padding: 0 6px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+/* 定长日期/时间：完整显示，禁止省略号 */
+:deep(.col-date-fixed .cell) {
+  white-space: nowrap !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
 }
 .code-view-link {
   padding: 0;

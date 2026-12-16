@@ -14,6 +14,7 @@ import com.meis.saas.purchase.support.PurchaseBizChainService;
 import com.meis.saas.purchase.support.PurchaseChainService;
 import com.meis.saas.purchase.support.PurchaseComplianceSupport;
 import com.meis.saas.purchase.support.PurchasePageQueries;
+import com.meis.saas.purchase.support.PurchasePlanPhaseSupport;
 import com.meis.saas.purchase.support.PurchaseValidators;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -29,6 +30,7 @@ public class PurchaseContractController {
     private final JdbcTemplate jdbc;
     private final ApprovalInstanceService approvalService;
     private final PurchaseBizChainService bizChainService;
+    private final PurchasePlanPhaseSupport planPhaseSupport;
 
     @GetMapping("/page")
     public Result<PageResult<Map<String, Object>>> page(PageQuery query,
@@ -195,6 +197,10 @@ public class PurchaseContractController {
         }
         SoftDeleteSupport.applyChannels(jdbc, "purchase_contract", id, body,
                 exists ? "update_channel" : "create_channel");
+        // PUR-APPLY-STATUS-FIELDS-01：合同关联计划 → purchase_phase=contracted
+        if (planId != null) {
+            planPhaseSupport.advance(planId, "contracted");
+        }
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> payments = (List<Map<String, Object>>) body.getOrDefault("payments", List.of());
         enrichPaymentAmounts(body.get("contract_amount"), payments);

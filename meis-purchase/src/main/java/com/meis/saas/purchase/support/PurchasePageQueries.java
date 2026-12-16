@@ -40,6 +40,29 @@ public final class PurchasePageQueries {
     public static PageResult<Map<String, Object>> planPage(JdbcTemplate jdbc, PageQuery q,
             String approvalStatus, String applyConfirmStatus, Integer planYear, String planType, String deptId,
             String voidStatus, String planCode, String campusId, String fillDateFrom, String fillDateTo) {
+        return planPage(jdbc, q, approvalStatus, applyConfirmStatus, null, planYear, planType, deptId, voidStatus,
+                planCode, campusId, fillDateFrom, fillDateTo);
+    }
+
+    public static PageResult<Map<String, Object>> planPage(JdbcTemplate jdbc, PageQuery q,
+            String approvalStatus, String applyConfirmStatus, String acceptStatus, Integer planYear, String planType,
+            String deptId, String voidStatus, String planCode, String campusId, String fillDateFrom, String fillDateTo) {
+        return planPage(jdbc, q, approvalStatus, applyConfirmStatus, acceptStatus, planYear, planType,
+                deptId, voidStatus, null, null, null, planCode, campusId, fillDateFrom, fillDateTo);
+    }
+
+    public static PageResult<Map<String, Object>> planPage(JdbcTemplate jdbc, PageQuery q,
+            String approvalStatus, String applyConfirmStatus, String acceptStatus, Integer planYear, String planType,
+            String deptId, String voidStatus, String suspendStatus, String planCode, String campusId,
+            String fillDateFrom, String fillDateTo) {
+        return planPage(jdbc, q, approvalStatus, applyConfirmStatus, acceptStatus, planYear, planType,
+                deptId, voidStatus, suspendStatus, null, null, planCode, campusId, fillDateFrom, fillDateTo);
+    }
+
+    public static PageResult<Map<String, Object>> planPage(JdbcTemplate jdbc, PageQuery q,
+            String approvalStatus, String applyConfirmStatus, String acceptStatus, Integer planYear, String planType,
+            String deptId, String voidStatus, String suspendStatus, String submitStatus, String purchasePhase,
+            String planCode, String campusId, String fillDateFrom, String fillDateTo) {
         StringBuilder where = new StringBuilder(" WHERE p.is_active IS NOT FALSE ");
         where.append(SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", "p"));
         List<Object> args = new ArrayList<>();
@@ -50,7 +73,11 @@ public final class PurchasePageQueries {
         }
         FilterCsvSupport.appendStrIn(where, args, "p.approval_status", approvalStatus);
         FilterCsvSupport.appendStrIn(where, args, "p.apply_confirm_status", applyConfirmStatus);
+        FilterCsvSupport.appendStrIn(where, args, "p.accept_status", acceptStatus);
         FilterCsvSupport.appendStrIn(where, args, "p.void_status", voidStatus);
+        FilterCsvSupport.appendStrIn(where, args, "p.suspend_status", suspendStatus);
+        FilterCsvSupport.appendStrIn(where, args, "p.submit_status", submitStatus);
+        FilterCsvSupport.appendStrIn(where, args, "p.purchase_phase", purchasePhase);
         if (planYear != null) {
             where.append(" AND p.plan_year = ? ");
             args.add(planYear);
@@ -83,9 +110,30 @@ public final class PurchasePageQueries {
                         + "COALESCE(NULLIF(TRIM(p.approved_by_name), ''), au.real_name) AS approved_by_name");
         for (Map<String, Object> row : result.getRecords()) {
             fillDateFallback(row);
+            enrichFlowStageLabel(row);
         }
         enrichManualAuditFlags(jdbc, result.getRecords());
         return result;
+    }
+
+    /** PUR-APPLY-STATUS-FIELDS-01：待提交→待受理→待审核 主进度文案（列表一眼可读） */
+    public static void enrichFlowStageLabel(Map<String, Object> row) {
+        String submit = String.valueOf(row.getOrDefault("submit_status", "draft"));
+        String accept = String.valueOf(row.getOrDefault("accept_status", "none"));
+        String approval = String.valueOf(row.getOrDefault("approval_status", "draft"));
+        String suspend = String.valueOf(row.getOrDefault("suspend_status", "none"));
+        String voidSt = String.valueOf(row.getOrDefault("void_status", "normal"));
+        String label;
+        if ("voided".equals(voidSt)) label = "已作废";
+        else if ("suspended".equals(suspend)) label = "已挂起";
+        else if ("rejected".equals(approval)) label = "已驳回";
+        else if ("approved".equals(approval)) label = "已通过";
+        else if ("withdrawn".equals(submit)) label = "已撤回";
+        else if (!"submitted".equals(submit)) label = "待提交";
+        else if (!"accepted".equals(accept)) label = "待受理";
+        else if ("in_review".equals(approval)) label = "会签中";
+        else label = "待审核";
+        row.put("flow_stage_label", label);
     }
 
     /** PLT-APPLY-UI-07：批量填充手工审核进程计数，供确认/撤回显隐（禁止行级 N+1） */

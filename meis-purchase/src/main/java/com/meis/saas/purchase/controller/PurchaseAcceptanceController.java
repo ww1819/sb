@@ -13,6 +13,7 @@ import com.meis.saas.purchase.support.PurchaseBizChainService;
 import com.meis.saas.purchase.support.PurchaseChainService;
 import com.meis.saas.purchase.support.PurchaseComplianceSupport;
 import com.meis.saas.purchase.support.PurchasePageQueries;
+import com.meis.saas.purchase.support.PurchasePlanPhaseSupport;
 import com.meis.saas.purchase.support.PurchaseValidators;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -29,6 +30,7 @@ public class PurchaseAcceptanceController {
     private final JdbcTemplate jdbc;
     private final ApprovalInstanceService approvalService;
     private final PurchaseBizChainService bizChainService;
+    private final PurchasePlanPhaseSupport planPhaseSupport;
 
     @GetMapping("/page")
     public Result<PageResult<Map<String, Object>>> page(PageQuery query,
@@ -398,6 +400,13 @@ public class PurchaseAcceptanceController {
                         SET business_chain_no = COALESCE(NULLIF(TRIM(business_chain_no), ''), ?)
                         WHERE id = ?::uuid
                         """, formalNo.toString(), id);
+            }
+            // PUR-APPLY-STATUS-FIELDS-01：验收落库推进申请头 purchase_phase
+            String accSt = String.valueOf(body.getOrDefault("acceptance_status", "pending"));
+            if ("passed".equals(accSt) || "completed".equals(accSt) || "closed".equals(accSt)) {
+                planPhaseSupport.advance(ensurePlanId, "closed");
+            } else {
+                planPhaseSupport.advance(ensurePlanId, "accepting");
             }
         }
         List<String> warnings = PurchaseComplianceSupport.acceptanceFailedBreachWarnings(

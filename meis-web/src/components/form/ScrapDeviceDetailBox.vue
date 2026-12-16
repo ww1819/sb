@@ -23,7 +23,14 @@
       <el-table-column prop="quantity" label="数量" width="72" align="center" />
       <el-table-column prop="manufacturer_name" label="生产厂家" min-width="120" show-overflow-tooltip />
       <el-table-column prop="supplier_name" label="供应商" min-width="120" show-overflow-tooltip />
-      <el-table-column prop="enable_date" label="启用日期" width="110" align="center" />
+      <el-table-column
+        prop="enable_date"
+        label="启用日期"
+        width="120"
+        align="center"
+        class-name="col-date-fixed"
+        label-class-name="col-date-fixed"
+      />
     </template>
   </MasterDetailForm>
   <AssetDevicePicker v-model="pickerVisible" multiple @confirm-many="onPickMany" />
