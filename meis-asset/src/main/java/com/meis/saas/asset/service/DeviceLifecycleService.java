@@ -21,6 +21,11 @@ public class DeviceLifecycleService {
 
     private static final Map<String, String> STAGE_LABEL = Map.ofEntries(
             Map.entry("apply", "申请"),
+            Map.entry("apply_draft", "草稿"),
+            Map.entry("apply_submit", "提交/撤回"),
+            Map.entry("apply_accept", "受理/打回"),
+            Map.entry("apply_approval", "会签/审核终态"),
+            Map.entry("apply_confirm", "申请确认"),
             Map.entry("apply_approve", "批复"),
             Map.entry("meeting", "上会"),
             Map.entry("demand_research", "需求调研"),
@@ -28,8 +33,15 @@ public class DeviceLifecycleService {
             Map.entry("argumentation", "论证"),
             Map.entry("demand_submit", "需求提报"),
             Map.entry("bargain", "议价"),
+            Map.entry("pack", "组包"),
+            Map.entry("pack_doc", "组包单/重组"),
+            Map.entry("pack_lock", "自查/锁定"),
             Map.entry("project", "采购项目"),
             Map.entry("bidding", "招标"),
+            Map.entry("method_publish", "发布/澄清"),
+            Map.entry("method_open", "开标"),
+            Map.entry("method_eval", "评标"),
+            Map.entry("method_award", "定标/流标"),
             Map.entry("contract", "合同"),
             Map.entry("payment", "付款"),
             Map.entry("acceptance", "验收"),
@@ -63,7 +75,8 @@ public class DeviceLifecycleService {
             Map.entry("pending", "待处理"),
             Map.entry("approved", "已审批"),
             Map.entry("closed", "已关闭"),
-            Map.entry("returned", "已归还"),
+            Map.entry("returned", "已打回"),
+            Map.entry("accepted", "已受理"),
             Map.entry("on_loan", "借出中"),
             Map.entry("reported", "已上报"),
             Map.entry("handling", "处理中"),
@@ -71,6 +84,9 @@ public class DeviceLifecycleService {
             Map.entry("repairing", "维修中"),
             Map.entry("verified", "已验收"),
             Map.entry("submitted", "已提交"),
+            Map.entry("suspend", "挂起"),
+            Map.entry("resume", "恢复"),
+            Map.entry("voided", "已作废"),
             Map.entry("planning", "计划中")
     );
 
@@ -269,28 +285,44 @@ public class DeviceLifecycleService {
         Object planId = chain.get("plan_id");
         if (planId != null) {
             var plans = jdbc.queryForList("""
-                    SELECT id, plan_code, approval_status, created_at, approved_at
+                    SELECT id, plan_code, approval_status, apply_confirm_status, submit_status, accept_status,
+                           fill_date, created_at, approved_at, accepted_at, confirmed_at,
+                           suspend_status, suspended_at, void_status, voided_at
                     FROM purchase_plan WHERE id = ?::uuid
                     """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", null), planId);
             if (!plans.isEmpty()) {
                 Map<String, Object> p = plans.get(0);
-                nodes.add(node("apply", mapApproval(p.get("approval_status")),
-                        "采购计划 " + nz(p.get("plan_code"), ""),
-                        p.get("plan_code"), "purchase_plan", p.get("id"),
-                        firstNonNull(p.get("created_at"), p.get("approved_at")),
-                        null, linkType, chainNo));
-                if (p.get("approved_at") != null || "approved".equals(String.valueOf(p.get("approval_status")))) {
-                    nodes.add(node("apply_approve", "passed",
-                            "计划批复 " + nz(p.get("plan_code"), ""),
-                            p.get("plan_code"), "purchase_plan", p.get("id"),
-                            firstNonNull(p.get("approved_at"), p.get("created_at")),
-                            null, linkType, chainNo));
+                // 申请域/会签：仅在 formal（或非 backfill）链投影一次，避免旧链重复刷申请节点
+                boolean projectPlanAxis = !"backfill".equals(linkType);
+                if (projectPlanAxis) {
+                    int beforeDocs = nodes.size();
+                    nodes.addAll(projectPlanDocNodes(p, linkType, chainNo));
+                    if (nodes.size() == beforeDocs) {
+                        nodes.addAll(projectPlanFieldNodes(p, linkType, chainNo));
+                    }
+                    var audits = jdbc.queryForList("""
+                            SELECT id, biz_no, audit_level, auditor_name, signed_at, opinion, confirm_status, created_at
+                            FROM biz_manual_audit_process
+                            WHERE entity_type = 'purchase_plan' AND entity_id = ?::uuid
+                              AND confirm_status = 'confirmed'
+                            """ + SoftDeleteSupport.notDeletedClause(jdbc, "biz_manual_audit_process", null) + """
+                            ORDER BY COALESCE(signed_at, created_at)
+                            """, planId);
+                    for (Map<String, Object> a : audits) {
+                        nodes.add(node("apply_approval", "passed",
+                                "会签 · " + nz(a.get("audit_level"), "") + " · " + nz(a.get("auditor_name"), ""),
+                                firstNonNull(a.get("biz_no"), p.get("plan_code")),
+                                "biz_manual_audit_process", a.get("id"),
+                                firstNonNull(a.get("signed_at"), a.get("created_at")),
+                                null, linkType, chainNo));
+                    }
                 }
-                // PUR-FRONT-01：招标前阶段
+                // PUR-FRONT-01：招标前阶段（按链优先；无链归属时挂计划）
                 var fronts = jdbc.queryForList("""
-                        SELECT id, stage_no, stage, title, result, occurred_at, created_at
+                        SELECT id, stage_no, stage, title, result, occurred_at, created_at, chain_id
                         FROM purchase_front_stage
-                        WHERE (chain_id = ?::uuid OR plan_id = ?::uuid)
+                        WHERE chain_id = ?::uuid
+                           OR (plan_id = ?::uuid AND chain_id IS NULL)
                         """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_front_stage", null) + """
                         ORDER BY COALESCE(occurred_at, created_at)
                         """, chainId, planId);
@@ -302,6 +334,8 @@ public class DeviceLifecycleService {
                             firstNonNull(f.get("occurred_at"), f.get("created_at")),
                             null, linkType, chainNo));
                 }
+                // 组包 / 标包（ORTHO 颗粒度，按 chain_id）
+                nodes.addAll(projectPackageBidNodes(chainId, chainNo, linkType, attempts));
                 // TRACE-LINK / Q-D1：议价环（挂 purchase_plan_item，不另建主单）
                 var bargains = jdbc.queryForList("""
                         SELECT id, order_no, bargain_review_result, bargain_reviewed_at, bargain_at, created_at
@@ -562,6 +596,219 @@ public class DeviceLifecycleService {
                     firstNonNull(r.get("started_at"), r.get("created_at")),
                     null, null, null));
         }
+    }
+
+    /** Doc 事件 → 申请/组包/标包细分节点（仅 confirmed） */
+    private List<Map<String, Object>> projectPlanDocNodes(Map<String, Object> plan, String linkType, String chainNo) {
+        List<Map<String, Object>> nodes = new ArrayList<>();
+        Object planId = plan.get("id");
+        Object planCode = plan.get("plan_code");
+        var docs = jdbc.queryForList("""
+                SELECT id, event_type, remark, occurred_at, created_at, operator_name
+                FROM sys_doc_change_log
+                WHERE module = 'purchase' AND doc_type = 'purchase_plan' AND doc_id = ?::uuid
+                  AND confirm_status = 'confirmed'
+                ORDER BY COALESCE(occurred_at, created_at)
+                """, planId);
+        for (Map<String, Object> d : docs) {
+            String et = String.valueOf(d.get("event_type") == null ? "" : d.get("event_type"));
+            MappedDoc m = mapPlanDocEvent(et, d.get("remark"));
+            if (m == null) continue;
+            String title = nz(d.get("remark"), m.titleFallback) + " " + nz(planCode, "");
+            nodes.add(node(m.stage, m.result, title, planCode,
+                    "sys_doc_change_log", d.get("id"),
+                    firstNonNull(d.get("occurred_at"), d.get("created_at")),
+                    null, linkType, chainNo));
+        }
+        return nodes;
+    }
+
+    private List<Map<String, Object>> projectPlanFieldNodes(Map<String, Object> p, String linkType, String chainNo) {
+        List<Map<String, Object>> nodes = new ArrayList<>();
+        Object code = p.get("plan_code");
+        Object id = p.get("id");
+        Object draftAt = firstNonNull(p.get("fill_date"), p.get("created_at"));
+        if (draftAt != null) {
+            nodes.add(node("apply_draft", "draft", "申请草稿 " + nz(code, ""), code, "purchase_plan", id,
+                    draftAt, null, linkType, chainNo));
+        }
+        if ("submitted".equals(String.valueOf(p.get("submit_status"))) || p.get("accepted_at") != null
+                || p.get("approved_at") != null) {
+            nodes.add(node("apply_submit", "submitted", "提交申请 " + nz(code, ""), code, "purchase_plan", id,
+                    firstNonNull(p.get("accepted_at"), firstNonNull(p.get("created_at"), draftAt)),
+                    null, linkType, chainNo));
+        }
+        if (p.get("accepted_at") != null || "accepted".equals(String.valueOf(p.get("accept_status")))) {
+            nodes.add(node("apply_accept", "accepted", "受理 " + nz(code, ""), code, "purchase_plan", id,
+                    firstNonNull(p.get("accepted_at"), p.get("created_at")),
+                    null, linkType, chainNo));
+        }
+        if (p.get("approved_at") != null || "approved".equals(String.valueOf(p.get("approval_status")))) {
+            nodes.add(node("apply_approval", "passed", "计划批复 " + nz(code, ""), code, "purchase_plan", id,
+                    firstNonNull(p.get("approved_at"), p.get("created_at")),
+                    null, linkType, chainNo));
+        }
+        if (p.get("confirmed_at") != null || "confirmed".equals(String.valueOf(p.get("apply_confirm_status")))) {
+            nodes.add(node("apply_confirm", "passed", "申请确认 " + nz(code, ""), code, "purchase_plan", id,
+                    firstNonNull(p.get("confirmed_at"), p.get("approved_at")),
+                    null, linkType, chainNo));
+        }
+        if (p.get("suspended_at") != null) {
+            nodes.add(node("apply_approval", "suspend", "申请挂起 " + nz(code, ""), code, "purchase_plan", id,
+                    p.get("suspended_at"), null, linkType, chainNo));
+        }
+        if (p.get("voided_at") != null || "voided".equals(String.valueOf(p.get("void_status")))) {
+            nodes.add(node("apply_accept", "voided", "申请作废 " + nz(code, ""), code, "purchase_plan", id,
+                    firstNonNull(p.get("voided_at"), p.get("created_at")),
+                    null, linkType, chainNo));
+        }
+        return nodes;
+    }
+
+    private List<Map<String, Object>> projectPackageBidNodes(
+            UUID chainId, String chainNo, String linkType, List<Map<String, Object>> attempts) {
+        List<Map<String, Object>> nodes = new ArrayList<>();
+        var pkgs = jdbc.queryForList("""
+                SELECT id, package_no, title, package_lock_status, self_check_status, void_status,
+                       locked_at, created_at, updated_at
+                FROM purchase_package WHERE chain_id = ?::uuid
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_package", null) + """
+                ORDER BY COALESCE(created_at, locked_at)
+                """, chainId);
+        for (Map<String, Object> pkg : pkgs) {
+            Object no = pkg.get("package_no");
+            nodes.add(node("pack_doc", "passed",
+                    "组包 " + nz(no, pkg.get("title")),
+                    no, "purchase_package", pkg.get("id"),
+                    pkg.get("created_at"), null, linkType, chainNo));
+            if ("passed".equals(String.valueOf(pkg.get("self_check_status")))
+                    || "submitted".equals(String.valueOf(pkg.get("self_check_status")))) {
+                nodes.add(node("pack_lock", "passed",
+                        "办内自查 " + nz(no, ""),
+                        no, "purchase_package", pkg.get("id"),
+                        firstNonNull(pkg.get("locked_at"), pkg.get("created_at")),
+                        null, linkType, chainNo));
+            }
+            if ("locked".equals(String.valueOf(pkg.get("package_lock_status"))) && pkg.get("locked_at") != null) {
+                nodes.add(node("pack_lock", "passed",
+                        "组包锁定 " + nz(no, ""),
+                        no, "purchase_package", pkg.get("id"),
+                        pkg.get("locked_at"), null, linkType, chainNo));
+            }
+            if ("voided".equals(String.valueOf(pkg.get("void_status")))) {
+                nodes.add(node("pack_doc", "voided",
+                        "组包作废 " + nz(no, ""),
+                        no, "purchase_package", pkg.get("id"),
+                        firstNonNull(pkg.get("updated_at"), pkg.get("locked_at")),
+                        null, linkType, chainNo));
+            }
+            // 组包 Doc（自查/锁定补充）
+            var pkgDocs = jdbc.queryForList("""
+                    SELECT id, event_type, remark, occurred_at, created_at
+                    FROM sys_doc_change_log
+                    WHERE module = 'purchase' AND doc_type = 'purchase_package' AND doc_id = ?::uuid
+                      AND confirm_status = 'confirmed'
+                    ORDER BY COALESCE(occurred_at, created_at)
+                    """, pkg.get("id"));
+            for (Map<String, Object> d : pkgDocs) {
+                String et = String.valueOf(d.get("event_type") == null ? "" : d.get("event_type"));
+                if ("self_check_pass".equals(et) || "self_check_submit".equals(et) || "self_check_return".equals(et)) {
+                    String r = "self_check_return".equals(et) ? "returned" : "passed";
+                    nodes.add(node("pack_lock", r, nz(d.get("remark"), "办内自查") + " " + nz(no, ""),
+                            no, "sys_doc_change_log", d.get("id"),
+                            firstNonNull(d.get("occurred_at"), d.get("created_at")),
+                            null, linkType, chainNo));
+                } else if ("package_lock".equals(et) || "suspend".equals(et) || "resume".equals(et)) {
+                    String r = "suspend".equals(et) ? "suspend" : ("resume".equals(et) ? "resume" : "passed");
+                    nodes.add(node("pack_lock", r, nz(d.get("remark"), et) + " " + nz(no, ""),
+                            no, "sys_doc_change_log", d.get("id"),
+                            firstNonNull(d.get("occurred_at"), d.get("created_at")),
+                            null, linkType, chainNo));
+                }
+            }
+        }
+        var bids = jdbc.queryForList("""
+                SELECT id, bid_no, title, bid_publish_status, bid_exec_status, void_status,
+                       attempt_no, published_at, created_at, updated_at
+                FROM purchase_bid WHERE chain_id = ?::uuid
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_bid", null) + """
+                ORDER BY COALESCE(published_at, created_at)
+                """, chainId);
+        for (Map<String, Object> b : bids) {
+            Object no = b.get("bid_no");
+            Integer att = b.get("attempt_no") instanceof Number n ? n.intValue() : resolveAttemptNo(attempts, b.get("published_at"));
+            nodes.add(node("method_publish",
+                    "published".equals(String.valueOf(b.get("bid_publish_status"))) ? "passed" : "in_progress",
+                    "标包发布 " + nz(no, b.get("title")),
+                    no, "purchase_bid", b.get("id"),
+                    firstNonNull(b.get("published_at"), b.get("created_at")),
+                    att, linkType, chainNo));
+            var bidDocs = jdbc.queryForList("""
+                    SELECT id, event_type, remark, occurred_at, created_at
+                    FROM sys_doc_change_log
+                    WHERE module = 'purchase' AND doc_type = 'purchase_bid' AND doc_id = ?::uuid
+                      AND confirm_status = 'confirmed'
+                    ORDER BY COALESCE(occurred_at, created_at)
+                    """, b.get("id"));
+            for (Map<String, Object> d : bidDocs) {
+                MappedDoc m = mapBidDocEvent(String.valueOf(d.get("event_type") == null ? "" : d.get("event_type")));
+                if (m == null) continue;
+                nodes.add(node(m.stage, m.result, nz(d.get("remark"), m.titleFallback) + " " + nz(no, ""),
+                        no, "sys_doc_change_log", d.get("id"),
+                        firstNonNull(d.get("occurred_at"), d.get("created_at")),
+                        att, linkType, chainNo));
+            }
+            if ("voided".equals(String.valueOf(b.get("void_status"))) && bidDocs.isEmpty()) {
+                nodes.add(node("method_award", "failed_bid", "标包作废/流标 " + nz(no, ""),
+                        no, "purchase_bid", b.get("id"),
+                        firstNonNull(b.get("updated_at"), b.get("published_at")),
+                        att, linkType, chainNo));
+            }
+        }
+        return nodes;
+    }
+
+    private record MappedDoc(String stage, String result, String titleFallback) {}
+
+    private static MappedDoc mapPlanDocEvent(String et, Object remark) {
+        return switch (et) {
+            case "created" -> new MappedDoc("apply_draft", "draft", "创建申请草稿");
+            case "submit", "resubmit" -> new MappedDoc("apply_submit", "submitted", "提交申请");
+            case "withdraw" -> new MappedDoc("apply_submit", "returned", "撤回申请");
+            case "accept" -> new MappedDoc("apply_accept", "accepted", "受理");
+            case "return", "reject", "plan_return" -> new MappedDoc("apply_accept", "returned", "打回");
+            case "manual_audit_confirm" -> null; // 会签明细由 biz_manual_audit_process 投影，避免双写叠点
+            case "manual_audit_abort", "audit_complete", "approve" ->
+                    new MappedDoc("apply_approval",
+                            "manual_audit_abort".equals(et) ? "returned" : "passed",
+                            "会签/审核");
+            case "confirm" -> new MappedDoc("apply_confirm", "passed", "申请确认");
+            case "suspend" -> new MappedDoc("apply_approval", "suspend", "申请挂起");
+            case "resume" -> new MappedDoc("apply_approval", "resume", "申请恢复");
+            case "void" -> new MappedDoc("apply_accept", "voided", "申请作废");
+            case "phase_packaged", "phase_bidding", "phase_awarded", "phase_contracted",
+                 "phase_accepting", "phase_closed" -> null; // 阶段投影由业务单表达，避免重复
+            default -> {
+                String r = remark == null ? "" : String.valueOf(remark);
+                if (r.contains("草稿")) yield new MappedDoc("apply_draft", "draft", r);
+                if (r.contains("打回")) yield new MappedDoc("apply_accept", "returned", r);
+                if (r.contains("提交")) yield new MappedDoc("apply_submit", "submitted", r);
+                yield null;
+            }
+        };
+    }
+
+    private static MappedDoc mapBidDocEvent(String et) {
+        return switch (et) {
+            case "bid_publish", "clarify" -> new MappedDoc("method_publish", "passed", "发布/澄清");
+            case "bid_open" -> new MappedDoc("method_open", "passed", "开标");
+            case "bid_eval" -> new MappedDoc("method_eval", "passed", "评标");
+            case "phase_award", "award_public" -> new MappedDoc("method_award", "passed", "定标");
+            case "void", "bid_abort_flow", "bid_halt_scope" -> new MappedDoc("method_award", "failed_bid", "流标/作废");
+            case "suspend" -> new MappedDoc("method_bidding", "suspend", "招标挂起");
+            case "resume" -> new MappedDoc("method_bidding", "resume", "招标恢复");
+            default -> null;
+        };
     }
 
     private Map<String, Object> node(String stage, String result, String title, Object bizNo,
