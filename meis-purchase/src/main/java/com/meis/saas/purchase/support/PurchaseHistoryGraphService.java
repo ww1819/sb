@@ -224,7 +224,8 @@ public class PurchaseHistoryGraphService {
 
     /**
      * PUR-HIST-NET-01 §6：点击任意对象 → 展开全部关联接续链 + 平面泳道。
-     * nodeId 支持复合键：doc:table:uuid / doc_item:table:uuid / split_line:purchase_pre_device:uuid / device:uuid / chain:uuid
+     * nodeId 支持复合键：doc:table:uuid / doc_item:table:uuid / split_line:purchase_pre_device:uuid /
+     * device:uuid / chain:uuid / attempt:uuid
      */
     public Map<String, Object> focusView(String nodeType, String nodeId) {
         ParsedNode anchor = parseNode(nodeType, nodeId);
@@ -233,6 +234,10 @@ public class PurchaseHistoryGraphService {
 
         if ("chain".equals(anchor.nodeType()) && anchor.id() != null) {
             chainIds.add(anchor.id());
+        } else if ("attempt".equals(anchor.nodeType()) && anchor.id() != null) {
+            UUID cid = findChainIdByAttempt(anchor.id());
+            if (cid != null) chainIds.add(cid);
+            highlight = "attempt:" + anchor.id();
         } else if ("device".equals(anchor.nodeType()) && anchor.id() != null) {
             chainIds.addAll(findChainsByDevice(anchor.id()));
             highlight = "device:" + anchor.id();
@@ -598,6 +603,7 @@ public class PurchaseHistoryGraphService {
                              UUID chainId, String chainNo) {
         if (chainNo == null) return;
         // 申请明细
+        // purchase_plan_item 无 sort_order，按 priority + created_at
         var planItems = jdbc.queryForList("""
                 SELECT i.id, i.device_name, i.quantity, p.id AS doc_id, p.plan_code
                 FROM purchase_plan_item i
@@ -605,7 +611,7 @@ public class PurchaseHistoryGraphService {
                 WHERE p.business_chain_no = ?
                 """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan_item", "i")
                 + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", "p") + """
-                ORDER BY i.sort_order NULLS LAST LIMIT 80
+                ORDER BY i.priority NULLS LAST, i.created_at NULLS LAST LIMIT 80
                 """, chainNo);
         for (Map<String, Object> r : planItems) {
             addItemNode(nodes, edges, r, "purchase_plan_item", "purchase_plan", "apply", chainId);
@@ -832,13 +838,16 @@ public class PurchaseHistoryGraphService {
     }
 
     private ParsedNode parseNode(String nodeType, String nodeId) {
-        if (nodeId != null && nodeId.contains(":")) {
+        if (nodeId != null && !nodeId.isBlank() && nodeId.contains(":")) {
             String[] parts = nodeId.split(":", 3);
             if (parts.length == 2 && "device".equals(parts[0])) {
                 return new ParsedNode("device", null, uuid(parts[1]), nodeId);
             }
             if (parts.length == 2 && "chain".equals(parts[0])) {
                 return new ParsedNode("chain", null, uuid(parts[1]), nodeId);
+            }
+            if (parts.length == 2 && "attempt".equals(parts[0])) {
+                return new ParsedNode("attempt", null, uuid(parts[1]), nodeId);
             }
             if (parts.length >= 2 && parts[0].startsWith("party_")) {
                 UUID id = parts.length == 2 ? uuid(parts[1]) : uuid(parts[parts.length - 1]);
@@ -857,7 +866,11 @@ public class PurchaseHistoryGraphService {
                 return new ParsedNode(nt, table, id, nodeId);
             }
         }
-        if (nodeType != null && nodeId != null) {
+        if (nodeType != null && !nodeType.isBlank() && nodeId != null && !nodeId.isBlank()) {
+            // 若 nodeId 已是复合键，优先按复合键解析（避免 attempt:uuid + nodeType=attempt 误走 doc）
+            if (nodeId.contains(":")) {
+                return parseNode(null, nodeId);
+            }
             UUID id = uuid(nodeId);
             String nt = nodeType.trim();
             if ("device".equals(nt) || "medical_device".equals(nt)) {
@@ -865,6 +878,9 @@ public class PurchaseHistoryGraphService {
             }
             if ("chain".equals(nt)) {
                 return new ParsedNode("chain", null, id, "chain:" + id);
+            }
+            if ("attempt".equals(nt)) {
+                return new ParsedNode("attempt", null, id, "attempt:" + id);
             }
             if (nt.startsWith("party_")) {
                 return new ParsedNode(nt, null, id, nt + ":" + (id != null ? id : nodeId));
@@ -882,6 +898,20 @@ public class PurchaseHistoryGraphService {
             return new ParsedNode("doc", nt, id, "doc:" + nt + ":" + id);
         }
         throw new BizException(400, "请指定 nodeType+nodeId 或复合 nodeId");
+    }
+
+    private UUID findChainIdByAttempt(UUID attemptId) {
+        try {
+            var rows = jdbc.queryForList("""
+                    SELECT chain_id FROM purchase_biz_attempt
+                    WHERE id = ?::uuid
+                    """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_biz_attempt", null),
+                    attemptId);
+            if (!rows.isEmpty()) return uuid(rows.get(0).get("chain_id"));
+        } catch (Exception ignored) {
+            return null;
+        }
+        return null;
     }
 
     private UUID resolveEventPlanId(ParsedNode anchor) {

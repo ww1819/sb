@@ -23508,3 +23508,19 @@ Q-24/Q-25/Q-26、Q-F6～F12、申请域历程/挂起等已定。下列为**工�
 **结论**：PUR-HIST-SEED-01 基线通过（静态种子自检）；迁库后看 Flyway NOTICE `PUR-HIST-SEED-01 baseline OK`。余量：合同～入库 HIST-NET 升格仍属 `BACKLOG-PUR-HIST-NET-01`，不阻断本种子。
 
 **跟进修补（对照探索缺口）**：① 历程网预台账查询由误用 `business_chain_no` 改为表实列 `chain_no`（`PurchaseHistoryGraphService`）；② 种子补 `entry_mode=backfill` 已确认/草稿各一条；③ `PD-DEMO-004.convert_status=converted`。
+
+#### PUR-HIST-LATTICE-UI-01 立体探索泳道可见性与对象选择（定稿 2026-12-17）
+
+**来源**：立体探索页①底部「平面泳道投影」看不到/难用；②需可选择不同对象（不必只靠点 3D 球）。  
+**范围**：`PurchaseHistoryLatticePage` + 泳道组件空态；不改历程网数据契约。  
+**验收**：
+1. 加载链后底部泳道区始终可见（有数据展示卡片；无数据明示空态），聚焦后可滚入视口。
+2. 工具栏提供「对象」下拉/分组列表（链/Attempt/单据/明细/设备/事件/参与方），选择后等同点击节点触发聚焦与泳道刷新。
+
+
+#### AST-LC-SWIM-01 台账生命周期·历程泳道（定稿 2026-12-17）
+
+**来源**：台账「生命周期」仅有列表/时间线；要求增加历程泳道 UI，参照 `docs/purchase-process-network.html`（冻结泳道：阶段列 × 链行）。  
+**范围**：`DeviceLifecyclePanel` 新增「历程泳道」页签；数据走 `/purchase/history/focus`（device 锚点），复用 `PurchaseHistorySwimlane`，与历程网/立体探索同源。  
+**不做**：内嵌 HTML 真三维；不另造一套阶段码。  
+**验收**：打开台账生命周期可见泳道；多链（旧链流标 + 新链闭环）分行；点卡片可下钻/打开历程网。

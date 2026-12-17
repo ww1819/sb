@@ -1,7 +1,7 @@
 <template>
   <div class="hist-lattice page-view--scroll">
     <el-alert
-      title="立体探索（实验）：同一历程网数据的三维点阵浏览；点击对象展开全关联接续链与平面泳道（PUR-HIST-NET-01 §6）"
+      title="立体探索（实验）：同一历程网数据的三维点阵浏览；点击对象或下方列表选择，展开全关联接续链与平面泳道（PUR-HIST-LATTICE-UI-01）"
       type="warning"
       show-icon
       :closable="false"
@@ -11,6 +11,30 @@
       <el-form inline>
         <el-form-item label="ChainId">
           <el-input v-model="chainId" clearable style="width: 300px" />
+        </el-form-item>
+        <el-form-item label="对象">
+          <el-select
+            v-model="selectedObjectId"
+            filterable
+            clearable
+            placeholder="选择图中对象聚焦"
+            style="width: 360px"
+            :disabled="!objectOptions.length"
+            @change="onObjectPick"
+          >
+            <el-option-group
+              v-for="g in objectGroups"
+              :key="g.type"
+              :label="g.label"
+            >
+              <el-option
+                v-for="opt in g.options"
+                :key="opt.value"
+                :label="opt.label"
+                :value="opt.value"
+              />
+            </el-option-group>
+          </el-select>
         </el-form-item>
         <el-form-item label="图层">
           <el-checkbox v-model="showEvents">事件</el-checkbox>
@@ -27,7 +51,7 @@
     <div class="layout">
       <div>
         <div ref="hostRef" class="canvas-host" v-loading="loading" />
-        <div class="hint muted">拖拽旋转 · 滚轮缩放 · 点击节点展开关联链与泳道</div>
+        <div class="hint muted">拖拽旋转 · 滚轮缩放 · 点击节点或上方「对象」列表展开关联链与泳道</div>
       </div>
       <el-card shadow="never" class="side">
         <PurchaseHistoryFocusPanel
@@ -41,11 +65,26 @@
       </el-card>
     </div>
 
-    <el-card v-if="focusPayload?.swimlanes" shadow="never" class="mt">
-      <template #header>平面泳道投影（与立体同源）</template>
+    <el-card ref="swimCardRef" shadow="never" class="mt swim-card">
+      <template #header>
+        <div class="swim-head-row">
+          <span>平面泳道投影（与立体同源）</span>
+          <el-button
+            v-if="activeSwimlanes.length"
+            link
+            type="primary"
+            size="small"
+            @click="scrollSwimIntoView"
+          >
+            滚到此处
+          </el-button>
+        </div>
+      </template>
       <PurchaseHistorySwimlane
-        :swimlanes="(focusPayload.swimlanes as SwimLane[]) || []"
-        :highlight-node-id="String(focusPayload.highlight_node_id || focusNodeId)"
+        :swimlanes="activeSwimlanes"
+        :highlight-node-id="String(focusPayload?.highlight_node_id || focusNodeId)"
+        :loading="loading"
+        empty-text="请先加载业务链；或选择对象后查看泳道。旧链若未挂申请单，申请列为空属正常。"
         @open-chain="goChainById"
         @select-node="onSelectNode"
       />
@@ -54,7 +93,7 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import * as THREE from 'three'
@@ -63,18 +102,23 @@ import PurchaseHistoryFocusPanel from '@/components/purchase/PurchaseHistoryFocu
 import PurchaseHistorySwimlane from '@/components/purchase/PurchaseHistorySwimlane.vue'
 import type { SwimLane } from '@/components/purchase/PurchaseHistorySwimlane.vue'
 
+type ObjOpt = { value: string; label: string; nodeType: string }
+
 const route = useRoute()
 const router = useRouter()
 const chainId = ref('')
 const loading = ref(false)
 const hostRef = ref<HTMLDivElement | null>(null)
+const swimCardRef = ref<{ $el?: HTMLElement } | null>(null)
 const focusNodeId = ref('')
 const focusNodeType = ref('')
 const focusPayload = ref<Record<string, unknown> | null>(null)
+const chainSwimlanes = ref<SwimLane[]>([])
 const showEvents = ref(false)
 const showParties = ref(false)
 const lastNodes = ref<Record<string, unknown>[]>([])
 const lastEdges = ref<Record<string, unknown>[]>([])
+const selectedObjectId = ref<string | undefined>(undefined)
 
 let renderer: THREE.WebGLRenderer | null = null
 let scene: THREE.Scene | null = null
@@ -100,6 +144,73 @@ const colorByType: Record<string, number> = {
   party_manufacturer: 0x6c3483
 }
 
+const typeOrder = [
+  'chain',
+  'attempt',
+  'doc',
+  'doc_item',
+  'split_line',
+  'device',
+  'event',
+  'party_person',
+  'party_supplier',
+  'party_manufacturer'
+]
+
+const typeLabelMap: Record<string, string> = {
+  chain: '业务链',
+  attempt: 'Attempt',
+  doc: '单据',
+  doc_item: '明细',
+  split_line: '拆分行',
+  device: '台账设备',
+  event: '事件',
+  party_person: '人员',
+  party_supplier: '供应商',
+  party_manufacturer: '厂家'
+}
+
+const objectOptions = computed(() => {
+  const opts: ObjOpt[] = []
+  const seen = new Set<string>()
+  for (const n of lastNodes.value) {
+    const id = String(n.id || '')
+    if (!id || seen.has(id)) continue
+    seen.add(id)
+    const nt = String(n.node_type || inferNodeType(id) || 'doc')
+    const no = n.doc_no ? String(n.doc_no) : ''
+    const lab = String(n.label || no || id)
+    opts.push({
+      value: id,
+      nodeType: nt,
+      label: `${typeLabelMap[nt] || nt} · ${lab}${no && !lab.includes(no) ? `（${no}）` : ''}`
+    })
+  }
+  return opts
+})
+
+const objectGroups = computed(() => {
+  const map = new Map<string, ObjOpt[]>()
+  for (const o of objectOptions.value) {
+    const list = map.get(o.nodeType) || []
+    list.push(o)
+    map.set(o.nodeType, list)
+  }
+  return typeOrder
+    .filter((t) => map.has(t))
+    .map((t) => ({
+      type: t,
+      label: `${typeLabelMap[t] || t}（${map.get(t)!.length}）`,
+      options: map.get(t)!
+    }))
+})
+
+const activeSwimlanes = computed((): SwimLane[] => {
+  const fromFocus = (focusPayload.value?.swimlanes as SwimLane[]) || []
+  if (fromFocus.length) return fromFocus
+  return chainSwimlanes.value
+})
+
 async function reload() {
   if (!chainId.value) {
     ElMessage.warning('请填写 chainId')
@@ -113,7 +224,18 @@ async function reload() {
     const body = (data?.data ?? data) as Record<string, unknown>
     lastNodes.value = (body.nodes as Record<string, unknown>[]) || []
     lastEdges.value = (body.edges as Record<string, unknown>[]) || []
+    chainSwimlanes.value = (body.swimlanes as SwimLane[]) || []
     rebuildFilteredScene()
+    // 加载后默认聚焦本链，保证底部泳道有内容并滚入视口
+    const prefer =
+      focusNodeId.value && lastNodes.value.some((n) => String(n.id) === focusNodeId.value)
+        ? focusNodeId.value
+        : `chain:${chainId.value}`
+    const nt = inferNodeType(prefer, 'chain')
+    selectedObjectId.value = prefer
+    onSelectNode(prefer, nt)
+    await nextTick()
+    scrollSwimIntoView()
   } catch (e: unknown) {
     const err = e as { response?: { data?: { message?: string } } }
     ElMessage.error(err?.response?.data?.message || '加载失败')
@@ -292,9 +414,32 @@ function onClick(ev: MouseEvent) {
   }
 }
 
+function inferNodeType(nodeId: string, fallback = ''): string {
+  if (!nodeId) return fallback
+  if (nodeId.startsWith('attempt:')) return 'attempt'
+  if (nodeId.startsWith('chain:')) return 'chain'
+  if (nodeId.startsWith('device:')) return 'device'
+  if (nodeId.startsWith('event:')) return 'event'
+  if (nodeId.startsWith('doc_item:')) return 'doc_item'
+  if (nodeId.startsWith('split_line:')) return 'split_line'
+  if (nodeId.startsWith('party_')) return nodeId.split(':')[0] || fallback
+  if (nodeId.startsWith('doc:')) return 'doc'
+  return fallback
+}
+
 function onSelectNode(nodeId: string, nodeType: string) {
   focusNodeId.value = nodeId
-  focusNodeType.value = nodeType
+  focusNodeType.value = inferNodeType(nodeId, nodeType)
+  selectedObjectId.value = nodeId
+}
+
+function onObjectPick(val: string | undefined) {
+  if (!val) {
+    clearFocus()
+    return
+  }
+  const opt = objectOptions.value.find((o) => o.value === val)
+  onSelectNode(val, opt?.nodeType || inferNodeType(val))
 }
 
 function onFocusLoaded(p: Record<string, unknown>) {
@@ -309,12 +454,19 @@ function onFocusLoaded(p: Record<string, unknown>) {
     lastEdges.value = edges
     rebuildFilteredScene()
   }
+  void nextTick(() => scrollSwimIntoView())
+}
+
+function scrollSwimIntoView() {
+  const el = (swimCardRef.value as { $el?: HTMLElement } | null)?.$el
+  el?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
 }
 
 function clearFocus() {
   focusNodeId.value = ''
   focusNodeType.value = ''
   focusPayload.value = null
+  selectedObjectId.value = undefined
   void reload()
 }
 
@@ -347,8 +499,10 @@ watch(
       void reload()
     }
     if (q.focus) {
-      focusNodeId.value = String(q.focus)
-      focusNodeType.value = q.focusType ? String(q.focusType) : ''
+      const fid = String(q.focus)
+      focusNodeId.value = fid
+      focusNodeType.value = q.focusType ? String(q.focusType) : inferNodeType(fid)
+      selectedObjectId.value = fid
     }
   },
   { immediate: true }
@@ -400,6 +554,16 @@ onBeforeUnmount(() => {
 }
 .muted {
   color: var(--el-text-color-secondary);
+}
+.swim-card {
+  min-height: 220px;
+  scroll-margin-top: 72px;
+}
+.swim-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 @media (max-width: 1100px) {
   .layout {

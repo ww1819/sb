@@ -328,7 +328,8 @@ function goLattice() {
     path: '/purchase/history/lattice',
     query: {
       chainId: chainId.value,
-      focus: focusNodeId.value || undefined
+      focus: focusNodeId.value || undefined,
+      focusType: focusNodeType.value || undefined
     }
   })
 }
@@ -361,11 +362,30 @@ watch(
     if (q.chainId) chainId.value = String(q.chainId)
     if (q.deviceId) deviceId.value = String(q.deviceId)
     if (q.focus) {
-      focusNodeId.value = String(q.focus)
-      focusNodeType.value = q.focusType ? String(q.focusType) : ''
+      const fid = String(q.focus)
+      focusNodeId.value = fid
+      focusNodeType.value = q.focusType
+        ? String(q.focusType)
+        : fid.startsWith('attempt:')
+          ? 'attempt'
+          : fid.startsWith('chain:')
+            ? 'chain'
+            : fid.startsWith('device:')
+              ? 'device'
+              : fid.startsWith('event:')
+                ? 'event'
+                : fid.startsWith('doc_item:')
+                  ? 'doc_item'
+                  : fid.startsWith('split_line:')
+                    ? 'split_line'
+                    : fid.startsWith('party_')
+                      ? fid.split(':')[0]
+                      : fid.startsWith('doc:')
+                        ? 'doc'
+                        : ''
       mainTab.value = 'swim'
-      if (!deviceId.value && String(q.focus).startsWith('device:')) {
-        deviceId.value = String(q.focus).slice('device:'.length)
+      if (!deviceId.value && fid.startsWith('device:')) {
+        deviceId.value = fid.slice('device:'.length)
       }
     }
     if (q.chainId || q.deviceId || deviceId.value) void reload()

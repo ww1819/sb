@@ -51,7 +51,7 @@
             <span class="card-main">{{ card.doc_no || card.label || '—' }}</span>
             <span v-if="card.status_code" class="card-status">{{ card.status_code }}</span>
           </button>
-          <div v-if="col.empty" class="gap-dot">·</div>
+          <div v-if="col.empty" class="gap-empty">暂无</div>
         </div>
       </div>
     </div>
@@ -186,7 +186,7 @@ function typeLabel(t: unknown) {
   word-break: break-all;
 }
 .stage-col {
-  min-height: 72px;
+  min-height: 88px;
   border: 1px solid var(--el-border-color-lighter);
   border-radius: 6px;
   padding: 6px;
@@ -212,10 +212,12 @@ function typeLabel(t: unknown) {
   );
   opacity: 0.85;
 }
-.gap-dot {
-  color: var(--el-text-color-placeholder);
+.gap-empty {
+  color: var(--el-text-color-secondary);
   text-align: center;
   margin: auto;
+  font-size: 12px;
+  padding: 12px 4px;
 }
 .card {
   display: flex;

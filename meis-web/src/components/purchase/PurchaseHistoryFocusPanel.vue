@@ -104,13 +104,31 @@ watch(
   { immediate: true }
 )
 
+function inferTypeFromId(nodeId: string): string | undefined {
+  if (nodeId.startsWith('attempt:')) return 'attempt'
+  if (nodeId.startsWith('chain:')) return 'chain'
+  if (nodeId.startsWith('device:')) return 'device'
+  if (nodeId.startsWith('event:')) return 'event'
+  if (nodeId.startsWith('doc_item:')) return 'doc_item'
+  if (nodeId.startsWith('split_line:')) return 'split_line'
+  if (nodeId.startsWith('party_')) return nodeId.split(':')[0]
+  if (nodeId.startsWith('doc:')) return 'doc'
+  return undefined
+}
+
 async function loadFocus(nodeType?: string, nodeId?: string) {
   if (!nodeId) return
+  // 复合 nodeId 已自带类型；无 type 时从 id 推断，避免 attempt:uuid 等被拒
+  const resolvedType = nodeType || inferTypeFromId(nodeId)
+  if (!resolvedType && !nodeId.includes(':')) {
+    ElMessage.warning('请指定 nodeType+nodeId 或复合 nodeId')
+    return
+  }
   loading.value = true
   try {
     const { data } = await http.get('/purchase/history/focus', {
       params: {
-        nodeType: nodeType || undefined,
+        nodeType: resolvedType || undefined,
         nodeId
       }
     })

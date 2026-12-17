@@ -98,6 +98,28 @@
           </div>
         </div>
       </el-tab-pane>
+
+      <el-tab-pane label="历程泳道" name="swim">
+        <el-alert
+          type="info"
+          :closable="false"
+          show-icon
+          class="swim-hint"
+          title="与历程网同源：阶段列 × 业务链行（对齐 purchase-process-network.html 冻结泳道示意）"
+        />
+        <div class="swim-toolbar">
+          <el-button size="small" :loading="swimLoading" @click="loadSwim">刷新泳道</el-button>
+          <el-button size="small" type="primary" link @click="openHistNetwork">打开历程网</el-button>
+        </div>
+        <PurchaseHistorySwimlane
+          :swimlanes="swimlanes"
+          :highlight-node-id="swimHighlight"
+          :loading="swimLoading"
+          empty-text="暂无泳道数据；请先关联采购业务链或点「打开历程网」补链路"
+          @open-chain="(id) => openDag({ chain_id: id })"
+          @select-node="onSwimSelect"
+        />
+      </el-tab-pane>
     </el-tabs>
 
     <div v-if="links.length" class="links">
@@ -176,6 +198,8 @@ import http from '@/api/http'
 import AppModal from '@/components/AppModal.vue'
 import PageEmpty from '@/components/table/PageEmpty.vue'
 import PurchaseChainDagPanel from '@/components/purchase/PurchaseChainDagPanel.vue'
+import PurchaseHistorySwimlane from '@/components/purchase/PurchaseHistorySwimlane.vue'
+import type { SwimLane } from '@/components/purchase/PurchaseHistorySwimlane.vue'
 import LifecycleDocDrawer, { type DrillConfig } from '@/components/asset/tabs/LifecycleDocDrawer.vue'
 import { resolveCodedLabel } from '@/i18n/resolveCodedLabel'
 import { openPurchaseFocus } from '@/utils/purchaseHistory'
@@ -186,6 +210,7 @@ const props = withDefaults(
 )
 
 const loading = ref(false)
+const swimLoading = ref(false)
 const needsFormalLink = ref(false)
 const discoveredChainNo = ref('')
 const linking = ref(false)
@@ -193,6 +218,8 @@ const chainLoading = ref(false)
 const mainTab = ref('ledger')
 const nodes = ref<Record<string, unknown>[]>([])
 const links = ref<Record<string, unknown>[]>([])
+const swimlanes = ref<SwimLane[]>([])
+const swimHighlight = ref('')
 const linkVisible = ref(false)
 const dagVisible = ref(false)
 const dagChainId = ref('')
@@ -852,12 +879,46 @@ async function load() {
     links.value = Array.isArray(payload.links) ? payload.links : []
     needsFormalLink.value = !!payload.needs_formal_link
     discoveredChainNo.value = payload.discovered_chain_no ? String(payload.discovered_chain_no) : ''
+    if (mainTab.value === 'swim') await loadSwim()
   } catch (e: unknown) {
     const err = e as { response?: { data?: { message?: string } } }
     ElMessage.error(err?.response?.data?.message || '加载生命周期失败')
   } finally {
     loading.value = false
   }
+}
+
+/** AST-LC-SWIM-01：设备锚点聚焦 → 多链泳道（与历程网同源） */
+async function loadSwim() {
+  if (!props.deviceId) return
+  swimLoading.value = true
+  try {
+    const { data } = await http.get('/purchase/history/focus', {
+      params: {
+        nodeType: 'device',
+        nodeId: `device:${props.deviceId}`
+      }
+    })
+    const body = (data?.data ?? data) as Record<string, unknown>
+    swimlanes.value = (body.swimlanes as SwimLane[]) || []
+    swimHighlight.value = String(body.highlight_node_id || `device:${props.deviceId}`)
+  } catch (e: unknown) {
+    swimlanes.value = []
+    swimHighlight.value = ''
+    const err = e as { response?: { data?: { message?: string } } }
+    ElMessage.error(err?.response?.data?.message || '加载历程泳道失败')
+  } finally {
+    swimLoading.value = false
+  }
+}
+
+function onSwimSelect(nodeId: string, nodeType: string) {
+  swimHighlight.value = nodeId
+  void openPurchaseFocus({
+    nodeType: nodeType || 'doc',
+    nodeId,
+    prefer: 'network'
+  })
 }
 
 async function searchChains(kw: string) {
@@ -947,6 +1008,10 @@ watch(
   () => props.deviceId,
   () => load()
 )
+
+watch(mainTab, (tab) => {
+  if (tab === 'swim' && !swimlanes.value.length) void loadSwim()
+})
 
 onMounted(load)
 </script>
@@ -1041,5 +1106,13 @@ onMounted(load)
 }
 .ml {
   margin-left: 4px;
+}
+.swim-hint {
+  margin-bottom: 10px;
+}
+.swim-toolbar {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
 }
 </style>
