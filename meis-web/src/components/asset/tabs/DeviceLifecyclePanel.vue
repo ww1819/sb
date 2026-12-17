@@ -105,7 +105,7 @@
           :closable="false"
           show-icon
           class="swim-hint"
-          title="冻结历程：一节点一列（同日多点列头到秒）；底栏唯一横条始终可见；纵轴对齐 HTML SUB_STAGES"
+          title="冻结历程：表头/左侧域冻结；列框在日期两侧；横条在图表视口底常显；空白处可拖拽平移"
         />
         <div class="swim-toolbar">
           <el-button size="small" :loading="loading" @click="load">刷新</el-button>

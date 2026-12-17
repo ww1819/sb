@@ -11,25 +11,26 @@
         <span><i class="dot run"></i>进行中</span>
         <span><i class="ln solid"></i>正常接续</span>
         <span><i class="ln dash"></i>失败/挂起/回跳</span>
-        <span class="hint">悬停看摘要 · 点击下钻；一节点一列 · 底栏左右拖</span>
+        <span class="hint">悬停看摘要 · 点击下钻 · 图表底拖滑块 / 空白处拖拽平移</span>
       </div>
 
+      <!-- 四象限冻结；自绘横条挂图表视口底（非页面底）；空白处可拖拽 -->
       <div class="ft-viewport">
-        <div class="ft-body">
+        <div class="ft-main">
           <div class="ft-freeze-corner">
             <div class="ft-corner-major">大阶段</div>
             <div class="ft-corner-sub">细分域</div>
-            <small>列=事件时点</small>
+            <small>图表底横拖 · 已冻结</small>
           </div>
 
-          <div class="ft-freeze-top">
+          <div class="ft-freeze-top" @wheel="onTopWheel">
             <div class="ft-freeze-top-inner" :style="topInnerStyle">
               <span
                 v-for="t in layout.ticks"
                 :key="t.key"
                 class="ft-tick"
                 :class="{ 'is-dt': t.showTime }"
-                :style="{ left: t.x + 'px', width: layout.colW + 'px' }"
+                :style="{ left: t.xLeft + 'px', width: layout.colW + 'px' }"
               >
                 <template v-if="t.showTime">
                   <span class="ft-tick-d">{{ t.day }}</span>
@@ -40,7 +41,7 @@
             </div>
           </div>
 
-          <div class="ft-freeze-left">
+          <div class="ft-freeze-left" @wheel="onLeftWheel">
             <div class="ft-freeze-left-inner" :style="leftInnerStyle">
               <div
                 v-for="m in layout.majors"
@@ -63,7 +64,14 @@
             </div>
           </div>
 
-          <div class="ft-scroll-viewport" ref="viewportRef" @scroll="onScroll" @wheel="onWheel">
+          <div
+            class="ft-scroll-viewport"
+            :class="{ dragging: panning }"
+            ref="viewportRef"
+            @scroll="onScroll"
+            @wheel="onContentWheel"
+            @pointerdown="onPanStart"
+          >
             <div class="ft-scroll" :style="scrollStyle" @mouseleave="hideTip">
               <svg
                 class="ft-svg"
@@ -105,14 +113,15 @@
                   stroke="#e2e8f0"
                   stroke-width="1"
                 />
+                <!-- 列分隔线画在日期两侧（列边），不穿过日期中心 -->
                 <line
-                  v-for="(t, i) in layout.ticks"
+                  v-for="(x, i) in layout.colEdges"
                   :key="'vg-' + i"
-                  :x1="t.x"
+                  :x1="x"
                   :y1="0"
-                  :x2="t.x"
+                  :x2="x"
                   :y2="layout.canvasH"
-                  stroke="#eef2f6"
+                  stroke="#e2e8f0"
                   stroke-width="1"
                 />
                 <path
@@ -188,8 +197,23 @@
           </div>
         </div>
 
-        <div class="ft-hbar" ref="hbarRef" @scroll="onHbarScroll">
-          <div class="ft-hbar-spacer" :style="{ width: Math.max(layout.canvasW, 480) + 'px' }"></div>
+        <!-- 图表视口底常显横条（箭头所指位置；非页面/弹窗底） -->
+        <div class="ft-hbar-row">
+          <div class="ft-hbar-corner">左右拖</div>
+          <div
+            class="ft-hbar-track"
+            ref="hbarTrackRef"
+            role="scrollbar"
+            aria-orientation="horizontal"
+            :aria-valuenow="Math.round(scrollLeft)"
+            @pointerdown="onTrackPointerDown"
+          >
+            <div
+              class="ft-hbar-thumb"
+              :style="thumbStyle"
+              @pointerdown.stop="onThumbPointerDown"
+            ></div>
+          </div>
         </div>
       </div>
 
@@ -209,7 +233,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 export type FreezeEvent = Record<string, unknown>
 
@@ -259,13 +283,150 @@ const emit = defineEmits<{
 }>()
 
 const viewportRef = ref<HTMLElement | null>(null)
-const hbarRef = ref<HTMLElement | null>(null)
+const hbarTrackRef = ref<HTMLElement | null>(null)
 const scrollLeft = ref(0)
 const scrollTop = ref(0)
-const syncingScroll = ref(false)
+const trackW = ref(0)
+const panning = ref(false)
+let panMoved = false
+let suppressClick = false
 
 function playPoints(p: { x: number; y: number }) {
   return `${p.x - 3},${p.y - 4} ${p.x + 4},${p.y} ${p.x - 3},${p.y + 4}`
+}
+
+function viewW() {
+  return viewportRef.value?.clientWidth || trackW.value || 1
+}
+
+function maxScrollX() {
+  return Math.max(0, layout.value.canvasW - viewW())
+}
+
+function maxScrollY() {
+  return Math.max(0, layout.value.canvasH - (viewportRef.value?.clientHeight || 0))
+}
+
+function setScrollLeft(next: number) {
+  scrollLeft.value = Math.min(maxScrollX(), Math.max(0, next))
+}
+
+function setScrollTop(next: number) {
+  const y = Math.min(maxScrollY(), Math.max(0, next))
+  scrollTop.value = y
+  if (viewportRef.value) viewportRef.value.scrollTop = y
+}
+
+const thumbStyle = computed(() => {
+  const cw = Math.max(layout.value.canvasW, 1)
+  const vw = Math.max(viewW(), 1)
+  const tw = Math.max(trackW.value, 1)
+  const maxX = Math.max(0, cw - vw)
+  const ratio = Math.min(1, vw / cw)
+  const thumbW = Math.max(40, Math.round(tw * ratio))
+  const travel = Math.max(0, tw - thumbW)
+  const left = maxX > 0 ? Math.round((scrollLeft.value / maxX) * travel) : 0
+  return { width: `${thumbW}px`, transform: `translateX(${left}px)` }
+})
+
+function measureTrack() {
+  trackW.value = hbarTrackRef.value?.clientWidth || 0
+}
+
+function onTrackPointerDown(ev: PointerEvent) {
+  const track = hbarTrackRef.value
+  if (!track) return
+  const rect = track.getBoundingClientRect()
+  const tw = rect.width
+  const cw = Math.max(layout.value.canvasW, 1)
+  const vw = Math.max(viewW(), 1)
+  const maxX = Math.max(0, cw - vw)
+  const ratio = Math.min(1, vw / cw)
+  const thumbW = Math.max(40, Math.round(tw * ratio))
+  const travel = Math.max(0, tw - thumbW)
+  const clickX = ev.clientX - rect.left
+  setScrollLeft(travel > 0 ? ((clickX - thumbW / 2) / travel) * maxX : 0)
+}
+
+function onThumbPointerDown(ev: PointerEvent) {
+  const track = hbarTrackRef.value
+  if (!track) return
+  ev.preventDefault()
+  const startX = ev.clientX
+  const startLeft = scrollLeft.value
+  const rect = track.getBoundingClientRect()
+  const tw = rect.width
+  const cw = Math.max(layout.value.canvasW, 1)
+  const vw = Math.max(viewW(), 1)
+  const maxX = Math.max(0, cw - vw)
+  const ratio = Math.min(1, vw / cw)
+  const thumbW = Math.max(40, Math.round(tw * ratio))
+  const travel = Math.max(0, tw - thumbW)
+  const onMove = (e: PointerEvent) => {
+    if (travel <= 0 || maxX <= 0) return
+    setScrollLeft(startLeft + ((e.clientX - startX) / travel) * maxX)
+  }
+  const onUp = () => {
+    window.removeEventListener('pointermove', onMove)
+    window.removeEventListener('pointerup', onUp)
+  }
+  window.addEventListener('pointermove', onMove)
+  window.addEventListener('pointerup', onUp)
+}
+
+let trackRo: ResizeObserver | null = null
+function bindTrackRo() {
+  trackRo?.disconnect()
+  if (typeof ResizeObserver === 'undefined') {
+    measureTrack()
+    return
+  }
+  trackRo = new ResizeObserver(() => measureTrack())
+  if (hbarTrackRef.value) trackRo.observe(hbarTrackRef.value)
+  if (viewportRef.value) trackRo.observe(viewportRef.value)
+  measureTrack()
+}
+onMounted(() => nextTick(bindTrackRo))
+onBeforeUnmount(() => {
+  trackRo?.disconnect()
+  trackRo = null
+})
+
+/** 空白处左键拖拽平移；点在节点上保留点击下钻 */
+function onPanStart(ev: PointerEvent) {
+  if (ev.button !== 0) return
+  const t = ev.target as Element | null
+  if (t?.closest?.('.ft-node') || t?.closest?.('.ft-tip')) return
+  const startX = ev.clientX
+  const startY = ev.clientY
+  const startLeft = scrollLeft.value
+  const startTop = scrollTop.value
+  panMoved = false
+  panning.value = true
+  const onMove = (e: PointerEvent) => {
+    const dx = e.clientX - startX
+    const dy = e.clientY - startY
+    if (!panMoved && Math.abs(dx) + Math.abs(dy) < 4) return
+    panMoved = true
+    suppressClick = true
+    setScrollLeft(startLeft - dx)
+    setScrollTop(startTop - dy)
+  }
+  const onUp = () => {
+    panning.value = false
+    window.removeEventListener('pointermove', onMove)
+    window.removeEventListener('pointerup', onUp)
+    if (panMoved) {
+      // 拖拽结束吞掉紧随的 click，避免误下钻
+      suppressClick = true
+      window.setTimeout(() => {
+        suppressClick = false
+        panMoved = false
+      }, 0)
+    }
+  }
+  window.addEventListener('pointermove', onMove)
+  window.addEventListener('pointerup', onUp)
 }
 const selected = ref<FreezeEvent | null>(null)
 const selectedId = ref('')
@@ -344,35 +505,39 @@ const SUB_DEFS: SubDef[] = [
 const SUB_BY_KEY = Object.fromEntries(SUB_DEFS.map((s) => [s.key, s])) as Record<string, SubDef>
 const MAJOR_ORDER = [...new Set(SUB_DEFS.map((s) => s.major))]
 
-function maxScrollX() {
-  return Math.max(0, layout.value.canvasW - (viewportRef.value?.clientWidth || 0))
-}
-
+/** 内容区仅纵滚；横移由底栏自绘滑块 + transform 负责 */
 function onScroll() {
-  // 仅纵滚；横移由底栏 / transform 负责
   scrollTop.value = viewportRef.value?.scrollTop || 0
 }
 
-function onHbarScroll() {
-  if (syncingScroll.value) return
-  scrollLeft.value = hbarRef.value?.scrollLeft || 0
+/** 冻结顶轴滚轮 → 横移 */
+function onTopWheel(ev: WheelEvent) {
+  const dx = Math.abs(ev.deltaX) > Math.abs(ev.deltaY) ? ev.deltaX : ev.deltaY
+  if (!dx) return
+  ev.preventDefault()
+  setScrollLeft(scrollLeft.value + dx)
 }
 
-/** 触控板横向 / Shift+滚轮 → 底栏横移 */
-function onWheel(ev: WheelEvent) {
+/** 内容区：触控板横滑 / Shift+滚轮 → 横移；纵滚交给原生 */
+function onContentWheel(ev: WheelEvent) {
   const dx = ev.deltaX || (ev.shiftKey ? ev.deltaY : 0)
   if (!dx) return
   ev.preventDefault()
-  const next = Math.min(maxScrollX(), Math.max(0, scrollLeft.value + dx))
-  scrollLeft.value = next
-  syncingScroll.value = true
-  if (hbarRef.value) hbarRef.value.scrollLeft = next
-  requestAnimationFrame(() => {
-    syncingScroll.value = false
-  })
+  setScrollLeft(scrollLeft.value + dx)
+}
+
+/** 冻结左侧域滚轮 → 纵滚 */
+function onLeftWheel(ev: WheelEvent) {
+  const el = viewportRef.value
+  if (!el) return
+  const dy = Math.abs(ev.deltaY) > Math.abs(ev.deltaX) ? ev.deltaY : ev.deltaX
+  if (!dy) return
+  ev.preventDefault()
+  el.scrollTop += dy
 }
 
 function onPick(p: { id: string; raw: FreezeEvent }) {
+  if (suppressClick || panMoved) return
   selected.value = p.raw
   selectedId.value = p.id
   emit('select', p.raw)
@@ -677,7 +842,15 @@ const layout = computed(() => {
   }
 
   const rowY = new Map(rows.map((r) => [r.key, r.y + rowH / 2]))
-  type Tick = { key: string; label: string; x: number; showTime: boolean; day: string; time: string }
+  type Tick = {
+    key: string
+    label: string
+    x: number
+    xLeft: number
+    showTime: boolean
+    day: string
+    time: string
+  }
   type Pt = {
     id: string
     x: number
@@ -702,6 +875,7 @@ const layout = computed(() => {
       ticks: [] as Tick[],
       points: [] as Pt[],
       lines: [] as { d: string; dashed: boolean; color: string; marker: string; rollback: boolean }[],
+      colEdges: [] as number[],
       canvasW: 480,
       canvasH: Math.max(rowH, rows.length * rowH),
       colW: colWDay
@@ -753,15 +927,21 @@ const layout = computed(() => {
     const showTime = (p as Pt & { _showTime?: boolean })._showTime === true
     const day = (p as Pt & { _day?: string })._day || dayOf(p.raw.occurred_at)
     const time = (p as Pt & { _time?: string })._time || timeOf(p.raw.occurred_at)
+    const xLeft = padL + idx * colW
     return {
       key: `col-${idx}-${p.id}`,
       label: showTime ? dateTimeOf(p.raw.occurred_at) : day,
       x: p.x,
+      xLeft,
       showTime,
       day,
       time
     }
   })
+
+  // 列边（含最右）：竖线落在日期两侧，不穿过日期中心
+  const colEdges: number[] = []
+  for (let i = 0; i <= points.length; i++) colEdges.push(padL + i * colW)
 
   const canvasW = Math.ceil(padL + points.length * colW + padR)
   const canvasH = rows.length * rowH
@@ -791,8 +971,13 @@ const layout = computed(() => {
     }
   }
 
-  return { rows, majors, ticks, points, lines, canvasW, canvasH, colW }
+  return { rows, majors, ticks, points, lines, colEdges, canvasW, canvasH, colW }
 })
+
+watch(
+  () => layout.value.points.length,
+  () => nextTick(bindTrackRo)
+)
 
 const topInnerStyle = computed(() => ({
   width: layout.value.canvasW + 'px',
@@ -802,6 +987,7 @@ const leftInnerStyle = computed(() => ({
   height: layout.value.canvasH + 'px',
   transform: `translateY(${-scrollTop.value}px)`
 }))
+/** 纵滚原生；横移 transform 与底栏横条同步 */
 const scrollStyle = computed(() => ({
   width: layout.value.canvasW + 'px',
   height: layout.value.canvasH + 'px',
@@ -893,8 +1079,8 @@ watch(
 }
 .ft-viewport {
   --ft-label-w: 220px;
-  --ft-top-h: 52px;
-  --ft-hbar-h: 16px;
+  --ft-top-h: 56px;
+  --ft-hbar-h: 22px;
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -907,7 +1093,7 @@ watch(
   background: #fff;
   user-select: none;
 }
-.ft-body {
+.ft-main {
   position: relative;
   flex: 1 1 auto;
   min-height: 0;
@@ -962,8 +1148,12 @@ watch(
 }
 .ft-tick {
   position: absolute;
-  top: 8px;
-  transform: translateX(-50%);
+  top: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   font-size: 11px;
   font-weight: 700;
   color: #475569;
@@ -971,12 +1161,17 @@ watch(
   line-height: 1.15;
   text-align: center;
   box-sizing: border-box;
-  padding: 0 2px;
+  padding: 0 4px;
   overflow: hidden;
   text-overflow: ellipsis;
+  /* 边框在日期两侧（列边），不穿过文字中心；相邻列共用竖线 */
+  border-left: 1px solid #cbd5e1;
+  background: #fcfdff;
+}
+.ft-tick:last-child {
+  border-right: 1px solid #cbd5e1;
 }
 .ft-tick.is-dt {
-  top: 4px;
   font-size: 10px;
   white-space: normal;
 }
@@ -1059,40 +1254,70 @@ watch(
   top: var(--ft-top-h);
   right: 0;
   bottom: 0;
-  overflow-x: hidden; /* 横向只走底栏，杜绝双轴 */
+  overflow-x: hidden;
   overflow-y: auto;
   background: #fff;
   z-index: 1;
   scrollbar-width: thin;
+  cursor: grab;
+}
+.ft-scroll-viewport.dragging {
+  cursor: grabbing;
+}
+.ft-scroll-viewport.dragging .ft-node {
+  pointer-events: none;
 }
 .ft-scroll {
   position: relative;
+  will-change: transform;
 }
-.ft-hbar {
+/* 图表视口底常显横条（flex 文档流，始终贴图表底边） */
+.ft-hbar-row {
   flex: 0 0 var(--ft-hbar-h);
   height: var(--ft-hbar-h);
-  margin-left: var(--ft-label-w);
-  overflow-x: scroll;
-  overflow-y: hidden;
-  background: #e8edf3;
-  border-top: 1px solid #94a3b8;
-  scrollbar-width: auto;
-  scrollbar-color: #475569 #cbd5e1;
+  display: flex;
+  align-items: stretch;
+  border-top: 1px solid #64748b;
+  background: #94a3b8;
+  z-index: 8;
 }
-.ft-hbar::-webkit-scrollbar {
-  height: 14px;
-}
-.ft-hbar::-webkit-scrollbar-thumb {
+.ft-hbar-corner {
+  flex: 0 0 var(--ft-label-w);
+  width: var(--ft-label-w);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: #f8fafc;
   background: #64748b;
-  border-radius: 7px;
-  border: 2px solid #e8edf3;
+  border-right: 2px solid #475569;
+  box-sizing: border-box;
 }
-.ft-hbar::-webkit-scrollbar-track {
-  background: #cbd5e1;
+.ft-hbar-track {
+  flex: 1 1 auto;
+  position: relative;
+  min-width: 0;
+  margin: 4px 8px;
+  border-radius: 6px;
+  background: #e2e8f0;
+  box-shadow: inset 0 0 0 1px #64748b;
+  cursor: pointer;
 }
-.ft-hbar-spacer {
-  height: 1px;
-  pointer-events: none;
+.ft-hbar-thumb {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 0;
+  min-width: 40px;
+  border-radius: 5px;
+  background: #1e293b;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  cursor: grab;
+}
+.ft-hbar-thumb:active {
+  cursor: grabbing;
+  background: #0f172a;
 }
 .ft-tip {
   position: absolute;
