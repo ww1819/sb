@@ -24,6 +24,9 @@ public class PurchasePlanTimelineSupport {
             Map.entry("reject", "整单不通过"),
             Map.entry("audit_complete", "审核完成"),
             Map.entry("manual_audit", "会签进程"),
+            Map.entry("manual_audit_confirm", "会签确认"),
+            Map.entry("manual_audit_abort", "会签中止"),
+            Map.entry("manual_audit_supersede", "会签取代"),
             Map.entry("suspend", "挂起"),
             Map.entry("resume", "恢复挂起"),
             Map.entry("confirm", "确认"),
@@ -56,48 +59,79 @@ public class PurchasePlanTimelineSupport {
         List<Map<String, Object>> events = new ArrayList<>();
         Set<String> seenTypes = new HashSet<>();
 
+        Set<String> dualWrittenAuditIds = new HashSet<>();
         for (Map<String, Object> row : docChangeLog.list("purchase", "purchase_plan", planId)) {
             String type = str(row.get("event_type"));
             if (type.isBlank() || "field_change".equals(type)) continue;
+            // PUR-BACKFILL-01：补录草稿不进历程主轴
+            if ("backfill".equals(str(row.get("entry_mode")))
+                    && !"confirmed".equals(str(row.get("confirm_status")))) {
+                continue;
+            }
             seenTypes.add(type);
+            if (type.startsWith("manual_audit_") && row.get("entity_id") != null) {
+                dualWrittenAuditIds.add(str(row.get("entity_id")));
+            }
+            Object at = row.get("occurred_at") != null ? row.get("occurred_at") : row.get("created_at");
+            String operator = firstNonBlank(str(row.get("occurred_by_name")), str(row.get("operator_name")));
+            Map<String, Object> payload = new LinkedHashMap<>();
+            if ("backfill".equals(str(row.get("entry_mode")))) {
+                payload.put("entry_mode", "backfill");
+                payload.put("recorded_at", row.get("recorded_at"));
+                payload.put("confirmed_at", row.get("confirmed_at"));
+            }
             events.add(event(
                     str(row.get("id")),
                     type,
                     labelOf(type),
-                    row.get("created_at"),
-                    str(row.get("operator_name")),
+                    at,
+                    operator,
                     str(row.get("client")),
                     str(row.get("remark")),
                     "doc_log",
-                    str(row.get("id")),
-                    null));
+                    str(row.get("entity_id") != null ? row.get("entity_id") : row.get("id")),
+                    payload.isEmpty() ? null : payload));
         }
 
-        // 会签进程（逐条）
+        // 会签进程（逐条）：已有 L2 双写的确认/中止/取代不再叠 L3 投影，避免双条
         List<Map<String, Object>> audits = jdbc.queryForList("""
                 SELECT id, auditor_name, audit_level, audit_result, opinion,
-                       confirm_status, confirmed_at, created_at, created_by_name, create_channel
+                       confirm_status, confirmed_at, created_at, created_by_name, create_channel,
+                       aborted_at
                 FROM biz_manual_audit_process
                 WHERE entity_type = 'purchase_plan' AND entity_id = ?::uuid
                 """ + SoftDeleteSupport.notDeletedClause(jdbc, "biz_manual_audit_process", null) + """
                 ORDER BY created_at ASC NULLS LAST, id ASC
                 """, planId);
         for (Map<String, Object> a : audits) {
+            String auditId = str(a.get("id"));
+            String confirmStatus = str(a.get("confirm_status"));
+            if (dualWrittenAuditIds.contains(auditId)
+                    && ("confirmed".equals(confirmStatus)
+                    || "aborted".equals(confirmStatus)
+                    || "superseded".equals(confirmStatus))) {
+                continue;
+            }
             String level = str(a.get("audit_level"));
             String result = str(a.get("audit_result"));
             String remark = str(a.get("opinion"));
             String bits = "";
             if (!level.isBlank()) bits += "级别：" + level;
             if (!result.isBlank()) bits += (bits.isEmpty() ? "" : " · ") + "结果：" + resultLabel(result);
-            if ("confirmed".equals(str(a.get("confirm_status")))) {
+            if ("confirmed".equals(confirmStatus)) {
                 bits += (bits.isEmpty() ? "" : " · ") + "已确认";
+            } else if ("aborted".equals(confirmStatus)) {
+                bits += (bits.isEmpty() ? "" : " · ") + "已中止";
+            } else if ("superseded".equals(confirmStatus)) {
+                bits += (bits.isEmpty() ? "" : " · ") + "已取代";
             }
             if (!bits.isBlank()) {
                 remark = remark.isBlank() ? bits : bits + " · " + remark;
             }
-            Object at = a.get("confirmed_at") != null ? a.get("confirmed_at") : a.get("created_at");
+            Object at = a.get("confirmed_at") != null ? a.get("confirmed_at")
+                    : (a.get("aborted_at") != null ? a.get("aborted_at") : a.get("created_at"));
             events.add(event(
-                    "audit-" + str(a.get("id")),
+                    "audit-" + auditId,
                     "manual_audit",
                     "会签进程",
                     at,
@@ -105,7 +139,7 @@ public class PurchasePlanTimelineSupport {
                     str(a.get("create_channel")),
                     remark,
                     "manual_audit",
-                    str(a.get("id")),
+                    auditId,
                     null));
         }
 
@@ -173,6 +207,13 @@ public class PurchasePlanTimelineSupport {
         docChangeLog.event("purchase", "purchase_plan", planId, planCode, eventType, client, remark);
     }
 
+    /** 会签双写：挂进程行 entity_id（PLT-BIZ-EVENT-01）。 */
+    public void logEventRef(UUID planId, String planCode, String eventType,
+                            UUID processId, String client, String remark) {
+        docChangeLog.eventRef("purchase", "purchase_plan", planId, planCode, eventType,
+                "biz_manual_audit_process", processId, client, remark);
+    }
+
     public static String phaseEventType(String phase) {
         return "phase_" + phase;
     }
@@ -206,6 +247,8 @@ public class PurchasePlanTimelineSupport {
         m.put("ref_id", blankToNull(refId));
         m.put("payload", payload);
         m.put("synthesized", "synthesized".equals(refType));
+        boolean backfill = payload != null && "backfill".equals(String.valueOf(payload.get("entry_mode")));
+        m.put("backfill", backfill);
         return m;
     }
 

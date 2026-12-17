@@ -207,7 +207,7 @@
       </el-table-column>
       <el-table-column
         label="历程"
-        width="48"
+        width="120"
         align="center"
         header-align="center"
         fixed="right"
@@ -215,14 +215,10 @@
         label-class-name="col-op-fn"
       >
         <template #default="{ row }">
-          <el-button
-            v-if="row?.id"
-            link
-            type="primary"
-            @click.stop="openTimeline(row)"
-          >
-            历程
-          </el-button>
+          <template v-if="row?.id">
+            <el-button link type="primary" @click.stop="openTimeline(row)">申请</el-button>
+            <el-button link type="primary" @click.stop="openChainHistory(row)">链</el-button>
+          </template>
           <span v-else class="op-dash">—</span>
         </template>
       </el-table-column>
@@ -749,6 +745,11 @@ function openTimeline(row: Record<string, unknown>) {
   if (!row?.id) return
   timelinePlanId.value = String(row.id)
   timelineVisible.value = true
+}
+
+async function openChainHistory(row: Record<string, unknown>) {
+  const { openPurchaseHistory } = await import('@/utils/purchaseHistory')
+  void openPurchaseHistory('purchase_plan', row.id ? String(row.id) : null)
 }
 
 function isApplyConfirmed(row: Record<string, unknown>) {

@@ -297,6 +297,11 @@ public class EntityChangeLogService {
                 colNames.add("operator_wx_openid");
                 vals.add(wxOpenid);
             }
+            String appPlatform = com.meis.saas.common.ops.AppPlatformContext.resolveForClient(channel, null);
+            if (cols.contains("app_platform") && appPlatform != null) {
+                colNames.add("app_platform");
+                vals.add(appPlatform);
+            }
             String placeholders = colNames.stream().map(c -> switch (c) {
                 case "id", "entity_id", "operator_id" -> "?::uuid";
                 case "changed_fields", "snapshot_json" -> "?::jsonb";

@@ -82,12 +82,22 @@ ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_nam
 -- 采购管理二级分组（PUR-MENU-01）
 INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('purchase_plan_group', 'mod_purchase', '采购计划', 'group', NULL, NULL, 1, TRUE)
 ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
-INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('purchase_bidding_group', 'mod_purchase', '招标管理', 'group', NULL, NULL, 2, TRUE)
+-- PUR-STATUS-ORTHO-01：审核后执行（组包 / 采购方式·标包；排在申请域之后）
+INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('purchase_exec_group', 'mod_purchase', '审核后执行', 'group', NULL, NULL, 2, TRUE)
 ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
-INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('purchase_acceptance_group', 'mod_purchase', '验收管理', 'group', NULL, NULL, 3, TRUE)
+INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('purchase_bidding_group', 'mod_purchase', '招标管理', 'group', NULL, NULL, 3, TRUE)
 ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
-INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('purchase_report_group', 'mod_purchase', '采购报表', 'group', NULL, NULL, 4, TRUE)
+INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('purchase_acceptance_group', 'mod_purchase', '验收管理', 'group', NULL, NULL, 4, TRUE)
 ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
+INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('purchase_report_group', 'mod_purchase', '采购报表', 'group', NULL, NULL, 5, TRUE)
+ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
+INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('purchase_bargain', 'purchase_exec_group', '议价管理', 'menu', '/purchase/project', NULL, 1, TRUE)
+ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
+INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('purchase_package', 'purchase_exec_group', '组包管理', 'menu', '/purchase/package', NULL, 2, TRUE)
+ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
+INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('purchase_bid', 'purchase_exec_group', '采购方式/标包', 'menu', '/purchase/bid', NULL, 3, TRUE)
+ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
+
 INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('purchase_apply', 'purchase_plan_group', '采购申请', 'menu', '/purchase/apply', NULL, 1, TRUE)
 ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
 -- PUR-APPLY-SPLIT-01：设备科处理（会签/台账/确认）
@@ -368,7 +378,13 @@ INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, 
 ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
 INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('dict_unit', 'mod_dict', '单位维护', 'menu', '/dict/unit', NULL, 9, TRUE)
 ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
-INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('purchase_trace', 'purchase_report_group', '业务追溯', 'menu', '/purchase/trace', NULL, 3, TRUE)
+INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('purchase_hist_group', 'mod_purchase', '采购追溯', 'group', NULL, NULL, 6, TRUE)
+ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
+INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('purchase_trace', 'purchase_hist_group', '历程链', 'menu', '/purchase/history/chain', NULL, 1, TRUE)
+ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
+INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('purchase_hist_network', 'purchase_hist_group', '历程网', 'menu', '/purchase/history/network', NULL, 2, TRUE)
+ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
+INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('purchase_hist_lattice', 'purchase_hist_group', '立体探索（实验）', 'menu', '/purchase/history/lattice', NULL, 3, TRUE)
 ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
 INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('analytics_asset_transfer', 'analytics_asset_report_group', '资产移动统计表', 'menu', '/analytics/asset-transfer', NULL, 10, TRUE)
 ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
@@ -484,6 +500,10 @@ INSERT INTO sys_package_menu (package_code, menu_code) VALUES
 ('flagship','purchase_acceptance_group'),
 ('flagship','purchase_pre_device'),
 ('flagship','purchase_central_catalog'),
+('flagship','purchase_exec_group'),
+('flagship','purchase_bargain'),
+('flagship','purchase_package'),
+('flagship','purchase_bid'),
 ('flagship','purchase_device_param'),
 ('flagship','purchase_apply'),
 ('flagship','purchase_apply_handle'),
@@ -501,7 +521,10 @@ INSERT INTO sys_package_menu (package_code, menu_code) VALUES
 ('flagship','purchase_report'),
 ('flagship','purchase_report_group'),
 ('flagship','purchase_supplier'),
+('flagship','purchase_hist_group'),
 ('flagship','purchase_trace'),
+('flagship','purchase_hist_network'),
+('flagship','purchase_hist_lattice'),
 ('flagship','qc_adverse'),
 ('flagship','qc_adverse_group'),
 ('flagship','qc_adverse_query'),
@@ -692,6 +715,10 @@ INSERT INTO sys_package_menu (package_code, menu_code) VALUES
 ('standard','purchase_acceptance_group'),
 ('standard','purchase_pre_device'),
 ('standard','purchase_central_catalog'),
+('standard','purchase_exec_group'),
+('standard','purchase_bargain'),
+('standard','purchase_package'),
+('standard','purchase_bid'),
 ('standard','purchase_device_param'),
 ('standard','purchase_apply'),
 ('standard','purchase_apply_handle'),
@@ -709,7 +736,10 @@ INSERT INTO sys_package_menu (package_code, menu_code) VALUES
 ('standard','purchase_report'),
 ('standard','purchase_report_group'),
 ('standard','purchase_supplier'),
+('standard','purchase_hist_group'),
 ('standard','purchase_trace'),
+('standard','purchase_hist_network'),
+('standard','purchase_hist_lattice'),
 ('standard','qc_adverse'),
 ('standard','qc_adverse_group'),
 ('standard','qc_adverse_query'),

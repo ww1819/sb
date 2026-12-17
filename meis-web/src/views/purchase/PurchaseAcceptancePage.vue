@@ -11,6 +11,14 @@
       @saved="onSaved"
     >
       <template #form-header-actions="{ form, mode }">
+        <el-button
+          v-if="form.id"
+          type="primary"
+          plain
+          @click="openHistory(form)"
+        >
+          历程
+        </el-button>
         <el-button v-if="mode !== 'view'" type="primary" plain @click="openContractRef(form)">
           引入合同
         </el-button>
@@ -29,6 +37,15 @@
           @click="passAcceptance(form)"
         >
           验收通过并生成入库单
+        </el-button>
+        <el-button
+          v-for="t in nextAcceptStages(form, mode)"
+          :key="`stage-${t}`"
+          type="warning"
+          plain
+          @click="advanceAcceptStage(form, t)"
+        >
+          推进：{{ resolveCodedLabel({ dictType: 'accept_stage', value: t }) }}
         </el-button>
         <el-button v-if="form.entry_id" type="primary" plain @click="goEntry">查看入库单</el-button>
         <el-button v-if="form.id" plain @click="printDoc(form)">打印验收单</el-button>
@@ -345,6 +362,11 @@ import { useRouter } from 'vue-router'
 import { CircleCheck } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import http from '@/api/http'
+import { openPurchaseHistory } from '@/utils/purchaseHistory'
+
+function openHistory(form: Record<string, unknown>) {
+  void openPurchaseHistory('purchase_acceptance', form.id ? String(form.id) : null)
+}
 import { useAuthStore } from '@/stores/auth'
 import CrudPage from '@/components/CrudPage.vue'
 import AppModal from '@/components/AppModal.vue'
@@ -360,9 +382,47 @@ import { getPageConfig } from '@/config/pageRegistry'
 import { getSchema } from '@/config/pageSchemas'
 import { printAcceptanceDoc } from '@/utils/printDoc'
 import { resolveCodedLabel } from '@/i18n/resolveCodedLabel'
+import { usePermission } from '@/composables/usePermission'
+
+const { hasButton } = usePermission()
 
 function entryStatusLabel(status: unknown) {
   return resolveCodedLabel({ dictType: 'entry_status', value: status })
+}
+
+function nextAcceptStages(form: Record<string, unknown>, mode: string): string[] {
+  if (mode === 'view' || !form.id) return []
+  if (!hasButton('pur_acceptance_stage')) return []
+  if (String(form.acceptance_close_status || '') === 'closed') return []
+  if (String(form.approval_status || '') === 'approved') return []
+  if (String(form.acceptance_structure || 'single_stage') !== 'single_stage') return []
+  const cur = String(form.accept_stage || 'none')
+  switch (cur) {
+    case 'none':
+      return ['arrival']
+    case 'arrival':
+      return ['trial']
+    case 'trial':
+      return ['final']
+    default:
+      return []
+  }
+}
+
+async function advanceAcceptStage(form: Record<string, unknown>, target: string) {
+  try {
+    await ElMessageBox.confirm(
+      `确认推进到「${resolveCodedLabel({ dictType: 'accept_stage', value: target })}」？`,
+      '验收阶段'
+    )
+    const { data } = await http.post(`/purchase/acceptance/${form.id}/stage/${target}`, { client: 'web' })
+    Object.assign(form, data.data ?? {})
+    ElMessage.success('阶段已推进')
+  } catch (e: unknown) {
+    if (e === 'cancel') return
+    const err = e as { response?: { data?: { message?: string } } }
+    ElMessage.error(err?.response?.data?.message || '推进失败')
+  }
 }
 
 type DeviceRow = {
@@ -423,6 +483,9 @@ const attachFormFields = computed(() =>
 
 function ensureAcceptanceResult(form: Record<string, unknown>) {
   if (!form.acceptance_result) form.acceptance_result = 'in_progress'
+  if (!form.acceptance_structure) form.acceptance_structure = 'single_stage'
+  if (!form.accept_stage) form.accept_stage = 'none'
+  if (!form.acceptance_close_status) form.acceptance_close_status = 'open'
 }
 
 function canGenerateEntry(form: Record<string, unknown>) {

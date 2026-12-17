@@ -2002,3 +2002,113 @@ ON CONFLICT (dict_type, dict_code) DO UPDATE SET dict_label = EXCLUDED.dict_labe
 
 UPDATE sys_dict SET dict_label = '待审核'
 WHERE dict_type = 'approval_status' AND dict_code = 'pending' AND dict_label IS DISTINCT FROM '待审核';
+
+-- PUR-STATUS-ORTHO-01 批次1 字典
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('self_check_status', 'draft', '自查草稿', 'draft', 1),
+('self_check_status', 'submitted', '已交自查', 'submitted', 2),
+('self_check_status', 'passed', '自查通过', 'passed', 3),
+('self_check_status', 'returned', '自查退回', 'returned', 4)
+ON CONFLICT (dict_type, dict_code) DO UPDATE SET dict_label = EXCLUDED.dict_label, dict_value = EXCLUDED.dict_value, sort_order = EXCLUDED.sort_order;
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('package_lock_status', 'unlocked', '未锁定', 'unlocked', 1),
+('package_lock_status', 'locked', '已锁定', 'locked', 2)
+ON CONFLICT (dict_type, dict_code) DO UPDATE SET dict_label = EXCLUDED.dict_label, dict_value = EXCLUDED.dict_value, sort_order = EXCLUDED.sort_order;
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('bid_publish_status', 'unpublished', '未发布', 'unpublished', 1),
+('bid_publish_status', 'published', '已发布', 'published', 2)
+ON CONFLICT (dict_type, dict_code) DO UPDATE SET dict_label = EXCLUDED.dict_label, dict_value = EXCLUDED.dict_value, sort_order = EXCLUDED.sort_order;
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('purchase_method', 'public_bidding', '公开招标', 'public_bidding', 1),
+('purchase_method', 'single_source', '单一来源', 'single_source', 2),
+('purchase_method', 'invite_bid', '邀请招标', 'invite_bid', 3),
+('purchase_method', 'competitive_negotiation', '竞争性谈判/磋商', 'competitive_negotiation', 4),
+('purchase_method', 'inquiry', '询价', 'inquiry', 5),
+('purchase_method', 'sole_source', '单一来源', 'sole_source', 6),
+('purchase_method', 'in_house', '院内自主', 'in_house', 7),
+('purchase_method', 'centralized', '集中采购', 'centralized', 8)
+ON CONFLICT (dict_type, dict_code) DO UPDATE SET dict_label = EXCLUDED.dict_label, dict_value = EXCLUDED.dict_value, sort_order = EXCLUDED.sort_order;
+-- §5.11：标包执行轴（与 bid_publish_status 正交）
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('bid_exec_status', 'none', '未进入执行', 'none', 1),
+('bid_exec_status', 'clarifying', '澄清中', 'clarifying', 2),
+('bid_exec_status', 'bidding', '招标中', 'bidding', 3),
+('bid_exec_status', 'opened', '已开标', 'opened', 4),
+('bid_exec_status', 'evaluating', '评标中', 'evaluating', 5),
+('bid_exec_status', 'awarded', '已定标', 'awarded', 6)
+ON CONFLICT (dict_type, dict_code) DO UPDATE SET dict_label = EXCLUDED.dict_label, dict_value = EXCLUDED.dict_value, sort_order = EXCLUDED.sort_order;
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('bargain_lock_status', 'unlocked', '未办结', 'unlocked', 1),
+('bargain_lock_status', 'locked', '已办结', 'locked', 2)
+ON CONFLICT (dict_type, dict_code) DO UPDATE SET dict_label = EXCLUDED.dict_label, dict_value = EXCLUDED.dict_value, sort_order = EXCLUDED.sort_order;
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('contract_effect_status', 'draft', '草案', 'draft', 1),
+('contract_effect_status', 'sent', '已送签', 'sent', 2),
+('contract_effect_status', 'sealed', '已盖章', 'sealed', 3),
+('contract_effect_status', 'effective', '已生效', 'effective', 4)
+ON CONFLICT (dict_type, dict_code) DO UPDATE SET dict_label = EXCLUDED.dict_label, dict_value = EXCLUDED.dict_value, sort_order = EXCLUDED.sort_order;
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('acceptance_close_status', 'open', '未关闭', 'open', 1),
+('acceptance_close_status', 'closed', '已关闭', 'closed', 2)
+ON CONFLICT (dict_type, dict_code) DO UPDATE SET dict_label = EXCLUDED.dict_label, dict_value = EXCLUDED.dict_value, sort_order = EXCLUDED.sort_order;
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('acceptance_structure', 'single_stage', '一单多阶段', 'single_stage', 1),
+('acceptance_structure', 'multi_stage', '分段多单', 'multi_stage', 2)
+ON CONFLICT (dict_type, dict_code) DO UPDATE SET dict_label = EXCLUDED.dict_label, dict_value = EXCLUDED.dict_value, sort_order = EXCLUDED.sort_order;
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('accept_kind', 'arrival', '到货验收', 'arrival', 1),
+('accept_kind', 'trial', '试运行验收', 'trial', 2),
+('accept_kind', 'final', '终验', 'final', 3),
+('accept_kind', 'combined', '合并验收', 'combined', 4),
+('accept_kind', 'reinspect', '整改再验', 'reinspect', 5)
+ON CONFLICT (dict_type, dict_code) DO UPDATE SET dict_label = EXCLUDED.dict_label, dict_value = EXCLUDED.dict_value, sort_order = EXCLUDED.sort_order;
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('accept_stage', 'none', '未开始', 'none', 1),
+('accept_stage', 'arrival', '到货初验', 'arrival', 2),
+('accept_stage', 'trial', '安装试运行', 'trial', 3),
+('accept_stage', 'final', '终验办结', 'final', 4)
+ON CONFLICT (dict_type, dict_code) DO UPDATE SET dict_label = EXCLUDED.dict_label, dict_value = EXCLUDED.dict_value, sort_order = EXCLUDED.sort_order;
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('convert_status', 'none', '未转正', 'none', 1),
+('convert_status', 'ready', '可转正', 'ready', 2),
+('convert_status', 'converted', '已转正', 'converted', 3)
+ON CONFLICT (dict_type, dict_code) DO UPDATE SET dict_label = EXCLUDED.dict_label, dict_value = EXCLUDED.dict_value, sort_order = EXCLUDED.sort_order;
+-- ORTHO §5.10：采购业务动作权限码（通用七钮之外）
+-- PLT-BIZ-EVENT-01 / PUR-BACKFILL：申请域 + 会签 L2 事件码
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('doc_event_type', 'created', '创建', 'created', 1),
+('doc_event_type', 'submit', '提交', 'submit', 2),
+('doc_event_type', 'withdraw', '撤回', 'withdraw', 3),
+('doc_event_type', 'accept', '受理', 'accept', 4),
+('doc_event_type', 'return', '打回', 'return', 5),
+('doc_event_type', 'reject', '整单不通过', 'reject', 6),
+('doc_event_type', 'audit_complete', '审核完成', 'audit_complete', 7),
+('doc_event_type', 'suspend', '挂起', 'suspend', 8),
+('doc_event_type', 'resume', '恢复挂起', 'resume', 9),
+('doc_event_type', 'confirm', '单据确认', 'confirm', 10),
+('doc_event_type', 'void', '作废', 'void', 11),
+('doc_event_type', 'manual_audit_confirm', '会签确认', 'manual_audit_confirm', 40),
+('doc_event_type', 'manual_audit_abort', '会签中止', 'manual_audit_abort', 41),
+('doc_event_type', 'manual_audit_supersede', '会签取代', 'manual_audit_supersede', 42),
+('doc_event_type', 'package_lock', '组包锁定', 'package_lock', 50),
+('doc_event_type', 'self_check_submit', '提交自查', 'self_check_submit', 51),
+('doc_event_type', 'self_check_pass', '自查通过', 'self_check_pass', 52),
+('doc_event_type', 'self_check_return', '自查退回', 'self_check_return', 53),
+('doc_event_type', 'bid_publish', '标包发布', 'bid_publish', 54),
+('doc_event_type', 'clarify', '澄清', 'clarify', 55),
+('doc_event_type', 'bid_open', '开标', 'bid_open', 56),
+('doc_event_type', 'bid_eval', '评标', 'bid_eval', 57),
+('doc_event_type', 'phase_award', '定标', 'phase_award', 58),
+('doc_event_type', 'phase_bidding', '招标中', 'phase_bidding', 59)
+ON CONFLICT (dict_type, dict_code) DO UPDATE SET dict_label = EXCLUDED.dict_label, dict_value = EXCLUDED.dict_value, sort_order = EXCLUDED.sort_order;
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('button_perm', 'pur_package_lock', '组包锁定', 'pur_package_lock', 100),
+('button_perm', 'pur_self_check_submit', '提交办内自查', 'pur_self_check_submit', 101),
+('button_perm', 'pur_self_check_pass', '办内自查通过/退回', 'pur_self_check_pass', 102),
+('button_perm', 'pur_bid_publish', '标包发布', 'pur_bid_publish', 103),
+('button_perm', 'pur_bid_exec', '标包执行推进', 'pur_bid_exec', 104),
+('button_perm', 'pur_acceptance_stage', '验收阶段推进', 'pur_acceptance_stage', 105),
+('button_perm', 'pur_acceptance_close', '验收办结关闭', 'pur_acceptance_close', 106)
+ON CONFLICT (dict_type, dict_code) DO UPDATE SET dict_label = EXCLUDED.dict_label, dict_value = EXCLUDED.dict_value, sort_order = EXCLUDED.sort_order;
+
+

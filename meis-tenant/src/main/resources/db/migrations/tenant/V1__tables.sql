@@ -276,6 +276,10 @@ COMMENT ON COLUMN sys_entity_change_log.operator_name IS '操作人姓名';
 COMMENT ON COLUMN sys_entity_change_log.remark IS '备注';
 ALTER TABLE sys_entity_change_log ADD COLUMN IF NOT EXISTS client VARCHAR(20);
 COMMENT ON COLUMN sys_entity_change_log.client IS '操作端 web/app/mp（OPS.16.30）';
+ALTER TABLE sys_entity_change_log ADD COLUMN IF NOT EXISTS operator_wx_openid VARCHAR(64);
+COMMENT ON COLUMN sys_entity_change_log.operator_wx_openid IS '操作时微信 openid（WX-BIND-01）';
+ALTER TABLE sys_entity_change_log ADD COLUMN IF NOT EXISTS app_platform VARCHAR(20);
+COMMENT ON COLUMN sys_entity_change_log.app_platform IS 'App 平台 android|ios（仅 client=app；MOB-CHANNEL-05）';
 
 -- 1.8 单据变更/事件流水（附录 OPS.6）
 CREATE TABLE sys_doc_change_log (
@@ -300,6 +304,24 @@ COMMENT ON TABLE sys_doc_change_log IS '业务单据事件与明细字段变更�
 COMMENT ON COLUMN sys_doc_change_log.module IS 'maintain/inspect/pm';
 COMMENT ON COLUMN sys_doc_change_log.doc_type IS 'execution/plan 等';
 COMMENT ON COLUMN sys_doc_change_log.event_type IS '事件或 field_change';
+ALTER TABLE sys_doc_change_log ADD COLUMN IF NOT EXISTS operator_wx_openid VARCHAR(64);
+COMMENT ON COLUMN sys_doc_change_log.operator_wx_openid IS '操作时微信 openid（WX-BIND-01）';
+ALTER TABLE sys_doc_change_log ADD COLUMN IF NOT EXISTS app_platform VARCHAR(20);
+COMMENT ON COLUMN sys_doc_change_log.app_platform IS 'App 平台 android|ios（仅 client=app；MOB-CHANNEL-05）';
+-- PUR-BACKFILL-01 / PLT-BIZ-EVENT-01：三时三主体 + 补录确认锁
+ALTER TABLE sys_doc_change_log ADD COLUMN IF NOT EXISTS entry_mode VARCHAR(20) NOT NULL DEFAULT 'realtime';
+ALTER TABLE sys_doc_change_log ADD COLUMN IF NOT EXISTS confirm_status VARCHAR(20) NOT NULL DEFAULT 'confirmed';
+ALTER TABLE sys_doc_change_log ADD COLUMN IF NOT EXISTS occurred_at TIMESTAMPTZ;
+ALTER TABLE sys_doc_change_log ADD COLUMN IF NOT EXISTS occurred_by UUID;
+ALTER TABLE sys_doc_change_log ADD COLUMN IF NOT EXISTS occurred_by_name VARCHAR(100);
+ALTER TABLE sys_doc_change_log ADD COLUMN IF NOT EXISTS recorded_at TIMESTAMPTZ;
+ALTER TABLE sys_doc_change_log ADD COLUMN IF NOT EXISTS recorded_by UUID;
+ALTER TABLE sys_doc_change_log ADD COLUMN IF NOT EXISTS recorded_by_name VARCHAR(100);
+ALTER TABLE sys_doc_change_log ADD COLUMN IF NOT EXISTS confirmed_at TIMESTAMPTZ;
+ALTER TABLE sys_doc_change_log ADD COLUMN IF NOT EXISTS confirmed_by UUID;
+ALTER TABLE sys_doc_change_log ADD COLUMN IF NOT EXISTS confirmed_by_name VARCHAR(100);
+COMMENT ON COLUMN sys_doc_change_log.entry_mode IS 'realtime|backfill（PUR-BACKFILL-01）';
+COMMENT ON COLUMN sys_doc_change_log.confirm_status IS '补录 draft|confirmed；实时默认 confirmed';
 
 
 -- ================================================================================
@@ -663,6 +685,10 @@ CREATE TABLE purchase_plan_item (
     bargain_at TIMESTAMPTZ,
     bargain_by UUID,
     bargain_by_name VARCHAR(100),
+    bargain_lock_status VARCHAR(20) NOT NULL DEFAULT 'unlocked',
+    bargain_locked_at TIMESTAMPTZ,
+    bargain_locked_by UUID,
+    bargain_locked_by_name VARCHAR(100),
     bidding_review_result VARCHAR(20),
     bidding_review_comment VARCHAR(500),
     bidding_reviewed_at TIMESTAMPTZ,
@@ -861,6 +887,14 @@ CREATE TABLE purchase_contract (
     contract_code VARCHAR(30) UNIQUE NOT NULL,
     contract_name VARCHAR(200),
     project_id UUID REFERENCES purchase_project(id),
+    bid_id UUID,
+    bid_no VARCHAR(40),
+    package_id UUID,
+    package_no VARCHAR(40),
+    contract_effect_status VARCHAR(20) NOT NULL DEFAULT 'draft',
+    effect_at TIMESTAMPTZ,
+    effect_by UUID,
+    effect_by_name VARCHAR(100),
     supplier_id UUID REFERENCES supplier(id),
     sign_date DATE,
     start_date DATE,
@@ -942,6 +976,8 @@ CREATE TABLE purchase_contract_item (
     amount DECIMAL(15,2),
     manufacturer_id UUID REFERENCES manufacturer(id),
     manufacturer_name VARCHAR(200),
+    plan_item_id UUID,
+    package_item_id UUID,
     sort_order INTEGER DEFAULT 0,
     created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
@@ -5625,6 +5661,19 @@ COMMENT ON COLUMN purchase_acceptance.rectify_deadline IS '整改期限';
 COMMENT ON COLUMN purchase_acceptance.rectify_note IS '整改说明';
 ALTER TABLE purchase_acceptance ADD COLUMN IF NOT EXISTS acceptance_result VARCHAR(20) NOT NULL DEFAULT 'in_progress';
 COMMENT ON COLUMN purchase_acceptance.acceptance_result IS '整单验收结果 in_progress|passed|failed|partial_passed（PUR-ACCEPT-PROC-01）';
+ALTER TABLE purchase_acceptance ADD COLUMN IF NOT EXISTS acceptance_close_status VARCHAR(20) NOT NULL DEFAULT 'open';
+ALTER TABLE purchase_acceptance ADD COLUMN IF NOT EXISTS acceptance_structure VARCHAR(20) NOT NULL DEFAULT 'single_stage';
+ALTER TABLE purchase_acceptance ADD COLUMN IF NOT EXISTS accept_kind VARCHAR(30);
+ALTER TABLE purchase_acceptance ADD COLUMN IF NOT EXISTS accept_stage VARCHAR(20) NOT NULL DEFAULT 'none';
+ALTER TABLE purchase_acceptance ADD COLUMN IF NOT EXISTS origin_acceptance_id UUID;
+ALTER TABLE purchase_acceptance ADD COLUMN IF NOT EXISTS closed_at TIMESTAMPTZ;
+ALTER TABLE purchase_acceptance ADD COLUMN IF NOT EXISTS closed_by UUID;
+ALTER TABLE purchase_acceptance ADD COLUMN IF NOT EXISTS closed_by_name VARCHAR(100);
+COMMENT ON COLUMN purchase_acceptance.acceptance_close_status IS '落实 open|closed（ORTHO acceptance_close）';
+COMMENT ON COLUMN purchase_acceptance.acceptance_structure IS 'single_stage|multi_stage（§3.5.2）';
+COMMENT ON COLUMN purchase_acceptance.accept_kind IS 'arrival|trial|final|combined|reinspect；多单形态时区分';
+COMMENT ON COLUMN purchase_acceptance.accept_stage IS '一单多阶段推进 none|arrival|trial|final';
+COMMENT ON COLUMN purchase_acceptance.origin_acceptance_id IS '多单/再验回指来源验收单';
 
 -- MEIS V11: 采购101112阶段 — 验收专用表单、招标结构化、数据权限报表
 -- 验收清单项
@@ -6303,3 +6352,137 @@ ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS submit_status VARCHAR(20) NOT
 ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS purchase_phase VARCHAR(20) NOT NULL DEFAULT 'none';
 COMMENT ON COLUMN purchase_plan.submit_status IS '提交态 draft|submitted|withdrawn';
 COMMENT ON COLUMN purchase_plan.purchase_phase IS '采购下游阶段';
+
+-- ---------- PUR-STATUS-ORTHO-01 批次1：独立组包头 / 标包头 / 办内自查 ----------
+CREATE TABLE IF NOT EXISTS purchase_package (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    package_no VARCHAR(40) NOT NULL,
+    title VARCHAR(200),
+    package_lock_status VARCHAR(20) NOT NULL DEFAULT 'unlocked',
+    self_check_status VARCHAR(20) NOT NULL DEFAULT 'draft',
+    suspend_status VARCHAR(20) NOT NULL DEFAULT 'none',
+    void_status VARCHAR(20) NOT NULL DEFAULT 'normal',
+    chain_id UUID,
+    chain_no VARCHAR(40),
+    dept_id UUID,
+    dept_name VARCHAR(200),
+    remark TEXT,
+    locked_at TIMESTAMPTZ,
+    locked_by UUID,
+    locked_by_name VARCHAR(100),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_by UUID,
+    created_by_name VARCHAR(100),
+    updated_by_name VARCHAR(100),
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    deleted_by UUID,
+    deleted_by_name VARCHAR(100),
+    create_channel VARCHAR(20),
+    update_channel VARCHAR(20),
+    delete_channel VARCHAR(20),
+    void_channel VARCHAR(20),
+    lock_channel VARCHAR(20)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_purchase_package_no ON purchase_package(package_no) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_purchase_package_lock ON purchase_package(package_lock_status) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_purchase_package_self_check ON purchase_package(self_check_status) WHERE is_deleted = 0;
+COMMENT ON TABLE purchase_package IS '采购组包单头（PUR-STATUS-ORTHO-01）';
+COMMENT ON COLUMN purchase_package.package_no IS '组包单号 PKG-yyyyMMdd####';
+COMMENT ON COLUMN purchase_package.package_lock_status IS '落实 unlocked|locked';
+COMMENT ON COLUMN purchase_package.self_check_status IS '办内自查 draft|submitted|passed|returned（组包可选）';
+COMMENT ON COLUMN purchase_package.suspend_status IS '挂起 none|suspended';
+COMMENT ON COLUMN purchase_package.void_status IS '作废 normal|voided';
+
+CREATE TABLE IF NOT EXISTS purchase_package_item (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    package_id UUID NOT NULL,
+    package_no VARCHAR(40),
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    plan_id UUID,
+    plan_code VARCHAR(50),
+    plan_item_id UUID NOT NULL,
+    order_no VARCHAR(50),
+    device_name VARCHAR(200),
+    specification VARCHAR(200),
+    quantity DECIMAL(15,4),
+    unit_price DECIMAL(15,2),
+    dept_id UUID,
+    dept_name VARCHAR(200),
+    remark TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_by UUID,
+    created_by_name VARCHAR(100),
+    updated_by_name VARCHAR(100),
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    deleted_by UUID,
+    deleted_by_name VARCHAR(100),
+    create_channel VARCHAR(20),
+    update_channel VARCHAR(20),
+    delete_channel VARCHAR(20)
+);
+CREATE INDEX IF NOT EXISTS idx_purchase_package_item_pkg ON purchase_package_item(package_id) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_purchase_package_item_plan_item ON purchase_package_item(plan_item_id) WHERE is_deleted = 0;
+COMMENT ON TABLE purchase_package_item IS '组包明细（挂已确认申请明细）';
+COMMENT ON COLUMN purchase_package_item.package_no IS '组包单号冗余';
+COMMENT ON COLUMN purchase_package_item.plan_code IS '申请单号冗余';
+COMMENT ON COLUMN purchase_package_item.plan_item_id IS '采购申请明细';
+
+CREATE TABLE IF NOT EXISTS purchase_bid (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    bid_no VARCHAR(40) NOT NULL,
+    title VARCHAR(200),
+    package_id UUID,
+    package_no VARCHAR(40),
+    purchase_method VARCHAR(40) NOT NULL DEFAULT 'public_bidding',
+    bid_publish_status VARCHAR(20) NOT NULL DEFAULT 'unpublished',
+    bid_exec_status VARCHAR(20) NOT NULL DEFAULT 'none',
+    self_check_status VARCHAR(20) NOT NULL DEFAULT 'draft',
+    suspend_status VARCHAR(20) NOT NULL DEFAULT 'none',
+    void_status VARCHAR(20) NOT NULL DEFAULT 'normal',
+    chain_id UUID,
+    chain_no VARCHAR(40),
+    attempt_id UUID,
+    attempt_no INTEGER NOT NULL DEFAULT 1,
+    dept_id UUID,
+    dept_name VARCHAR(200),
+    remark TEXT,
+    published_at TIMESTAMPTZ,
+    published_by UUID,
+    published_by_name VARCHAR(100),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_by UUID,
+    created_by_name VARCHAR(100),
+    updated_by_name VARCHAR(100),
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    deleted_by UUID,
+    deleted_by_name VARCHAR(100),
+    create_channel VARCHAR(20),
+    update_channel VARCHAR(20),
+    delete_channel VARCHAR(20),
+    void_channel VARCHAR(20),
+    publish_channel VARCHAR(20)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_purchase_bid_no ON purchase_bid(bid_no) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_purchase_bid_package ON purchase_bid(package_id) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_purchase_bid_method ON purchase_bid(purchase_method) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_purchase_bid_self_check ON purchase_bid(self_check_status) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_purchase_bid_publish ON purchase_bid(bid_publish_status) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_purchase_bid_exec ON purchase_bid(bid_exec_status) WHERE is_deleted = 0;
+COMMENT ON TABLE purchase_bid IS '采购标包头/采购方式单（PUR-STATUS-ORTHO-01；④a～④e）';
+COMMENT ON COLUMN purchase_bid.bid_no IS '标包单号 BID-yyyyMMdd####';
+COMMENT ON COLUMN purchase_bid.package_id IS '来源组包';
+COMMENT ON COLUMN purchase_bid.package_no IS '组包单号冗余';
+COMMENT ON COLUMN purchase_bid.purchase_method IS 'public_bidding|single_source|invite_bid|competitive_negotiation|inquiry';
+COMMENT ON COLUMN purchase_bid.bid_publish_status IS '落实 unpublished|published';
+COMMENT ON COLUMN purchase_bid.bid_exec_status IS '执行推进 none|clarifying|bidding|opened|evaluating|awarded；失败走 Attempt 分码';
+COMMENT ON COLUMN purchase_bid.self_check_status IS '办内自查 draft|submitted|passed|returned（标包必做）';
+

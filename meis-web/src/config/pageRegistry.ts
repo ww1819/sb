@@ -313,11 +313,12 @@ export const pageRegistry: Record<string, PageConfig> = {
       'business_chain_no',
       'contract_code',
       'contract_name',
+      'bid_no',
       'project_name',
       'supplier_name',
       'sign_date',
       'contract_amount',
-      'acceptance_status',
+      'contract_effect_status',
       'paid_amount',
       'payment_progress',
       'approval_status',
@@ -339,7 +340,13 @@ export const pageRegistry: Record<string, PageConfig> = {
           { value: 'approved', label: '已审批' }
         ]
       },
-      { key: 'acceptance_status', label: '验收状态', dictType: 'acceptance_status', multiple: true, ownRow: true },
+      {
+        key: 'contract_effect_status',
+        label: '落实状态',
+        dictType: 'contract_effect_status',
+        multiple: true,
+        ownRow: true
+      },
       { key: 'status', label: '合同状态', dictType: 'contract_status', multiple: true, ownRow: true }
     ]
   },
@@ -593,7 +600,10 @@ export const pageRegistry: Record<string, PageConfig> = {
     ]
   },
   '/purchase/dashboard': { title: '采购看板', apiBase: '/purchase', table: 'purchase_plan' },
-  '/purchase/trace': { title: '业务追溯', apiBase: '/purchase', table: 'purchase_plan' },
+  '/purchase/trace': { title: '历程链', apiBase: '/purchase', table: 'purchase_plan' },
+  '/purchase/history/chain': { title: '历程链', apiBase: '/purchase', table: 'purchase_plan' },
+  '/purchase/history/network': { title: '历程网', apiBase: '/purchase', table: 'purchase_plan' },
+  '/purchase/history/lattice': { title: '立体探索（实验）', apiBase: '/purchase', table: 'purchase_plan' },
   '/purchase/front-stage': {
     title: '招标前阶段',
     apiBase: '/purchase',
@@ -605,6 +615,18 @@ export const pageRegistry: Record<string, PageConfig> = {
     apiBase: '/purchase',
     table: 'purchase_pre_device',
     listPageUrl: '/purchase/pre-device/page'
+  },
+  '/purchase/package': {
+    title: '组包管理',
+    apiBase: '/purchase',
+    table: 'purchase_package',
+    listPageUrl: '/purchase/package/page'
+  },
+  '/purchase/bid': {
+    title: '采购方式/标包',
+    apiBase: '/purchase',
+    table: 'purchase_bid',
+    listPageUrl: '/purchase/bid/page'
   },
   '/purchase/central-catalog': {
     title: '集采目录',

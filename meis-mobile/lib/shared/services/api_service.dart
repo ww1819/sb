@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/constants/app_constants.dart';
@@ -59,6 +60,14 @@ class ApiService {
                 'deptIds': p['deptIds'] ?? [],
                 'warehouseIds': p['warehouseIds'] ?? [],
               });
+            }
+          }
+          // MOB-CHANNEL-05：App 平台附属标识（android|ios）
+          if (!kIsWeb) {
+            if (defaultTargetPlatform == TargetPlatform.iOS) {
+              options.headers['X-Meis-App-Platform'] = 'ios';
+            } else if (defaultTargetPlatform == TargetPlatform.android) {
+              options.headers['X-Meis-App-Platform'] = 'android';
             }
           }
           handler.next(options);

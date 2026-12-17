@@ -91,6 +91,12 @@ export const refSelectConfig: Record<string, RefSelectMeta> = {
   pm_template: { url: '/maintain/pm_template/list', labelKey: 'template_name', codeKey: 'template_code' },
   purchase_plan: { url: '/purchase/purchase_plan/list', labelKey: 'plan_code' },
   purchase_project: { url: '/purchase/purchase_project/list', labelKey: 'project_name' },
+  purchase_bid: {
+    url: '/purchase/bid/list',
+    labelKey: 'title',
+    codeKey: 'bid_no',
+    showCode: true
+  },
   purchase_contract: { url: '/purchase/purchase_contract/list', labelKey: 'contract_code' },
   fault_type_dict: { url: '/repair/fault_type_dict/list', labelKey: 'fault_name' },
   spare_part: { url: '/repair/spare_part/list', labelKey: 'part_name', codeKey: 'part_code' },

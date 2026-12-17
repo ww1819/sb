@@ -8,6 +8,7 @@ import com.meis.saas.common.persistence.SoftDeleteSupport;
 import com.meis.saas.common.result.Result;
 import com.meis.saas.common.workflow.ApprovalInstanceService;
 import com.meis.saas.common.ops.OpsClientChannel;
+import com.meis.saas.common.rbac.PermissionSupport;
 import com.meis.saas.purchase.support.AcceptanceChecklistService;
 import com.meis.saas.purchase.support.PurchaseBizChainService;
 import com.meis.saas.purchase.support.PurchaseChainService;
@@ -56,6 +57,7 @@ public class PurchaseAcceptanceController {
     @Transactional
     @OperationLog(module = "purchase", description = "安装验收列表审核")
     public Result<Map<String, Object>> review(@RequestBody Map<String, Object> body) {
+        PermissionSupport.requireButton("pur_acceptance_close");
         Object raw = body.get("ids");
         if (!(raw instanceof List<?> list) || list.isEmpty()) {
             throw new BizException(400, "请先勾选要审核的验收单");
@@ -97,6 +99,10 @@ public class PurchaseAcceptanceController {
             int updated = jdbc.update("""
                     UPDATE purchase_acceptance
                     SET acceptance_status = ?,
+                        acceptance_close_status = 'closed',
+                        closed_at = COALESCE(closed_at, NOW()),
+                        closed_by = COALESCE(closed_by, ?),
+                        closed_by_name = COALESCE(closed_by_name, ?),
                         approval_status = 'approved',
                         acceptance_date = COALESCE(acceptance_date, CURRENT_DATE),
                         approved_by = ?,
@@ -104,7 +110,7 @@ public class PurchaseAcceptanceController {
                         approved_at = CURRENT_DATE,
                         updated_at = NOW()
                     WHERE id = ? AND COALESCE(approval_status, '') <> 'approved'
-                    """, accStatus, actorId, actorName, id);
+                    """, accStatus, actorId, actorName, actorId, actorName, id);
             if (updated <= 0) {
                 skipped++;
                 continue;
@@ -307,6 +313,10 @@ public class PurchaseAcceptanceController {
                 throw new BizException(400, "已审核的验收单不可编辑");
             }
             if (!st.isEmpty()) previousContractId = parseUuid(st.get(0).get("contract_id"));
+            String structure = normalizeAcceptanceStructure(body.get("acceptance_structure"));
+            String acceptKind = normalizeAcceptKind(body.get("accept_kind"), structure);
+            String acceptStage = normalizeAcceptStage(body.get("accept_stage"), structure);
+            UUID originAcceptanceId = parseUuid(body.get("origin_acceptance_id"));
             jdbc.update("""
                 UPDATE purchase_acceptance SET contract_id=?, project_id=?, supplier_id=?,
                 acceptance_date=?, acceptance_status=?, acceptance_result=?, quality_check_passed=?,
@@ -314,6 +324,7 @@ public class PurchaseAcceptanceController {
                 installation_completed=?, installer_id=?, installation_date=?, installation_report_url=?,
                 clinical_checker_id=?, argument_summary=?, report_url=?, remark=?,
                 trial_run_days=?, rectify_count=?, rectify_deadline=?, rectify_note=?,
+                acceptance_structure=?, accept_kind=?, accept_stage=?, origin_acceptance_id=?,
                 business_chain_no=COALESCE(NULLIF(TRIM(business_chain_no), ''), ?),
                 updated_at=NOW()
                 WHERE id=?
@@ -331,10 +342,15 @@ public class PurchaseAcceptanceController {
                     blankToNull(body.get("report_url")), blankToNull(body.get("remark")),
                     toIntOrNull(body.get("trial_run_days")), toIntOrNull(body.get("rectify_count")),
                     toDateOrNull(body.get("rectify_deadline")), blankToNull(body.get("rectify_note")),
+                    structure, acceptKind, acceptStage, originAcceptanceId,
                     chainNo, id);
         } else {
             String acceptanceNo = blankToNull(body.get("acceptance_no"));
             if (acceptanceNo == null) acceptanceNo = "AC" + System.currentTimeMillis();
+            String structure = normalizeAcceptanceStructure(body.get("acceptance_structure"));
+            String acceptKind = normalizeAcceptKind(body.get("accept_kind"), structure);
+            String acceptStage = normalizeAcceptStage(body.get("accept_stage"), structure);
+            UUID originAcceptanceId = parseUuid(body.get("origin_acceptance_id"));
             jdbc.update("""
                 INSERT INTO purchase_acceptance (
                     id, acceptance_no, contract_id, project_id, supplier_id, acceptance_date, acceptance_status,
@@ -343,8 +359,10 @@ public class PurchaseAcceptanceController {
                     installation_completed, installer_id, installation_date, installation_report_url,
                     clinical_checker_id, argument_summary, report_url, remark,
                     trial_run_days, rectify_count, rectify_deadline, rectify_note,
+                    acceptance_structure, accept_kind, accept_stage, origin_acceptance_id,
+                    acceptance_close_status,
                     approval_status, business_chain_no
-                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'draft',?)
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'open','draft',?)
                 """,
                     id, acceptanceNo, contractId, projectId, supplierId,
                     toDateOrNull(body.get("acceptance_date")),
@@ -360,6 +378,7 @@ public class PurchaseAcceptanceController {
                     toIntOrNull(body.get("trial_run_days")),
                     body.get("rectify_count") != null ? toIntOrNull(body.get("rectify_count")) : 0,
                     toDateOrNull(body.get("rectify_deadline")), blankToNull(body.get("rectify_note")),
+                    structure, acceptKind, acceptStage, originAcceptanceId,
                     chainNo);
             AcceptanceChecklistService.seedDefaultItems(jdbc, id);
         }
@@ -412,6 +431,52 @@ public class PurchaseAcceptanceController {
         List<String> warnings = PurchaseComplianceSupport.acceptanceFailedBreachWarnings(
                 body.getOrDefault("acceptance_status", "pending"));
         return get(id).withWarnings(warnings);
+    }
+
+    /**
+     * 一单多阶段推进 accept_stage：none→arrival→trial→final。
+     * multi_stage 请用独立验收单 + accept_kind，勿走本接口。
+     */
+    @PostMapping("/{id}/stage/{action}")
+    @Transactional
+    @OperationLog(module = "purchase", description = "验收阶段推进")
+    public Result<Map<String, Object>> advanceStage(@PathVariable UUID id,
+                                                    @PathVariable String action,
+                                                    @RequestBody(required = false) Map<String, Object> body) {
+        PermissionSupport.requireButton("pur_acceptance_stage");
+        var rows = jdbc.queryForList(
+                "SELECT * FROM purchase_acceptance WHERE id = ?::uuid"
+                        + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_acceptance", null), id);
+        if (rows.isEmpty()) throw new BizException(404, "验收单不存在");
+        Map<String, Object> acc = rows.get(0);
+        if ("closed".equals(String.valueOf(acc.get("acceptance_close_status")))) {
+            throw new BizException(400, "已办结不可改阶段");
+        }
+        if ("approved".equals(String.valueOf(acc.get("approval_status")))) {
+            throw new BizException(400, "已审核不可改阶段");
+        }
+        String structure = normalizeAcceptanceStructure(acc.get("acceptance_structure"));
+        if (!"single_stage".equals(structure)) {
+            throw new BizException(400, "分段多单请新建验收单并选择验收类型，勿在本单推进阶段");
+        }
+        String cur = normalizeAcceptStage(acc.get("accept_stage"), structure);
+        String next = blankToNull(action);
+        if (next == null) throw new BizException(400, "请指定目标阶段");
+        List<String> allowed = switch (cur) {
+            case "none" -> List.of("arrival");
+            case "arrival" -> List.of("trial");
+            case "trial" -> List.of("final");
+            default -> List.of();
+        };
+        if (!allowed.contains(next)) {
+            throw new BizException(400, "当前阶段「" + cur + "」不可推进到「" + next + "」");
+        }
+        jdbc.update("UPDATE purchase_acceptance SET accept_stage = ?, updated_at = NOW() WHERE id = ?::uuid"
+                        + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_acceptance", null),
+                next, id);
+        SoftDeleteSupport.applyChannels(jdbc, "purchase_acceptance", id,
+                body != null ? body : Map.of(), "update_channel");
+        return get(id);
     }
 
     @DeleteMapping("/{id}")
@@ -652,6 +717,41 @@ public class PurchaseAcceptanceController {
         if (v == null) return null;
         String s = v.toString().trim();
         return s.isEmpty() ? null : s;
+    }
+
+    /** 默认一单多阶段（D2）；码表与 catalog 对齐 single_stage|multi_stage。 */
+    static String normalizeAcceptanceStructure(Object raw) {
+        String s = blankToNull(raw);
+        if (s == null) return "single_stage";
+        if ("phased".equals(s) || "single".equals(s)) return "single_stage";
+        if ("multi_doc".equals(s) || "multi".equals(s)) return "multi_stage";
+        if ("single_stage".equals(s) || "multi_stage".equals(s)) return s;
+        throw new BizException(400, "不支持的验收结构: " + s);
+    }
+
+    static String normalizeAcceptKind(Object raw, String structure) {
+        String s = blankToNull(raw);
+        if ("multi_stage".equals(structure)) {
+            if (s == null) return "arrival";
+            if (Set.of("arrival", "trial", "final", "combined", "reinspect").contains(s)) return s;
+            if ("arrive".equals(s)) return "arrival";
+            throw new BizException(400, "不支持的验收类型: " + s);
+        }
+        // 一单多阶段可不填 kind；填了则校验
+        if (s == null) return null;
+        if (Set.of("arrival", "trial", "final", "combined", "reinspect").contains(s)) return s;
+        if ("arrive".equals(s)) return "arrival";
+        throw new BizException(400, "不支持的验收类型: " + s);
+    }
+
+    static String normalizeAcceptStage(Object raw, String structure) {
+        String s = blankToNull(raw);
+        if (!"single_stage".equals(structure)) {
+            return s != null ? s : "none";
+        }
+        if (s == null || "arrive".equals(s)) return s == null ? "none" : "arrival";
+        if (Set.of("none", "arrival", "trial", "final").contains(s)) return s;
+        throw new BizException(400, "不支持的验收阶段: " + s);
     }
 
     private static java.sql.Date toDateOrNull(Object v) {

@@ -36,14 +36,15 @@ public class PurchaseContractController {
     public Result<PageResult<Map<String, Object>>> page(PageQuery query,
             @RequestParam(required = false) String approval_status,
             @RequestParam(required = false) String acceptance_status,
+            @RequestParam(required = false) String contract_effect_status,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String contract_code,
             @RequestParam(required = false) String contract_name,
             @RequestParam(required = false) String supplier_id,
             @RequestParam(required = false) String sign_dateFrom,
             @RequestParam(required = false) String sign_dateTo) {
-        return Result.ok(PurchasePageQueries.contractPage(jdbc, query, approval_status, acceptance_status, status,
-                contract_code, contract_name, supplier_id, sign_dateFrom, sign_dateTo));
+        return Result.ok(PurchasePageQueries.contractPage(jdbc, query, approval_status, acceptance_status,
+                contract_effect_status, status, contract_code, contract_name, supplier_id, sign_dateFrom, sign_dateTo));
     }
 
     /** 验收「引入合同」：已审批合同中尚未占满的设备明细 */
@@ -81,7 +82,7 @@ public class PurchaseContractController {
                 """, id));
         c.put("items", jdbc.queryForList("""
                 SELECT id, contract_id, device_name, specification, brand, quantity, unit_price, amount,
-                       manufacturer_id, manufacturer_name, sort_order
+                       manufacturer_id, manufacturer_name, plan_item_id, package_item_id, sort_order
                 FROM purchase_contract_item
                 WHERE contract_id = ?::uuid
                 """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_contract_item", null) + """
@@ -98,20 +99,30 @@ public class PurchaseContractController {
                 ? UUID.fromString(body.get("id").toString()) : UUID.randomUUID();
         UUID projectId = parseUuid(body.get("project_id"));
         UUID supplierId = parseUuid(body.get("supplier_id"));
+        boolean bidProvided = body.containsKey("bid_id");
+        BidLink bidLink = bidProvided ? resolveBidLink(parseUuid(body.get("bid_id"))) : null;
         PurchaseValidators.validateContractAmount(jdbc, projectId, body.get("contract_amount"), id);
         boolean exists = !jdbc.queryForList(
                 "SELECT 1 FROM purchase_contract WHERE id = ?::uuid"
                         + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_contract", null), id).isEmpty();
         boolean paymentsOnly = Boolean.TRUE.equals(body.get("payments_only"))
                 || "true".equalsIgnoreCase(String.valueOf(body.getOrDefault("payments_only", "")));
+        BidLink existingBid = null;
         if (exists) {
             var st = jdbc.queryForList(
-                    "SELECT approval_status, status FROM purchase_contract WHERE id = ?::uuid"
+                    "SELECT approval_status, status, contract_effect_status, bid_id, bid_no, package_id, package_no"
+                            + " FROM purchase_contract WHERE id = ?::uuid"
                             + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_contract", null), id);
             if (!st.isEmpty()) {
                 String bizStatus = String.valueOf(st.get(0).get("status"));
                 if ("completed".equals(bizStatus) || "terminated".equals(bizStatus)) {
                     throw new BizException(400, "合同已完结或终止，不可修改");
+                }
+                if ("effective".equals(String.valueOf(st.get(0).get("contract_effect_status")))) {
+                    if (!paymentsOnly) {
+                        throw new BizException(400, "合同已生效落实，内容不可改；付款执行请用付款计划保存");
+                    }
+                    return savePaymentsOnly(id, body);
                 }
                 if ("approved".equals(String.valueOf(st.get(0).get("approval_status")))) {
                     if (!paymentsOnly) {
@@ -120,16 +131,28 @@ public class PurchaseContractController {
                     // PUR-PAY-CONFIRM / Q-F5：已审批未完结合同仅允许登记付款执行
                     return savePaymentsOnly(id, body);
                 }
+                if (!bidProvided && st.get(0).get("bid_id") != null) {
+                    existingBid = new BidLink();
+                    existingBid.bidId = parseUuid(st.get(0).get("bid_id"));
+                    existingBid.bidNo = blankToNull(st.get(0).get("bid_no"));
+                    existingBid.packageId = parseUuid(st.get(0).get("package_id"));
+                    existingBid.packageNo = blankToNull(st.get(0).get("package_no"));
+                }
             }
         }
+        BidLink writeBid = bidProvided ? bidLink : existingBid;
         Object chainNo = blankToNull(body.get("business_chain_no"));
         UUID planId = null;
+        if (bidLink != null) {
+            if (chainNo == null) chainNo = bidLink.chainNo;
+            planId = bidLink.planId;
+        }
         if (projectId != null) {
             var pj = jdbc.queryForList(
                     "SELECT plan_id, business_chain_no FROM purchase_project WHERE id = ?::uuid"
                             + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_project", null), projectId);
             if (!pj.isEmpty()) {
-                if (pj.get(0).get("plan_id") != null) {
+                if (planId == null && pj.get(0).get("plan_id") != null) {
                     planId = UUID.fromString(pj.get(0).get("plan_id").toString());
                 }
                 if (chainNo == null) chainNo = blankToNull(pj.get(0).get("business_chain_no"));
@@ -141,10 +164,12 @@ public class PurchaseContractController {
         }
         if (exists) {
             PurchaseValidators.checkVersion(jdbc, "purchase_contract", id, body.get("version"));
+            // PUR-STATUS-ORTHO-01：停写头 acceptance_status；挂标包 + 冗余；落实轴仅专用接口推进
             jdbc.update("""
                 UPDATE purchase_contract SET contract_name=?, project_id=?, supplier_id=?,
+                bid_id=?, bid_no=?, package_id=?, package_no=?,
                 contract_amount=?, sign_date=?, start_date=?, end_date=?, delivery_deadline=?, warranty_period=?,
-                payment_terms=?, contract_file_url=?, acceptance_status=?, acceptance_report_url=?,
+                payment_terms=?, contract_file_url=?, acceptance_report_url=?,
                 invoice_summary=?, contract_type=?, performance_bond=?, registration_cert_url=?, fund_source=?,
                 parent_contract_id=?, amend_no=COALESCE(?, amend_no, 1),
                 core_parts_warranty_months=?, core_parts_warranty_note=?,
@@ -154,11 +179,15 @@ public class PurchaseContractController {
                 version=COALESCE(version,1)+1, updated_at=NOW()
                 WHERE id=?
                 """, body.get("contract_name"), projectId, supplierId,
+                    writeBid != null ? writeBid.bidId : null,
+                    writeBid != null ? writeBid.bidNo : null,
+                    writeBid != null ? writeBid.packageId : null,
+                    writeBid != null ? writeBid.packageNo : null,
                     toDecimalOrNull(body.get("contract_amount")), toDateOrNull(body.get("sign_date")),
                     toDateOrNull(body.get("start_date")), toDateOrNull(body.get("end_date")),
                     toDateOrNull(body.get("delivery_deadline")), toIntOrNull(body.get("warranty_period")),
                     blankToNull(body.get("payment_terms")), blankToNull(body.get("contract_file_url")),
-                    blankToNull(body.get("acceptance_status")), blankToNull(body.get("acceptance_report_url")),
+                    blankToNull(body.get("acceptance_report_url")),
                     blankToNull(body.get("invoice_summary")), body.getOrDefault("contract_type", "purchase"),
                     toDecimalOrNull(body.get("performance_bond")), blankToNull(body.get("registration_cert_url")),
                     blankToNull(body.get("fund_source")),
@@ -170,16 +199,21 @@ public class PurchaseContractController {
                     chainNo, id);
         } else {
             jdbc.update("""
-                INSERT INTO purchase_contract (id, contract_code, contract_name, project_id, supplier_id, contract_amount,
+                INSERT INTO purchase_contract (id, contract_code, contract_name, project_id, supplier_id,
+                bid_id, bid_no, package_id, package_no, contract_effect_status, contract_amount,
                 sign_date, start_date, end_date, delivery_deadline, warranty_period, payment_terms, contract_file_url,
                 contract_type, performance_bond, registration_cert_url, fund_source,
                 parent_contract_id, amend_no, core_parts_warranty_months, core_parts_warranty_note,
                 response_hours, response_sla_note,
                 approval_status, status, acceptance_status,
                 invoice_summary, acceptance_report_url, remark, business_chain_no)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                VALUES (?,?,?,?,?,?,?,?,?,'draft',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'draft','active','pending',?,?,?,?)
                 """, id, body.getOrDefault("contract_code", "CT" + System.currentTimeMillis()),
                     body.get("contract_name"), projectId, supplierId,
+                    writeBid != null ? writeBid.bidId : null,
+                    writeBid != null ? writeBid.bidNo : null,
+                    writeBid != null ? writeBid.packageId : null,
+                    writeBid != null ? writeBid.packageNo : null,
                     toDecimalOrNull(body.get("contract_amount")), toDateOrNull(body.get("sign_date")),
                     toDateOrNull(body.get("start_date")), toDateOrNull(body.get("end_date")),
                     toDateOrNull(body.get("delivery_deadline")), toIntOrNull(body.get("warranty_period")),
@@ -191,7 +225,6 @@ public class PurchaseContractController {
                     body.get("amend_no") != null ? toIntOrNull(body.get("amend_no")) : 1,
                     toIntOrNull(body.get("core_parts_warranty_months")), blankToNull(body.get("core_parts_warranty_note")),
                     toIntOrNull(body.get("response_hours")), blankToNull(body.get("response_sla_note")),
-                    "draft", "active", body.getOrDefault("acceptance_status", "pending"),
                     blankToNull(body.get("invoice_summary")), blankToNull(body.get("acceptance_report_url")),
                     blankToNull(body.get("remark")), chainNo);
         }
@@ -479,7 +512,8 @@ public class PurchaseContractController {
         }
         jdbc.update("""
                 INSERT INTO purchase_contract (
-                  id, contract_code, contract_name, project_id, supplier_id, contract_amount,
+                  id, contract_code, contract_name, project_id, supplier_id,
+                  bid_id, bid_no, package_id, package_no, contract_effect_status, contract_amount,
                   sign_date, start_date, end_date, delivery_deadline, warranty_period, payment_terms, contract_file_url,
                   contract_type, performance_bond, registration_cert_url, fund_source,
                   parent_contract_id, amend_no, core_parts_warranty_months, core_parts_warranty_note,
@@ -487,7 +521,8 @@ public class PurchaseContractController {
                   approval_status, status, acceptance_status,
                   invoice_summary, acceptance_report_url, remark, business_chain_no
                 ) VALUES (
-                  ?::uuid, ?, ?, ?::uuid, ?::uuid, ?,
+                  ?::uuid, ?, ?, ?::uuid, ?::uuid,
+                  ?::uuid, ?, ?::uuid, ?, 'draft', ?,
                   ?, ?, ?, ?, ?, ?, ?,
                   ?, ?, ?, ?,
                   ?::uuid, ?, ?, ?,
@@ -496,7 +531,9 @@ public class PurchaseContractController {
                   ?, ?, ?, ?
                 )
                 """,
-                newId, newCode, newName, src.get("project_id"), src.get("supplier_id"), src.get("contract_amount"),
+                newId, newCode, newName, src.get("project_id"), src.get("supplier_id"),
+                src.get("bid_id"), src.get("bid_no"), src.get("package_id"), src.get("package_no"),
+                src.get("contract_amount"),
                 src.get("sign_date"), src.get("start_date"), src.get("end_date"), src.get("delivery_deadline"),
                 src.get("warranty_period"), src.get("payment_terms"), src.get("contract_file_url"),
                 src.getOrDefault("contract_type", "purchase"), src.get("performance_bond"),
@@ -515,15 +552,17 @@ public class PurchaseContractController {
             jdbc.update("""
                     INSERT INTO purchase_contract_item (
                       id, contract_id, contract_code, device_name, specification, brand, quantity, unit_price, amount,
-                      manufacturer_id, manufacturer_name, sort_order, is_deleted
+                      manufacturer_id, manufacturer_name, plan_item_id, package_item_id, sort_order, is_deleted
                     ) VALUES (
                       ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                      ?, ?, ?, 0
+                      ?, ?, ?, ?, ?, 0
                     )
                     """,
                     UUID.randomUUID(), newId, newCode, item.get("device_name"), item.get("specification"),
                     item.get("brand"), item.get("quantity"), item.get("unit_price"), item.get("amount"),
-                    parseUuid(item.get("manufacturer_id")), item.get("manufacturer_name"), item.get("sort_order"));
+                    parseUuid(item.get("manufacturer_id")), item.get("manufacturer_name"),
+                    parseUuid(item.get("plan_item_id")), parseUuid(item.get("package_item_id")),
+                    item.get("sort_order"));
         }
         Map<String, Object> channelBody = body != null ? body : Map.of("client", "web");
         SoftDeleteSupport.applyChannels(jdbc, "purchase_contract", newId, channelBody, "create_channel");
@@ -633,11 +672,11 @@ public class PurchaseContractController {
             jdbc.update("""
                     INSERT INTO purchase_contract_item (
                         id, contract_id, contract_code, device_name, specification, brand, quantity, unit_price, amount,
-                        manufacturer_id, manufacturer_name, sort_order,
+                        manufacturer_id, manufacturer_name, plan_item_id, package_item_id, sort_order,
                         created_at, updated_at, created_by, created_by_name, updated_by, updated_by_name, is_deleted
                     ) VALUES (
                         ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                        ?, ?, ?,
+                        ?, ?, ?, ?, ?,
                         NOW(), NOW(), ?, ?, ?, ?, 0
                     )
                     """,
@@ -645,9 +684,117 @@ public class PurchaseContractController {
                     blankToNull(row.get("specification")),
                     blankToNull(row.get("brand")),
                     qty, price, amount,
-                    manufacturerId, manufacturerName, order++,
+                    manufacturerId, manufacturerName,
+                    parseUuid(row.get("plan_item_id")), parseUuid(row.get("package_item_id")),
+                    order++,
                     actorId, actorName, actorId, actorName);
         }
+    }
+
+    /** PUR-STATUS-ORTHO-01：合同落实 draft→sent→sealed→effective */
+    @PostMapping("/{id:[0-9a-fA-F\\-]{36}}/effect")
+    @Transactional
+    @OperationLog(module = "purchase", description = "合同生效落实")
+    public Result<Map<String, Object>> effect(@PathVariable UUID id,
+                                              @RequestBody(required = false) Map<String, Object> body) {
+        var rows = jdbc.queryForList(
+                "SELECT contract_effect_status, status, approval_status FROM purchase_contract WHERE id = ?::uuid"
+                        + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_contract", null), id);
+        if (rows.isEmpty()) throw new BizException(404, "合同不存在");
+        String bizStatus = String.valueOf(rows.get(0).get("status"));
+        if ("completed".equals(bizStatus) || "terminated".equals(bizStatus)) {
+            throw new BizException(400, "合同已完结或终止，不可推进落实");
+        }
+        String cur = blankToNull(rows.get(0).get("contract_effect_status"));
+        if (cur == null) cur = "draft";
+        String action = body == null ? null : blankToNull(body.get("action"));
+        if (action == null && body != null) action = blankToNull(body.get("target"));
+        if (action == null) throw new BizException(400, "请指定落实动作 action=sent|seal|effect");
+        String next = switch (action) {
+            case "sent", "send" -> {
+                if (!"draft".equals(cur)) throw new BizException(400, "仅草案可标记已送签");
+                yield "sent";
+            }
+            case "seal", "sealed" -> {
+                if (!"sent".equals(cur)) throw new BizException(400, "仅已送签可标记已盖章");
+                yield "sealed";
+            }
+            case "effect", "effective" -> {
+                if (!"sealed".equals(cur) && !"sent".equals(cur)) {
+                    throw new BizException(400, "仅已送签或已盖章可生效落实");
+                }
+                yield "effective";
+            }
+            default -> throw new BizException(400, "未知落实动作");
+        };
+        UUID userId = currentUserUuid();
+        String userName = userId != null ? SoftDeleteSupport.resolveUserDisplayName(jdbc, userId) : null;
+        if ("effective".equals(next)) {
+            jdbc.update("""
+                    UPDATE purchase_contract SET
+                      contract_effect_status = 'effective',
+                      effect_at = NOW(), effect_by = ?::uuid, effect_by_name = ?,
+                      updated_at = NOW()
+                    WHERE id = ?::uuid
+                    """, userId, userName, id);
+        } else {
+            jdbc.update("""
+                    UPDATE purchase_contract SET contract_effect_status = ?, updated_at = NOW()
+                    WHERE id = ?::uuid
+                    """, next, id);
+        }
+        SoftDeleteSupport.applyChannels(jdbc, "purchase_contract", id,
+                body != null ? body : Map.of("client", "web"), "update_channel");
+        return get(id);
+    }
+
+    /** 解析标包并带出组包/链号冗余（ORTHO §5.12 B）；plan 从组包明细回指 */
+    private BidLink resolveBidLink(UUID bidId) {
+        if (bidId == null) return null;
+        var rows = jdbc.queryForList(
+                "SELECT id, bid_no, package_id, package_no, chain_no,"
+                        + " bid_publish_status, void_status, suspend_status"
+                        + " FROM purchase_bid WHERE id = ?::uuid"
+                        + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_bid", null), bidId);
+        if (rows.isEmpty()) throw new BizException(400, "来源标包不存在");
+        Map<String, Object> b = rows.get(0);
+        if ("voided".equals(String.valueOf(b.get("void_status")))) {
+            throw new BizException(400, "来源标包已作废");
+        }
+        if ("suspended".equals(String.valueOf(b.get("suspend_status")))) {
+            throw new BizException(400, "来源标包已挂起");
+        }
+        if (!"published".equals(String.valueOf(b.get("bid_publish_status")))) {
+            throw new BizException(400, "仅已发布标包可挂合同");
+        }
+        BidLink link = new BidLink();
+        link.bidId = bidId;
+        link.bidNo = blankToNull(b.get("bid_no"));
+        link.packageId = parseUuid(b.get("package_id"));
+        link.packageNo = blankToNull(b.get("package_no"));
+        link.chainNo = blankToNull(b.get("chain_no"));
+        if (link.packageId != null) {
+            var plans = jdbc.queryForList("""
+                    SELECT plan_id FROM purchase_package_item
+                    WHERE package_id = ?::uuid AND plan_id IS NOT NULL
+                    """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_package_item", null) + """
+                    ORDER BY sort_order ASC NULLS LAST LIMIT 1
+                    """, link.packageId);
+            if (!plans.isEmpty()) {
+                link.planId = parseUuid(plans.get(0).get("plan_id"));
+            }
+        }
+        return link;
+    }
+
+    private static final class BidLink {
+        UUID bidId;
+        String bidNo;
+        UUID packageId;
+        String packageNo;
+        UUID projectId; // 标包无直接项目；保留字段兼容调用方
+        UUID planId;
+        String chainNo;
     }
 
     private static void enrichPaymentAmounts(Object contractAmountObj, List<Map<String, Object>> payments) {

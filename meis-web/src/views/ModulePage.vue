@@ -44,11 +44,20 @@ const pageMap: Record<string, ReturnType<typeof defineAsyncComponent>> = {
   '/purchase/category': defineAsyncComponent(() => import('@/views/purchase/DeviceCategoryPage.vue')),
   '/purchase/manufacturer': defineAsyncComponent(() => import('@/views/purchase/ManufacturerPage.vue')),
   '/purchase/dashboard': defineAsyncComponent(() => import('@/views/purchase/PurchaseDashboardPage.vue')),
-  '/purchase/trace': defineAsyncComponent(() => import('@/views/purchase/PurchaseTracePage.vue')),
+  '/purchase/trace': defineAsyncComponent(() => import('@/views/purchase/PurchaseHistoryChainPage.vue')),
+  '/purchase/history/chain': defineAsyncComponent(() => import('@/views/purchase/PurchaseHistoryChainPage.vue')),
+  '/purchase/history/network': defineAsyncComponent(
+    () => import('@/views/purchase/PurchaseHistoryNetworkPage.vue')
+  ),
+  '/purchase/history/lattice': defineAsyncComponent(
+    () => import('@/views/purchase/PurchaseHistoryLatticePage.vue')
+  ),
   '/purchase/front-stage': defineAsyncComponent(() => import('@/views/purchase/PurchaseFrontStagePage.vue')),
   '/purchase/pre-device': defineAsyncComponent(() => import('@/views/purchase/PurchasePreDevicePage.vue')),
   '/purchase/central-catalog': defineAsyncComponent(() => import('@/views/purchase/PurchaseCentralCatalogPage.vue')),
   '/purchase/device-param': defineAsyncComponent(() => import('@/views/purchase/PurchaseDeviceParamPage.vue')),
+  '/purchase/package': defineAsyncComponent(() => import('@/views/purchase/PurchasePackagePage.vue')),
+  '/purchase/bid': defineAsyncComponent(() => import('@/views/purchase/PurchaseBidPage.vue')),
   '/purchase/report': defineAsyncComponent(() => import('@/views/purchase/PurchaseReportPage.vue')),
   '/asset/query': defineAsyncComponent(() => import('@/views/asset/AssetQueryPage.vue')),
   '/asset/dynamic-stats': defineAsyncComponent(() => import('@/views/asset/AssetDynamicStatsPage.vue')),

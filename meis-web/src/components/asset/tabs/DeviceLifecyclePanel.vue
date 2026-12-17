@@ -3,6 +3,8 @@
     <div class="toolbar">
       <el-button size="small" :loading="loading" @click="load">刷新</el-button>
       <el-button v-if="!readonly" size="small" type="primary" @click="openLink">关联采购过程</el-button>
+      <el-button size="small" @click="openHistNetwork">打开历程网</el-button>
+      <el-button size="small" type="warning" plain @click="openHistBackfill">补采购历程</el-button>
     </div>
     <el-alert
       v-if="needsFormalLink"
@@ -176,6 +178,7 @@ import PageEmpty from '@/components/table/PageEmpty.vue'
 import PurchaseChainDagPanel from '@/components/purchase/PurchaseChainDagPanel.vue'
 import LifecycleDocDrawer, { type DrillConfig } from '@/components/asset/tabs/LifecycleDocDrawer.vue'
 import { resolveCodedLabel } from '@/i18n/resolveCodedLabel'
+import { openPurchaseFocus } from '@/utils/purchaseHistory'
 
 const props = withDefaults(
   defineProps<{ deviceId: string; readonly?: boolean }>(),
@@ -867,6 +870,32 @@ async function searchChains(kw: string) {
   } finally {
     chainLoading.value = false
   }
+}
+
+function openHistNetwork() {
+  if (!props.deviceId) return
+  void openPurchaseFocus({
+    nodeType: 'device',
+    nodeId: `device:${props.deviceId}`,
+    prefer: 'network'
+  })
+}
+
+function openHistBackfill() {
+  if (!props.deviceId) return
+  void ElMessageBox.confirm(
+    '将打开历程网并定位本设备；补录节点须三时戳确认锁定（PUR-BACKFILL-01 / HIST-NET H2）。是否继续？',
+    '补采购历程',
+    { type: 'info' }
+  )
+    .then(() =>
+      openPurchaseFocus({
+        nodeType: 'device',
+        nodeId: `device:${props.deviceId}`,
+        prefer: 'network'
+      })
+    )
+    .catch(() => undefined)
 }
 
 function openLink() {

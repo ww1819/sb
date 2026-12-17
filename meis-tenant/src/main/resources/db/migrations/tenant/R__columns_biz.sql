@@ -2886,6 +2886,12 @@ ALTER TABLE sys_doc_change_log ADD COLUMN IF NOT EXISTS operator_wx_openid VARCH
 
 COMMENT ON COLUMN sys_doc_change_log.operator_wx_openid IS '操作时微信 openid（小程序审计，WX-BIND-01）';
 
+-- ---------- MOB-CHANNEL-05：App 平台附属标识（结构版本 31；勿并入 client 枚举） ----------
+ALTER TABLE sys_entity_change_log ADD COLUMN IF NOT EXISTS app_platform VARCHAR(20);
+COMMENT ON COLUMN sys_entity_change_log.app_platform IS 'App 平台 android|ios（仅 client=app；MOB-CHANNEL-05）';
+ALTER TABLE sys_doc_change_log ADD COLUMN IF NOT EXISTS app_platform VARCHAR(20);
+COMMENT ON COLUMN sys_doc_change_log.app_platform IS 'App 平台 android|ios（仅 client=app；MOB-CHANNEL-05）';
+
 
 
 CREATE TABLE IF NOT EXISTS sys_user_wx_bind (
@@ -5800,3 +5806,286 @@ UPDATE purchase_plan SET submit_status = 'withdrawn'
  WHERE COALESCE(approval_status,'') = 'withdrawn'
    AND COALESCE(submit_status,'draft') IN ('draft','');
 UPDATE purchase_plan SET purchase_phase = 'none' WHERE purchase_phase IS NULL OR TRIM(purchase_phase) = '';
+
+-- ---------- PUR-STATUS-ORTHO-01 批次1：独立组包头 / 标包头 / 办内自查 ----------
+CREATE TABLE IF NOT EXISTS purchase_package (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    package_no VARCHAR(40) NOT NULL,
+    title VARCHAR(200),
+    package_lock_status VARCHAR(20) NOT NULL DEFAULT 'unlocked',
+    self_check_status VARCHAR(20) NOT NULL DEFAULT 'draft',
+    suspend_status VARCHAR(20) NOT NULL DEFAULT 'none',
+    void_status VARCHAR(20) NOT NULL DEFAULT 'normal',
+    chain_id UUID,
+    chain_no VARCHAR(40),
+    dept_id UUID,
+    dept_name VARCHAR(200),
+    remark TEXT,
+    locked_at TIMESTAMPTZ,
+    locked_by UUID,
+    locked_by_name VARCHAR(100),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_by UUID,
+    created_by_name VARCHAR(100),
+    updated_by_name VARCHAR(100),
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    deleted_by UUID,
+    deleted_by_name VARCHAR(100),
+    create_channel VARCHAR(20),
+    update_channel VARCHAR(20),
+    delete_channel VARCHAR(20),
+    void_channel VARCHAR(20),
+    lock_channel VARCHAR(20)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_purchase_package_no ON purchase_package(package_no) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_purchase_package_lock ON purchase_package(package_lock_status) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_purchase_package_self_check ON purchase_package(self_check_status) WHERE is_deleted = 0;
+COMMENT ON TABLE purchase_package IS '采购组包单头（PUR-STATUS-ORTHO-01）';
+COMMENT ON COLUMN purchase_package.package_no IS '组包单号 PKG-yyyyMMdd####';
+COMMENT ON COLUMN purchase_package.package_lock_status IS '落实 unlocked|locked';
+COMMENT ON COLUMN purchase_package.self_check_status IS '办内自查 draft|submitted|passed|returned（组包可选）';
+COMMENT ON COLUMN purchase_package.suspend_status IS '挂起 none|suspended';
+COMMENT ON COLUMN purchase_package.void_status IS '作废 normal|voided';
+
+CREATE TABLE IF NOT EXISTS purchase_package_item (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    package_id UUID NOT NULL,
+    package_no VARCHAR(40),
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    plan_id UUID,
+    plan_code VARCHAR(50),
+    plan_item_id UUID NOT NULL,
+    order_no VARCHAR(50),
+    device_name VARCHAR(200),
+    specification VARCHAR(200),
+    quantity DECIMAL(15,4),
+    unit_price DECIMAL(15,2),
+    dept_id UUID,
+    dept_name VARCHAR(200),
+    remark TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_by UUID,
+    created_by_name VARCHAR(100),
+    updated_by_name VARCHAR(100),
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    deleted_by UUID,
+    deleted_by_name VARCHAR(100),
+    create_channel VARCHAR(20),
+    update_channel VARCHAR(20),
+    delete_channel VARCHAR(20)
+);
+CREATE INDEX IF NOT EXISTS idx_purchase_package_item_pkg ON purchase_package_item(package_id) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_purchase_package_item_plan_item ON purchase_package_item(plan_item_id) WHERE is_deleted = 0;
+COMMENT ON TABLE purchase_package_item IS '组包明细（挂已确认申请明细）';
+COMMENT ON COLUMN purchase_package_item.package_no IS '组包单号冗余';
+COMMENT ON COLUMN purchase_package_item.plan_code IS '申请单号冗余';
+COMMENT ON COLUMN purchase_package_item.plan_item_id IS '采购申请明细';
+
+CREATE TABLE IF NOT EXISTS purchase_bid (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    bid_no VARCHAR(40) NOT NULL,
+    title VARCHAR(200),
+    package_id UUID,
+    package_no VARCHAR(40),
+    purchase_method VARCHAR(40) NOT NULL DEFAULT 'public_bidding',
+    bid_publish_status VARCHAR(20) NOT NULL DEFAULT 'unpublished',
+    bid_exec_status VARCHAR(20) NOT NULL DEFAULT 'none',
+    self_check_status VARCHAR(20) NOT NULL DEFAULT 'draft',
+    suspend_status VARCHAR(20) NOT NULL DEFAULT 'none',
+    void_status VARCHAR(20) NOT NULL DEFAULT 'normal',
+    chain_id UUID,
+    chain_no VARCHAR(40),
+    attempt_id UUID,
+    attempt_no INTEGER NOT NULL DEFAULT 1,
+    dept_id UUID,
+    dept_name VARCHAR(200),
+    remark TEXT,
+    published_at TIMESTAMPTZ,
+    published_by UUID,
+    published_by_name VARCHAR(100),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_by UUID,
+    created_by_name VARCHAR(100),
+    updated_by_name VARCHAR(100),
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    deleted_by UUID,
+    deleted_by_name VARCHAR(100),
+    create_channel VARCHAR(20),
+    update_channel VARCHAR(20),
+    delete_channel VARCHAR(20),
+    void_channel VARCHAR(20),
+    publish_channel VARCHAR(20)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_purchase_bid_no ON purchase_bid(bid_no) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_purchase_bid_package ON purchase_bid(package_id) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_purchase_bid_method ON purchase_bid(purchase_method) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_purchase_bid_self_check ON purchase_bid(self_check_status) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_purchase_bid_publish ON purchase_bid(bid_publish_status) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_purchase_bid_exec ON purchase_bid(bid_exec_status) WHERE is_deleted = 0;
+COMMENT ON TABLE purchase_bid IS '采购标包头/采购方式单（PUR-STATUS-ORTHO-01；④a～④e）';
+COMMENT ON COLUMN purchase_bid.bid_no IS '标包单号 BID-yyyyMMdd####';
+COMMENT ON COLUMN purchase_bid.package_id IS '来源组包';
+COMMENT ON COLUMN purchase_bid.package_no IS '组包单号冗余';
+COMMENT ON COLUMN purchase_bid.purchase_method IS 'public_bidding|single_source|invite_bid|competitive_negotiation|inquiry';
+COMMENT ON COLUMN purchase_bid.bid_publish_status IS '落实 unpublished|published';
+COMMENT ON COLUMN purchase_bid.bid_exec_status IS '执行推进 none|clarifying|bidding|opened|evaluating|awarded；失败走 Attempt 分码';
+COMMENT ON COLUMN purchase_bid.self_check_status IS '办内自查 draft|submitted|passed|returned（标包必做）';
+
+-- 存量库补列（CREATE IF NOT EXISTS 不会改已有表）
+ALTER TABLE purchase_bid ADD COLUMN IF NOT EXISTS bid_exec_status VARCHAR(20) NOT NULL DEFAULT 'none';
+UPDATE purchase_bid SET bid_exec_status = 'none' WHERE bid_exec_status IS NULL OR TRIM(bid_exec_status) = '';
+
+-- PUR-STATUS-ORTHO-01 批次2：议价落实轴（挂申请明细；升格头表前过渡）
+ALTER TABLE purchase_plan_item ADD COLUMN IF NOT EXISTS bargain_lock_status VARCHAR(20) NOT NULL DEFAULT 'unlocked';
+ALTER TABLE purchase_plan_item ADD COLUMN IF NOT EXISTS bargain_locked_at TIMESTAMPTZ;
+ALTER TABLE purchase_plan_item ADD COLUMN IF NOT EXISTS bargain_locked_by UUID;
+ALTER TABLE purchase_plan_item ADD COLUMN IF NOT EXISTS bargain_locked_by_name VARCHAR(100);
+CREATE INDEX IF NOT EXISTS idx_plan_item_bargain_lock ON purchase_plan_item(bargain_lock_status)
+  WHERE COALESCE(is_deleted, 0) = 0;
+COMMENT ON COLUMN purchase_plan_item.bargain_lock_status IS '议价落实 unlocked|locked（PUR-ORTHO §5.5 bargain_lock）';
+UPDATE purchase_plan_item SET bargain_lock_status = 'unlocked'
+ WHERE bargain_lock_status IS NULL OR TRIM(bargain_lock_status) = '';
+
+-- PUR-STATUS-ORTHO-01 批次3：合同挂标包 + 落实轴；停写头 acceptance_status（列保留只读兼容）
+ALTER TABLE purchase_contract ADD COLUMN IF NOT EXISTS bid_id UUID;
+ALTER TABLE purchase_contract ADD COLUMN IF NOT EXISTS bid_no VARCHAR(40);
+ALTER TABLE purchase_contract ADD COLUMN IF NOT EXISTS package_id UUID;
+ALTER TABLE purchase_contract ADD COLUMN IF NOT EXISTS package_no VARCHAR(40);
+ALTER TABLE purchase_contract ADD COLUMN IF NOT EXISTS contract_effect_status VARCHAR(20) NOT NULL DEFAULT 'draft';
+ALTER TABLE purchase_contract ADD COLUMN IF NOT EXISTS effect_at TIMESTAMPTZ;
+ALTER TABLE purchase_contract ADD COLUMN IF NOT EXISTS effect_by UUID;
+ALTER TABLE purchase_contract ADD COLUMN IF NOT EXISTS effect_by_name VARCHAR(100);
+CREATE INDEX IF NOT EXISTS idx_purchase_contract_bid ON purchase_contract(bid_id) WHERE COALESCE(is_deleted, 0) = 0;
+CREATE INDEX IF NOT EXISTS idx_purchase_contract_effect ON purchase_contract(contract_effect_status) WHERE COALESCE(is_deleted, 0) = 0;
+COMMENT ON COLUMN purchase_contract.bid_id IS '来源标包（ORTHO §5.12 B）';
+COMMENT ON COLUMN purchase_contract.bid_no IS '标包单号冗余';
+COMMENT ON COLUMN purchase_contract.package_id IS '来源组包冗余';
+COMMENT ON COLUMN purchase_contract.package_no IS '组包单号冗余';
+COMMENT ON COLUMN purchase_contract.contract_effect_status IS '落实 draft|sent|sealed|effective；验收勿写本表 acceptance_status';
+COMMENT ON COLUMN purchase_contract.acceptance_status IS '【停写】历史兼容；验收态以 purchase_acceptance 为准';
+UPDATE purchase_contract SET contract_effect_status = 'draft'
+ WHERE contract_effect_status IS NULL OR TRIM(contract_effect_status) = '';
+
+ALTER TABLE purchase_contract_item ADD COLUMN IF NOT EXISTS plan_item_id UUID;
+ALTER TABLE purchase_contract_item ADD COLUMN IF NOT EXISTS package_item_id UUID;
+COMMENT ON COLUMN purchase_contract_item.plan_item_id IS '可选回指申请明细（ORTHO §5.12）';
+COMMENT ON COLUMN purchase_contract_item.package_item_id IS '可选回指组包明细';
+
+-- PUR-STATUS-ORTHO-01 批次3 余量：验收落实轴 + 结构；预台账 convert/void（旧 status 暂双写兼容）
+ALTER TABLE purchase_acceptance ADD COLUMN IF NOT EXISTS acceptance_close_status VARCHAR(20) NOT NULL DEFAULT 'open';
+ALTER TABLE purchase_acceptance ADD COLUMN IF NOT EXISTS acceptance_structure VARCHAR(20) NOT NULL DEFAULT 'single_stage';
+ALTER TABLE purchase_acceptance ADD COLUMN IF NOT EXISTS accept_kind VARCHAR(30);
+ALTER TABLE purchase_acceptance ADD COLUMN IF NOT EXISTS closed_at TIMESTAMPTZ;
+ALTER TABLE purchase_acceptance ADD COLUMN IF NOT EXISTS closed_by UUID;
+ALTER TABLE purchase_acceptance ADD COLUMN IF NOT EXISTS closed_by_name VARCHAR(100);
+COMMENT ON COLUMN purchase_acceptance.acceptance_close_status IS '落实 open|closed（ORTHO acceptance_close）';
+COMMENT ON COLUMN purchase_acceptance.acceptance_structure IS 'single_stage|multi_stage（§3.5.2）';
+COMMENT ON COLUMN purchase_acceptance.accept_kind IS 'arrival|trial|final|combined；多单形态时区分';
+UPDATE purchase_acceptance SET acceptance_close_status = 'open'
+ WHERE acceptance_close_status IS NULL OR TRIM(acceptance_close_status) = '';
+UPDATE purchase_acceptance SET acceptance_structure = 'single_stage'
+ WHERE acceptance_structure IS NULL OR TRIM(acceptance_structure) = '';
+UPDATE purchase_acceptance SET acceptance_close_status = 'closed'
+ WHERE COALESCE(approval_status, '') = 'approved'
+   AND COALESCE(acceptance_result, 'in_progress') IN ('passed', 'failed', 'partial_passed')
+   AND COALESCE(acceptance_close_status, 'open') = 'open';
+
+ALTER TABLE purchase_pre_device ADD COLUMN IF NOT EXISTS convert_status VARCHAR(20) NOT NULL DEFAULT 'none';
+ALTER TABLE purchase_pre_device ADD COLUMN IF NOT EXISTS void_status VARCHAR(20) NOT NULL DEFAULT 'normal';
+COMMENT ON COLUMN purchase_pre_device.convert_status IS '转正落实 none|ready|converted（ORTHO；旧 status=converted 双写）';
+COMMENT ON COLUMN purchase_pre_device.void_status IS '作废 normal|voided；旧 status=cancelled 双写';
+UPDATE purchase_pre_device SET convert_status = 'converted' WHERE status = 'converted'
+  AND COALESCE(convert_status, 'none') <> 'converted';
+UPDATE purchase_pre_device SET convert_status = 'ready'
+ WHERE status IN ('approved', 'pending_review') AND COALESCE(convert_status, 'none') = 'none';
+UPDATE purchase_pre_device SET void_status = 'voided' WHERE status = 'cancelled'
+  AND COALESCE(void_status, 'normal') <> 'voided';
+
+-- ---------- MOB-CHANNEL-05 P1：组包/标包途径列 ALTER（CREATE IF NOT EXISTS 不改已有表；结构版本 32） ----------
+ALTER TABLE purchase_package ADD COLUMN IF NOT EXISTS create_channel VARCHAR(20);
+ALTER TABLE purchase_package ADD COLUMN IF NOT EXISTS update_channel VARCHAR(20);
+ALTER TABLE purchase_package ADD COLUMN IF NOT EXISTS delete_channel VARCHAR(20);
+ALTER TABLE purchase_package ADD COLUMN IF NOT EXISTS void_channel VARCHAR(20);
+ALTER TABLE purchase_package ADD COLUMN IF NOT EXISTS lock_channel VARCHAR(20);
+COMMENT ON COLUMN purchase_package.void_channel IS '作废途径 web/app/mp';
+COMMENT ON COLUMN purchase_package.lock_channel IS '落实锁定途径 web/app/mp';
+
+ALTER TABLE purchase_package_item ADD COLUMN IF NOT EXISTS create_channel VARCHAR(20);
+ALTER TABLE purchase_package_item ADD COLUMN IF NOT EXISTS update_channel VARCHAR(20);
+ALTER TABLE purchase_package_item ADD COLUMN IF NOT EXISTS delete_channel VARCHAR(20);
+
+ALTER TABLE purchase_bid ADD COLUMN IF NOT EXISTS create_channel VARCHAR(20);
+ALTER TABLE purchase_bid ADD COLUMN IF NOT EXISTS update_channel VARCHAR(20);
+ALTER TABLE purchase_bid ADD COLUMN IF NOT EXISTS delete_channel VARCHAR(20);
+ALTER TABLE purchase_bid ADD COLUMN IF NOT EXISTS void_channel VARCHAR(20);
+ALTER TABLE purchase_bid ADD COLUMN IF NOT EXISTS publish_channel VARCHAR(20);
+COMMENT ON COLUMN purchase_bid.void_channel IS '作废途径 web/app/mp';
+COMMENT ON COLUMN purchase_bid.publish_channel IS '发布落实途径 web/app/mp';
+
+ALTER TABLE purchase_plan_item_bargain_supplier ADD COLUMN IF NOT EXISTS create_channel VARCHAR(20);
+ALTER TABLE purchase_plan_item_bargain_supplier ADD COLUMN IF NOT EXISTS update_channel VARCHAR(20);
+ALTER TABLE purchase_plan_item_bargain_supplier ADD COLUMN IF NOT EXISTS delete_channel VARCHAR(20);
+
+-- 有制单证据的历史行回填 web（未发生动作保持 NULL）
+UPDATE purchase_package SET create_channel = 'web' WHERE create_channel IS NULL AND COALESCE(is_deleted, 0) = 0;
+UPDATE purchase_package_item SET create_channel = 'web' WHERE create_channel IS NULL AND COALESCE(is_deleted, 0) = 0;
+UPDATE purchase_bid SET create_channel = 'web' WHERE create_channel IS NULL AND COALESCE(is_deleted, 0) = 0;
+UPDATE purchase_plan_item_bargain_supplier SET create_channel = 'web' WHERE create_channel IS NULL AND COALESCE(is_deleted, 0) = 0;
+UPDATE purchase_package SET void_channel = 'web' WHERE void_status = 'voided' AND void_channel IS NULL;
+UPDATE purchase_bid SET void_channel = 'web' WHERE void_status = 'voided' AND void_channel IS NULL;
+UPDATE purchase_package SET lock_channel = 'web' WHERE package_lock_status = 'locked' AND lock_channel IS NULL;
+UPDATE purchase_bid SET publish_channel = 'web' WHERE bid_publish_status = 'published' AND publish_channel IS NULL;
+
+-- ---------- PUR-STATUS-ORTHO-01 下批：验收阶段轴 + 多单串联回指（结构版本 33） ----------
+ALTER TABLE purchase_acceptance ADD COLUMN IF NOT EXISTS accept_stage VARCHAR(20) NOT NULL DEFAULT 'none';
+ALTER TABLE purchase_acceptance ADD COLUMN IF NOT EXISTS origin_acceptance_id UUID;
+COMMENT ON COLUMN purchase_acceptance.accept_stage IS '一单多阶段推进 none|arrival|trial|final（ORTHO §3.5.2）';
+COMMENT ON COLUMN purchase_acceptance.origin_acceptance_id IS '多单/再验回指来源验收单';
+UPDATE purchase_acceptance SET accept_stage = 'none'
+ WHERE accept_stage IS NULL OR TRIM(accept_stage) = '';
+UPDATE purchase_acceptance SET accept_stage = 'final'
+ WHERE COALESCE(acceptance_close_status, 'open') = 'closed'
+   AND COALESCE(accept_stage, 'none') = 'none';
+
+-- ---------- PUR-BACKFILL-01 路径 A：Doc 事件三时三主体（结构版本 34） ----------
+ALTER TABLE sys_doc_change_log ADD COLUMN IF NOT EXISTS entry_mode VARCHAR(20) NOT NULL DEFAULT 'realtime';
+ALTER TABLE sys_doc_change_log ADD COLUMN IF NOT EXISTS confirm_status VARCHAR(20) NOT NULL DEFAULT 'confirmed';
+ALTER TABLE sys_doc_change_log ADD COLUMN IF NOT EXISTS occurred_at TIMESTAMPTZ;
+ALTER TABLE sys_doc_change_log ADD COLUMN IF NOT EXISTS occurred_by UUID;
+ALTER TABLE sys_doc_change_log ADD COLUMN IF NOT EXISTS occurred_by_name VARCHAR(100);
+ALTER TABLE sys_doc_change_log ADD COLUMN IF NOT EXISTS recorded_at TIMESTAMPTZ;
+ALTER TABLE sys_doc_change_log ADD COLUMN IF NOT EXISTS recorded_by UUID;
+ALTER TABLE sys_doc_change_log ADD COLUMN IF NOT EXISTS recorded_by_name VARCHAR(100);
+ALTER TABLE sys_doc_change_log ADD COLUMN IF NOT EXISTS confirmed_at TIMESTAMPTZ;
+ALTER TABLE sys_doc_change_log ADD COLUMN IF NOT EXISTS confirmed_by UUID;
+ALTER TABLE sys_doc_change_log ADD COLUMN IF NOT EXISTS confirmed_by_name VARCHAR(100);
+COMMENT ON COLUMN sys_doc_change_log.entry_mode IS 'realtime|backfill（PUR-BACKFILL-01）';
+COMMENT ON COLUMN sys_doc_change_log.confirm_status IS '补录 draft|confirmed；实时默认 confirmed';
+UPDATE sys_doc_change_log SET entry_mode = 'realtime'
+ WHERE entry_mode IS NULL OR TRIM(entry_mode) = '';
+UPDATE sys_doc_change_log SET confirm_status = 'confirmed'
+ WHERE confirm_status IS NULL OR TRIM(confirm_status) = '';
+UPDATE sys_doc_change_log SET occurred_at = COALESCE(occurred_at, created_at),
+                            recorded_at = COALESCE(recorded_at, created_at),
+                            confirmed_at = COALESCE(confirmed_at, created_at)
+ WHERE COALESCE(entry_mode, 'realtime') = 'realtime'
+   AND (occurred_at IS NULL OR recorded_at IS NULL OR confirmed_at IS NULL);
+UPDATE sys_doc_change_log SET occurred_by = COALESCE(occurred_by, operator_id),
+                            occurred_by_name = COALESCE(occurred_by_name, operator_name),
+                            recorded_by = COALESCE(recorded_by, operator_id),
+                            recorded_by_name = COALESCE(recorded_by_name, operator_name),
+                            confirmed_by = COALESCE(confirmed_by, operator_id),
+                            confirmed_by_name = COALESCE(confirmed_by_name, operator_name)
+ WHERE COALESCE(entry_mode, 'realtime') = 'realtime'
+   AND operator_id IS NOT NULL;
+
+

@@ -57,6 +57,74 @@ const ZH: Record<string, Record<string, string>> = {
     draft: '未确认',
     confirmed: '已确认'
   },
+  self_check_status: {
+    draft: '自查草稿',
+    submitted: '已交自查',
+    passed: '自查通过',
+    returned: '自查退回'
+  },
+  package_lock_status: {
+    unlocked: '未锁定',
+    locked: '已锁定'
+  },
+  bid_publish_status: {
+    unpublished: '未发布',
+    published: '已发布'
+  },
+  bid_exec_status: {
+    none: '未进入执行',
+    clarifying: '澄清中',
+    bidding: '招标中',
+    opened: '已开标',
+    evaluating: '评标中',
+    awarded: '已定标'
+  },
+  bargain_lock_status: {
+    unlocked: '未办结',
+    locked: '已办结'
+  },
+  contract_effect_status: {
+    draft: '草案',
+    sent: '已送签',
+    sealed: '已盖章',
+    effective: '已生效'
+  },
+  acceptance_close_status: {
+    open: '未关闭',
+    closed: '已关闭'
+  },
+  acceptance_structure: {
+    single_stage: '一单多阶段',
+    multi_stage: '分段多单'
+  },
+  accept_kind: {
+    arrival: '到货验收',
+    trial: '试运行验收',
+    final: '终验',
+    combined: '合并验收',
+    reinspect: '整改再验'
+  },
+  accept_stage: {
+    none: '未开始',
+    arrival: '到货初验',
+    trial: '安装试运行',
+    final: '终验办结'
+  },
+  convert_status: {
+    none: '未转正',
+    ready: '可转正',
+    converted: '已转正'
+  },
+  purchase_method: {
+    public_bidding: '公开招标',
+    single_source: '单一来源',
+    invite_bid: '邀请招标',
+    competitive_negotiation: '竞争性谈判/磋商',
+    inquiry: '询价',
+    sole_source: '单一来源',
+    in_house: '院内自主',
+    centralized: '集中采购'
+  },
   accept_status: {
     none: '未受理',
     accepted: '已受理'
@@ -411,6 +479,74 @@ const ZH: Record<string, Record<string, string>> = {
   apply_confirm_status: {
     draft: '未确认',
     confirmed: '已确认'
+  },
+  self_check_status: {
+    draft: '自查草稿',
+    submitted: '已交自查',
+    passed: '自查通过',
+    returned: '自查退回'
+  },
+  package_lock_status: {
+    unlocked: '未锁定',
+    locked: '已锁定'
+  },
+  bid_publish_status: {
+    unpublished: '未发布',
+    published: '已发布'
+  },
+  bid_exec_status: {
+    none: '未进入执行',
+    clarifying: '澄清中',
+    bidding: '招标中',
+    opened: '已开标',
+    evaluating: '评标中',
+    awarded: '已定标'
+  },
+  bargain_lock_status: {
+    unlocked: '未办结',
+    locked: '已办结'
+  },
+  contract_effect_status: {
+    draft: '草案',
+    sent: '已送签',
+    sealed: '已盖章',
+    effective: '已生效'
+  },
+  acceptance_close_status: {
+    open: '未关闭',
+    closed: '已关闭'
+  },
+  acceptance_structure: {
+    single_stage: '一单多阶段',
+    multi_stage: '分段多单'
+  },
+  accept_kind: {
+    arrival: '到货验收',
+    trial: '试运行验收',
+    final: '终验',
+    combined: '合并验收',
+    reinspect: '整改再验'
+  },
+  accept_stage: {
+    none: '未开始',
+    arrival: '到货初验',
+    trial: '安装试运行',
+    final: '终验办结'
+  },
+  convert_status: {
+    none: '未转正',
+    ready: '可转正',
+    converted: '已转正'
+  },
+  purchase_method: {
+    public_bidding: '公开招标',
+    single_source: '单一来源',
+    invite_bid: '邀请招标',
+    competitive_negotiation: '竞争性谈判/磋商',
+    inquiry: '询价',
+    sole_source: '单一来源',
+    in_house: '院内自主',
+    centralized: '集中采购'
   },
   accept_status: {
     none: '未受理',

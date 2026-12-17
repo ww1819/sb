@@ -140,6 +140,16 @@
             }}
           </template>
         </el-table-column>
+        <el-table-column label="议价办结" width="90" align="center" header-align="center">
+          <template #default="{ row }">
+            {{
+              resolveCodedLabel({
+                dictType: 'bargain_lock_status',
+                value: row.bargain_lock_status || 'unlocked'
+              })
+            }}
+          </template>
+        </el-table-column>
         <el-table-column label="议价记录" width="140" align="center" header-align="center">
           <template #default="{ row }">
             <TableFileCell
@@ -147,7 +157,9 @@
               prop="bargain_record_url"
               :row-id="String(row.id)"
               :save-base="
-                row.bargain_review_result === 'passed' || row.bargain_review_result === 'rejected'
+                row.bargain_lock_status === 'locked' ||
+                row.bargain_review_result === 'passed' ||
+                row.bargain_review_result === 'rejected'
                   ? undefined
                   : '/purchase/project/approved-items'
               "
@@ -168,12 +180,23 @@
         <el-table-column prop="plan_remark" label="备注" min-width="140" show-overflow-tooltip header-align="center">
           <template #default="{ row }">{{ row.plan_remark || '-' }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="240" fixed="right" align="center" header-align="center" class-name="col-operations">
+        <el-table-column label="操作" width="300" fixed="right" align="center" header-align="center" class-name="col-operations">
           <template #default="{ row }">
             <div class="table-actions">
               <el-button v-if="!isOrderReviewed(row)" link type="primary" @click="openReview(row)">审核</el-button>
-              <el-button link type="primary" @click="openBargainReview(row)">议价审核</el-button>
+              <el-button
+                v-if="row.bargain_lock_status !== 'locked'"
+                link
+                type="primary"
+                @click="openBargainReview(row)"
+              >议价审核</el-button>
               <el-button link type="primary" @click="openBargain(row)">议价</el-button>
+              <el-button
+                v-if="row.bargain_review_result === 'passed' && row.bargain_lock_status !== 'locked'"
+                link
+                type="success"
+                @click="lockBargain(row)"
+              >办结</el-button>
             </div>
           </template>
         </el-table-column>
@@ -405,7 +428,12 @@
       </div>
       <template #footer>
         <el-button @click="bargainVisible = false">取消</el-button>
-        <el-button type="primary" :loading="bargainSubmitting" @click="submitBargain">保存</el-button>
+        <el-button
+          type="primary"
+          :loading="bargainSubmitting"
+          :disabled="bargainItems[0]?.bargain_lock_status === 'locked'"
+          @click="submitBargain"
+        >保存</el-button>
       </template>
     </AppModal>
   </div>
@@ -720,7 +748,27 @@ function onBargainReviewResultChange(v: string | number | boolean | undefined) {
   }
 }
 
+async function lockBargain(row: Record<string, unknown>) {
+  if (!row?.id) return
+  if (row.bargain_review_result !== 'passed') {
+    ElMessage.warning('仅议价审核通过后可办结')
+    return
+  }
+  try {
+    await http.post(`/purchase/project/approved-items/${row.id}/bargain-lock`, { client: 'web' })
+    ElMessage.success('议价已办结')
+    await load()
+  } catch (e: unknown) {
+    const err = e as { response?: { data?: { message?: string } } }
+    ElMessage.error(err?.response?.data?.message || '办结失败')
+  }
+}
+
 function openBargainReview(row: Record<string, unknown>) {
+  if (row.bargain_lock_status === 'locked') {
+    ElMessage.warning('议价已办结，不可再审核')
+    return
+  }
   if (!isOrderReviewed(row)) {
     ElMessage.warning('请先完成订单审核后再议价审核')
     return
@@ -876,6 +924,9 @@ async function openBargain(row: Record<string, unknown>) {
     ElMessage.warning('请先完成订单审核后再议价')
     return
   }
+  if (row.bargain_lock_status === 'locked') {
+    ElMessage.info('议价已办结，打开为只读查看')
+  }
   bargainDeptName.value = String(row.dept_name ?? '')
   bargainVisible.value = true
   bargainItems.value = [{ ...row, dept_name: bargainDeptName.value }]
@@ -894,6 +945,10 @@ async function openBargain(row: Record<string, unknown>) {
 
 async function submitBargain() {
   if (!bargainItemId.value) return
+  if (bargainItems.value[0]?.bargain_lock_status === 'locked') {
+    ElMessage.warning('议价已办结，不可修改')
+    return
+  }
   if (!bargainForm.bargain_meeting_location.trim()) {
     ElMessage.warning('请填写会议地点')
     return

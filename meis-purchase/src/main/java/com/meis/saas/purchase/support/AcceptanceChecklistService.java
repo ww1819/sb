@@ -414,54 +414,13 @@ public final class AcceptanceChecklistService {
         }
     }
 
-    /** 合同「已经验收」仅当明细已全部引入且关联行均为合格、验收单均已给出结论。 */
+    /**
+     * 历史：回写合同头 acceptance_status。
+     * PUR-STATUS-ORTHO-01：合同头验收轴<strong>停写</strong>；验收态以 purchase_acceptance 为准。
+     * 保留方法签名以免调用方大改，恒返回 false。
+     */
     public static boolean refreshContractAcceptanceStatus(JdbcTemplate jdbc, UUID contractId) {
-        if (contractId == null) return false;
-        Integer itemCount = jdbc.queryForObject("""
-                SELECT COUNT(*)::int FROM purchase_contract_item
-                WHERE contract_id = ?
-                """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_contract_item", null),
-                Integer.class, contractId);
-        Integer openItems = jdbc.queryForObject("""
-                SELECT COUNT(*)::int FROM purchase_contract_item
-                WHERE contract_id = ?
-                  AND COALESCE(quantity, 0) > COALESCE(occupied_qty, 0)
-                """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_contract_item", null),
-                Integer.class, contractId);
-        Integer badLines = jdbc.queryForObject("""
-                SELECT COUNT(*)::int
-                FROM purchase_acceptance_device d
-                JOIN purchase_acceptance a ON a.id = d.acceptance_id
-                WHERE a.contract_id = ?
-                  AND COALESCE(d.line_accept_result, 'pending') <> 'passed'
-                """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_acceptance_device", "d")
-                + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_acceptance", "a"),
-                Integer.class, contractId);
-        Integer openHeaders = jdbc.queryForObject("""
-                SELECT COUNT(*)::int FROM purchase_acceptance
-                WHERE contract_id = ?
-                  AND COALESCE(acceptance_result, 'in_progress') = 'in_progress'
-                """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_acceptance", null),
-                Integer.class, contractId);
-        Integer headerCount = jdbc.queryForObject("""
-                SELECT COUNT(*)::int FROM purchase_acceptance
-                WHERE contract_id = ?
-                """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_acceptance", null),
-                Integer.class, contractId);
-        String next = "pending";
-        if (itemCount != null && itemCount > 0
-                && headerCount != null && headerCount > 0
-                && openItems != null && openItems == 0
-                && badLines != null && badLines == 0
-                && (openHeaders == null || openHeaders == 0)) {
-            next = "passed";
-        }
-        int n = jdbc.update("""
-                UPDATE purchase_contract
-                SET acceptance_status = ?, updated_at = NOW()
-                WHERE id = ? AND COALESCE(acceptance_status, '') <> ?
-                """, next, contractId, next);
-        return n > 0;
+        return false;
     }
 
     public static void refreshOccupiedQty(JdbcTemplate jdbc, Collection<UUID> itemIds) {

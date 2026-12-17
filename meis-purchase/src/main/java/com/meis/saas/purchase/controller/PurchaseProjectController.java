@@ -141,6 +141,7 @@ public class PurchaseProjectController {
         if (!isOrderReviewed(rows.get(0))) {
             throw new BizException(400, "请先完成订单审核后再议价");
         }
+        assertBargainUnlocked(itemId);
         PermissionContext ctx = PermissionInterceptor.CTX.get();
         UUID actorId = null;
         String actorName = null;
@@ -227,6 +228,7 @@ public class PurchaseProjectController {
         if (row.get("bargain_record_url") == null || row.get("bargain_record_url").toString().isBlank()) {
             throw new BizException(400, "请先上传议价记录附件后再议价审核");
         }
+        assertBargainUnlocked(itemId);
         String result = blankToNull(body.get("result"));
         if (result == null || (!"passed".equals(result) && !"rejected".equals(result))) {
             throw new BizException(400, "请选择议价通过或议价未通过");
@@ -257,10 +259,69 @@ public class PurchaseProjectController {
         }
         var out = jdbc.queryForList("""
                 SELECT id, order_no, bidding_no, bargain_review_result, bargain_review_comment,
-                       bargain_reviewed_at, bargain_reviewed_by, bargain_reviewed_by_name
+                       bargain_reviewed_at, bargain_reviewed_by, bargain_reviewed_by_name,
+                       bargain_lock_status
                 FROM purchase_plan_item WHERE id = ?::uuid
                 """, itemId);
         return Result.ok(out.isEmpty() ? Map.of() : out.get(0));
+    }
+
+    /**
+     * ORTHO 批次2：议价办结（落实 bargain_lock_status=locked）。
+     * 须议价审核通过；办结后禁改会议/审核/附件。
+     */
+    @PostMapping("/approved-items/{itemId}/bargain-lock")
+    @Transactional
+    @OperationLog(module = "purchase", description = "议价办结")
+    public Result<Map<String, Object>> bargainLock(@PathVariable UUID itemId,
+                                                   @RequestBody(required = false) Map<String, Object> body) {
+        var rows = jdbc.queryForList("""
+                SELECT i.id, i.bargain_review_result, i.bargain_lock_status, i.plan_id
+                FROM purchase_plan_item i
+                JOIN purchase_plan p ON p.id = i.plan_id
+                WHERE i.id = ?::uuid
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan_item", "i")
+                + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", "p"), itemId);
+        if (rows.isEmpty()) throw new BizException(404, "明细不存在");
+        Map<String, Object> row = rows.get(0);
+        if ("locked".equals(String.valueOf(row.get("bargain_lock_status")))) {
+            throw new BizException(400, "议价已办结");
+        }
+        if (!"passed".equals(String.valueOf(row.get("bargain_review_result")))) {
+            throw new BizException(400, "仅议价审核通过的明细可办结");
+        }
+        PermissionContext ctx = PermissionInterceptor.CTX.get();
+        UUID actorId = null;
+        String actorName = null;
+        if (ctx != null && ctx.getUserId() != null && !ctx.getUserId().isBlank()) {
+            actorId = UUID.fromString(ctx.getUserId());
+            actorName = SoftDeleteSupport.resolveUserDisplayName(jdbc, actorId);
+        }
+        jdbc.update("""
+                UPDATE purchase_plan_item SET
+                  bargain_lock_status = 'locked',
+                  bargain_locked_at = NOW(),
+                  bargain_locked_by = ?::uuid,
+                  bargain_locked_by_name = ?,
+                  updated_at = NOW()
+                WHERE id = ?::uuid
+                """, actorId, actorName, itemId);
+        SoftDeleteSupport.applyChannels(jdbc, "purchase_plan_item", itemId,
+                body != null ? body : Map.of(), "update_channel");
+        if (row.get("plan_id") != null) {
+            planPhaseSupport.advance(UUID.fromString(row.get("plan_id").toString()), "bargaining");
+        }
+        return Result.ok(bargainTemplateSupport.loadBargainBundle(itemId));
+    }
+
+    private void assertBargainUnlocked(UUID itemId) {
+        var rows = jdbc.queryForList(
+                "SELECT bargain_lock_status FROM purchase_plan_item WHERE id = ?::uuid"
+                        + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan_item", null),
+                itemId);
+        if (!rows.isEmpty() && "locked".equals(String.valueOf(rows.get(0).get("bargain_lock_status")))) {
+            throw new BizException(400, "议价已办结，不可修改");
+        }
     }
 
     /** PUR-UI-11：议价记录附件 */
@@ -290,6 +351,7 @@ public class PurchaseProjectController {
         if (!isOrderReviewed(rows.get(0))) {
             throw new BizException(400, "请先完成订单审核后再上传议价记录");
         }
+        assertBargainUnlocked(itemId);
         Object url = body.get("url");
         String urlVal = url == null || url.toString().isBlank() ? null : url.toString().trim();
         jdbc.update("UPDATE purchase_plan_item SET " + field + " = ?, updated_at = NOW() WHERE id = ?::uuid",
@@ -470,13 +532,14 @@ public class PurchaseProjectController {
                     UUID.fromString(planIdObj.toString()), "web");
             if (chainNo == null) chainNo = blankToNull(chain.get("chain_no"));
         }
+        // ORTHO：新建合同默认落实 draft；acceptance_status 列仅兼容默认 pending，业务验收写验收单
         jdbc.update("""
             INSERT INTO purchase_contract (id, contract_code, contract_name, project_id, supplier_id,
-            contract_amount, approval_status, status, acceptance_status, business_chain_no)
-            VALUES (?::uuid,?,?,?::uuid,?::uuid,?,?,?,?,?)
+            contract_amount, approval_status, status, acceptance_status, contract_effect_status, business_chain_no)
+            VALUES (?::uuid,?,?,?::uuid,?::uuid,?,?,?,'pending','draft',?)
             """,
                 contractId, code, project.get("project_name") + " 采购合同",
-                id, project.get("supplier_id"), project.get("total_amount"), "draft", "active", "pending", chainNo);
+                id, project.get("supplier_id"), project.get("total_amount"), "draft", "active", chainNo);
         SoftDeleteSupport.applyChannels(jdbc, "purchase_contract", contractId, Map.of("client", "web"), "create_channel");
         if (planIdObj != null && !planIdObj.toString().isBlank()) {
             planPhaseSupport.advance(UUID.fromString(planIdObj.toString()), "contracted");

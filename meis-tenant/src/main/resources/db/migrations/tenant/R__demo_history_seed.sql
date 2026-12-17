@@ -3174,3 +3174,722 @@ WHERE d.device_code = 'DEMO-HIST-002' AND COALESCE(d.is_deleted, 0) = 0
   AND NOT EXISTS (SELECT 1 FROM device_scrap WHERE id = 'a1000026-0000-4000-8000-000000000050'::uuid)
   AND NOT EXISTS (SELECT 1 FROM device_scrap WHERE scrap_no = 'SC-DEMO-002' AND COALESCE(is_deleted, 0) = 0)
 LIMIT 1;
+
+-- =============================================================================
+-- PUR-HIST-SEED-01：采购历程全景（完整链 + 流标重组 + 挂起 + 作废 + 单一来源 + 再验）
+-- 固定 UUID 前缀 a1000030-…；幂等 NOT EXISTS；途径 web；姓名快照齐全
+-- =============================================================================
+
+-- H0) 回填 PP-DEMO-LC-004 正交头字段（提交/受理/阶段投影）
+UPDATE purchase_plan p SET
+  submit_status = 'submitted',
+  accept_status = 'accepted',
+  accepted_at = COALESCE(p.accepted_at, '2025-03-05 09:00:00+08'::timestamptz),
+  accepted_by_name = COALESCE(NULLIF(TRIM(p.accepted_by_name), ''), '演示装备受理人'),
+  purchase_phase = 'closed',
+  suspend_status = COALESCE(p.suspend_status, 'none'),
+  void_status = COALESCE(p.void_status, 'normal'),
+  updated_at = CURRENT_TIMESTAMP
+WHERE p.plan_code = 'PP-DEMO-LC-004' AND COALESCE(p.is_deleted, 0) = 0;
+
+-- H1) 旧组包（流标后作废）+ 新组包锁定 + 明细
+INSERT INTO purchase_package (
+    id, package_no, title, package_lock_status, self_check_status,
+    suspend_status, void_status, chain_id, chain_no, dept_id, dept_name, remark,
+    locked_at, locked_by_name, is_deleted, created_by_name, create_channel, void_channel, lock_channel, created_at
+)
+SELECT 'a1000030-0000-4000-8000-000000000001'::uuid,
+       'PKG-DEMO-004-OLD', '麻醉机组包（旧·流标后作废）',
+       'locked', 'passed', 'none', 'voided',
+       c.id, c.chain_no, p.dept_id, COALESCE(dept.dept_name, '演示科室'),
+       'PUR-HIST-SEED：旧意图包，流标后作废保留追溯',
+       '2025-04-02 11:00:00+08'::timestamptz, '演示种子',
+       0, '演示种子', 'web', 'web', 'web', '2025-04-01 10:30:00+08'::timestamptz
+FROM purchase_plan p
+JOIN purchase_biz_chain c ON c.chain_no = 'CH-DEMO-004-OLD' AND COALESCE(c.is_deleted, 0) = 0
+LEFT JOIN department dept ON dept.id = p.dept_id
+WHERE p.plan_code = 'PP-DEMO-LC-004' AND COALESCE(p.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM purchase_package WHERE id = 'a1000030-0000-4000-8000-000000000001'::uuid)
+  AND NOT EXISTS (SELECT 1 FROM purchase_package WHERE package_no = 'PKG-DEMO-004-OLD' AND COALESCE(is_deleted, 0) = 0)
+LIMIT 1;
+
+INSERT INTO purchase_package_item (
+    id, package_id, package_no, sort_order, plan_id, plan_code, plan_item_id,
+    order_no, device_name, specification, quantity, unit_price, dept_id, dept_name,
+    is_deleted, created_by_name, create_channel
+)
+SELECT 'a1000030-0000-4000-8000-000000000004'::uuid,
+       pkg.id, pkg.package_no, 1, p.id, p.plan_code, i.id,
+       i.order_no, i.device_name, i.specification, i.quantity, i.estimated_price,
+       p.dept_id, COALESCE(dept.dept_name, '演示科室'),
+       0, '演示种子', 'web'
+FROM purchase_package pkg
+JOIN purchase_plan p ON p.plan_code = 'PP-DEMO-LC-004' AND COALESCE(p.is_deleted, 0) = 0
+JOIN purchase_plan_item i ON i.plan_id = p.id AND COALESCE(i.is_deleted, 0) = 0
+LEFT JOIN department dept ON dept.id = p.dept_id
+WHERE pkg.package_no = 'PKG-DEMO-004-OLD' AND COALESCE(pkg.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM purchase_package_item WHERE id = 'a1000030-0000-4000-8000-000000000004'::uuid)
+LIMIT 1;
+
+INSERT INTO purchase_bid (
+    id, bid_no, title, package_id, package_no, purchase_method,
+    bid_publish_status, bid_exec_status, self_check_status, suspend_status, void_status,
+    chain_id, chain_no, attempt_id, attempt_no, dept_id, dept_name, remark,
+    published_at, published_by_name, is_deleted, created_by_name,
+    create_channel, publish_channel, void_channel, created_at
+)
+SELECT 'a1000030-0000-4000-8000-000000000012'::uuid,
+       'BID-DEMO-004-OLD', '麻醉机公开招标（旧链流标）',
+       pkg.id, pkg.package_no, 'public_bidding',
+       'published', 'evaluating', 'passed', 'none', 'voided',
+       c.id, c.chain_no, a.id, a.attempt_no, pkg.dept_id, pkg.dept_name,
+       'PUR-HIST-SEED：旧意图包 Attempt1 流标作废',
+       '2025-04-06 10:00:00+08'::timestamptz, '演示种子',
+       0, '演示种子', 'web', 'web', 'web', '2025-04-05 10:00:00+08'::timestamptz
+FROM purchase_package pkg
+JOIN purchase_biz_chain c ON c.chain_no = 'CH-DEMO-004-OLD' AND COALESCE(c.is_deleted, 0) = 0
+JOIN purchase_biz_attempt a ON a.id = 'a1000020-0000-4000-8000-000000000021'::uuid
+WHERE pkg.package_no = 'PKG-DEMO-004-OLD' AND COALESCE(pkg.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM purchase_bid WHERE bid_no = 'BID-DEMO-004-OLD' AND COALESCE(is_deleted, 0) = 0)
+LIMIT 1;
+
+INSERT INTO purchase_package (
+    id, package_no, title, package_lock_status, self_check_status,
+    suspend_status, void_status, chain_id, chain_no, dept_id, dept_name, remark,
+    locked_at, locked_by_name, is_deleted, created_by_name, create_channel, lock_channel, created_at
+)
+SELECT 'a1000030-0000-4000-8000-000000000002'::uuid,
+       'PKG-DEMO-004', '麻醉机组包（新·有效）',
+       'locked', 'passed', 'none', 'normal',
+       c.id, c.chain_no, p.dept_id, COALESCE(dept.dept_name, '演示科室'),
+       'PUR-HIST-SEED：重组包后有效锁定',
+       '2025-05-02 11:00:00+08'::timestamptz, '演示种子',
+       0, '演示种子', 'web', 'web', '2025-05-01 11:00:00+08'::timestamptz
+FROM purchase_plan p
+JOIN purchase_biz_chain c ON c.chain_no = 'CH-DEMO-004' AND COALESCE(c.is_deleted, 0) = 0
+LEFT JOIN department dept ON dept.id = p.dept_id
+WHERE p.plan_code = 'PP-DEMO-LC-004' AND COALESCE(p.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM purchase_package WHERE id = 'a1000030-0000-4000-8000-000000000002'::uuid)
+  AND NOT EXISTS (SELECT 1 FROM purchase_package WHERE package_no = 'PKG-DEMO-004' AND COALESCE(is_deleted, 0) = 0)
+LIMIT 1;
+
+INSERT INTO purchase_package_item (
+    id, package_id, package_no, sort_order, plan_id, plan_code, plan_item_id,
+    order_no, device_name, specification, quantity, unit_price, dept_id, dept_name,
+    is_deleted, created_by_name, create_channel
+)
+SELECT 'a1000030-0000-4000-8000-000000000003'::uuid,
+       pkg.id, pkg.package_no, 1, p.id, p.plan_code, i.id,
+       i.order_no, i.device_name, i.specification, i.quantity, i.estimated_price,
+       p.dept_id, COALESCE(dept.dept_name, '演示科室'),
+       0, '演示种子', 'web'
+FROM purchase_package pkg
+JOIN purchase_plan p ON p.plan_code = 'PP-DEMO-LC-004' AND COALESCE(p.is_deleted, 0) = 0
+JOIN purchase_plan_item i ON i.plan_id = p.id AND COALESCE(i.is_deleted, 0) = 0
+LEFT JOIN department dept ON dept.id = p.dept_id
+WHERE pkg.package_no = 'PKG-DEMO-004' AND COALESCE(pkg.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM purchase_package_item WHERE id = 'a1000030-0000-4000-8000-000000000003'::uuid)
+LIMIT 1;
+
+-- H2) 标包：旧流标 Attempt + 新链开评定标
+INSERT INTO purchase_bid (
+    id, bid_no, title, package_id, package_no, purchase_method,
+    bid_publish_status, bid_exec_status, self_check_status, suspend_status, void_status,
+    chain_id, chain_no, attempt_id, attempt_no, dept_id, dept_name, remark,
+    published_at, published_by_name, is_deleted, created_by_name,
+    create_channel, publish_channel, void_channel, created_at
+)
+SELECT 'a1000030-0000-4000-8000-000000000010'::uuid,
+       'BID-DEMO-004-A1', '麻醉机公开招标（流标）',
+       pkg.id, pkg.package_no, 'public_bidding',
+       'published', 'evaluating', 'passed', 'none', 'voided',
+       c.id, c.chain_no, a.id, a.attempt_no, pkg.dept_id, pkg.dept_name,
+       'PUR-HIST-SEED：Attempt1 流标后作废标包',
+       '2025-05-06 10:00:00+08'::timestamptz, '演示种子',
+       0, '演示种子', 'web', 'web', 'web', '2025-05-05 10:00:00+08'::timestamptz
+FROM purchase_package pkg
+JOIN purchase_biz_chain c ON c.chain_no = 'CH-DEMO-004' AND COALESCE(c.is_deleted, 0) = 0
+JOIN purchase_biz_attempt a ON a.id = 'a1000020-0000-4000-8000-000000000031'::uuid
+WHERE pkg.package_no = 'PKG-DEMO-004' AND COALESCE(pkg.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM purchase_bid WHERE id = 'a1000030-0000-4000-8000-000000000010'::uuid)
+  AND NOT EXISTS (SELECT 1 FROM purchase_bid WHERE bid_no = 'BID-DEMO-004-A1' AND COALESCE(is_deleted, 0) = 0)
+LIMIT 1;
+
+INSERT INTO purchase_bid (
+    id, bid_no, title, package_id, package_no, purchase_method,
+    bid_publish_status, bid_exec_status, self_check_status, suspend_status, void_status,
+    chain_id, chain_no, attempt_id, attempt_no, dept_id, dept_name, remark,
+    published_at, published_by_name, is_deleted, created_by_name,
+    create_channel, publish_channel, created_at
+)
+SELECT 'a1000030-0000-4000-8000-000000000011'::uuid,
+       'BID-DEMO-004-A2', '麻醉机公开招标（定标）',
+       pkg.id, pkg.package_no, 'public_bidding',
+       'published', 'awarded', 'passed', 'none', 'normal',
+       c.id, c.chain_no, a.id, a.attempt_no, pkg.dept_id, pkg.dept_name,
+       'PUR-HIST-SEED：Attempt2 再招定标',
+       '2025-05-16 09:00:00+08'::timestamptz, '演示种子',
+       0, '演示种子', 'web', 'web', '2025-05-15 09:30:00+08'::timestamptz
+FROM purchase_package pkg
+JOIN purchase_biz_chain c ON c.chain_no = 'CH-DEMO-004' AND COALESCE(c.is_deleted, 0) = 0
+JOIN purchase_biz_attempt a ON a.id = 'a1000020-0000-4000-8000-000000000032'::uuid
+WHERE pkg.package_no = 'PKG-DEMO-004' AND COALESCE(pkg.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM purchase_bid WHERE id = 'a1000030-0000-4000-8000-000000000011'::uuid)
+  AND NOT EXISTS (SELECT 1 FROM purchase_bid WHERE bid_no = 'BID-DEMO-004-A2' AND COALESCE(is_deleted, 0) = 0)
+LIMIT 1;
+
+UPDATE purchase_contract ct
+SET bid_id = b.id,
+    contract_effect_status = COALESCE(NULLIF(TRIM(ct.contract_effect_status), ''), 'effective'),
+    updated_at = CURRENT_TIMESTAMP
+FROM purchase_bid b
+WHERE ct.contract_code = 'CT-DEMO-004' AND COALESCE(ct.is_deleted, 0) = 0
+  AND b.bid_no = 'BID-DEMO-004-A2' AND COALESCE(b.is_deleted, 0) = 0
+  AND (ct.bid_id IS NULL OR ct.bid_id IS DISTINCT FROM b.id);
+
+-- H3) 验收双形态：不合格到货单 + 终验办结单（multi_stage 串联）
+UPDATE purchase_acceptance ac SET
+  acceptance_structure = 'multi_stage',
+  accept_kind = 'final',
+  accept_stage = 'final',
+  acceptance_close_status = 'closed',
+  acceptance_result = COALESCE(NULLIF(TRIM(ac.acceptance_result), ''), 'passed'),
+  closed_at = COALESCE(ac.closed_at, ac.approved_at),
+  closed_by_name = COALESCE(NULLIF(TRIM(ac.closed_by_name), ''), ac.approved_by_name),
+  updated_at = CURRENT_TIMESTAMP
+WHERE ac.acceptance_no = 'AC-DEMO-004' AND COALESCE(ac.is_deleted, 0) = 0;
+
+INSERT INTO purchase_acceptance (
+    id, acceptance_no, contract_id, acceptance_date, acceptance_status, acceptance_result,
+    acceptance_structure, accept_kind, accept_stage, acceptance_close_status,
+    origin_acceptance_id, quality_check_passed, installation_completed, approval_status,
+    business_chain_no, rectify_count, rectify_note,
+    is_deleted, created_by_name, create_channel, created_at, approved_by_name, approved_at,
+    closed_at, closed_by_name
+)
+SELECT 'a1000030-0000-4000-8000-000000000020'::uuid,
+       'AC-DEMO-004-ARRIVE', ct.id, '2025-07-01'::date, 'failed', 'failed',
+       'multi_stage', 'arrival', 'arrival', 'closed',
+       NULL, false, false, 'approved',
+       'CH-DEMO-004', 1, '到货外观破损，整改后再验',
+       0, '演示种子', 'web', '2025-07-01 10:00:00+08'::timestamptz,
+       '演示装备审核人', '2025-07-01 16:00:00+08'::timestamptz,
+       '2025-07-01 16:00:00+08'::timestamptz, '演示装备审核人'
+FROM purchase_contract ct
+WHERE ct.contract_code = 'CT-DEMO-004' AND COALESCE(ct.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM purchase_acceptance WHERE id = 'a1000030-0000-4000-8000-000000000020'::uuid)
+  AND NOT EXISTS (SELECT 1 FROM purchase_acceptance WHERE acceptance_no = 'AC-DEMO-004-ARRIVE' AND COALESCE(is_deleted, 0) = 0)
+LIMIT 1;
+
+UPDATE purchase_acceptance ac SET
+  origin_acceptance_id = src.id,
+  updated_at = CURRENT_TIMESTAMP
+FROM purchase_acceptance src
+WHERE ac.acceptance_no = 'AC-DEMO-004' AND COALESCE(ac.is_deleted, 0) = 0
+  AND src.acceptance_no = 'AC-DEMO-004-ARRIVE' AND COALESCE(src.is_deleted, 0) = 0
+  AND (ac.origin_acceptance_id IS NULL OR ac.origin_acceptance_id IS DISTINCT FROM src.id);
+
+-- H4) LC-004 申请域 / 组包 / 标包 Doc 事件（历程主轴；实时折叠三时）
+INSERT INTO sys_doc_change_log (
+    id, module, doc_type, doc_id, doc_no, event_type, client, operator_name, remark, created_at,
+    entry_mode, confirm_status, occurred_at, occurred_by_name, recorded_at, recorded_by_name,
+    confirmed_at, confirmed_by_name
+)
+SELECT v.id, 'purchase', 'purchase_plan', p.id, p.plan_code, v.etype, 'web', v.opname, v.remark, v.at,
+       'realtime', 'confirmed', v.at, v.opname, v.at, v.opname, v.at, v.opname
+FROM purchase_plan p
+CROSS JOIN (VALUES
+  ('a1000030-0000-4000-8000-000000000030'::uuid, 'created', '演示种子', '2025-03-01 09:00:00+08'::timestamptz, '创建申请草稿'),
+  ('a1000030-0000-4000-8000-000000000031'::uuid, 'submit', '演示种子', '2025-03-02 10:00:00+08'::timestamptz, '提交申请'),
+  ('a1000030-0000-4000-8000-000000000032'::uuid, 'accept', '演示装备受理人', '2025-03-05 09:00:00+08'::timestamptz, '受理'),
+  ('a1000030-0000-4000-8000-000000000033'::uuid, 'manual_audit_confirm', '演示主任', '2025-03-10 09:10:00+08'::timestamptz, '会签确认 · 科室主任 · 结果：通过'),
+  ('a1000030-0000-4000-8000-000000000034'::uuid, 'manual_audit_confirm', '演示装备审核人', '2025-03-15 11:10:00+08'::timestamptz, '会签确认 · 装备部 · 结果：通过'),
+  ('a1000030-0000-4000-8000-000000000035'::uuid, 'manual_audit_confirm', '演示分管院长', '2025-03-20 15:40:00+08'::timestamptz, '会签确认 · 分管院长 · 结果：通过'),
+  ('a1000030-0000-4000-8000-000000000036'::uuid, 'audit_complete', '演示分管院长', '2025-03-20 16:00:00+08'::timestamptz, '审核完成'),
+  ('a1000030-0000-4000-8000-000000000037'::uuid, 'confirm', '演示种子', '2025-03-20 16:30:00+08'::timestamptz, '单据确认'),
+  ('a1000030-0000-4000-8000-000000000038'::uuid, 'phase_packaged', '演示种子', '2025-05-02 11:00:00+08'::timestamptz, '进入组包（新链）'),
+  ('a1000030-0000-4000-8000-000000000039'::uuid, 'phase_bidding', '演示种子', '2025-05-16 09:00:00+08'::timestamptz, '进入招标'),
+  ('a1000030-0000-4000-8000-00000000003a'::uuid, 'phase_awarded', '演示种子', '2025-05-18 16:00:00+08'::timestamptz, '已定标'),
+  ('a1000030-0000-4000-8000-00000000003b'::uuid, 'phase_contracted', '演示种子', '2025-06-01 10:00:00+08'::timestamptz, '已签合同'),
+  ('a1000030-0000-4000-8000-00000000003c'::uuid, 'phase_accepting', '演示种子', '2025-07-01 10:00:00+08'::timestamptz, '验收中（到货不合格）'),
+  ('a1000030-0000-4000-8000-00000000003d'::uuid, 'phase_closed', '演示种子', '2025-07-20 10:00:00+08'::timestamptz, '采购闭环·入库')
+) AS v(id, etype, opname, at, remark)
+WHERE p.plan_code = 'PP-DEMO-LC-004' AND COALESCE(p.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM sys_doc_change_log WHERE id = v.id);
+
+INSERT INTO sys_doc_change_log (
+    id, module, doc_type, doc_id, doc_no, event_type, client, operator_name, remark, created_at,
+    entry_mode, confirm_status, occurred_at, occurred_by_name, recorded_at, recorded_by_name,
+    confirmed_at, confirmed_by_name
+)
+SELECT v.id, 'purchase', 'purchase_package', pkg.id, pkg.package_no, v.etype, 'web', '演示种子', v.remark, v.at,
+       'realtime', 'confirmed', v.at, '演示种子', v.at, '演示种子', v.at, '演示种子'
+FROM purchase_package pkg
+CROSS JOIN (VALUES
+  ('a1000030-0000-4000-8000-000000000040'::uuid, 'self_check_pass', '2025-05-02 10:30:00+08'::timestamptz, '组包办内自查通过'),
+  ('a1000030-0000-4000-8000-000000000041'::uuid, 'package_lock', '2025-05-02 11:00:00+08'::timestamptz, '组包锁定')
+) AS v(id, etype, at, remark)
+WHERE pkg.package_no = 'PKG-DEMO-004' AND COALESCE(pkg.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM sys_doc_change_log WHERE id = v.id);
+
+INSERT INTO sys_doc_change_log (
+    id, module, doc_type, doc_id, doc_no, event_type, client, operator_name, remark, created_at,
+    entry_mode, confirm_status, occurred_at, occurred_by_name, recorded_at, recorded_by_name,
+    confirmed_at, confirmed_by_name
+)
+SELECT v.id, 'purchase', 'purchase_bid', b.id, b.bid_no, v.etype, 'web', '演示种子', v.remark, v.at,
+       'realtime', 'confirmed', v.at, '演示种子', v.at, '演示种子', v.at, '演示种子'
+FROM purchase_bid b
+CROSS JOIN (VALUES
+  ('a1000030-0000-4000-8000-00000000004e'::uuid, 'BID-DEMO-004-OLD', 'bid_publish', '2025-04-06 10:00:00+08'::timestamptz, '旧链标包发布'),
+  ('a1000030-0000-4000-8000-00000000004f'::uuid, 'BID-DEMO-004-OLD', 'void', '2025-04-20 18:00:00+08'::timestamptz, '旧链流标作废'),
+  ('a1000030-0000-4000-8000-000000000050'::uuid, 'BID-DEMO-004-A1', 'bid_publish', '2025-05-06 10:00:00+08'::timestamptz, '标包发布（后流标）'),
+  ('a1000030-0000-4000-8000-000000000051'::uuid, 'BID-DEMO-004-A1', 'void', '2025-05-12 18:00:00+08'::timestamptz, '流标后作废标包'),
+  ('a1000030-0000-4000-8000-000000000052'::uuid, 'BID-DEMO-004-A2', 'bid_publish', '2025-05-16 09:00:00+08'::timestamptz, '再招发布'),
+  ('a1000030-0000-4000-8000-000000000053'::uuid, 'BID-DEMO-004-A2', 'bid_open', '2025-05-17 09:00:00+08'::timestamptz, '开标'),
+  ('a1000030-0000-4000-8000-000000000054'::uuid, 'BID-DEMO-004-A2', 'bid_eval', '2025-05-17 14:00:00+08'::timestamptz, '评标'),
+  ('a1000030-0000-4000-8000-000000000055'::uuid, 'BID-DEMO-004-A2', 'phase_award', '2025-05-18 16:00:00+08'::timestamptz, '定标')
+) AS v(id, bno, etype, at, remark)
+WHERE b.bid_no = v.bno AND COALESCE(b.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM sys_doc_change_log WHERE id = v.id);
+
+-- H5) 挂起分支：申请受理后挂起 → 恢复 → 继续会签
+INSERT INTO medical_device (
+    id, device_code, device_name, brand, model, device_status, is_active, is_deleted,
+    campus_id, dept_id, specification, serial_number, original_value, net_value, enable_date
+)
+SELECT 'a1000030-0000-4000-8000-000000000060'::uuid,
+       'DEMO-HIST-005', '演示挂起链设备（监护仪）', 'DemoMon', 'DM-500',
+       'in_use', true, 0,
+       (SELECT id FROM campus WHERE campus_code = 'A' LIMIT 1),
+       (SELECT id FROM department WHERE dept_code = '001' LIMIT 1),
+       '床旁监护', 'SN-DEMO-005', 120000.00, 110000.00, '2025-10-01'::date
+WHERE NOT EXISTS (SELECT 1 FROM medical_device WHERE id = 'a1000030-0000-4000-8000-000000000060'::uuid)
+  AND NOT EXISTS (SELECT 1 FROM medical_device WHERE device_code = 'DEMO-HIST-005' AND COALESCE(is_deleted, 0) = 0);
+
+INSERT INTO purchase_plan (
+    id, plan_code, plan_year, campus_id, dept_id, applicant_name,
+    total_budget, justification, approval_status, approved_by_name, approved_at,
+    apply_confirm_status, confirmed_at, confirmed_by_name,
+    submit_status, accept_status, accepted_at, accepted_by_name,
+    suspend_status, suspended_at, suspended_by_name, suspend_reason, suspend_channel,
+    void_status, purchase_phase, remark, plan_type, device_name, brand, model, quantity, unit_budget_price,
+    fill_date, business_chain_no, is_active, is_deleted, create_channel
+)
+SELECT 'a1000030-0000-4000-8000-000000000061'::uuid,
+       'PP-DEMO-HIST-SUSP', 2025,
+       (SELECT id FROM campus WHERE campus_code = 'A' LIMIT 1),
+       (SELECT id FROM department WHERE dept_code = '001' LIMIT 1),
+       '演示种子',
+       120000.00, '监护仪更新（挂起恢复演示）', 'approved',
+       '演示分管院长', '2025-04-20 16:00:00+08'::timestamptz,
+       'confirmed', '2025-04-20 16:30:00+08'::timestamptz, '演示种子',
+       'submitted', 'accepted', '2025-04-05 09:00:00+08'::timestamptz, '演示装备受理人',
+       'none', '2025-04-08 10:00:00+08'::timestamptz, '演示种子', '预算待追加，临时挂起', 'web',
+       'normal', 'none',
+       'PUR-HIST-SEED：受理后挂起再恢复', 'annual', '监护仪', 'DemoMon', 'DM-500', 1, 120000.00,
+       '2025-04-01'::date, 'CH-DEMO-SUSP', true, 0, 'web'
+WHERE NOT EXISTS (SELECT 1 FROM purchase_plan WHERE id = 'a1000030-0000-4000-8000-000000000061'::uuid)
+  AND NOT EXISTS (SELECT 1 FROM purchase_plan WHERE plan_code = 'PP-DEMO-HIST-SUSP' AND COALESCE(is_deleted, 0) = 0);
+
+INSERT INTO purchase_plan_item (
+    id, plan_id, device_name, quantity, estimated_price, total_price,
+    specification, brand_intent, priority, is_deleted, created_by_name, create_channel
+)
+SELECT 'a1000030-0000-4000-8000-000000000062'::uuid, p.id,
+       '监护仪', 1, 120000.00, 120000.00, 'DM-500', 'DemoMon', 1, 0, '演示种子', 'web'
+FROM purchase_plan p
+WHERE p.plan_code = 'PP-DEMO-HIST-SUSP' AND COALESCE(p.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM purchase_plan_item WHERE id = 'a1000030-0000-4000-8000-000000000062'::uuid)
+LIMIT 1;
+
+INSERT INTO biz_manual_audit_process (
+    id, entity_type, entity_id, biz_no, audit_level, auditor_name,
+    signed_at, opinion, audit_result, confirm_status, confirmed_at, confirmed_by_name,
+    is_deleted, created_by_name, create_channel
+)
+SELECT v.id, 'purchase_plan', p.id, p.plan_code, v.lvl, v.aname,
+       v.sat, v.op, 'passed', 'confirmed', v.sat + INTERVAL '15 minutes', '演示种子',
+       0, '演示种子', 'web'
+FROM purchase_plan p
+CROSS JOIN (VALUES
+  ('a1000030-0000-4000-8000-000000000063'::uuid, '科室主任', '演示主任', '2025-04-12 09:00:00+08'::timestamptz, '挂起恢复后科室通过'),
+  ('a1000030-0000-4000-8000-000000000064'::uuid, '分管院长', '演示分管院长', '2025-04-20 15:00:00+08'::timestamptz, '批准')
+) AS v(id, lvl, aname, sat, op)
+WHERE p.plan_code = 'PP-DEMO-HIST-SUSP' AND COALESCE(p.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM biz_manual_audit_process WHERE id = v.id);
+
+INSERT INTO sys_doc_change_log (
+    id, module, doc_type, doc_id, doc_no, event_type, client, operator_name, remark, created_at,
+    entry_mode, confirm_status, occurred_at, occurred_by_name, recorded_at, recorded_by_name,
+    confirmed_at, confirmed_by_name
+)
+SELECT v.id, 'purchase', 'purchase_plan', p.id, p.plan_code, v.etype, 'web', v.opname, v.remark, v.at,
+       'realtime', 'confirmed', v.at, v.opname, v.at, v.opname, v.at, v.opname
+FROM purchase_plan p
+CROSS JOIN (VALUES
+  ('a1000030-0000-4000-8000-000000000070'::uuid, 'submit', '演示种子', '2025-04-02 10:00:00+08'::timestamptz, '提交'),
+  ('a1000030-0000-4000-8000-000000000071'::uuid, 'accept', '演示装备受理人', '2025-04-05 09:00:00+08'::timestamptz, '受理'),
+  ('a1000030-0000-4000-8000-000000000072'::uuid, 'suspend', '演示种子', '2025-04-08 10:00:00+08'::timestamptz, '挂起：预算待追加'),
+  ('a1000030-0000-4000-8000-000000000073'::uuid, 'resume', '演示种子', '2025-04-11 09:00:00+08'::timestamptz, '恢复挂起'),
+  ('a1000030-0000-4000-8000-000000000074'::uuid, 'manual_audit_confirm', '演示主任', '2025-04-12 09:15:00+08'::timestamptz, '会签确认 · 结果：通过'),
+  ('a1000030-0000-4000-8000-000000000075'::uuid, 'audit_complete', '演示分管院长', '2025-04-20 16:00:00+08'::timestamptz, '审核完成'),
+  ('a1000030-0000-4000-8000-000000000076'::uuid, 'confirm', '演示种子', '2025-04-20 16:30:00+08'::timestamptz, '单据确认')
+) AS v(id, etype, opname, at, remark)
+WHERE p.plan_code = 'PP-DEMO-HIST-SUSP' AND COALESCE(p.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM sys_doc_change_log WHERE id = v.id);
+
+-- H6) 作废分支：受理后作废（不进下游）
+INSERT INTO purchase_plan (
+    id, plan_code, plan_year, campus_id, dept_id, applicant_name,
+    total_budget, justification, approval_status,
+    submit_status, accept_status, accepted_at, accepted_by_name,
+    void_status, voided_at, voided_by_name, void_channel,
+    suspend_status, purchase_phase, apply_confirm_status,
+    remark, plan_type, device_name, quantity, unit_budget_price,
+    fill_date, is_active, is_deleted, create_channel
+)
+SELECT 'a1000030-0000-4000-8000-000000000080'::uuid,
+       'PP-DEMO-HIST-VOID', 2025,
+       (SELECT id FROM campus WHERE campus_code = 'A' LIMIT 1),
+       (SELECT id FROM department WHERE dept_code = '001' LIMIT 1),
+       '演示种子',
+       50000.00, '作废演示：需求取消', 'draft',
+       'submitted', 'accepted', '2025-05-02 09:00:00+08'::timestamptz, '演示装备受理人',
+       'voided', '2025-05-06 14:00:00+08'::timestamptz, '演示种子', 'web',
+       'none', 'none', 'draft',
+       'PUR-HIST-SEED：受理后作废', 'annual', '输液泵', 2, 25000.00,
+       '2025-05-01'::date, true, 0, 'web'
+WHERE NOT EXISTS (SELECT 1 FROM purchase_plan WHERE id = 'a1000030-0000-4000-8000-000000000080'::uuid)
+  AND NOT EXISTS (SELECT 1 FROM purchase_plan WHERE plan_code = 'PP-DEMO-HIST-VOID' AND COALESCE(is_deleted, 0) = 0);
+
+INSERT INTO purchase_plan_item (
+    id, plan_id, device_name, quantity, estimated_price, total_price, priority,
+    is_deleted, created_by_name, create_channel
+)
+SELECT 'a1000030-0000-4000-8000-000000000081'::uuid, p.id,
+       '输液泵', 2, 25000.00, 50000.00, 1, 0, '演示种子', 'web'
+FROM purchase_plan p
+WHERE p.plan_code = 'PP-DEMO-HIST-VOID' AND COALESCE(p.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM purchase_plan_item WHERE id = 'a1000030-0000-4000-8000-000000000081'::uuid)
+LIMIT 1;
+
+INSERT INTO sys_doc_change_log (
+    id, module, doc_type, doc_id, doc_no, event_type, client, operator_name, remark, created_at,
+    entry_mode, confirm_status, occurred_at, occurred_by_name, recorded_at, recorded_by_name,
+    confirmed_at, confirmed_by_name
+)
+SELECT v.id, 'purchase', 'purchase_plan', p.id, p.plan_code, v.etype, 'web', v.opname, v.remark, v.at,
+       'realtime', 'confirmed', v.at, v.opname, v.at, v.opname, v.at, v.opname
+FROM purchase_plan p
+CROSS JOIN (VALUES
+  ('a1000030-0000-4000-8000-000000000082'::uuid, 'submit', '演示种子', '2025-05-01 10:00:00+08'::timestamptz, '提交'),
+  ('a1000030-0000-4000-8000-000000000083'::uuid, 'accept', '演示装备受理人', '2025-05-02 09:00:00+08'::timestamptz, '受理'),
+  ('a1000030-0000-4000-8000-000000000084'::uuid, 'void', '演示种子', '2025-05-06 14:00:00+08'::timestamptz, '作废：需求取消')
+) AS v(id, etype, opname, at, remark)
+WHERE p.plan_code = 'PP-DEMO-HIST-VOID' AND COALESCE(p.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM sys_doc_change_log WHERE id = v.id);
+
+-- H7) 单一来源分支：申请→组包→标包(single_source)→定标事件
+INSERT INTO purchase_plan (
+    id, plan_code, plan_year, campus_id, dept_id, applicant_name,
+    total_budget, justification, approval_status, approved_by_name, approved_at,
+    apply_confirm_status, confirmed_at, confirmed_by_name,
+    submit_status, accept_status, accepted_at, accepted_by_name,
+    void_status, suspend_status, purchase_phase,
+    remark, plan_type, device_name, brand, model, quantity, unit_budget_price,
+    fill_date, business_chain_no, is_active, is_deleted, create_channel
+)
+SELECT 'a1000030-0000-4000-8000-000000000090'::uuid,
+       'PP-DEMO-HIST-SS', 2025,
+       (SELECT id FROM campus WHERE campus_code = 'A' LIMIT 1),
+       (SELECT id FROM department WHERE dept_code = '001' LIMIT 1),
+       '演示种子',
+       80000.00, '原厂专用耗材（单一来源演示）', 'approved',
+       '演示分管院长', '2025-06-10 16:00:00+08'::timestamptz,
+       'confirmed', '2025-06-10 16:30:00+08'::timestamptz, '演示种子',
+       'submitted', 'accepted', '2025-06-02 09:00:00+08'::timestamptz, '演示装备受理人',
+       'normal', 'none', 'awarded',
+       'PUR-HIST-SEED：④b 单一来源', 'annual', '高压注射器套装', 'DemoDSA', 'DSA-KIT', 1, 80000.00,
+       '2025-06-01'::date, 'CH-DEMO-SS', true, 0, 'web'
+WHERE NOT EXISTS (SELECT 1 FROM purchase_plan WHERE id = 'a1000030-0000-4000-8000-000000000090'::uuid)
+  AND NOT EXISTS (SELECT 1 FROM purchase_plan WHERE plan_code = 'PP-DEMO-HIST-SS' AND COALESCE(is_deleted, 0) = 0);
+
+INSERT INTO purchase_plan_item (
+    id, plan_id, device_name, quantity, estimated_price, total_price,
+    specification, brand_intent, priority, is_deleted, created_by_name, create_channel
+)
+SELECT 'a1000030-0000-4000-8000-000000000091'::uuid, p.id,
+       '高压注射器套装', 1, 80000.00, 80000.00, 'DSA-KIT', 'DemoDSA', 1, 0, '演示种子', 'web'
+FROM purchase_plan p
+WHERE p.plan_code = 'PP-DEMO-HIST-SS' AND COALESCE(p.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM purchase_plan_item WHERE id = 'a1000030-0000-4000-8000-000000000091'::uuid)
+LIMIT 1;
+
+INSERT INTO purchase_biz_chain (
+    id, chain_no, title, plan_id, dept_id, status, remark,
+    is_deleted, created_by_name, create_channel, created_at
+)
+SELECT 'a1000030-0000-4000-8000-000000000092'::uuid,
+       'CH-DEMO-SS', '单一来源采购链（演示）',
+       p.id, p.dept_id, 'active', 'PUR-HIST-SEED ④b',
+       0, '演示种子', 'web', '2025-06-12 10:00:00+08'::timestamptz
+FROM purchase_plan p
+WHERE p.plan_code = 'PP-DEMO-HIST-SS' AND COALESCE(p.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM purchase_biz_chain WHERE id = 'a1000030-0000-4000-8000-000000000092'::uuid)
+  AND NOT EXISTS (SELECT 1 FROM purchase_biz_chain WHERE chain_no = 'CH-DEMO-SS' AND COALESCE(is_deleted, 0) = 0)
+LIMIT 1;
+
+INSERT INTO purchase_biz_attempt (
+    id, chain_id, parent_attempt_id, attempt_no, fork_reason, status, result, remark,
+    is_deleted, created_by_name, create_channel, created_at, updated_at
+)
+SELECT 'a1000030-0000-4000-8000-000000000093'::uuid, c.id, NULL, 1, 'initial',
+       'open', 'passed', '单一来源谈判达成',
+       0, '演示种子', 'web',
+       '2025-06-12 10:00:00+08'::timestamptz, '2025-06-20 16:00:00+08'::timestamptz
+FROM purchase_biz_chain c
+WHERE c.chain_no = 'CH-DEMO-SS' AND COALESCE(c.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM purchase_biz_attempt WHERE id = 'a1000030-0000-4000-8000-000000000093'::uuid)
+LIMIT 1;
+
+INSERT INTO purchase_package (
+    id, package_no, title, package_lock_status, self_check_status,
+    suspend_status, void_status, chain_id, chain_no, dept_id, dept_name, remark,
+    locked_at, locked_by_name, is_deleted, created_by_name, create_channel, lock_channel, created_at
+)
+SELECT 'a1000030-0000-4000-8000-000000000094'::uuid,
+       'PKG-DEMO-SS', '单一来源组包',
+       'locked', 'passed', 'none', 'normal',
+       c.id, c.chain_no, p.dept_id, COALESCE(dept.dept_name, '演示科室'),
+       'PUR-HIST-SEED ④b 组包',
+       '2025-06-13 11:00:00+08'::timestamptz, '演示种子',
+       0, '演示种子', 'web', 'web', '2025-06-12 11:00:00+08'::timestamptz
+FROM purchase_plan p
+JOIN purchase_biz_chain c ON c.chain_no = 'CH-DEMO-SS' AND COALESCE(c.is_deleted, 0) = 0
+LEFT JOIN department dept ON dept.id = p.dept_id
+WHERE p.plan_code = 'PP-DEMO-HIST-SS' AND COALESCE(p.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM purchase_package WHERE package_no = 'PKG-DEMO-SS' AND COALESCE(is_deleted, 0) = 0)
+LIMIT 1;
+
+INSERT INTO purchase_package_item (
+    id, package_id, package_no, sort_order, plan_id, plan_code, plan_item_id,
+    device_name, quantity, unit_price, dept_id, dept_name,
+    is_deleted, created_by_name, create_channel
+)
+SELECT 'a1000030-0000-4000-8000-000000000095'::uuid,
+       pkg.id, pkg.package_no, 1, p.id, p.plan_code, i.id,
+       i.device_name, i.quantity, i.estimated_price, p.dept_id, pkg.dept_name,
+       0, '演示种子', 'web'
+FROM purchase_package pkg
+JOIN purchase_plan p ON p.plan_code = 'PP-DEMO-HIST-SS' AND COALESCE(p.is_deleted, 0) = 0
+JOIN purchase_plan_item i ON i.plan_id = p.id AND COALESCE(i.is_deleted, 0) = 0
+WHERE pkg.package_no = 'PKG-DEMO-SS' AND COALESCE(pkg.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM purchase_package_item WHERE id = 'a1000030-0000-4000-8000-000000000095'::uuid)
+LIMIT 1;
+
+INSERT INTO purchase_bid (
+    id, bid_no, title, package_id, package_no, purchase_method,
+    bid_publish_status, bid_exec_status, self_check_status, suspend_status, void_status,
+    chain_id, chain_no, attempt_id, attempt_no, dept_id, dept_name, remark,
+    published_at, published_by_name, is_deleted, created_by_name,
+    create_channel, publish_channel, created_at
+)
+SELECT 'a1000030-0000-4000-8000-000000000096'::uuid,
+       'BID-DEMO-SS', '单一来源案卷',
+       pkg.id, pkg.package_no, 'single_source',
+       'published', 'awarded', 'passed', 'none', 'normal',
+       c.id, c.chain_no, a.id, 1, pkg.dept_id, pkg.dept_name,
+       'PUR-HIST-SEED：谈判达成',
+       '2025-06-15 10:00:00+08'::timestamptz, '演示种子',
+       0, '演示种子', 'web', 'web', '2025-06-14 10:00:00+08'::timestamptz
+FROM purchase_package pkg
+JOIN purchase_biz_chain c ON c.chain_no = 'CH-DEMO-SS' AND COALESCE(c.is_deleted, 0) = 0
+JOIN purchase_biz_attempt a ON a.id = 'a1000030-0000-4000-8000-000000000093'::uuid
+WHERE pkg.package_no = 'PKG-DEMO-SS' AND COALESCE(pkg.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM purchase_bid WHERE bid_no = 'BID-DEMO-SS' AND COALESCE(is_deleted, 0) = 0)
+LIMIT 1;
+
+INSERT INTO sys_doc_change_log (
+    id, module, doc_type, doc_id, doc_no, event_type, client, operator_name, remark, created_at,
+    entry_mode, confirm_status, occurred_at, occurred_by_name, recorded_at, recorded_by_name,
+    confirmed_at, confirmed_by_name
+)
+SELECT v.id, 'purchase', 'purchase_plan', p.id, p.plan_code, v.etype, 'web', '演示种子', v.remark, v.at,
+       'realtime', 'confirmed', v.at, '演示种子', v.at, '演示种子', v.at, '演示种子'
+FROM purchase_plan p
+CROSS JOIN (VALUES
+  ('a1000030-0000-4000-8000-0000000000a0'::uuid, 'submit', '2025-06-01 10:00:00+08'::timestamptz, '提交'),
+  ('a1000030-0000-4000-8000-0000000000a1'::uuid, 'accept', '2025-06-02 09:00:00+08'::timestamptz, '受理'),
+  ('a1000030-0000-4000-8000-0000000000a2'::uuid, 'audit_complete', '2025-06-10 16:00:00+08'::timestamptz, '审核完成'),
+  ('a1000030-0000-4000-8000-0000000000a3'::uuid, 'confirm', '2025-06-10 16:30:00+08'::timestamptz, '单据确认'),
+  ('a1000030-0000-4000-8000-0000000000a4'::uuid, 'phase_packaged', '2025-06-13 11:00:00+08'::timestamptz, '组包锁定'),
+  ('a1000030-0000-4000-8000-0000000000a5'::uuid, 'phase_awarded', '2025-06-20 16:00:00+08'::timestamptz, '单一来源成交')
+) AS v(id, etype, at, remark)
+WHERE p.plan_code = 'PP-DEMO-HIST-SS' AND COALESCE(p.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM sys_doc_change_log WHERE id = v.id);
+
+INSERT INTO sys_doc_change_log (
+    id, module, doc_type, doc_id, doc_no, event_type, client, operator_name, remark, created_at,
+    entry_mode, confirm_status, occurred_at, occurred_by_name, recorded_at, recorded_by_name,
+    confirmed_at, confirmed_by_name
+)
+SELECT 'a1000030-0000-4000-8000-0000000000a6'::uuid,
+       'purchase', 'purchase_bid', b.id, b.bid_no, 'phase_award', 'web', '演示种子',
+       '单一来源定标', '2025-06-20 16:00:00+08'::timestamptz,
+       'realtime', 'confirmed',
+       '2025-06-20 16:00:00+08'::timestamptz, '演示种子',
+       '2025-06-20 16:00:00+08'::timestamptz, '演示种子',
+       '2025-06-20 16:00:00+08'::timestamptz, '演示种子'
+FROM purchase_bid b
+WHERE b.bid_no = 'BID-DEMO-SS' AND COALESCE(b.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM sys_doc_change_log WHERE id = 'a1000030-0000-4000-8000-0000000000a6'::uuid);
+
+-- H8) 组包挂起分支：先建链，再挂未锁定且已挂起的组包
+INSERT INTO purchase_biz_chain (
+    id, chain_no, title, plan_id, dept_id, status, remark,
+    is_deleted, created_by_name, create_channel, created_at
+)
+SELECT 'a1000030-0000-4000-8000-0000000000b1'::uuid,
+       'CH-DEMO-SUSP', '挂起链（演示）',
+       p.id, p.dept_id, 'active', '挂起恢复后待组包',
+       0, '演示种子', 'web', '2025-04-21 10:00:00+08'::timestamptz
+FROM purchase_plan p
+WHERE p.plan_code = 'PP-DEMO-HIST-SUSP' AND COALESCE(p.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM purchase_biz_chain WHERE chain_no = 'CH-DEMO-SUSP' AND COALESCE(is_deleted, 0) = 0)
+LIMIT 1;
+
+INSERT INTO purchase_package (
+    id, package_no, title, package_lock_status, self_check_status,
+    suspend_status, void_status, chain_id, chain_no, dept_id, dept_name, remark,
+    is_deleted, created_by_name, create_channel, created_at
+)
+SELECT 'a1000030-0000-4000-8000-0000000000b0'::uuid,
+       'PKG-DEMO-SUSP', '组包挂起演示',
+       'unlocked', 'draft', 'suspended', 'normal',
+       c.id, c.chain_no, p.dept_id, COALESCE(dept.dept_name, '演示科室'),
+       'PUR-HIST-SEED：组包挂起中（未锁定）',
+       0, '演示种子', 'web', '2025-04-22 10:00:00+08'::timestamptz
+FROM purchase_plan p
+JOIN purchase_biz_chain c ON c.chain_no = 'CH-DEMO-SUSP' AND COALESCE(c.is_deleted, 0) = 0
+LEFT JOIN department dept ON dept.id = p.dept_id
+WHERE p.plan_code = 'PP-DEMO-HIST-SUSP' AND COALESCE(p.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM purchase_package WHERE package_no = 'PKG-DEMO-SUSP' AND COALESCE(is_deleted, 0) = 0)
+LIMIT 1;
+
+INSERT INTO sys_doc_change_log (
+    id, module, doc_type, doc_id, doc_no, event_type, client, operator_name, remark, created_at,
+    entry_mode, confirm_status, occurred_at, occurred_by_name, recorded_at, recorded_by_name,
+    confirmed_at, confirmed_by_name
+)
+SELECT 'a1000030-0000-4000-8000-0000000000b2'::uuid,
+       'purchase', 'purchase_package', pkg.id, pkg.package_no, 'suspend', 'web', '演示种子',
+       '组包挂起：参数待补', '2025-04-23 10:00:00+08'::timestamptz,
+       'realtime', 'confirmed',
+       '2025-04-23 10:00:00+08'::timestamptz, '演示种子',
+       '2025-04-23 10:00:00+08'::timestamptz, '演示种子',
+       '2025-04-23 10:00:00+08'::timestamptz, '演示种子'
+FROM purchase_package pkg
+WHERE pkg.package_no = 'PKG-DEMO-SUSP' AND COALESCE(pkg.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM sys_doc_change_log WHERE id = 'a1000030-0000-4000-8000-0000000000b2'::uuid);
+
+-- H8b) 补录事件：已确认进主轴 + 草稿不进主轴（挂 LC-004）；预台账 convert_status 双写
+UPDATE purchase_pre_device SET
+  convert_status = 'converted',
+  updated_at = CURRENT_TIMESTAMP
+WHERE pre_no = 'PD-DEMO-004' AND COALESCE(is_deleted, 0) = 0
+  AND COALESCE(convert_status, 'none') <> 'converted';
+
+INSERT INTO sys_doc_change_log (
+    id, module, doc_type, doc_id, doc_no, event_type, client, operator_name, remark, created_at,
+    entry_mode, confirm_status,
+    occurred_at, occurred_by_name, recorded_at, recorded_by_name, confirmed_at, confirmed_by_name
+)
+SELECT 'a1000030-0000-4000-8000-0000000000c0'::uuid,
+       'purchase', 'purchase_plan', p.id, p.plan_code, 'accept', 'web', '演示装备受理人',
+       'PUR-HIST-SEED：补录受理（三时三主体已确认）',
+       '2025-08-01 10:00:00+08'::timestamptz,
+       'backfill', 'confirmed',
+       '2025-03-05 09:00:00+08'::timestamptz, '演示装备受理人',
+       '2025-08-01 10:00:00+08'::timestamptz, '演示种子',
+       '2025-08-01 11:00:00+08'::timestamptz, '演示种子'
+FROM purchase_plan p
+WHERE p.plan_code = 'PP-DEMO-LC-004' AND COALESCE(p.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM sys_doc_change_log WHERE id = 'a1000030-0000-4000-8000-0000000000c0'::uuid);
+
+INSERT INTO sys_doc_change_log (
+    id, module, doc_type, doc_id, doc_no, event_type, client, operator_name, remark, created_at,
+    entry_mode, confirm_status,
+    occurred_at, occurred_by_name, recorded_at, recorded_by_name
+)
+SELECT 'a1000030-0000-4000-8000-0000000000c1'::uuid,
+       'purchase', 'purchase_plan', p.id, p.plan_code, 'submit', 'web', '演示种子',
+       'PUR-HIST-SEED：补录草稿（不应进历程主轴）',
+       '2025-08-02 10:00:00+08'::timestamptz,
+       'backfill', 'draft',
+       '2025-03-02 10:00:00+08'::timestamptz, '演示种子',
+       '2025-08-02 10:00:00+08'::timestamptz, '演示种子'
+FROM purchase_plan p
+WHERE p.plan_code = 'PP-DEMO-LC-004' AND COALESCE(p.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM sys_doc_change_log WHERE id = 'a1000030-0000-4000-8000-0000000000c1'::uuid);
+
+-- H9) 静态基线自检（仅 NOTICE；不阻断迁库）
+DO $$
+DECLARE
+  missing text := '';
+  doc_cnt int;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM purchase_plan WHERE plan_code = 'PP-DEMO-LC-004' AND purchase_phase='closed' AND COALESCE(is_deleted,0)=0) THEN
+    missing := missing || ' PP-DEMO-LC-004';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM purchase_package WHERE package_no = 'PKG-DEMO-004-OLD' AND void_status='voided' AND COALESCE(is_deleted,0)=0) THEN
+    missing := missing || ' PKG-DEMO-004-OLD';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM purchase_package WHERE package_no = 'PKG-DEMO-004' AND package_lock_status='locked' AND COALESCE(is_deleted,0)=0) THEN
+    missing := missing || ' PKG-DEMO-004';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM purchase_bid WHERE bid_no = 'BID-DEMO-004-OLD' AND void_status='voided' AND COALESCE(is_deleted,0)=0) THEN
+    missing := missing || ' BID-DEMO-004-OLD';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM purchase_bid WHERE bid_no = 'BID-DEMO-004-A2' AND bid_exec_status='awarded' AND COALESCE(is_deleted,0)=0) THEN
+    missing := missing || ' BID-DEMO-004-A2';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM purchase_acceptance WHERE acceptance_no = 'AC-DEMO-004-ARRIVE' AND acceptance_result='failed' AND COALESCE(is_deleted,0)=0) THEN
+    missing := missing || ' AC-DEMO-004-ARRIVE';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM purchase_acceptance WHERE acceptance_no = 'AC-DEMO-004' AND origin_acceptance_id IS NOT NULL AND COALESCE(is_deleted,0)=0) THEN
+    missing := missing || ' AC-DEMO-004.origin';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM purchase_plan WHERE plan_code = 'PP-DEMO-HIST-SUSP' AND COALESCE(is_deleted,0)=0) THEN
+    missing := missing || ' PP-DEMO-HIST-SUSP';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM purchase_package WHERE package_no = 'PKG-DEMO-SUSP' AND suspend_status='suspended' AND COALESCE(is_deleted,0)=0) THEN
+    missing := missing || ' PKG-DEMO-SUSP';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM purchase_plan WHERE plan_code = 'PP-DEMO-HIST-VOID' AND void_status='voided' AND COALESCE(is_deleted,0)=0) THEN
+    missing := missing || ' PP-DEMO-HIST-VOID';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM purchase_bid WHERE bid_no = 'BID-DEMO-SS' AND purchase_method='single_source' AND COALESCE(is_deleted,0)=0) THEN
+    missing := missing || ' BID-DEMO-SS';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM purchase_pre_device WHERE pre_no = 'PD-DEMO-004' AND chain_no = 'CH-DEMO-004' AND COALESCE(is_deleted,0)=0) THEN
+    missing := missing || ' PD-DEMO-004';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM sys_doc_change_log WHERE id = 'a1000030-0000-4000-8000-0000000000c0'::uuid AND entry_mode='backfill' AND confirm_status='confirmed') THEN
+    missing := missing || ' backfill_confirmed';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM sys_doc_change_log WHERE id = 'a1000030-0000-4000-8000-0000000000c1'::uuid AND entry_mode='backfill' AND confirm_status='draft') THEN
+    missing := missing || ' backfill_draft';
+  END IF;
+  SELECT COUNT(*) INTO doc_cnt FROM sys_doc_change_log
+   WHERE id::text LIKE 'a1000030-%' AND COALESCE(confirm_status,'') = 'confirmed';
+  IF doc_cnt < 20 THEN
+    missing := missing || ' doc_events<' || doc_cnt::text;
+  END IF;
+  IF missing <> '' THEN
+    RAISE NOTICE 'PUR-HIST-SEED-01 baseline gaps:%', missing;
+  ELSE
+    RAISE NOTICE 'PUR-HIST-SEED-01 baseline OK: full/repack/fail-bid/suspend/void/single_source/reinspect + % doc events', doc_cnt;
+  END IF;
+END $$;
+

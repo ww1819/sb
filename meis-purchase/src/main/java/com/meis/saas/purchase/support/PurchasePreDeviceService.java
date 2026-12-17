@@ -265,7 +265,7 @@ public class PurchasePreDeviceService {
 
         jdbc.update("""
                 UPDATE purchase_pre_device SET
-                  status='converted', device_id=?::uuid,
+                  status='converted', convert_status='converted', device_id=?::uuid,
                   updated_at=NOW(), updated_by=?::uuid, updated_by_name=?,
                   update_channel=COALESCE(?, update_channel)
                 WHERE id=?::uuid

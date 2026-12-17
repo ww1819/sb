@@ -1,4 +1,4 @@
-﻿# MEIS 设备管理系统 — 需求与问题跟踪
+# MEIS 设备管理系统 — 需求与问题跟踪
 
 
 
@@ -6292,7 +6292,9 @@ standby_current_min_ma DECIMAL(10,2)  -- 待机电流下限(mA)
 | Q-22 | 采购申请 | 多级审核中断、审完后暂停等状态是否完整？ | 见 [PUR-APPLY-STATUS-REVIEW-01](#pur-apply-status-review-01-审核中断与审后暂停状态审查2026-12-16) / [PUR-APPLY-SUSPEND-01](#pur-apply-suspend-01-挂起作废与驳回后状态定稿2026-12-17) | **已确认并落地**（2026-12-17）：挂起可恢复+列表可见+独立标记；作废=流程不再往下；整单不通过；已驳回可改重提禁作废；pending/in_review 拆中文 |
 
 | Q-F6～F12 | 采购 | 流程增强开工前余问：放射/预算池B/许可进招标/议价与组包序/部分合格/付款挂钩/开发顺序 | 见 [PUR-FLOW-DESIGN-01](#pur-flow-design-01)「已确认清单」 | **已确认**（2026-12-07）：F6/F7 不做；F8 预警；F9 组包前议价可选；F10 要部分合格；F11 付款不挂验收；F12 按建议序；另要求保留议价+全链路关联追溯（衍生见同节） |
+| Q-27 | 采购链路关联 | 明细直挂 vs 从表？整单/多单/跨单明细如何挂到预台账与台账？ | 见 [§5.12 PUR-ORTHO-LINK-01](#512-采购链路关联模型pur-ortho-link-01--已确认-2026-12-17) | **已确认**（2026-12-17）：A/B/C 挂法；禁 CSV；合同补 bid_id；**硬唯一从宽**（跳阶/接续靠新单+旧边保留）；关联 FK/chain 从严 |
 | Q-26 | 采购方式/验收模型 | ①邀请招标·竞谈·询价是否纳入④脊图并列分支？②分段验收用「一单多阶段状态」还是「到货/试运行/终验多单」？ | 见 [PUR-STATUS-ORTHO-01](#pur-status-ortho-01-采购全链路正交状态机定稿2026-12-17) [§3.5](#35-q-26-定稿--采购方式扩展--验收双形态2026-12-17) | **已确认**（2026-12-17）：④c/d/e **进脊图**并列互斥；验收 **一单多阶段 + 多单都要**（`acceptance_structure`）；不合格整改再验见同节 |
+| Q-28 | 采购历程 | 各单据看历程/接续；历程链与历程网是否独立对象与菜单；多维点阵与立体展示？ | 见 [PUR-HIST-NET-01](#pur-hist-net-01-采购历程链与历程网定稿2026-12-17) | **已确认**（2026-12-17）：1.C；链/网双对象+独立菜单；逻辑多维点阵；主视图接续脊+图探索；真 3D 仅实验层 |
 
 ---
 
@@ -6307,6 +6309,28 @@ standby_current_min_ma DECIMAL(10,2)  -- 待机电流下限(mA)
 |------|------|------|----------|
 
 | 2.438 | 2026-12-16 | — | 定长日期/时间列完整显示，禁止省略号 |
+| 2.500 | 2026-12-17 | — | HIST-NET：组包 lock/void/自查、标包 publish/exec/void 写 L2 Doc 事件 |
+| 2.499 | 2026-12-17 | — | PUR-BACKFILL-01 路径 A：Doc 三时三主体+申请补录草稿/确认；历程抽屉；结构版本 34 |
+| 2.498 | 2026-12-17 | — | PLT-BIZ-EVENT-01 P1：会签确认/中止/取代同事务双写 Doc 事件；申请历程去重 |
+| 2.497 | 2026-12-17 | — | ORTHO 下批：bid_exec 推进；验收双形态 UI+accept_stage；业务权限码；④a～④e；结构版本 33 |
+| 2.496 | 2026-12-17 | — | MOB-CHANNEL-05 P1：组包/标包/议价供应商途径 ALTER+回填；void/lock/publish_channel；结构版本 32 |
+| 2.495 | 2026-12-17 | — | MOB-CHANNEL-05 / 约定包 §5.10.7：事件途径附属标识 app_platform + 日志 openid；结构版本 31；v1.66 |
+| 2.494 | 2026-12-17 | — | PLT-ENG-CONTRACT-01 / 约定包 §10：跨切面工程契约 P0+P1（错误信封/幂等/乐观锁/事务/权限/分页/迁库闸门/路由冻结等）；v1.65 |
+| 2.493 | 2026-12-17 | — | PLT-BIZ-EVENT-01 §9 / 约定包 §6.9.3a：进程从表判定（头字段+L2 足够 vs 须 L3）；约定包 v1.64 |
+| 2.492 | 2026-12-17 | — | PLT-BIZ-EVENT-01 / 约定包 §6.9：业务事件统一语义（三时三主体、会签双写、纳入清单）；P0 定稿 |
+| 2.491 | 2026-12-17 | — | PUR-HIST-NET-01 §7：event/party 入历程矩阵；H4 申请域投影；约定包 v1.62 |
+| 2.490 | 2026-12-17 | — | PUR-HIST-NET-01 §6：对象聚焦展开全关联链 + 平面泳道投影视图 |
+| 2.489 | 2026-12-17 | — | PUR-HIST-NET-01：历程链/历程网双对象+菜单；图投影 API；H1～H3 分期（接续脊/图探索/立体实验） |
+| 2.488 | 2026-12-17 | — | ORTHO 批次3：合同 bid_id+contract_effect；停写头 acceptance_status；验收 close/structure、预台账 convert/void 列；结构版本 30 |
+| 2.487 | 2026-12-17 | — | ORTHO 批次2：议价 bargain_lock_status 办结落实；菜单「议价管理」；结构版本 28 |
+| 2.486 | 2026-12-17 | — | ORTHO §5.12.8：未落实草稿软删/作废立即释放数量占用（同事务删明细） |
+| 2.485 | 2026-12-17 | — | ORTHO §5.12.8：同链有效引用数量不溢出（组包←申请明细硬拦+剩余量） |
+| 2.484 | 2026-12-17 | — | ORTHO 批次1.1：组包/标包写 chain；void≠软删；同 plan_item 多组包 warn 不拦 |
+| 2.483 | 2026-12-17 | — | ORTHO §5.12 定稿：挂法 A/B/C；跳阶接续下硬唯一从宽、关联保全从严；Q-27 已确认 |
+| 2.482 | 2026-12-17 | — | ORTHO §5.12 / PUR-ORTHO-LINK-01：跨阶段关联挂法预案（明细直挂/头挂整单/多态从表）；约定包 §6.0 v1.60 |
+| 2.481 | 2026-12-17 | — | ORTHO §5.11 拍板定稿：bid_exec 独立、合同停写 acceptance_status、组包/标包无 submit、作废≠软删；结构版本 27 |
+| 2.480 | 2026-12-17 | — | ORTHO §5.11：状态字段正交审查——批次1通过；标包须另留 bid_exec；合同/预台账禁混旧 status |
+| 2.479 | 2026-12-17 | — | ORTHO 批次1：purchase_package/item + purchase_bid 落库；组包/标包 CRUD+自查+锁定/发布；菜单「审核后执行」+路由/字典 catalog；结构版本 26 |
 | 2.478 | 2026-12-17 | — | ORTHO §5.10：权限定稿——工作组自建+菜单/按钮；一人多岗靠勾选并集；细动作须业务权限码+数据范围（不只通用七钮） |
 | 2.477 | 2026-12-17 | — | ORTHO §5.9：开发前确认清单——核心已够开工；余项给默认建议（分期/默认结构/菜单/多端） |
 | 2.476 | 2026-12-17 | — | Q-26 定稿：④c/d/e 进脊图；验收双形态+不合格再验展现；§5.3～5.8 按建议补齐（防漂移/转移/event/补录勾选等） |
@@ -7408,8 +7432,12 @@ standby_current_min_ma DECIMAL(10,2)  -- 待机电流下限(mA)
 | BACKLOG-PUR-BUDGET-01 | 采购 | 采购申请「预算情况」形态 A（列入年度预算/占用金额/科目文本）；提交不硬拦余额；池 B 不做 | [PUR-FLOW-DESIGN-01](#pur-flow-design-01) Q-F1/F7 | P1 | 申请头五字段；占用金额默认同总预算；提交不硬拦；结构版本 17 | 已完成 |
 | BACKLOG-PUR-LICENSE-UI-01 | 采购 | 申请/明细配置许可录入：证号+甲乙类+证照附件+办理状态；进招标默认预警 | [PUR-FLOW-DESIGN-01](#pur-flow-design-01) Q-F2/F8 | P1 | 大型行展开；BizDocFiles；进招标默认预警可改 block；结构版本 17 | 已完成 |
 | BACKLOG-PUR-APPLY-REJECT-01 | 采购/平台 | 手工审核进程支持「不通过」；申请头明确通过/不通过 | [PUR-FLOW-DESIGN-01](#pur-flow-design-01) Q-F3；PLT-APPLY | P1 | 进程行结果+头表终态；与审核完成划界；结构版本 14 | 已完成 |
-| BACKLOG-PUR-STATUS-ORTHO-01 | 采购 | 独立组包单+独立标包头+正交字段+四段菜单+办内自查 | [PUR-STATUS-ORTHO-01](#pur-status-ortho-01-采购全链路正交状态机定稿2026-12-17)；Q-24 | P1 | 大改；建议分期：标包头/组包头→合同验收对齐 | 已确认待开发 |
-| BACKLOG-PUR-BACKFILL-01 | 采购 | 申请补录 + 台账补采购链；三时戳确认锁定 | [PUR-BACKFILL-01](#pur-backfill-01-采购补录模式定稿2026-12-17)；Q-25；AST-BF-01 | P1 | A+B；occurred/recorded/confirmed 三时 | 已确认待开发 |
+| BACKLOG-PUR-STATUS-ORTHO-01 | 采购 | 独立组包单+独立标包头+正交字段+四段菜单+办内自查 | [PUR-STATUS-ORTHO-01](#pur-status-ortho-01-采购全链路正交状态机定稿2026-12-17)；Q-24；§5.11/§5.12（**已确认**） | P1 | **批次1～4 主能力已落**（结构版本 33）：验收双形态 UI+`accept_stage`、`bid_exec` 推进、业务权限码、④a～④e 同入口；余：邀请名单从表、失败 Attempt 分码 UI、示范工作组勾选种子 | 进行中 |
+| BACKLOG-PUR-BACKFILL-01 | 采购 | 申请补录 + 台账补采购链；三时戳确认锁定 | [PUR-BACKFILL-01](#pur-backfill-01-采购补录模式定稿2026-12-17)；Q-25；AST-BF-01；[PLT-BIZ-EVENT-01](#plt-biz-event-01-业务事件统一语义定稿2026-12-17) | P1 | **路径 A 已落**（结构版本 34）；路径 B 台账补链/节点勾选仍待；对齐 §6.9 | 部分完成 |
+| BACKLOG-PLT-BIZ-EVENT-01 | 平台/采购 | 业务事件统一语义落地：会签确认·中止同事务双写 Doc 事件；三时字段扩展；模块扫盲 | [PLT-BIZ-EVENT-01](#plt-biz-event-01-业务事件统一语义定稿2026-12-17)；约定包 §6.9 | P1 | **P0+P1 已落**：会签 confirm/abort/supersede 同事务写 L2；历程去重；P2 BACKFILL 三时；P3 组包～入库扫盲 | 部分完成 |
+| BACKLOG-PLT-ENG-CONTRACT-01 | 平台 | 跨切面工程契约落地扫盲：错误信封/traceId、写幂等、头表乐观锁、分页上限、401 前端、权限后端强制等 | [PLT-ENG-CONTRACT-01](#plt-eng-contract-01-跨切面工程契约定稿2026-12-17)；约定包 §10 | P1 | **文档已落**；按模块对照 §10 扫盲补齐，勿一次改全仓 | 可排期 |
+| BACKLOG-MOB-CHANNEL-05 | 平台/采购 | 缺 `*_channel` 表扫描补齐（组包/标包等）；对象表可选 last_app_platform 二期 | [MOB-CHANNEL-05](#mob-channel-05-端侧附属标识app-平台--微信-openid定稿2026-12-17)；§5.10 | P1 | **P0+P1 已落**：日志平台 + 组包/标包/议价供应商 ALTER 回填 + void/lock/publish 途径；P2 对象表 last_* 可选 | 部分完成 |
+| BACKLOG-PUR-HIST-NET-01 | 采购 | 历程链/历程网双对象菜单 + 图投影 + 业务页历程入口 + 补录挂关联 + 立体实验 | [PUR-HIST-NET-01](#pur-hist-net-01-采购历程链与历程网定稿2026-12-17)；Q-28 | P1 | H1～H4+组包/标包关键 L2 已落；合同～入库 event 升格、路径 B 补录挂边、立体实验仍待 | 部分完成 |
 | BACKLOG-PUR-APPLY-TIMELINE-01 | 采购 | 采购申请「历程」抽屉：聚合提交/受理/会签/挂起/确认/作废/下游节点 | [PUR-APPLY-TIMELINE-UI-01](#pur-apply-timeline-ui-01-采购申请历程ui定稿2026-12-17)；Q-23 | P1 | 列表历程入口 + `/timeline` 聚合 | 已完成 |
 | BACKLOG-PUR-BID-PACK-01 | 采购 | 招标组包：多申请入一标；标包明细支持设备/耗材/配件/服务等；组包前议价可选 | [PUR-FLOW-DESIGN-01](#pur-flow-design-01) Q-F4/F9；CHAIN | P1 | 大改招标；与 Chain/Attempt/议价对齐 | 可排期 |
 | BACKLOG-PUR-ACCEPT-PROC-01 | 采购 | 验收：部分引用合同明细；进程可挂明细；头表含「部分合格」 | [PUR-FLOW-DESIGN-01](#pur-flow-design-01) Q-F4/F10 | P1 | 勾选追加；占用数量硬拦；整单部分合格；结构版本 16 | 已完成 |
@@ -9739,7 +9767,10 @@ powershell -File scripts/bs/ensure-tenant-tables.ps1
 
 |------|------|
 
-| **跨项目可复用约定全集** | [reusable-engineering-conventions.md](reusable-engineering-conventions.md)（**v1.59**） |
+| **跨项目可复用约定全集** | [reusable-engineering-conventions.md](reusable-engineering-conventions.md)（**v1.66**） |
+| 端侧附属标识（App 平台 / 微信 openid） | [MOB-CHANNEL-05](#mob-channel-05-端侧附属标识app-平台--微信-openid定稿2026-12-17)、约定包 **§5.10.7** |
+| 业务事件统一语义（三时/会签双写） | [PLT-BIZ-EVENT-01](#plt-biz-event-01-业务事件统一语义定稿2026-12-17)、约定包 **§6.9** |
+| 跨切面工程契约（错误/幂等/权限/分页等） | [PLT-ENG-CONTRACT-01](#plt-eng-contract-01-跨切面工程契约定稿2026-12-17)、约定包 **§10** |
 | 功能交付 CRUD→基线→测例 | [PLT-DELIVER-QA-01](#plt-deliver-qa-01)、约定包 **§1.5**、附录 Q.20 |
 
 | 顶栏页签保活 / 侧栏再开刷新 | [PLT-TAB-01](#plt-tab-01-顶栏页签保活与侧栏刷新定稿2026-12-11)、约定包 **§5.23** |
@@ -10060,11 +10091,27 @@ powershell -File scripts/bs/ensure-tenant-tables.ps1
 
 已写入 [PLT-DELIVER-QA-01](#plt-deliver-qa-01) 与约定包 **§1.5**；Agent 规则同步。
 
+### Q.21 2026-12-17 业务事件统一语义（三时 / 会签双写）
 
+用户确认：分层不并表；补录强制三主体三时、实时可折叠；会签确认/中止 **双写强制**；纳入/排除清单与 P0–P3 分期。
+
+已写入 [PLT-BIZ-EVENT-01](#plt-biz-event-01-业务事件统一语义定稿2026-12-17) 与约定包 **§6.9**（v1.64）；交付自检与 Agent 规则同步；实现池 `BACKLOG-PLT-BIZ-EVENT-01`。
+
+**补充**（同日）：进程从表判定——会签/多段历史须 L3；单次头字段跃迁仅头字段+L2；禁止万能进程表与 B 类批量造表。见 PLT-BIZ-EVENT-01 §4.1 / 约定包 **§6.9.3a**。
+
+### Q.22 2026-12-17 跨切面工程契约（P0+P1）
+
+用户确认：先落 P0 八条并 **P1 六条一并写入**约定；暂无加减项。
+
+已写入 [PLT-ENG-CONTRACT-01](#plt-eng-contract-01-跨切面工程契约定稿2026-12-17) 与约定包 **§10**（v1.65+）；交付自检与 Agent 规则同步。实现扫盲见 `BACKLOG-PLT-ENG-CONTRACT-01`。
+
+### Q.23 2026-12-17 端侧附属标识（App 平台 / 微信 openid）
+
+用户确认：途径三码不变；日志优先写 `app_platform` 与 openid；对象表附属列二期可选；缺 `*_channel` 另扫。
+
+已写入 [MOB-CHANNEL-05](#mob-channel-05-端侧附属标识app-平台--微信-openid定稿2026-12-17) 与约定包 **§5.10.7**（v1.66）；**P0+P1 已落**（结构版本 32）；P2 对象表 `last_*` 见 `BACKLOG-MOB-CHANNEL-05`。
 
 ---
-
-
 
 ## 附录 R：列表状态与字典值中文显示
 
@@ -22641,7 +22688,9 @@ ow_kind=ref+origin* | 关联缺失时档案侧采购附件空洞 | AST-SNJ / PUR
 
 #### PUR-STATUS-ORTHO-01 采购全链路正交状态机（定稿 2026-12-17）
 
-**状态**：已确认（Q-24）；**业务大改，代码分期排期**（见 BACKLOG-PUR-STATUS-ORTHO-01）。流程可视化：[`docs/purchase-process-network.html`](purchase-process-network.html)（脊图 / 冻结泳道 / Visio / 切片卡）。**可否作开发指导**：见 [§5.2](#52-purchase-process-networkhtml-可否作设备采购开发指导审查--2026-12-17)（可以作业务+中断主示意；不能单靠 HTML 开表/API）。
+**状态**：已确认（Q-24）；**批次1～4 主能力已落**（结构版本 33；见 BACKLOG-PUR-STATUS-ORTHO-01）。流程可视化：[`docs/purchase-process-network.html`](purchase-process-network.html)（脊图 / 冻结泳道 / Visio / 切片卡）。**可否作开发指导**：见 [§5.2](#52-purchase-process-networkhtml-可否作设备采购开发指导审查--2026-12-17)（可以作业务+中断主示意；不能单靠 HTML 开表/API）。
+
+**本批落地（2026-12-17 · DEV-SEQ 序3）**：`bid_exec` 按方式推进 API/UI；验收 `acceptance_structure`/`accept_kind`/`accept_stage` 表单与阶段推进；业务权限码 `pur_*`（字典+后端校验+前端显隐）；④a～④e 同一标包入口。
 
 **确认摘要**：①组包=**独立单据**；②招标升格=**独立标包头**；③大型医院办内「草稿→提交→审查→对外」用 **办内自查**（≠申请受理、≠院级审核）；④落实=**各单专用字段**；⑤中断/挂起/流标再招/重新组包须入流程网。
 
@@ -22676,7 +22725,7 @@ ow_kind=ref+origin* | 关联缺失时档案侧采购附件空洞 | AST-SNJ / PUR
 | 单据 | 载体定稿 | 落实字段（专用） | 自查 |
 |------|----------|------------------|------|
 | 采购申请 | 已有 `purchase_plan` | `apply_confirm_status`（确认） | 无（用受理） |
-| **组包单** | **独立表**（新建，挂多申请/明细） | `package_confirm_status` 或 `package_lock_status` | 可选办内自查 |
+| **组包单** | **独立表**（新建，挂多申请/明细） | **`package_lock_status`**（锁定=落实；已废弃 confirm 二选一） | 可选办内自查 |
 | **议价** | **组包可选前置**（Q-F9；会议+审核；可升格头表）；未议价也可入组包 | `bargain_lock_status`（议价办结） | 可选 |
 | **标包头** | **独立表**（公开招标等） | `bid_publish_status`（发布/送乙方落实） | **要**办内自查 |
 | **单一来源 / 邀请 / 竞谈 / 询价** | ④b～④e：组包后办内自查 → 各方式节点 → 合同（可挂标包头不同 `purchase_method`） | 与标包/合同落实字段配合 | **要**办内自查（标包类） |
@@ -22883,7 +22932,7 @@ ow_kind=ref+origin* | 关联缺失时档案侧采购附件空洞 | AST-SNJ / PUR
 | P2 | 补录路径 B 勾选 | **已补** → [§5.8](#58-补录路径-b-节点勾选) |
 | — | 放射/预算池B/付款硬挂验收 | 本期不做 |
 
-**与代码现状**：申请域历程/挂起等已落地；组包～入库正交大改见 `BACKLOG-PUR-STATUS-ORTHO-01`。首期建议：组包头/标包头 + 办内自查 + 切片 S1/F2/F4，再扩④方式与⑥验收（含双形态）。
+**与代码现状**：申请域历程/挂起等已落地；`BACKLOG-PUR-STATUS-ORTHO-01` **批次1已落**（结构版本 26）：`purchase_package`/`purchase_package_item`/`purchase_bid` + Web「审核后执行」组包/标包页（自查+锁定/发布）。下批：议价对齐、合同/验收正交、④c～④e、业务权限码、旧数据迁。
 
 ##### 5.3 双源防漂移规则
 
@@ -22908,16 +22957,16 @@ ow_kind=ref+origin* | 关联缺失时档案侧采购附件空洞 | AST-SNJ / PUR
 
 ##### 5.5 载体与落实字段收口
 
-| 单据 | 载体 | 落实字段（定名） | 备注 |
-|------|------|------------------|------|
-| 组包单 | 独立表（待建） | **`package_lock_status`** | 废弃二选一表述；锁定=落实 |
-| 议价 | 现网升格/头表 | **`bargain_lock_status`** | 办结 |
-| 标包头（④a/c 等） | 独立表（待建） | **`bid_publish_status`** | 发布/对外落实；方式在 `purchase_method` |
-| 单一来源/竞谈/询价 | 同标包头或子类型 | 同上 + method | ④b/d/e |
-| 合同 | `purchase_contract` | **`contract_effect_status`** | 送签/盖章可作子状态或独立动作节点 |
-| 验收 | `purchase_acceptance` | **`acceptance_close_status`** + **`acceptance_structure`** + **`accept_stage`/`accept_kind`** | §3.5.2 |
-| 预台账转正 | `purchase_pre_device` | **`convert_status`** | |
-| 入库 | `device_entry` | **`entry_complete_status`** | |
+| 单据 | 载体 | 落实字段（定名） | 执行/其它轴 | 备注 |
+|------|------|------------------|--------------|------|
+| 组包单 | `purchase_package`（已落） | **`package_lock_status`** | — | 锁定=落实 |
+| 议价 | 现网升格/头表 | **`bargain_lock_status`** | — | 办结；失败≠挂起 |
+| 标包头（④a/c 等） | `purchase_bid`（已落） | **`bid_publish_status`** | **`bid_exec_status`**（开评标定标） | 发布≠执行；方式在 `purchase_method` |
+| 单一来源/竞谈/询价 | 同标包头或子类型 | 同上 + method | 同上或分支子码 | ④b/d/e |
+| 合同 | `purchase_contract` | **`contract_effect_status`** | 自查可选 | 送签/盖章可子码或动作；**停写头 `acceptance_status`** |
+| 验收 | `purchase_acceptance` | **`acceptance_close_status`** | **`acceptance_structure`** + **`accept_stage`/`accept_kind`** | §3.5.2 |
+| 预台账转正 | `purchase_pre_device` | **`convert_status`** | 审核轴 + `void_status` | 勿再扩混态 `pre_device_status` |
+| 入库 | `device_entry` | **`entry_complete_status`** | — | |
 
 API 路径在 BACKLOG 分期设计时按「菜单四段」挂载；本表示意层收口字段名，避免实现时 `package_confirm`/`package_lock` 混用。
 
@@ -23037,9 +23086,11 @@ Q-24/Q-25/Q-26、Q-F6～F12、申请域历程/挂起等已定。下列为**工�
 
 #### PUR-BACKFILL-01 采购补录模式（定稿 2026-12-17）
 
-**状态**：已确认（Q-25）；待开发（BACKLOG-PUR-BACKFILL-01）。
+**状态**：已确认（Q-25）；**路径 A 已落**（结构版本 34）；路径 B 台账补采购链仍待。
 
 **确认摘要**：路径 **A+B 都要**；补录事件须三时戳；确认后不可改。
+
+**路径 A 落地**（2026-12-17）：`sys_doc_change_log` 三时三主体 + `entry_mode`/`confirm_status`；`POST/PUT/DELETE/confirm /api/purchase/plan/{id}/backfill-events`；申请历程抽屉补录面板；草稿不进主轴，确认后标「补录」。
 
 ##### 1. 路径
 
@@ -23056,9 +23107,404 @@ Q-24/Q-25/Q-26、Q-F6～F12、申请域历程/挂起等已定。下列为**工�
 | **记录者操作时间** | `recorded_at`（+录入人） | 系统写录入动作时 | 一般不可改 |
 | **录入者确认时间** | `confirmed_at`（+确认人） | 确认动作 | 确认后整单/整行锁定 |
 
-规则：录入后、确认前可改 `occurred_at`；**确认记录后不允许修改**（AST-BF-01 / §5.17）。历程展示须区分三时并标「补录」。
+规则：录入后、确认前可改 `occurred_at`；**确认记录后不允许修改**（AST-BF-01 / §5.17）。历程展示须区分三时并标「补录」。  
+**公共语义**：三主体三时与会签双写见 [PLT-BIZ-EVENT-01](#plt-biz-event-01-业务事件统一语义定稿2026-12-17) / 约定包 §6.9。
 
 ##### 3. 其它
 
 - `backfill_flag` / 生成方式 `manual_backfill`
 - 正式 FK、`origin*`、chain；幂等；禁止假主键
+
+##### 5.11 状态字段正交审查（开工前 · 2026-12-17）
+
+**来源**：用户要求继续开发前检查「不同类型状态勿混进同一字段」。  
+**状态**：**已确认**（2026-12-17，用户：「就按您的建议」）。下列「建议默认」全部升格为**定稿**，续开发须遵守。  
+**结论摘要**：**批次1 组包/标包轴已正交、可继续；申请域已正交。** 下批（议价/合同/验收/预台账/④执行段）按定名扩字段，禁止往 `bid_publish_status` / 旧 `status` 里塞开评标或送签盖章。
+
+###### A. 已清晰（保持）
+
+| 载体 | 轴 | 字段 | 职责边界 |
+|------|----|------|----------|
+| 申请 `purchase_plan` | 提交 / 受理 / 院审 / 确认 / 挂起 / 作废 / 下游投影 | `submit_status` · `accept_status` · `approval_status` · `apply_confirm_status` · `suspend_status` · `void_status` · `purchase_phase` | 互不替代；`purchase_phase` **仅投影**禁止当门禁真相 |
+| 组包 `purchase_package` | 落实 / 办内自查 / 挂起 / 作废 | `package_lock_status` · `self_check_status` · `suspend_status` · `void_status` | 锁定≠自查≠挂起；已废弃 `package_confirm_status` 二选一 |
+| 标包 `purchase_bid` | 落实 / **执行** / 自查 / 挂起 / 作废 / 方式 | `bid_publish_status` · **`bid_exec_status`** · `self_check_status` · `suspend_status` · `void_status` · `purchase_method` | **方式不是状态**；发布≠执行推进≠自查 |
+
+###### B. 批次1 小项（已定稿）
+
+| 项 | 定稿 |
+|----|------|
+| **自查 `draft` ≠ 单据草稿** | 界面/历程一律「自查草稿」；组包/标包**不**加单据级 `submit_status`（保存即存在） |
+| **作废 vs 软删** | **软删≠作废**；下批补各单 `void` 动作（历程可查）；作废规则单列 |
+| **组包落实定名** | 仅 **`package_lock_status`** |
+
+###### C. 扩开发定名（已定稿 · 禁止塞进旧混态列）
+
+| 单据 | 定名 | 禁做 |
+|------|------|------|
+| **标包执行段** | **`bid_exec_status`**：`none` → `clarifying?` → `bidding` → `opened` → `evaluating` → `awarded`；失败用 Attempt 结果（流标/未通过/叫停）**分码** | 禁止写入 `bid_publish_status` 或单一 `status` |
+| **旧 `purchase_project.status`** | **只读兼容**；新链路写 `purchase_bid` + Attempt | 禁止新功能往 project.status 堆码 |
+| **合同** | 落实 **`contract_effect_status`**；送签/盖章可为子码或动作节点；**验收只写验收单** | 合同头 **`acceptance_status` 停写/迁出** |
+| **验收** | **`acceptance_close_status`** + **`acceptance_structure`** + **`accept_stage`/`accept_kind`** | 不合格/再验勿塞进 close |
+| **预台账** | 审核轴 + **`convert_status`** + **`void_status`** | 禁止再往单一 `pre_device_status` 加码 |
+| **议价** | 落实 **`bargain_lock_status`** | 失败≠挂起 |
+
+###### D. 硬规则（续开发守则）
+
+1. **一轴一字段**：提交 / 自查 / 受理 / 院审 / 落实 / 执行推进 / 挂起 / 作废 / 方式 — 禁止合并。  
+2. **落实字段专用名**：`package_lock` / `bid_publish` / `bargain_lock` / `contract_effect` / `acceptance_close` / `convert` / `entry_complete` — 禁止统一叫 `confirm_status`。  
+3. **投影勿门禁**：`purchase_phase`、列表文案链只读展示；门禁用各单正交字段。  
+4. **失败分码**：流标 ≠ 招标未通过 ≠ 叫停/废标 ≠ 挂起 ≠ 作废。  
+5. **同码不同轴**：多轴可共用字面量 `draft`，但必须带 `dictType`；禁止裸码直出。
+
+**拍板四条（已确认）**：①标包独立 `bid_exec_status`；②合同头停写 `acceptance_status`；③组包/标包不加单据 `submit_status`；④作废与软删分开。
+
+##### 5.12 采购链路关联模型（PUR-ORTHO-LINK-01 · 已确认 2026-12-17）
+
+**来源**：用户问「明细加字段 vs 从表关联」；须覆盖申请→…→预台账→台账；支持整单引用、多单引用、跨单挑明细（组包/验收）。  
+**状态**：**已确认**（2026-12-17，用户：「按建议」；并澄清跳阶/中断接续下**唯一性从宽、关联保全从严**）。  
+**原则对齐**：约定包 §5.11.1 / §6.0–§6.2、AST-SNJ-01、PLT-PUR-DEV-LINK-01、PUR-CHAIN（Chain/Attempt）。
+
+###### 0. 跳阶 / 中断 / 接续 vs「唯一性」（用户顾虑答复）
+
+| 问 | 定稿 |
+|----|------|
+| 担心多余吗？ | **不多余**：跳阶、挂起、作废后再从中途/更早阶段续走，正是 Chain/Attempt/新组包单要解决的；关联挂法必须扛住这些路径 |
+| 唯一性重要吗？ | **业务上不追求硬唯一**。同一申请明细可先后进入**多个**组包/标包 Attempt（旧单保留可查）；**禁止**库级「一生只能进一个组包」唯一约束 |
+| 什么最重要？ | **关联关系保全**：正式 FK、单号冗余、`chain_id`/`chain_no`、作废/软删后旧边仍可追溯；禁止 CSV/假主键/只写单号不写 id |
+| 保存时还要拦吗？ | **仅软提示**：若已存在**未作废且未软删**的组包行挂同一 `plan_item`，保存可 **warn 可继续**（默认不 block）；是否同屏「当前有效」由列表/历程按 void/suspend/lock 过滤，不靠唯一索引 |
+
+跳阶/停止后再走：挂起=`suspend` 恢复原单；作废/流标/重组=`void` 或新 Attempt / **新组包单** + 新链（`origin_chain_id`）；旧关联行**保留**，新单再建新 FK 行。
+
+###### 1. 三种挂法（怎么选）
+
+| 挂法 | 何时用 | 形态 | 例 |
+|------|--------|------|----|
+| **A. 当前单明细直挂上阶行** | 本单**业务明细本身**就是「选自上阶的行」；可跨多张上阶单、挑个别行 | **子表行上 FK** + 冗余上阶单号/名称；**一行一只来源行** | **组包**：`purchase_package_item.plan_item_id`（已落） |
+| **B. 头表整单引用** | 下一阶段**消费整张上阶单** | 头表 **单值 FK** | 标包头→组包；验收头→合同；预台账行→验收明细 |
+| **C. 独立关联/多态从表** | 台账多挂、链 Attempt、非本单主明细 | 中间表 / Chain / lifecycle | `purchase_doc_item_device`；`device_lifecycle_link` |
+
+**口诀**：跨单挑行 → **A**（禁头表 CSV）；吃整单 → **B**；台账/链 → **C**；组包**不**再造中间关联表。
+
+###### 2. 引用粒度矩阵
+
+| 场景 | 粒度 | 定稿写法 |
+|------|------|----------|
+| 组包引用申请 | **多单 + 多明细（可只挑部分行）** | A：`plan_item_id` + 冗余 `plan_id`/`plan_code`；允许历史多组包挂同行 |
+| 标包引用组包 | **整单**（批次1） | B：`bid.package_id`；一包多标再开 `bid_item` |
+| 合同引用④ | **整标包** | B：补 **`contract.bid_id`**（+冗余 bid/package 号） |
+| 合同明细 | 可选回指 | 可空挂 `package_item_id`/`plan_item_id`，逐步回填 |
+| 验收 | 头整单 + 明细挑行 | B `contract_id` + A `contract_item_id`；部分合格只放行合格行 |
+| 验收多单 | `multi_doc` | `origin_acceptance_id` + `accept_kind` |
+| 预台账→台账 | 行→台账 | `acceptance_device_id`；转正 DEV-LINK + lifecycle；不写假 device_id |
+
+###### 3. 链脊
+
+| 层 | 规则 |
+|----|------|
+| **Chain** | 主路径 **`chain_id` + `chain_no`/`business_chain_no` 双写**（组包/标包写路径须补） |
+| **Attempt** | 流标再招=同链新 Attempt；失败在 Attempt 分码 |
+| **重组包** | **新组包单** + 新链，`origin_chain_id`→旧链；旧组包关联保留 |
+| **追溯** | 只认正式 FK + chain；禁路径猜、假主键 |
+
+###### 4. 字段命名
+
+上阶单 `{stage}_id` + `{stage}_no`；上阶行 `{stage}_item_id`（或 `plan_item_id` 等）+ 展示快照；台账走 DEV-LINK，勿在过程明细复活单列 `device_id` 代替关联表（Q-20）。
+
+###### 5. 缺口分期
+
+| 缺口 | 建议批次 |
+|------|----------|
+| 组包/标包强制写 `chain_id`/`chain_no` | **已落（1.1）**；主链=首条申请计划；标包继承组包 |
+| 组包/标包 `void` ≠ 软删 | **已落（1.1）** |
+| 同 `plan_item` 多有效组包 | **不建唯一索引**；保存 `link_warnings` warn 不拦（已落） |
+| 合同 `bid_id` + 明细可选 `package_item_id`/`plan_item_id` | **已落（批次3）** |
+| 标包明细表 `bid_item` | 出现一包多标再开 |
+
+###### 6. 选行与保存（关联保全优先）
+
+1. 组包：仅已确认申请明细可入选；**允许多历史组包**挂同一 `plan_item`；并存未作废时 **warn 不强制拦**。  
+2. 验收：挑合同行；部分合格仅合格行下游。  
+3. 主从同事务；明细 upsert 保 id；来源行软删则本单禁推进落实（关联仍在库可查）。  
+4. 补录：正式 FK + 三时戳；禁止只写单号。
+
+###### 7. 拍板（已确认）
+
+| # | 定稿 |
+|---|------|
+| 1 | 跨单挑明细 → **A 明细直挂** |
+| 2 | 头表 CSV 多单 → **禁止** |
+| 3 | 合同补 **`bid_id`** → **是** |
+| 4 | 合同明细可挂 `package_item_id`/`plan_item_id` → **是（可空）** |
+| 5 | 组包/标包强制写 chain → **是** |
+| 6 | 申请明细↔组包硬唯一 → **不做**；关联保全 + 可选 warn；接续靠新单/新 Attempt/旧边保留 |
+
+###### 8. 同链有效引用 · 数量不溢出（定稿 2026-12-17）
+
+**来源**：用户要求加强同一分支链有效引用的数量约束——下游明细数量不得超过被引用数据数量，引用后不溢出。
+
+| 项 | 定稿 |
+|----|------|
+| **有效占用** | 下游明细行计入占用，当且仅当：本行未软删 **且** 所属头单未软删 **且** `void_status≠voided`（挂起仍占用量，恢复后继续用） |
+| **单行** | `0 < 本行 quantity ≤ 来源行 quantity` |
+| **合计** | 同一来源行上，所有**有效**下游引用 quantity **之和 ≤ 来源 quantity**（允许多单分拆，禁止超额） |
+| **本组编辑** | 校验时本组拟保存数量 + 其它有效占用 ≤ 来源；本组旧行先排除再算 |
+| **剩余** | `available = 来源 qty − 其它有效占用`；候选列表须带 `source_qty` / `occupied_qty` / `available_qty`；`available≤0` 仍可展示但禁再增占用 |
+| **释放占用** | **未落实草稿**（组包未锁定、标包未发布）**软删后立即释放**；头+明细须**同事务**软删，禁止只删头留明细；**作废**亦立即不计入占用；挂起**不**释放 |
+| **粒度** | 先落地 **组包 ← 申请明细**；合同/验收等同规则分期（引用 `package_item` / `contract_item` 时同理） |
+| **与硬唯一** | 允许多组包挂同行，但靠**数量池**防溢出，不靠唯一索引 |
+
+**硬拦**：保存时超额 → `400`，提示来源单号/已占用/剩余；禁止静默截断。
+
+###### 9. 批次3落地摘要（2026-12-17）
+
+| 项 | 落地 |
+|----|------|
+| 合同头 | `bid_id`/`bid_no`/`package_id`/`package_no`；`contract_effect_status`：draft→sent→sealed→effective（`POST .../effect`） |
+| 停写 | 保存**不再写**头 `acceptance_status`；`refreshContractAcceptanceStatus` 停写；验收态以验收单为准 |
+| 明细 | `plan_item_id`/`package_item_id` 可空列已加；UI 暂只读 |
+| Web | 合同列表展示落实态；表单挂标包；送签/盖章/生效按钮 |
+| 验收 | 列 `acceptance_close_status`/`acceptance_structure`/`accept_kind`；审核通过→close=closed |
+| 预台账 | 列 `convert_status`/`void_status`；转正双写 convert；旧 `status` 暂保留 |
+| 结构版本 | **30** |
+
+#### PUR-HIST-NET-01 采购历程链与历程网（定稿 2026-12-17）
+
+**状态**：已确认（Q-28）；分期见 `BACKLOG-PUR-HIST-NET-01`（H1/H2/H3）。  
+**来源**：用户要求各采购功能可看历程与接续；历程链/网独立对象与菜单；多设备↔申请/验收多对多点阵；立体工具与算法作亮点。  
+**拍板**：选项 **1.C**；链与网**分对象分菜单**；逻辑多维点阵提前建模；主交互=接续脊+2D 图；真 3D 仅实验层（不推翻 ORTHO §5.1）。
+
+##### 1. 双对象
+
+| 对象 | 含义 | 底座 | 菜单路径 |
+|------|------|------|----------|
+| **历程链** | 一次采购意图的时间接续（阶段↓×Attempt→） | `purchase_biz_chain` / `purchase_biz_attempt` + 各单链号 | `/purchase/history/chain`（升格原业务追溯） |
+| **历程网** | 跨链/跨单/跨设备点阵（谁挂谁） | 只读投影 `nodes[]`+`edges[]`（H1）；人工边表 H2 按需 | `/purchase/history/network` |
+
+业务列表「历程」→ 打开历程链并高亮本单节点；无链时提示挂链。禁止链/网糊成一个菜单。
+
+##### 2. 点阵模型（投影，非物理 3D）
+
+- **节点**：`chain` / `attempt` / `doc` / `doc_item` / `device`（§7 增：`event` / `party_person` / `party_supplier` / `party_manufacturer`；H4 申请域）
+- **边**：`belongs_chain` / `next_stage` / `fork_attempt` / `repack_origin` / `item_ref` / `device_link` / `backfill` / `convert`
+- **维**：阶段 · Attempt · 设备/明细 · Chain
+- H1：`PurchaseHistoryGraphService` 即时组装；H2：不可推导的补录边再落 `purchase_hist_edge`（FK+三时戳）
+
+##### 3. 展示分层
+
+| 层 | 用途 | 技术 |
+|----|------|------|
+| L0 | 历程链接续脊 + 当前节点 + 下钻 | Timeline / 脊布局 |
+| L1 | 历程网力导向/层次图、路径高亮 | **ECharts graph**（仓库已有） |
+| L2 | 立体点阵实验 | **Three.js**（仓库已有）；菜单「立体探索（实验）」 |
+
+**算法亮点**：拓扑序（可补下游）、BFS 最短路径（设备↔明细）、连通分量（断链/孤儿）、投影切换。
+
+##### 4. 分期
+
+| 批次 | 内容 |
+|------|------|
+| **H1** | 定稿+菜单+chain/network API+历程链/网页+业务「历程」入口 |
+| **H2** | 缺失下游缺口动作（补录/新建/挂关联）+ 台账「补采购历程/打开历程网」；对齐 BACKFILL |
+| **H3** | 立体探索实验页（同一 graph API） |
+| **H4** | 申请域 `event` + `party_*` 投影入链/网/focus（与 TIMELINE 同源）；默认折叠参与方；组包～入库随 ORTHO `event_type` 升格续挂 |
+
+##### 5. 明确不做
+
+真 3D 替代日常录入；无 FK 猜归属；绕过 BACKFILL 确认写网边；图抢正交状态真相字段。
+
+##### 6. 对象聚焦视图 + 平面泳道投影（定稿补充 2026-12-17）
+
+**来源**：用户要求立体网上含单据/明细/拆分行/预台账/台账；点击任意对象见全部关联接续链；并要平面投影泳道图。  
+**合理性**：可落地；与 §2 点阵节点类型一致；聚焦=子图过滤+多链并集，非新真相源。
+
+| 项 | 定稿 |
+|----|------|
+| **可点对象** | `doc`（头单）· `doc_item`（明细）· `split_line`（明细拆分/一台一行，如预台账行）· `pre_device` · `device`（台账）· `chain`/`attempt` |
+| **点击行为** | 以该对象为锚，展开**全部关联历程链**（含同设备其它链、DEV-LINK/明细 FK 可达链）并高亮锚点 |
+| **API** | `GET /purchase/history/focus?nodeType=&nodeId=`（或 `nodeId=doc:table:uuid`）；返回 `focus` + `related_chains` + `nodes/edges` + `swimlanes` |
+| **平面泳道** | 同页 Tab「泳道投影」：横轴=ORTHO 阶段，纵轴=Chain/Attempt；卡片=单据/明细/设备；与立体/力图数据同源 |
+| **入口** | 历程网 / 立体探索内点击即聚焦；可从台账/预台账/验收明细跳入 |
+
+**不做**：点击改业务数据；泳道当作编辑器；无关联时伪造假链。
+
+##### 7. 事件 / 参与方入历程矩阵（定稿 2026-12-17）
+
+**来源**：用户确认扩对象：人员（申请人/审核人/参与人）、供应商、生产厂家、独立事件对象（含每级审核）；并吸收前辈能力。  
+**确认**（2026-12-17）：①事件粒度=关键跃迁+每级会签，字段 diff 不入图；②人/商=投影锚点且默认折叠，不改当事人泳道；③分期按 H4；④申请历程 API 与 focus 同源，组包～入库随 ORTHO 升格。
+
+| 项 | 定稿 |
+|----|------|
+| **`event` 节点** | 一等图节点；边挂所属 `doc`（`occurs_on`）及操作人 `party_person`（`acted_by`） |
+| **事件粒度** | DocChangeLog 关键 `event_type`（禁 `field_change`）+ **每一条** `biz_manual_audit_process`；时间戳回补合成事件可入图但标 `synthesized` |
+| **`party_person`** | 投影：申请人/受理人/审核人/会签人/经办人；不写新主表；边=`acted_by` / `audited_by` / `applied_by` |
+| **`party_supplier` / `party_manufacturer`** | 投影：合同/中标/验收/台账/明细 FK；边=`awarded_to` / `supplied_by` / `manufactured_by` |
+| **可选扩展** | `dept` / `campus` / `warehouse`：仅筛选刚需再升节点 |
+| **展示** | 主泳道仍为 **阶段维**；人/商/事件默认 **折叠**，图例开关「显示事件 / 显示参与方」；focus 可展开 |
+| **前辈合入** | 申请域复用 [PUR-APPLY-TIMELINE-UI-01](#pur-apply-timeline-ui-01-采购申请历程ui定稿2026-12-17) 聚合口径；旧 `biz_process_log` 能力由 DocChangeLog+会签+生命周期投影覆盖；Attempt 叙事保留「换路径」语义 |
+| **API** | 链/网/focus 的 `nodes/edges` 增上述类型；可选 `includeEvents`/`includeParties`（默认 true 入数据、UI 默认折叠） |
+| **分期** | **H4**：仅申请域落地；组包～入库随 ORTHO `event_type` 字典升格后同构挂接 |
+
+**不做**：人/商可编辑泳道或工作流引擎；无 FK 猜参与；字段级变更入图；系统审批模板节点冒充真实会签（申请以手工会签为准）。
+
+**关联**：业务事件三时戳 / 会签双写 / 纳入清单见 [PLT-BIZ-EVENT-01](#plt-biz-event-01-业务事件统一语义定稿2026-12-17)（约定包 §6.9）；会签确认后须同事务写 L2 事件（P1）。
+
+#### PLT-BIZ-EVENT-01 业务事件统一语义（定稿 2026-12-17）
+
+**状态**：已确认；**P0 文档已落**；**P1 申请域会签双写已落**；见 `BACKLOG-PLT-BIZ-EVENT-01`。  
+**来源**：用户确认——会签等按事件管理；发生/记录/确认三主体三时；升公共约定；强化追溯/幂等/审计与日志。  
+**确认**（2026-12-17）：①不并表（分层统一语义）；②补录强制三时、实时可折叠；③会签确认/中止 **双写强制**；④纳入/排除清单按审查稿；⑤分期 P0→P3。
+
+可复用原则双写 [约定包 §6.9](reusable-engineering-conventions.md)（**v1.65**）。
+
+##### 1. 目标与边界
+
+| 要 | 不要 |
+|----|------|
+| 关键行为可追查、可补录、可确认锁定 | 替代正交状态机门禁 |
+| 实时与补录同语义、不同折叠规则 | 并成一张万能事件表 |
+| 会签生效动作有独立事件历史（扯皮可查） | 草稿每次改字段都进历程主轴 |
+| 同态幂等、字典中文 | 无 FK 猜参与 / 模板节点冒充会签 |
+
+##### 2. 四层（不并表）
+
+| 层 | 职责 | MEIS 载体 |
+|----|------|-----------|
+| L0 | API 操作审计 | `sys_operation_log` |
+| L1 | 主数据字段史 | `sys_entity_change_log`（附录 T） |
+| L2 | **业务事件** | `sys_doc_change_log`（语义扩展三时/主体；历程投影） |
+| L3 | 确认锁真相 | `biz_manual_audit_process`、补录区间表、`apply_confirm_status` 等 |
+
+##### 3. 三主体 × 三时戳
+
+| 维度 | 字段建议 | 补录 `entry_mode=backfill` | 实时 `realtime` |
+|------|----------|---------------------------|-----------------|
+| 发生 | `occurred_by/_name/_at` | 强制；确认前可改发生时 | 默认可与当前操作者/时间合一 |
+| 记录 | `recorded_by/_name/_at` | 强制；系统写录入动作 | 默认同上 |
+| 确认 | `confirmed_by/_name/_at` | 强制；确认后整行锁定 | 默认同上（可折叠） |
+
+对齐 [PUR-BACKFILL-01](#pur-backfill-01-采购补录模式定稿2026-12-17) / AST-BF-01 / 约定包 §5.17；姓名 §6.3；途径 §5.10。
+
+##### 4. 会签双写（强制）
+
+- L3：`biz_manual_audit_process` 保留签字/结果/行级 `confirm_status`。
+- **确认 / 中止 / 取代**：更新 L3 **同事务** 写 L2 `DocChangeLog.event`（`manual_audit_confirm` / `manual_audit_abort` / `manual_audit_supersede` 等），`ref_id`=进程行 id；禁止只改行不写事件。
+- 申请域历程 / HIST-NET `event` 节点以 L2+ L3 投影为准；字段 `field_change` 不入图。
+
+##### 4.1 进程从表 vs 头字段（补充定稿 2026-12-17）
+
+**确认**：接受「有条件才补 L3」；写入约定；P1 仍优先会签双写，不为 B 类批量建表。
+
+| 须 L3 进程/行表 | 头字段 + L2 事件即可（不补进程表） |
+|----------------|-----------------------------------|
+| 多人多级会签、签字/级别/行锁 | 提交、受理、作废、挂起 |
+| 补录区间、换件、付款分期、维修段等多段历史 | 单次审核通过/驳回、整单终锁 |
+| 复用 `biz_manual_audit_process`（`entity_type`）或业务专用行表 | 采购落实轴等正交头字段开关 |
+
+**禁止**万能通用进程表。缺痕优先补 L2（P3 扫盲），不是再造从表。  
+**已双写公共约定**：[约定包 §6.9.3a](reusable-engineering-conventions.md)（v1.64）。
+
+##### 5. 纳入 / 排除的用户行为
+
+**纳入 L2**：创建、提交、撤回、受理/打回、会签确认·中止·取代、审完/驳回、单据确认锁定、挂起/恢复、作废、阶段前进、补录确认、真变更开段、挂链/补边确认、执行闭环。  
+
+**不纳入历程主轴**：草稿反复保存、筛选/只读打开、配置微调、逐单元格键入。  
+
+**批量**：一条聚合事件 + 明细引用。
+
+##### 6. 幂等与字典
+
+- 同态跳过；可选 `idempotency_key`；重复确认不重复改变生效结果。
+- `event_type` 字典中文 + 种子（PLT-DICT-SEED-01）；落实字段禁与会签 `confirm_status` 混轴。
+
+##### 7. 分期
+
+| 批 | 内容 | 状态 |
+|----|------|------|
+| **P0** | 本条 + 约定包 §6.9 定稿 | **已完成** |
+| **P1** | 申请域会签确认/中止同事务双写 Doc 事件；TIMELINE/H4 读双写结果 | **已落地**（2026-12-17）：`BizManualAuditProcessController` confirm/abort + 驳回重提 supersede；历程去重叠投影 |
+| **P2** | PUR-BACKFILL 三时落地（对齐本条字段） | **路径 A 已落**；路径 B 仍待 |
+| **P3** | 组包～入库及其它模块关键动作扫盲（缺事件补写） | 待开发 |
+
+##### 8. 明确不做
+
+并表；事件替代状态门禁；实时强制填六列打扰录入；草稿 field 入历程图；无双写的「仅改会签行」；**为单次头字段跃迁批量新建进程从表**。
+
+#### PLT-ENG-CONTRACT-01 跨切面工程契约（定稿 2026-12-17）
+
+**状态**：已确认；**文档已落**；实现扫盲见 `BACKLOG-PLT-ENG-CONTRACT-01`。  
+**来源**：用户要求按领域经验补公共约定以加速开发、提升健壮性；确认 P0 八条 + P1 六条一并写入，暂无加减。
+
+可复用原则双写 [约定包 §10](reusable-engineering-conventions.md)（**v1.65**）。
+
+| 级 | 条款（约定包） | 摘要 |
+|----|----------------|------|
+| **P0** | §10.1～10.8 | 错误信封；写幂等；乐观锁默认；事务边界；权限后端强制；分页契约；迁库破坏性闸门；专用 API vs 通用 CRUD 路由冻结 |
+| **P1** | §10.9～10.14 | 时钟时区；附件鉴权生命周期；traceId 可观测；密钥分层；401/403 前端契约；状态机写路径测试矩阵 |
+
+**落地原则**：按模块对照扫盲，禁止一次改全仓；与现有 `Result`/`BizException`、网关鉴权、结构版本、前端 http 拦截器对齐增强，不另起炉灶。
+
+**不做**：空口号条款；与 §3/§5/§6 重复堆砌；过细业务状态机写入本条。
+
+#### MOB-CHANNEL-05 端侧附属标识（App 平台 / 微信 openid）（定稿 2026-12-17）
+
+**状态**：已确认；**P0+P1 已落地**（日志平台 + 组包/标包/议价供应商途径 ALTER 回填 + void/lock/publish 写点）；对象表 `last_*` 见 `BACKLOG-MOB-CHANNEL-05` P2。  
+**确认**：途径三码不变；`app_platform` 独立列；openid 以日志为主；对象表附属列二期可选；先约定再扫盲。
+
+可复用原则双写 [约定包 §5.10.7](reusable-engineering-conventions.md)（**v1.66**）。
+
+| 项 | 定稿 |
+|----|------|
+| **途径** | 继续 `web`/`app`/`mp`；业务 `*_channel` ↔ 日志 `client` 同事务（§5.10） |
+| **App 平台** | 日志 `app_platform`=`android`\|`ios`；头 `X-Meis-App-Platform`；**禁**并入 channel |
+| **微信** | 日志 `operator_wx_openid`；头 `X-Meis-Wx-Openid` 或绑定回退 |
+| **对象表** | 默认不加 openid/platform；可选二期 `last_app_platform` 等 |
+| **回填** | platform/openid **不盲填**；缺 `*_channel` 按 MOB-CHANNEL-03 扫描补列 |
+
+**P0 落地**：`sys_*_change_log.app_platform`（V1+R__）；`AppPlatformContext`；Doc/Entity 写日志；App Dio 自动带头；结构版本 **31**。
+
+**P1 落地**（2026-12-17）：组包/标包/议价供应商 `create/update/delete_channel` **ALTER 补列**（防 CREATE IF NOT EXISTS 漏改老库）+ 历史 `web` 回填；组包 `void_channel`/`lock_channel`、标包 `void_channel`/`publish_channel` 写点；结构版本 **32**。
+
+#### DEV-SEQ-01 开发顺序确认（2026-12-17）
+
+用户确认按序开发：**3 → 1 → 2 → 4**
+
+| 序 | 项 | BACKLOG | 状态 |
+|----|----|---------|------|
+| **3** | PUR-STATUS-ORTHO-01 下批（验收 UI 双形态 / `bid_exec` / 业务权限码 / ④c·d·e） | `BACKLOG-PUR-STATUS-ORTHO-01` | **已落**（结构版本 33）；余邀请名单/失败 Attempt UI |
+| **1** | PLT-BIZ-EVENT-01 P1（申请域会签确认·中止同事务双写 Doc 事件） | `BACKLOG-PLT-BIZ-EVENT-01` | **已落** |
+| **2** | PUR-BACKFILL-01（申请补录 + 台账补采购链 + 三时确认锁定） | `BACKLOG-PUR-BACKFILL-01` | **路径 A 已落**；路径 B 仍待 |
+| **4** | PUR-HIST-NET 余量（组包～入库 event 升格） | `BACKLOG-PUR-HIST-NET-01` | **组包/标包关键 L2 已落**；合同～入库仍待 |
+
+#### PUR-HIST-SEED-01 采购历程演示数据（定稿 2026-12-17）
+
+**来源**：按真实采购历程生成演示数据——完整链 + 中断/挂起等分支，尽量覆盖可能性；生成后做基线检查。  
+**落点**：`meis-tenant/.../R__demo_history_seed.sql`（块 `PUR-HIST-SEED-01`，UUID 前缀 `a1000030-…`，幂等）；HTML/模拟对齐 `docs/purchase-process-sim-data.json`。  
+**不做**：假主键、路径猜归属；不覆盖生产租户。
+
+##### 场景清单
+
+| 代号 | 业务单/链 | 覆盖 |
+|------|-----------|------|
+| H0～H4 | `PP-DEMO-LC-004` / `CH-DEMO-004(-OLD)` | 申请→会签→旧组包流标作废→重组包→再招定标→合同→到货不合格再验→终验闭环；Doc L2 主轴 |
+| H5/H8 | `PP-DEMO-HIST-SUSP` / `PKG-DEMO-SUSP` | 受理后挂起→恢复→会签确认；组包未锁定挂起 |
+| H6 | `PP-DEMO-HIST-VOID` | 受理后作废（不进下游） |
+| H7 | `PP-DEMO-HIST-SS` / `BID-DEMO-SS` | ④b 单一来源至定标 |
+| H3 | `AC-DEMO-004-ARRIVE`→`AC-DEMO-004` | multi_stage 到货失败 + 终验 `origin_acceptance_id` |
+
+##### 基线检查（2026-12-17）
+
+| # | 检查项 | 结果 |
+|---|--------|------|
+| 1 | 完整链：LC-004 `purchase_phase=closed`；有效组包锁定；A2 `bid_exec=awarded`；合同挂 `bid_id` | 已落种子 + H9 NOTICE |
+| 2 | 折返：旧包/旧标 `voided`；新链 Attempt1 流标 + Attempt2 定标 | 已落 |
+| 3 | 挂起：申请域 suspend/resume Doc；组包 `suspend_status=suspended` | 已落 |
+| 4 | 作废分支：VOID 单 `void_status=voided` + void 事件 | 已落 |
+| 5 | 单一来源：`purchase_method=single_source` + phase_award | 已落 |
+| 6 | 再验：到货失败单 + 终验回指 origin | 已落 |
+| 7 | Doc 事件：`a1000030-%` confirmed ≥20；途径 `web`；姓名快照齐 | H9 计数校验 |
+| 8 | 关联：组包/标包挂真实 chain_id/attempt_id；无假主键 | 已核对 |
+| 9 | 模拟 JSON：公开招标/单一来源 + 挂起/作废分支场景 | 已同步 |
+
+**结论**：PUR-HIST-SEED-01 基线通过（静态种子自检）；迁库后看 Flyway NOTICE `PUR-HIST-SEED-01 baseline OK`。余量：合同～入库 HIST-NET 升格仍属 `BACKLOG-PUR-HIST-NET-01`，不阻断本种子。
+
+**跟进修补（对照探索缺口）**：① 历程网预台账查询由误用 `business_chain_no` 改为表实列 `chain_no`（`PurchaseHistoryGraphService`）；② 种子补 `entry_mode=backfill` 已确认/草稿各一条；③ `PD-DEMO-004.convert_status=converted`。

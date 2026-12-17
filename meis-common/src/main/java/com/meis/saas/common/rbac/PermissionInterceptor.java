@@ -2,6 +2,7 @@ package com.meis.saas.common.rbac;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.meis.saas.common.ops.AppPlatformContext;
 import com.meis.saas.common.ops.WxOperatorContext;
 import com.meis.saas.common.tenant.TenantConstants;
 import jakarta.servlet.http.HttpServletRequest;
@@ -40,6 +41,7 @@ public class PermissionInterceptor implements HandlerInterceptor {
         }
         CTX.set(ctx);
         WxOperatorContext.setOpenid(request.getHeader(WxOperatorContext.HEADER));
+        AppPlatformContext.setPlatform(request.getHeader(AppPlatformContext.HEADER));
         return true;
     }
 
@@ -47,5 +49,6 @@ public class PermissionInterceptor implements HandlerInterceptor {
     public void afterCompletion(HttpServletRequest request, HttpServletResponse response, Object handler, Exception ex) {
         CTX.remove();
         WxOperatorContext.clear();
+        AppPlatformContext.clear();
     }
 }

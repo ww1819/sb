@@ -1,5 +1,6 @@
 package com.meis.saas.system.controller;
 
+import com.meis.saas.common.audit.DocChangeLogService;
 import com.meis.saas.common.audit.OperationLog;
 import com.meis.saas.common.exception.BizException;
 import com.meis.saas.common.ops.OpsClientChannel;
@@ -19,6 +20,7 @@ import java.util.*;
 
 /**
  * DEV-BATCH-01 / PLT-APPLY-02：申请单手工审核进程（确认后锁定）。
+ * PLT-BIZ-EVENT-01 P1：确认/中止/取代同事务双写 L2 Doc 事件。
  */
 @RestController
 @RequestMapping("/api/system/biz-manual-audit")
@@ -27,6 +29,7 @@ public class BizManualAuditProcessController {
     private static final String TABLE = "biz_manual_audit_process";
 
     private final JdbcTemplate jdbc;
+    private final DocChangeLogService docChangeLog;
 
     @GetMapping
     public Result<List<Map<String, Object>>> list(
@@ -212,6 +215,9 @@ public class BizManualAuditProcessController {
                 + " WHERE id = ?::uuid"
                 + SoftDeleteSupport.notDeletedClause(jdbc, TABLE, null), args.toArray());
         SoftDeleteSupport.applyChannels(jdbc, TABLE, id, body, "confirm_channel", "update_channel");
+        writeDocEvent(existing, id, "manual_audit_confirm",
+                OpsClientChannel.of(body),
+                buildAuditRemark(existing, "确认会签"));
         return Result.ok(load(id));
     }
 
@@ -277,7 +283,85 @@ public class BizManualAuditProcessController {
                 + " WHERE id = ?::uuid"
                 + SoftDeleteSupport.notDeletedClause(jdbc, TABLE, null), args.toArray());
         SoftDeleteSupport.applyChannels(jdbc, TABLE, id, body, "update_channel");
+        String eventType = "superseded".equals(mode) ? "manual_audit_supersede" : "manual_audit_abort";
+        String remarkPrefix = "superseded".equals(mode) ? "会签进程被取代" : "中止会签";
+        writeDocEvent(existing, id, eventType,
+                OpsClientChannel.of(body),
+                reason == null || reason.isBlank()
+                        ? buildAuditRemark(existing, remarkPrefix)
+                        : buildAuditRemark(existing, remarkPrefix) + " · " + reason);
         return Result.ok(load(id));
+    }
+
+    /** PLT-BIZ-EVENT-01：L3 确认/中止同事务写 L2；entity_id=进程行。 */
+    private void writeDocEvent(Map<String, Object> processRow, UUID processId,
+                               String eventType, String client, String remark) {
+        String entityType = str(processRow.get("entity_type"));
+        UUID docId = parseUuid(processRow.get("entity_id"));
+        if (entityType == null || docId == null) return;
+        String module;
+        String docType = entityType;
+        String docNo = str(processRow.get("biz_no"));
+        switch (entityType) {
+            case "purchase_plan" -> {
+                module = "purchase";
+                if (docNo == null || docNo.isBlank()) {
+                    var rows = jdbc.queryForList(
+                            "SELECT plan_code FROM purchase_plan WHERE id = ?::uuid"
+                                    + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", null),
+                            docId);
+                    if (!rows.isEmpty()) docNo = str(rows.get(0).get("plan_code"));
+                }
+            }
+            case "purchase_acceptance" -> {
+                module = "purchase";
+                if (docNo == null || docNo.isBlank()) {
+                    var rows = jdbc.queryForList(
+                            "SELECT acceptance_no FROM purchase_acceptance WHERE id = ?::uuid"
+                                    + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_acceptance", null),
+                            docId);
+                    if (!rows.isEmpty()) docNo = str(rows.get(0).get("acceptance_no"));
+                }
+            }
+            case "repair_high_apply" -> {
+                module = "repair";
+                if (docNo == null || docNo.isBlank()) {
+                    var rows = jdbc.queryForList(
+                            "SELECT apply_no FROM repair_high_apply WHERE id = ?::uuid"
+                                    + SoftDeleteSupport.notDeletedClause(jdbc, "repair_high_apply", null),
+                            docId);
+                    if (!rows.isEmpty()) docNo = str(rows.get(0).get("apply_no"));
+                }
+            }
+            default -> {
+                module = "biz";
+            }
+        }
+        docChangeLog.eventRef(module, docType, docId, docNo, eventType,
+                TABLE, processId, client, remark);
+    }
+
+    private static String buildAuditRemark(Map<String, Object> row, String prefix) {
+        String level = str(row.get("audit_level"));
+        String result = str(row.get("audit_result"));
+        String auditor = str(row.get("auditor_name"));
+        StringBuilder sb = new StringBuilder(prefix == null ? "" : prefix);
+        if (auditor != null) sb.append(sb.isEmpty() ? "" : " · ").append(auditor);
+        if (level != null) sb.append(sb.isEmpty() ? "" : " · ").append("级别：").append(level);
+        if (result != null) {
+            sb.append(sb.isEmpty() ? "" : " · ").append("结果：").append(auditResultLabel(result));
+        }
+        return sb.toString();
+    }
+
+    /** 历程备注禁裸码（PLT-STATUS-CN-01）。 */
+    static String auditResultLabel(String result) {
+        return switch (result == null ? "" : result) {
+            case "passed" -> "通过";
+            case "rejected" -> "不通过";
+            case "record_only" -> "仅记录";
+            default -> result == null || result.isBlank() ? "" : result;
+        };
     }
 
     private static void assertDraft(Map<String, Object> row) {

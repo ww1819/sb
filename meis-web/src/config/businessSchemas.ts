@@ -371,6 +371,9 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'fund_source', label: '资金来源', dictType: 'fund_source', group: 'basic' },
     { prop: 'project_id', label: '采购项目', linkTable: 'purchase_project', group: 'basic', form: false },
     { prop: 'project_name', label: '采购项目', list: true, group: 'basic', readonly: true, form: false },
+    { prop: 'bid_id', label: '来源标包', linkTable: 'purchase_bid', group: 'basic' },
+    { prop: 'bid_no', label: '标包单号', list: true, group: 'basic', readonly: true, form: false, width: 130 },
+    { prop: 'package_no', label: '组包单号', list: false, group: 'basic', readonly: true, form: false, width: 130 },
     { prop: 'supplier_id', label: '供应商', linkTable: 'supplier', group: 'basic' },
     { prop: 'supplier_name', label: '供应商', list: true, group: 'basic', readonly: true, form: false },
     { prop: 'sign_date', label: '签订日期', type: 'date', list: true, group: 'basic', width: 130 },
@@ -387,7 +390,8 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'contract_amount', label: '合同金额', type: 'number', list: true, group: 'basic', width: 120, align: 'center' },
     { prop: 'performance_bond', label: '履约保证金', type: 'number', group: 'basic' },
     { prop: 'remark', label: '备注', group: 'basic' },
-    { prop: 'acceptance_status', label: '安装验收', dictType: 'acceptance_status', list: true, group: 'basic', width: 110 },
+    { prop: 'contract_effect_status', label: '落实状态', dictType: 'contract_effect_status', list: true, group: 'basic', readonly: true, width: 100 },
+    { prop: 'acceptance_status', label: '安装验收(停写)', dictType: 'acceptance_status', list: false, group: 'basic', form: false, readonly: true, width: 110 },
     { prop: 'registration_cert_url', label: '注册证附件', type: 'file', group: 'basic' },
     { prop: 'contract_file_url', label: '合同附件', type: 'file', group: 'basic' },
     { prop: 'acceptance_report_url', label: '验收报告', type: 'file', group: 'basic' },
@@ -412,7 +416,9 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'unit_price', label: '单价', type: 'number', detail: true },
     { prop: 'amount', label: '金额', type: 'number', detail: true, readonly: true },
     { prop: 'manufacturer_id', label: '生产厂家', linkTable: 'manufacturer', detail: true },
-    { prop: 'manufacturer_name', label: '生产厂家', detail: true, readonly: true, form: false }
+    { prop: 'manufacturer_name', label: '生产厂家', detail: true, readonly: true, form: false },
+    { prop: 'plan_item_id', label: '申请明细', detail: true, form: false, readonly: true },
+    { prop: 'package_item_id', label: '组包明细', detail: true, form: false, readonly: true }
   ],
   contract_payment: [
     { prop: 'payment_no', label: '付款单号', list: true, detail: true, required: true },
@@ -445,6 +451,42 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'supplier_id', label: '供应商', linkTable: 'supplier', group: 'basic' },
     { prop: 'supplier_name', label: '供应商', list: true, group: 'basic', readonly: true, form: false, width: 140 },
     { prop: 'acceptance_date', label: '验收日期', type: 'date', list: true, group: 'basic', width: 130 },
+    {
+      prop: 'acceptance_structure',
+      label: '验收结构',
+      dictType: 'acceptance_structure',
+      list: true,
+      group: 'basic',
+      width: 110
+    },
+    {
+      prop: 'accept_kind',
+      label: '验收类型',
+      dictType: 'accept_kind',
+      list: true,
+      group: 'basic',
+      width: 110
+    },
+    {
+      prop: 'accept_stage',
+      label: '当前阶段',
+      dictType: 'accept_stage',
+      list: true,
+      group: 'basic',
+      readonly: true,
+      width: 110
+    },
+    {
+      prop: 'acceptance_close_status',
+      label: '办结',
+      dictType: 'acceptance_close_status',
+      list: true,
+      group: 'workflow',
+      readonly: true,
+      form: false,
+      width: 90
+    },
+    { prop: 'origin_acceptance_id', label: '来源验收单', linkTable: 'purchase_acceptance', group: 'basic' },
     { prop: 'trial_run_days', label: '试运行(天)', type: 'number', group: 'basic' },
     { prop: 'rectify_count', label: '整改次数', type: 'number', group: 'basic' },
     { prop: 'rectify_deadline', label: '整改期限', type: 'date', group: 'basic' },

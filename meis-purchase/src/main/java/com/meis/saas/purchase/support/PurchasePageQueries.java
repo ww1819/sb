@@ -315,6 +315,7 @@ public final class PurchasePageQueries {
                 i.bargain_dept_opinion, i.bargain_meeting_content, i.bargain_meeting_conclusion,
                 i.bargain_record_url, i.bargain_review_result, i.bargain_review_comment,
                 i.bargain_reviewed_at, i.bargain_reviewed_by_name,
+                i.bargain_lock_status, i.bargain_locked_at, i.bargain_locked_by_name,
                 i.bargain_at, i.bargain_by_name, i.create_channel,
                 p.plan_code, p.plan_year, p.fill_date, p.created_at, p.remark AS plan_remark,
                 p.campus_id, c.campus_name, d.dept_name,
@@ -442,11 +443,19 @@ public final class PurchasePageQueries {
     public static PageResult<Map<String, Object>> contractPage(JdbcTemplate jdbc, PageQuery q,
             String approvalStatus, String acceptanceStatus, String status,
             String contractCode, String contractName, String supplierId, String signDateFrom, String signDateTo) {
+        return contractPage(jdbc, q, approvalStatus, acceptanceStatus, null, status,
+                contractCode, contractName, supplierId, signDateFrom, signDateTo);
+    }
+
+    /** PUR-STATUS-ORTHO-01：增加 contract_effect_status 筛选；acceptance_status 仅兼容旧筛 */
+    public static PageResult<Map<String, Object>> contractPage(JdbcTemplate jdbc, PageQuery q,
+            String approvalStatus, String acceptanceStatus, String contractEffectStatus, String status,
+            String contractCode, String contractName, String supplierId, String signDateFrom, String signDateTo) {
         StringBuilder where = new StringBuilder(" WHERE 1=1 ");
         where.append(SoftDeleteSupport.notDeletedClause(jdbc, "purchase_contract", "c"));
         List<Object> args = new ArrayList<>();
         appendKeyword(where, args, q.getKeyword(), "c.contract_code", "c.contract_name", "pj.project_name", "s.supplier_name",
-                "c.business_chain_no");
+                "c.business_chain_no", "c.bid_no", "c.package_no");
         if (contractCode != null && !contractCode.isBlank()) {
             where.append(" AND c.contract_code ILIKE ? ");
             args.add("%" + contractCode.trim() + "%");
@@ -466,6 +475,7 @@ public final class PurchasePageQueries {
         }
         appendContractApprovalFilter(where, args, approvalStatus);
         FilterCsvSupport.appendStrIn(where, args, "c.acceptance_status", acceptanceStatus);
+        FilterCsvSupport.appendStrIn(where, args, "c.contract_effect_status", contractEffectStatus);
         FilterCsvSupport.appendStrIn(where, args, "c.status", status);
         PurchaseDataScope.applyContractFilter(where, args, jdbc);
         String from = """

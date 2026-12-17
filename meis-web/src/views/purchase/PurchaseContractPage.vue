@@ -11,6 +11,14 @@
       @saved="onSaved"
     >
       <template #form-header-actions="{ form, mode }">
+        <el-button
+          v-if="form.id"
+          type="primary"
+          plain
+          @click="openHistory(form)"
+        >
+          历程
+        </el-button>
         <el-button v-if="mode !== 'view'" type="primary" plain @click="openBiddingRef(form)">
           引用招标计划
         </el-button>
@@ -21,6 +29,33 @@
           @click="submitContract(form)"
         >
           提交审批
+        </el-button>
+        <el-button
+          v-if="form.id && effectActionOf(form) === 'sent'"
+          type="warning"
+          plain
+          :loading="effecting"
+          @click="advanceEffect(form, 'sent')"
+        >
+          标记送签
+        </el-button>
+        <el-button
+          v-if="form.id && effectActionOf(form) === 'seal'"
+          type="warning"
+          plain
+          :loading="effecting"
+          @click="advanceEffect(form, 'seal')"
+        >
+          标记盖章
+        </el-button>
+        <el-button
+          v-if="form.id && effectActionOf(form) === 'effect'"
+          type="success"
+          plain
+          :loading="effecting"
+          @click="advanceEffect(form, 'effect')"
+        >
+          生效落实
         </el-button>
         <el-button
           v-if="form.id && isContractApproved(form) && !isContractClosed(form)"
@@ -418,6 +453,11 @@ import StatusTag from '@/components/table/StatusTag.vue'
 import { getPageConfig } from '@/config/pageRegistry'
 import { getSchema } from '@/config/pageSchemas'
 import { printContractDoc } from '@/utils/printDoc'
+import { openPurchaseHistory } from '@/utils/purchaseHistory'
+
+function openHistory(form: Record<string, unknown>) {
+  void openPurchaseHistory('purchase_contract', form.id ? String(form.id) : null)
+}
 
 type ItemRow = {
   id?: string
@@ -468,6 +508,7 @@ const fromDevicesVisible = ref(false)
 const fromDevicesTarget = ref<Record<string, unknown> | null>(null)
 const amending = ref(false)
 const savingPayments = ref(false)
+const effecting = ref(false)
 
 function openFromDevices(form: Record<string, unknown> | null) {
   if (!form?.id) {
@@ -757,8 +798,21 @@ function onContractMore(cmd: string, form: Record<string, unknown>, mode?: strin
   }
 }
 
+function isContractEffective(row: Record<string, unknown>) {
+  return String(row.contract_effect_status ?? 'draft') === 'effective'
+}
+
+function effectActionOf(row: Record<string, unknown>): 'sent' | 'seal' | 'effect' | null {
+  if (isContractClosed(row)) return null
+  const cur = String(row.contract_effect_status ?? 'draft')
+  if (cur === 'draft') return 'sent'
+  if (cur === 'sent') return 'seal'
+  if (cur === 'sealed') return 'effect'
+  return null
+}
+
 function canEditContract(row: Record<string, unknown>) {
-  return !isContractApproved(row) && !isContractClosed(row)
+  return !isContractApproved(row) && !isContractClosed(row) && !isContractEffective(row)
 }
 
 /** 已审批未完结：允许登记付款；草稿编辑态也可改付款 */
@@ -805,6 +859,32 @@ async function savePaymentsOnly(form: Record<string, unknown>) {
     ElMessage.error(err?.response?.data?.message || '保存付款失败')
   } finally {
     savingPayments.value = false
+  }
+}
+
+async function advanceEffect(form: Record<string, unknown>, action: 'sent' | 'seal' | 'effect') {
+  if (!form.id) return
+  const labels = { sent: '标记已送签', seal: '标记已盖章', effect: '生效落实（内容将锁定）' }
+  try {
+    await ElMessageBox.confirm(`确认${labels[action]}？`, '合同落实', { type: 'warning' })
+  } catch {
+    return
+  }
+  effecting.value = true
+  try {
+    const { data } = await http.post(`/purchase/contract/${form.id}/effect`, { action, client: 'web' })
+    if (data.code !== 0 && data.code !== 200) {
+      ElMessage.error(data.message || '落实失败')
+      return
+    }
+    applyContractPayload(form, data?.data)
+    ElMessage.success(labels[action] + '成功')
+    crudRef.value?.load()
+  } catch (e: unknown) {
+    const err = e as { response?: { data?: { message?: string } } }
+    ElMessage.error(err?.response?.data?.message || '落实失败')
+  } finally {
+    effecting.value = false
   }
 }
 

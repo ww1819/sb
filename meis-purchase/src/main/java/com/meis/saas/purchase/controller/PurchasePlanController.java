@@ -18,6 +18,7 @@ import com.meis.saas.purchase.support.PurchaseComplianceSupport;
 import com.meis.saas.purchase.support.PurchaseDocItemDeviceService;
 import com.meis.saas.purchase.support.PurchasePageQueries;
 import com.meis.saas.purchase.support.PurchasePlanAcceptSupport;
+import com.meis.saas.purchase.support.PurchasePlanBackfillService;
 import com.meis.saas.purchase.support.PurchasePlanSuspendSupport;
 import com.meis.saas.purchase.support.PurchasePlanTimelineSupport;
 import com.meis.saas.purchase.support.PurchaseValidators;
@@ -45,6 +46,7 @@ public class PurchasePlanController {
     private final PurchasePlanAcceptSupport acceptSupport;
     private final PurchasePlanSuspendSupport suspendSupport;
     private final PurchasePlanTimelineSupport timelineSupport;
+    private final PurchasePlanBackfillService backfillService;
 
     @GetMapping("/page")
     public Result<PageResult<Map<String, Object>>> page(PageQuery query,
@@ -281,6 +283,10 @@ public class PurchasePlanController {
                 for (var row : superseded) {
                     SoftDeleteSupport.applyChannels(jdbc, "biz_manual_audit_process",
                             String.valueOf(row.get("id")), body, "update_channel");
+                    // PLT-BIZ-EVENT-01：驳回重提批量取代同事务写 L2
+                    UUID processId = UUID.fromString(String.valueOf(row.get("id")));
+                    timelineSupport.logEventRef(id, planCode, "manual_audit_supersede", processId,
+                            OpsClientChannel.of(body), "驳回重提后被取代");
                 }
             }
         } else {
@@ -569,6 +575,46 @@ public class PurchasePlanController {
     public Result<Map<String, Object>> timeline(@PathVariable UUID id) {
         Map<String, Object> plan = loadPlanRow(id);
         return Result.ok(timelineSupport.build(id, plan));
+    }
+
+    /** PUR-BACKFILL-01 路径 A：补录事件列表（含草稿） */
+    @GetMapping("/{id:[0-9a-fA-F\\-]{36}}/backfill-events")
+    public Result<List<Map<String, Object>>> listBackfillEvents(@PathVariable UUID id) {
+        return Result.ok(backfillService.listDrafts(id));
+    }
+
+    @PostMapping("/{id:[0-9a-fA-F\\-]{36}}/backfill-events")
+    @Transactional
+    @OperationLog(module = "purchase", description = "申请补录事件草稿")
+    public Result<Map<String, Object>> createBackfillEvent(@PathVariable UUID id,
+                                                           @RequestBody Map<String, Object> body) {
+        return Result.ok(backfillService.create(id, body));
+    }
+
+    @PutMapping("/{id:[0-9a-fA-F\\-]{36}}/backfill-events/{logId:[0-9a-fA-F\\-]{36}}")
+    @Transactional
+    @OperationLog(module = "purchase", description = "修改申请补录草稿")
+    public Result<Map<String, Object>> updateBackfillEvent(@PathVariable UUID id,
+                                                           @PathVariable UUID logId,
+                                                           @RequestBody Map<String, Object> body) {
+        return Result.ok(backfillService.updateDraft(id, logId, body));
+    }
+
+    @PostMapping("/{id:[0-9a-fA-F\\-]{36}}/backfill-events/{logId:[0-9a-fA-F\\-]{36}}/confirm")
+    @Transactional
+    @OperationLog(module = "purchase", description = "确认申请补录事件")
+    public Result<Map<String, Object>> confirmBackfillEvent(@PathVariable UUID id,
+                                                            @PathVariable UUID logId,
+                                                            @RequestBody(required = false) Map<String, Object> body) {
+        return Result.ok(backfillService.confirm(id, logId, body != null ? body : Map.of()));
+    }
+
+    @DeleteMapping("/{id:[0-9a-fA-F\\-]{36}}/backfill-events/{logId:[0-9a-fA-F\\-]{36}}")
+    @Transactional
+    @OperationLog(module = "purchase", description = "删除申请补录草稿")
+    public Result<Void> deleteBackfillEvent(@PathVariable UUID id, @PathVariable UUID logId) {
+        backfillService.deleteDraft(id, logId);
+        return Result.ok();
     }
 
     /**
