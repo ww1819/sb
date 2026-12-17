@@ -17,6 +17,7 @@
       --danger: #c0392b;
       --soft: #eef2fa;
       --alt: #6b5b95;
+      --dev: #0e7490;
     }
     * { box-sizing: border-box; }
     body {
@@ -761,15 +762,223 @@
     .tl-card code { font-size: 10px; background: #eef2f8; padding: 1px 4px; border-radius: 3px; }
     .tl-empty { color: var(--muted); padding: 20px; text-align: center; }
     a { color: var(--accent); }
-  </style>
+  
+/* === merged freeze swimlane === */
+
+:root {
+  --bg:#f6f7f9; --panel:#fff; --ink:#1a1d23; --muted:#5c6570; --line:#d8dde4;
+  --accent:#2f6fed; --ok:#1a7f4b; --warn:#b86e00; --danger:#c0392b;
+  --dev:#0e7490; --alt:#6b5b95;
+}
+
+
+
+
+
+
+#sim3d .panel{ background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px 16px 16px; }
+
+/* 工具栏 */
+#sim3d .toolbar{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:10px; }
+#sim3d .toolbar button{
+  border:1px solid var(--line); background:#fff; color:var(--ink);
+  padding:6px 12px; border-radius:6px; cursor:pointer; font:inherit; transition:all .15s;
+}
+#sim3d .toolbar button:hover{ border-color:var(--accent); color:var(--accent); }
+#sim3d .toolbar button.active{
+  border-color:var(--accent); background:#eef2fa; color:var(--accent); font-weight:600;
+}
+#sim3d .toolbar .sep{ width:1px; height:20px; background:var(--line); margin:0 4px; }
+#sim3d .toolbar .zoom-val{
+  font-size:12px; color:var(--muted); min-width:44px; text-align:center;
+  font-variant-numeric:tabular-nums;
+}
+
+/* 图例 */
+#sim3d .legend{
+  display:flex; flex-wrap:wrap; gap:6px 10px; margin-bottom:10px;
+  padding:7px 12px; background:#f8fafc; border-radius:6px;
+  font-size:12px; align-items:center;
+}
+#sim3d .legend .lg{
+  display:inline-flex; align-items:center; gap:5px; cursor:pointer;
+  padding:2px 8px; border-radius:4px; transition:background .15s; user-select:none;
+}
+#sim3d .legend .lg:hover{ background:#eef2fa; }
+#sim3d .legend .lg.active{ background:#e0e7ff; color:var(--accent); font-weight:600; }
+#sim3d .legend .lg i{ display:inline-block; width:10px; height:10px; border-radius:50%; }
+#sim3d .legend .lg i.hollow{ background:#fff; border-width:2px; border-style:solid; }
+#sim3d .legend .lg-line{ display:inline-flex; align-items:center; gap:5px; color:var(--muted); }
+#sim3d .legend .lg-line i{ display:inline-block; width:20px; height:2px; }
+#sim3d .legend .lg-line .ln-solid{ background:var(--ok); }
+#sim3d .legend .lg-line .ln-dashed{
+  background:repeating-linear-gradient(90deg, var(--danger) 0 4px, transparent 4px 7px);
+}
+#sim3d .legend .lg-line .ln-arc{
+  height:0; border-top:2px dashed var(--alt); border-radius:12px;
+  position:relative; top:-4px;
+}
+
+/* 元信息 */
+#sim3d .meta-box{
+  border:1px solid var(--line); border-radius:8px; background:#fff;
+  padding:8px 12px; font-size:12px; margin-bottom:10px; line-height:1.6;
+}
+#sim3d .meta-box strong{ color:var(--ink); }
+#sim3d .meta-box .rule-note{ color:var(--alt); font-weight:600; }
+#sim3d .freeze-tip{
+  display:inline-block; margin-left:8px; font-size:11px; color:var(--accent);
+  background:#eef2fa; border:1px solid #c5d4f0; border-radius:999px; padding:1px 8px;
+}
+
+/* ===== 冻结窗格容器 ===== */
+#sim3d .swim-viewport{
+  position: relative;
+  width: 100%;
+  height: 620px;
+  max-height: calc(100vh - 230px);
+  min-height: 420px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  overflow: hidden;
+  user-select: none;
+}
+
+/* 左上角固定交点 */
+#sim3d #sw-freeze-corner {
+  position: absolute;
+  left: 0; top: 0;
+  width: 220px; height: 56px;
+  background: #eef2f7;
+  border-right: 2px solid #cbd5e1;
+  border-bottom: 2px solid #cbd5e1;
+  z-index: 6;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 700; color: var(--muted);
+  line-height: 1.35;
+  box-shadow: 2px 2px 4px rgba(0,0,0,.06);
+}
+#sim3d #sw-freeze-corner small { font-weight: 500; font-size: 10px; color: #64748b; }
+
+/* 顶部冻结时间轴 */
+#sim3d #sw-freeze-top {
+  position: absolute;
+  left: 220px; top: 0; right: 0; height: 56px;
+  overflow: hidden;
+  background: #fcfdff;
+  border-bottom: 2px solid #cbd5e1;
+  box-shadow: 0 2px 5px rgba(0,0,0,.05);
+  z-index: 5;
+}
+#sim3d #sw-freeze-top-inner { will-change: transform; }
+
+/* 左侧冻结阶段域 */
+#sim3d #sw-freeze-left {
+  position: absolute;
+  left: 0; top: 56px; bottom: 0; width: 220px;
+  overflow: hidden;
+  background: #fcfdff;
+  border-right: 2px solid #cbd5e1;
+  box-shadow: 2px 0 5px rgba(0,0,0,.05);
+  z-index: 5;
+}
+#sim3d #sw-freeze-left-inner { will-change: transform; }
+
+/* 主滚动区（只滚节点内容） */
+#sim3d #sw-scroll-viewport {
+  position: absolute;
+  left: 220px; top: 56px; right: 0; bottom: 0;
+  overflow: auto;
+  background: #fff;
+  cursor: grab;
+}
+#sim3d #sw-scroll-viewport.dragging { cursor: grabbing; }
+#sim3d #sw-svg-root { display: inline-block; }
+
+/* 详情面板 */
+#sim3d #sw-detail {
+  position: fixed; right: 20px; bottom: 20px; width: 340px;
+  background: #fff; border: 1px solid var(--line); border-radius: 10px;
+  padding: 14px 16px; box-shadow: 0 6px 24px rgba(0,0,0,.15);
+  display: none; z-index: 100;
+}
+#sim3d #sw-detail.show { display: block; }
+#sim3d #sw-detail .close-btn {
+  border: none; background: none; cursor: pointer; font-size: 18px;
+  color: #94a3b8; line-height: 1; padding: 0 4px;
+}
+#sim3d #sw-detail .close-btn:hover { color: var(--ink); }
+#sim3d #sw-detail .detail-title { font-weight: 700; font-size: 14px; margin-bottom: 6px; }
+#sim3d #sw-detail .detail-date { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+#sim3d #sw-detail .detail-grid {
+  display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 12px;
+}
+#sim3d #sw-detail .detail-grid .label { color: var(--muted); }
+#sim3d #sw-detail .detail-grid code {
+  background: #eef2f8; padding: 1px 5px; border-radius: 3px; font-size: 11px;
+}
+#sim3d #sw-detail .detail-tag {
+  display: inline-block; padding: 2px 8px; border-radius: 12px;
+  font-size: 11px; font-weight: 700; margin-left: 6px;
+}
+#sim3d .attempt-badge{
+  display: inline-block; background: #eef2fa; color: var(--accent);
+  padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: 600; margin-left: 4px;
+}
+
+#sim3d g.event-group{ transition: opacity .2s; }
+#sim3d g.event-group.dim{ opacity: .12; }
+#sim3d g.event-group.attempt-highlight circle.event-node{
+  stroke-width: 3; stroke: var(--accent);
+  filter: drop-shadow(0 0 4px rgba(47,111,237,.6));
+}
+#sim3d g.event-group.attempt-highlight .halo{ fill-opacity: .35; }
+#sim3d path.link{ transition: stroke-width .15s, opacity .2s; }
+#sim3d path.link.dim{ opacity: .1; }
+#sim3d path.link.link-highlight{ stroke-width: 3; }
+
+#sim3d #sw-tl-tooltip {
+  position: fixed; padding: 10px 14px; background: #1a1d23; color: #fff;
+  border-radius: 6px; font-size: 12px; pointer-events: none; z-index: 9999;
+  display: none; max-width: 300px; line-height: 1.6;
+  box-shadow: 0 4px 12px rgba(0,0,0,.2);
+}
+#sim3d #sw-tl-tooltip .tt-title { font-weight: 700; margin-bottom: 4px; }
+#sim3d #sw-tl-tooltip .tt-date { color: #94a3b8; font-size: 11px; }
+#sim3d #sw-tl-tooltip .tt-row { margin-top: 2px; }
+#sim3d #sw-tl-tooltip code {
+  background: #3a4a5c; padding: 1px 4px; border-radius: 2px; font-size: 11px;
+}
+
+
+}
+
+/* merged swimlane host tweaks */
+#sim3d .sw-host-note { margin-bottom: 10px; }
+#sim3d .sw-list-toggle {
+  margin-top: 14px; border: 1px solid var(--line); border-radius: 8px; background: #f8fafc;
+}
+#sim3d .sw-list-toggle summary {
+  cursor: pointer; padding: 10px 12px; font-weight: 600; color: var(--accent);
+}
+#sim3d .sw-list-toggle .tl-board { margin: 0 12px 12px; }
+#sim3d #sw-freeze-corner { width: 220px; }
+#sim3d #sw-freeze-top { left: 220px; }
+#sim3d #sw-freeze-left { width: 220px; }
+#sim3d #sw-scroll-viewport { left: 220px; }
+#sim3d .panel-inner-pad { /* noop */ }
+
+</style>
 </head>
 <body>
   <header>
     <h1>MEIS 采购流程网络</h1>
-    <p>主视图=全链接续脊 · 设备历程模拟 · Visio+event_type · 中断切片 · 正交字段 · 补录 · PUR-STATUS-ORTHO-01 / PUR-BACKFILL-01</p>
+    <p>主视图=全链接续脊 · 冻结泳道时间轴 · Visio+event_type · 中断切片 · 正交字段 · 补录 · PUR-STATUS-ORTHO-01 / PUR-BACKFILL-01</p>
     <nav role="tablist" aria-label="视图切换">
       <button type="button" data-tab="spine" aria-current="true">全链接续脊</button>
-      <button type="button" data-tab="sim3d">设备历程模拟</button>
+      <button type="button" data-tab="sim3d">冻结泳道时间轴</button>
       <button type="button" data-tab="visio">Visio 全景</button>
       <button type="button" data-tab="net">中断切片卡</button>
       <button type="button" data-tab="fields">正交字段</button>
@@ -802,7 +1011,7 @@
       </div>
 
       <h3>阶段节点明细（大阶段 → 子节点）</h3>
-      <p class="note"><strong>贴近实际（2026-12-17 扫描）</strong>：①后可接 <strong>①′采购前端 FRONT</strong>（可整段跳过）；<strong>②议价可选前置</strong>（Q-F9，可先于组包）；③组包；④a‖④b 并列互斥；⑤合同含付款旁轨；⑥验收分到货/试运行/终验；⑦预台账→入库。邀请招标/竞谈等见待确认。</p>
+      <p class="note"><strong>贴近实际（Q-26 已确认）</strong>：①后可接 <strong>①′FRONT</strong>；<strong>②议价可选前置</strong>（Q-F9）；③组包；<strong>④a～④e 五分支并列互斥</strong>（公开/单一来源/邀请/竞谈/询价）；⑤合同含付款旁轨；⑥验收逻辑段=到货→试运行→终验（<strong>一单多阶段或多单</strong>，见 ORTHO §3.5）；⑦预台账→入库。</p>
       <table>
         <thead>
           <tr><th>大阶段</th><th>子节点（上→下，分行）</th><th>办内自查</th><th>落实 / phase</th></tr>
@@ -833,10 +1042,10 @@
             <td>packaged · package_lock · 入口=已确认明细（不强制议价）</td>
           </tr>
           <tr>
-            <td><strong>④ 采购方式</strong><br><small>④a ‖ ④b 并列互斥</small></td>
-            <td><strong>④a</strong> 标包头 · 参数定稿? · 自查三段 · 发布 · 澄清答疑? · 招标中 · <strong>开标</strong> · <strong>评标</strong> · 中标公示? · 定标/中标通知<br><strong>④b</strong> 单一来源案 · 情形说明 · 公示? · 论证? · 自查三段 · 谈判 · 达成</td>
-            <td>两侧均必做（走哪侧做哪侧）</td>
-            <td>流标≠招标未通过 · 汇合⑤</td>
+            <td><strong>④ 采购方式</strong><br><small>④a～④e 并列互斥</small></td>
+            <td><strong>④a</strong> 公开招标：标包头→自查→发布→澄清?→招标中→开标→评标→公示?→定标<br><strong>④b</strong> 单一来源：立案→情形→公示?→论证?→自查→谈判→达成<br><strong>④c</strong> 邀请招标：标包头→邀请函/名单→自查→开评标?→定标<br><strong>④d</strong> 竞谈/磋商：立案→自查→谈判轮次→成交<br><strong>④e</strong> 询价：立案→自查→询价发出→比选→成交</td>
+            <td>走哪侧做哪侧（标包类必做自查）</td>
+            <td>五分支互斥 · 流标≠未通过≠叫停 · 汇合⑤</td>
           </tr>
           <tr>
             <td><strong>⑤ 合同</strong></td>
@@ -846,15 +1055,15 @@
           </tr>
           <tr>
             <td><strong>⑥ 验收</strong></td>
-            <td>验收单 · 到货初验 · 安装试运行 ·（可选自查）· 终验/办结（含部分合格）</td>
+            <td><strong>逻辑段</strong>：到货初验 → 安装试运行 →（可选自查）→ 终验/办结<br><small>结构：<code>phased</code> 一单多阶段 ‖ <code>multi_doc</code> 多单串联；不合格在<strong>对应阶段行</strong>叠 Attempt / 新单再验</small></td>
             <td>可选</td>
-            <td>accepting · 不合格整改 · 部分合格仅合格行转预台账</td>
+            <td>acceptance_structure + accept_stage/kind · 部分合格仅合格行进⑦</td>
           </tr>
           <tr>
             <td><strong>⑦ 预台账</strong></td>
-            <td>预台账生成 · 转正提交 · 转正通过 · 入库完成</td>
+            <td>预台账生成 · 转正提交 · 转正通过 · 入库完成 · <em>衔接</em>出库领用</td>
             <td>可选</td>
-            <td>pre_ledger · convert · closed · 出库领用见台账生命周期</td>
+            <td>pre_ledger · convert · closed · outbound（台账域 AST-LC）</td>
           </tr>
         </tbody>
       </table>
@@ -1048,7 +1257,7 @@
           <div class="spine-stage s3">
             <div class="spine-stage-name">④采购方式</div>
             <div class="spine-stage-body">
-              <p class="note" style="margin:0 0 8px">④a ‖ ④b <strong>并列互斥</strong>；<strong>流标 ≠ 招标未通过</strong>（失败码分开）。本例走公开招标。</p>
+              <p class="note" style="margin:0 0 8px">④a～④e <strong>并列互斥</strong>；本例走公开招标，④b/c/d/e skipped。<strong>流标 ≠ 招标未通过 ≠ 叫停</strong>。</p>
               <div class="fork-pair">
                 <div class="fork-col active">
                   <h4>④a 公开招标 <span class="badge okb">本例有效</span></h4>
@@ -1151,7 +1360,7 @@
                   </div>
                 </div>
               </div>
-              <div class="fork-merge">④a 或 ④b 汇合 → ⑤合同</div>
+              <div class="fork-merge">④a～④e 任一汇合 → ⑤合同</div>
             </div>
           </div>
           <div class="spine-down">↓</div>
@@ -1221,39 +1430,33 @@
           <div class="spine-stage s5">
             <div class="spine-stage-name">⑥验收</div>
             <div class="spine-stage-body">
+              <p class="note" style="margin:0 0 8px">本例 <code>acceptance_structure=phased</code>（一单多阶段）。若 <code>multi_doc</code>：画法相同，失败/再验格加验收单号角标。逻辑子节点不变。</p>
               <div class="spine-v-row">
-                <div class="spine-v-label">验收单<small>phase_accepting</small></div>
+                <div class="spine-v-label">到货初验<small>arrive · arrive_check</small></div>
                 <div class="spine-slot empty">—</div>
-                <div class="spine-slot fail"><span class="badge failb">Attempt1</span><span class="k">不合格</span><span class="m">整改</span></div>
-                <div class="spine-slot live pass"><span class="badge a2">Attempt2</span><span class="k">验收单</span><span class="m">phase_accepting</span></div>
+                <div class="spine-slot empty">—</div>
+                <div class="spine-slot live pass"><span class="badge okb">有效</span><span class="k">到货初验</span><span class="m">合格</span></div>
               </div>
               <div class="spine-down">↓</div>
               <div class="spine-v-row">
-                <div class="spine-v-label">到货初验<small>arrive_check</small></div>
+                <div class="spine-v-label">安装试运行<small>trial · install_trial</small></div>
                 <div class="spine-slot empty">—</div>
                 <div class="spine-slot empty">—</div>
-                <div class="spine-slot live pass"><span class="badge okb">有效</span><span class="k">到货初验</span></div>
+                <div class="spine-slot live pass"><span class="badge okb">有效</span><span class="k">试运行</span><span class="m">合格</span></div>
               </div>
               <div class="spine-down">↓</div>
               <div class="spine-v-row">
-                <div class="spine-v-label">安装试运行<small>install_trial</small></div>
+                <div class="spine-v-label">终验/办结<small>final · acceptance_close</small></div>
                 <div class="spine-slot empty">—</div>
-                <div class="spine-slot empty">—</div>
-                <div class="spine-slot live pass"><span class="badge okb">有效</span><span class="k">试运行</span></div>
+                <div class="spine-slot fail"><span class="badge failb">Attempt1</span><span class="k">不合格</span><span class="m">accept_fail · 整改</span></div>
+                <div class="spine-slot live pass"><span class="badge a2">Attempt2</span><span class="k">再验合格</span><span class="m">accept_reinspect → 办结</span></div>
               </div>
               <div class="spine-down">↓</div>
               <div class="spine-v-row">
-                <div class="spine-v-label">验收自查三段<small>本例跳过</small></div>
+                <div class="spine-v-label">验收自查三段<small>可选 · 本例跳过</small></div>
                 <div class="spine-slot empty">—</div>
                 <div class="spine-slot empty">—</div>
                 <div class="spine-slot empty">skipped</div>
-              </div>
-              <div class="spine-down">↓</div>
-              <div class="spine-v-row">
-                <div class="spine-v-label">终验/办结<small>acceptance_close</small></div>
-                <div class="spine-slot empty">—</div>
-                <div class="spine-slot empty">—</div>
-                <div class="spine-slot live pass"><span class="badge okb">有效</span><span class="k">办结</span><span class="m">可部分合格</span></div>
               </div>
             </div>
           </div>
@@ -1303,7 +1506,7 @@
 
       <div class="layer-lab">
         <div class="lab">读法</div>
-        <div>①申请含撤回/终态；①′FRONT 可选；②议价可选前置（Q-F9）；③组包；④a‖④b 并列；开标≠评标；⑤送签≠盖章+付款旁轨；⑥到货/试运行/终验。利于开发自查与历程折叠。</div>
+        <div>①申请含撤回/终态；①′FRONT 可选；②议价可选前置；③组包；④a～④e 五分支并列互斥；开标≠评标；⑤送签≠盖章+付款旁轨；⑥到货/试运行/终验（双结构同一画法；不合格在阶段行叠 Attempt）。</div>
       </div>
 
       <h3>重组包 / 方式切换（仍不交叉）</h3>
@@ -1349,28 +1552,73 @@
 
     
     <section id="sim3d" class="panel" role="tabpanel">
-      <h2>设备采购历程模拟（时间轴 · 数据驱动）</h2>
-      <p class="note">
-        先有<strong>历程事件数据</strong>（含发生时间、操作、结果、操作人、途径、链/Attempt、from 边），再画时间轴。
-        <strong>公开招标</strong>与<strong>单一来源</strong>互斥，分两套场景切换，不挤在一张图。
-        纵轴时间线可见：每条事件与上一条用边号连线（绿有效 / 红失败 / 蓝接续 / 紫换链）。
-        数据已<strong>内嵌本页</strong>（file:// 可开）；源文件仍见 <a href="./purchase-process-sim-data.json"><code>purchase-process-sim-data.json</code></a>
+
+      <h2>冻结泳道时间轴（历程主示意 · 大阶段|细分阶段域）</h2>
+      <p class="note sw-host-note">
+        合入自冻结窗格示意：<strong>横轴=年月日</strong>、<strong>纵轴=大阶段|细分阶段域</strong>双列冻结；
+        <code>from</code> 连线 + 回跳弧；④a/④b 分场景示意（④c～④e 见脊图/Visio）。细分对齐 ORTHO §3.1/§3.5。
+        <strong>防漂移</strong>：字段名/`event_type` 以文档 + <code>purchase-process-sim-data.json</code> 为准；本泳道剧情可简化，禁止发明冲突码（ORTHO §5.3）。预算/质保=设备扩展≠主链必做。
+        下方可展开「字段对照列表轴」。
       </p>
 
-      <div class="tl-toolbar" role="tablist" aria-label="采购方式场景">
-        <button type="button" id="btn-open" aria-pressed="true">场景 A · 公开招标（DEV-SIM-001）</button>
-        <button type="button" id="btn-sole" aria-pressed="false">场景 B · 单一来源（DEV-SIM-002）</button>
+      <div class="toolbar">
+        <button type="button" id="sw-btn-a" class="active">场景 A · 公开招标（回跳+重议价）</button>
+        <button type="button" id="sw-btn-b">场景 B · 单一来源</button>
+        <span class="sep"></span>
+        <button type="button" id="sw-zoom-out" title="缩小">−</button>
+        <span class="zoom-val" id="sw-zoom-val">100%</span>
+        <button type="button" id="sw-zoom-in" title="放大">+</button>
+        <button type="button" id="sw-reset" title="重置缩放">重置</button>
       </div>
-      <div id="tl-meta" class="tl-meta">加载中…</div>
-      <div class="tl-board">
-        <div id="tl-track" class="tl-track" aria-live="polite"></div>
+
+      <div class="legend" id="sw-legend">
+        <span class="lg active" data-filter="all"><i style="background:#2f6fed"></i>全部</span>
+        <span class="lg" data-filter="ok"><i style="background:#1a7f4b"></i>通过</span>
+        <span class="lg" data-filter="fail"><i style="background:#c0392b"></i>失败/叫停</span>
+        <span class="lg" data-filter="suspend"><i class="hollow" style="border-color:#b86e00"></i>挂起</span>
+        <span class="lg" data-filter="resume"><i class="hollow" style="border-color:#1a7f4b"></i>恢复</span>
+        <span class="lg" data-filter="rollback"><i class="hollow" style="border-color:#6b5b95"></i>回跳/重做</span>
+        <span class="lg" data-filter="dev"><i style="background:#0e7490"></i>设备专项</span>
+        <span class="lg" data-filter="default"><i style="background:#2f6fed"></i>进行中</span>
+        <span class="sep" style="width:1px;height:16px;background:#d8dde4;margin:0 4px;"></span>
+        <span class="lg-line"><i class="ln-solid"></i>正常/向前</span>
+        <span class="lg-line"><i class="ln-dashed"></i>失败/挂起/重试</span>
+        <span class="lg-line"><i class="ln-arc"></i>跨阶段回跳弧线</span>
       </div>
-      <p class="note" style="margin-top:12px">实现产品历程抽屉时：按 <code>occurred_at</code> 排序；用 <code>from_event_id</code> 画连线；接续/换链用结果色区分；④a/④b 按 <code>purchase_method</code> 分开展示或分页。</p>
+
+      <div class="meta-box" id="sw-meta-box">加载中…</div>
+
+      <div class="swim-viewport" id="sw-swim-viewport">
+        <div id="sw-freeze-corner">
+          <span>大阶段 | 细分阶段域</span>
+          <small>对齐 ORTHO §3.1 · YYYY-MM-DD</small>
+        </div>
+        <div id="sw-freeze-top"><div id="sw-freeze-top-inner"></div></div>
+        <div id="sw-freeze-left"><div id="sw-freeze-left-inner"></div></div>
+        <div id="sw-scroll-viewport">
+          <div id="sw-svg-root"></div>
+        </div>
+      </div>
+      <div id="sw-detail"></div>
+      <div id="sw-tl-tooltip"></div>
+
+      <details class="sw-list-toggle">
+        <summary>展开 · 字段对照列表轴（DEV-SIM 内嵌数据 / purchase-process-sim-data.json）</summary>
+        <div class="tl-toolbar" role="tablist" aria-label="采购方式场景">
+          <button type="button" id="btn-open" aria-pressed="true">场景 A · 公开招标（DEV-SIM-001）</button>
+          <button type="button" id="btn-sole" aria-pressed="false">场景 B · 单一来源（DEV-SIM-002）</button>
+        </div>
+        <div id="tl-meta" class="tl-meta">加载中…</div>
+        <div class="tl-board">
+          <div id="tl-track" class="tl-track" aria-live="polite"></div>
+        </div>
+      </details>
+
     </section>
 
     <section id="visio" class="panel" role="tabpanel">
       <h2>Visio 全景（顺利泳道 · 开发 event_type 索引）</h2>
-      <p class="note">与「全链接续脊」同口径；本页<strong>不画 Attempt 叠层</strong>，只看主路泳道 + 历程码。议价<strong>可选前置</strong>（Q-F9）；④a‖④b 并列；开标≠评标；付款旁轨不硬挂验收。</p>
+      <p class="note">与「全链接续脊」同口径；本页<strong>不画 Attempt 叠层</strong>，只看主路泳道 + 历程码。议价<strong>可选前置</strong>（Q-F9）；<strong>④a～④e 并列互斥</strong>；开标≠评标；付款旁轨不硬挂验收；验收双结构见脊图⑥说明。</p>
       <div class="legend">
         <span><i class="dot main"></i>申请 / FRONT</span>
         <span><i class="dot suspend"></i>议价 · 组包</span>
@@ -1440,7 +1688,7 @@
         </div>
 
         <div class="swim l3">
-          <div class="swim-h">④ 采购方式<small>④a ‖ ④b 并列互斥</small></div>
+          <div class="swim-h">④ 采购方式<small>④a～④e 并列互斥 · 只走一侧</small></div>
           <div class="swim-body">
             <p class="swim-row-label">④a 公开招标</p>
             <div class="swim-flow">
@@ -1448,11 +1696,11 @@
               <div class="v-node opt"><strong>参数?</strong><code>param</code></div><span class="v-arr">→</span>
               <div class="v-node hi"><strong>自查三段</strong><code>self_check_*</code></div><span class="v-arr">→</span>
               <div class="v-node"><strong>发布</strong><code>bid_publish</code></div><span class="v-arr">→</span>
-              <div class="v-node opt"><strong>澄清?</strong><code>clarify</code></div><span class="v-arr">→</span>
+              <div class="v-node opt"><strong>澄清答疑?</strong><code>clarify</code></div><span class="v-arr">→</span>
               <div class="v-node"><strong>招标中</strong><code>phase_bidding</code></div><span class="v-arr">→</span>
               <div class="v-node"><strong>开标</strong><code>bid_open</code></div><span class="v-arr">→</span>
               <div class="v-node"><strong>评标</strong><code>bid_eval</code></div><span class="v-arr">→</span>
-              <div class="v-node opt"><strong>公示?</strong><code>award_public</code></div><span class="v-arr">→</span>
+              <div class="v-node opt"><strong>中标公示?</strong><code>award_public</code></div><span class="v-arr">→</span>
               <div class="v-node alt"><strong>定标</strong><code>phase_award</code></div>
             </div>
             <p class="swim-row-label">④b 单一来源</p>
@@ -1464,10 +1712,34 @@
               <div class="v-node hi"><strong>自查三段</strong><code>self_check_*</code></div><span class="v-arr">→</span>
               <div class="v-node"><strong>谈判</strong><code>negotiate</code></div><span class="v-arr">→</span>
               <div class="v-node alt"><strong>达成</strong><code>negotiate_done</code></div>
-              <span class="v-bridge">④a / ④b 汇合 → ⑤合同</span>
+            </div>
+            <p class="swim-row-label">④c 邀请招标</p>
+            <div class="swim-flow">
+              <div class="v-node alt"><strong>标包头</strong><code>bid_head</code></div><span class="v-arr">→</span>
+              <div class="v-node"><strong>邀请函/名单</strong><code>invite_list</code></div><span class="v-arr">→</span>
+              <div class="v-node hi"><strong>自查</strong><code>self_check_*</code></div><span class="v-arr">→</span>
+              <div class="v-node opt"><strong>开标?</strong><code>bid_open</code></div><span class="v-arr">→</span>
+              <div class="v-node opt"><strong>评标?</strong><code>bid_eval</code></div><span class="v-arr">→</span>
+              <div class="v-node alt"><strong>定标</strong><code>phase_award</code></div>
+            </div>
+            <p class="swim-row-label">④d 竞谈/磋商</p>
+            <div class="swim-flow">
+              <div class="v-node alt"><strong>立案</strong><code>bid_head</code></div><span class="v-arr">→</span>
+              <div class="v-node hi"><strong>自查</strong><code>self_check_*</code></div><span class="v-arr">→</span>
+              <div class="v-node"><strong>谈判轮次</strong><code>negotiate</code></div><span class="v-arr">→</span>
+              <div class="v-node alt"><strong>成交</strong><code>negotiate_done</code></div>
+            </div>
+            <p class="swim-row-label">④e 询价</p>
+            <div class="swim-flow">
+              <div class="v-node alt"><strong>立案</strong><code>bid_head</code></div><span class="v-arr">→</span>
+              <div class="v-node hi"><strong>自查</strong><code>self_check_*</code></div><span class="v-arr">→</span>
+              <div class="v-node"><strong>询价发出</strong><code>inquiry_send</code></div><span class="v-arr">→</span>
+              <div class="v-node"><strong>比选</strong><code>inquiry_compare</code></div><span class="v-arr">→</span>
+              <div class="v-node alt"><strong>成交</strong><code>phase_award</code></div>
+              <span class="v-bridge">④a～④e 任一汇合 → ⑤合同</span>
             </div>
           </div>
-          <aside class="v-note"><strong>旁注</strong>流标 ≠ 招标未通过<br/>流标→新 Attempt / 重组包<br/>谈崩→退组包/改招标</aside>
+          <aside class="v-note"><strong>旁注</strong>五分支互斥<br/>流标≠未通过≠叫停<br/>谈崩→退组包/改方式</aside>
         </div>
 
         <div class="swim l4">
@@ -1487,18 +1759,17 @@
         </div>
 
         <div class="swim l5">
-          <div class="swim-h">⑥ 验收<small>到货 → 试运行 → 终验</small></div>
+          <div class="swim-h">⑥ 验收<small>逻辑段统一 · phased ‖ multi_doc</small></div>
           <div class="swim-body">
             <div class="swim-flow">
-              <div class="v-node hi"><strong>验收单</strong><code>phase_accepting</code></div><span class="v-arr">→</span>
               <div class="v-node"><strong>到货初验</strong><code>arrive_check</code></div><span class="v-arr">→</span>
               <div class="v-node"><strong>安装试运行</strong><code>install_trial</code></div><span class="v-arr">→</span>
               <div class="v-node opt"><strong>自查?</strong><code>self_check</code></div><span class="v-arr">→</span>
               <div class="v-node hi"><strong>终验办结</strong><code>acceptance_close</code></div>
-              <span class="v-bridge">↓ ⑦预台账（仅合格行）</span>
+              <span class="v-bridge">↓ ⑦预台账（仅合格行）· 不合格见切片 F5</span>
             </div>
           </div>
-          <aside class="v-note"><strong>旁注</strong>不合格整改再验<br/>可部分合格 · 不退招标</aside>
+          <aside class="v-note"><strong>旁注</strong>phased=同单阶段推进<br/>multi_doc=多单串联<br/>不合格→阶段行 Attempt / 新单再验</aside>
         </div>
 
         <div class="swim l6">
@@ -1509,13 +1780,13 @@
               <div class="v-node"><strong>转正提交</strong><code>convert_submit</code></div><span class="v-arr">→</span>
               <div class="v-node alt"><strong>转正通过</strong><code>convert</code></div><span class="v-arr">→</span>
               <div class="v-node ok"><strong>入库</strong><code>phase_closed</code></div><span class="v-arr">→</span>
-              <div class="v-node opt"><strong>出库</strong><code>outbound</code></div>
+              <div class="v-node opt"><strong>出库衔接</strong><code>outbound</code></div>
             </div>
           </div>
           <aside class="v-note"><strong>旁注</strong>转正驳回改预台账重提<br/>出库=台账域 AST-LC</aside>
         </div>
 
-        <div class="v-foot">旁注正交：挂起 suspend · 作废 void · 补录 backfill(三时戳) · Chain/Attempt · ④c邀请/竞谈/询价见 Q-26</div>
+        <div class="v-foot">旁注正交：挂起 suspend · 作废 void · 补录 backfill(三时戳) · Chain/Attempt · ④a～④e 已进脊图（Q-26）· 验收双结构 §3.5</div>
       </div>
 
       <h3>历程 UI 对照（开发索引）</h3>
@@ -1551,9 +1822,9 @@
           </tr>
           <tr>
             <td>④ 方式</td>
-            <td>标包·发布·开标·评标·定标 / 单一来源谈判</td>
-            <td><span class="tl-code">bid_head</span> <span class="tl-code">bid_publish</span> <span class="tl-code">bid_open</span> <span class="tl-code">bid_eval</span> <span class="tl-code">phase_award</span> <span class="tl-code">single_source</span> <span class="tl-code">negotiate</span></td>
-            <td>流标≠未通过；显采购方式</td>
+            <td>标包·发布·澄清?·开标·评标·公示?·定标 / 单一来源谈判</td>
+            <td><span class="tl-code">bid_head</span> <span class="tl-code">bid_publish</span> <span class="tl-code">clarify</span> <span class="tl-code">bid_open</span> <span class="tl-code">bid_eval</span> <span class="tl-code">award_public</span> <span class="tl-code">phase_award</span> <span class="tl-code">bid_halt_scope</span> <span class="tl-code">single_source</span> <span class="tl-code">negotiate</span></td>
+            <td>流标≠未通过≠叫停；开标≠评标≠定标</td>
           </tr>
           <tr>
             <td>⑤ 合同</td>
@@ -1563,9 +1834,9 @@
           </tr>
           <tr>
             <td>⑥ 验收</td>
-            <td>验收单 / 到货 / 试运行 / 办结</td>
-            <td><span class="tl-code">phase_accepting</span> <span class="tl-code">arrive_check</span> <span class="tl-code">install_trial</span> <span class="tl-code">acceptance_close</span></td>
-            <td>部分合格；整改再验</td>
+            <td>到货 / 试运行 / 办结（双结构）</td>
+            <td><span class="tl-code">arrive_check</span> <span class="tl-code">install_trial</span> <span class="tl-code">accept_fail</span> <span class="tl-code">accept_reinspect</span> <span class="tl-code">acceptance_close</span></td>
+            <td>phased‖multi_doc；阶段行叠 Attempt</td>
           </tr>
           <tr>
             <td>⑦ 预台账</td>
@@ -1614,7 +1885,7 @@
           <div class="node">FRONT?</div><span class="arrow">→</span>
           <div class="node warn">议价?</div><span class="arrow">→</span>
           <div class="node warn">组包</div><span class="arrow">→</span>
-          <div class="node">④a‖④b</div><span class="arrow">→</span>
+          <div class="node">④a～④e</div><span class="arrow">→</span>
           <div class="node">合同</div><span class="arrow">→</span>
           <div class="node">验收</div><span class="arrow">→</span>
           <div class="node">预台账</div><span class="arrow">→</span>
@@ -1630,9 +1901,9 @@
           <tr><td>① 申请</td><td><code>purchase_plan</code></td><td>撤回/打回/整单不通过/挂起/作废</td><td>—</td></tr>
           <tr><td>② 议价</td><td>议价头/明细（可升格）</td><td>挂起；议价未通过</td><td><code>bargaining</code></td></tr>
           <tr><td>③ 组包</td><td>组包单（独立表）</td><td>挂起；重组包</td><td><code>packaged</code></td></tr>
-          <tr><td>④a/④b</td><td>标包头 / 单一来源案</td><td>挂起；流标；未通过；谈崩；改方式</td><td><code>bidding</code>/<code>awarded</code></td></tr>
+          <tr><td>④a～④e</td><td>标包头 / 各方式案</td><td>挂起；流标；未通过；叫停；谈崩；改方式</td><td><code>bidding</code>/<code>awarded</code></td></tr>
           <tr><td>⑤ 合同</td><td><code>purchase_contract</code></td><td>自查退回；终止(预留)</td><td><code>contracted</code></td></tr>
-          <tr><td>⑥ 验收</td><td><code>purchase_acceptance</code></td><td>不合格；部分合格</td><td><code>accepting</code></td></tr>
+          <tr><td>⑥ 验收</td><td><code>purchase_acceptance</code></td><td>不合格/再验；部分合格；双结构</td><td><code>accepting</code></td></tr>
           <tr><td>⑦ 预台账</td><td><code>purchase_pre_device</code></td><td>转正驳回</td><td><code>pre_ledger</code>→<code>closed</code></td></tr>
         </tbody>
       </table>
@@ -1702,6 +1973,22 @@
             <tr><th class="ban">禁做</th><td class="ban">已 rejected 不可挂起；挂起≠作废</td></tr>
           </table>
         </article>
+        <article class="case">
+          <h4><span class="tag suspend">挂起</span>合同挂起</h4>
+          <div class="flow">
+            <div class="node">草案/自查/送签中</div><span class="arrow">→</span>
+            <div class="node warn">suspend</div><span class="arrow">→</span>
+            <div class="node ok">resume</div><span class="arrow">→</span>
+            <div class="node">续送签/盖章/生效</div>
+          </div>
+          <table class="case-meta">
+            <tr><th>载体</th><td><code>purchase_contract</code></td></tr>
+            <tr><th>写入</th><td><code>suspend_status</code>；phase 可仍 <code>contracted</code></td></tr>
+            <tr><th>event</th><td><code>suspend</code> / <code>resume</code></td></tr>
+            <tr><th>门禁</th><td>挂起中禁送签推进、禁盖章、禁生效落实</td></tr>
+            <tr><th class="ban">禁做</th><td class="ban">挂起≠合同终止；勿与自查退回混码</td></tr>
+          </table>
+        </article>
       </div>
 
       <div class="section-label">③ 失败再办类（失败行保留；A/B/C 互斥）</div>
@@ -1749,6 +2036,20 @@
           </table>
         </article>
         <article class="case">
+          <h4><span class="tag fail">失败</span>叫停 / 废标（≠流标）</h4>
+          <div class="flow">
+            <div class="node">招标中</div><span class="arrow">→</span>
+            <div class="node danger">叫停/废标</div>
+          </div>
+          <table class="case-meta">
+            <tr><th>载体</th><td>标包头当前 Attempt</td></tr>
+            <tr><th>写入</th><td>结果=<strong>叫停/废标</strong>；失败 Attempt 保留；有效指针离开</td></tr>
+            <tr><th>event</th><td><code>bid_halt_scope</code>（建议；与 <code>bid_abort_flow</code> 流标分码）</td></tr>
+            <tr><th>接续</th><td><strong>A</strong> 同 Chain 新 Attempt 再招 · <strong>B</strong> 回跳重议价/重组包 · <strong>C</strong> 改方式（互斥选一）</td></tr>
+            <tr><th class="ban">禁做</th><td class="ban">勿与流标/招标未通过合并统计；勿抹历史 Attempt</td></tr>
+          </table>
+        </article>
+        <article class="case">
           <h4><span class="tag fail">失败</span>办内自查退回</h4>
           <div class="flow">
             <div class="node">submitted</div><span class="arrow">→</span>
@@ -1764,18 +2065,19 @@
           </table>
         </article>
         <article class="case">
-          <h4><span class="tag fail">失败</span>验收不合格 / 部分合格</h4>
+          <h4><span class="tag fail">失败</span>验收不合格 / 整改再验 / 部分合格</h4>
           <div class="flow">
-            <div class="node">验收</div><span class="arrow">→</span>
-            <div class="node danger">不合格</div><span class="arrow">→</span>
-            <div class="node ok">整改再验</div>
+            <div class="node">到货/试运行/终验</div><span class="arrow">→</span>
+            <div class="node danger">accept_fail</div><span class="arrow">→</span>
+            <div class="node ok">整改 · accept_reinspect</div>
           </div>
           <table class="case-meta">
-            <tr><th>载体</th><td>验收头 + 明细行结果</td></tr>
-            <tr><th>写入</th><td>头可「部分合格」；行 <code>line_accept_result</code>；不合格行整改；仅合格行可转预台账（Q-F10）</td></tr>
-            <tr><th>event</th><td><code>accept_fail</code> / 再验新 Attempt 或同行叠层</td></tr>
-            <tr><th>接续</th><td>整改后再验；默认<strong>不</strong>退招标/组包</td></tr>
-            <tr><th class="ban">禁做</th><td class="ban">勿整单抹明细；勿不合格行进预台账</td></tr>
+            <tr><th>载体</th><td><code>purchase_acceptance</code>；结构见 <code>acceptance_structure</code></td></tr>
+            <tr><th>写入</th><td>阶段/行结果；头可「部分合格」；仅合格行进预台账（Q-F10）</td></tr>
+            <tr><th>event</th><td><code>accept_fail</code> → <code>accept_reinspect</code>（或同阶段 Attempt#↑）</td></tr>
+            <tr><th>展现</th><td><strong>脊图</strong>：不合格落在<strong>对应阶段行</strong>左侧失败格，再验右侧有效格；<code>phased</code>=同单叠层，<code>multi_doc</code>=格内角标验收单号</td></tr>
+            <tr><th>接续</th><td><strong>A</strong> 整改后同阶段再验 · <strong>B</strong> 部分合格推进合格行 · 默认<strong>不</strong>退招标</td></tr>
+            <tr><th class="ban">禁做</th><td class="ban">勿抹失败；勿不合格行进⑦；勿与挂起混码</td></tr>
           </table>
         </article>
         <article class="case">
@@ -1854,6 +2156,37 @@
             <tr><th class="ban">禁做</th><td class="ban">不抹历史；已驳回禁作废/禁挂起；勿套执行段 Attempt 模型</td></tr>
           </table>
         </article>
+        <article class="case">
+          <h4><span class="tag apply">申请</span>作废（void）</h4>
+          <div class="flow">
+            <div class="node accent">可作废态</div><span class="arrow">→</span>
+            <div class="node danger">void</div>
+          </div>
+          <table class="case-meta">
+            <tr><th>载体</th><td><code>purchase_plan</code>（及后续各单若启用作废）</td></tr>
+            <tr><th>写入</th><td><code>void_status</code> + at/by/by_name + reason + channel；本单不再往下</td></tr>
+            <tr><th>event</th><td><code>void</code></td></tr>
+            <tr><th>门禁</th><td>已 <code>rejected</code> 禁作废（申请域）；作废后禁提交/挂起/推进下游</td></tr>
+            <tr><th class="ban">禁做</th><td class="ban">作废≠挂起；勿物理删单；勿与 withdraw 混码</td></tr>
+          </table>
+        </article>
+        <article class="case">
+          <h4><span class="tag method">节点</span>澄清答疑 / 中标公示</h4>
+          <div class="flow">
+            <div class="node">发布</div><span class="arrow">→</span>
+            <div class="node opt">澄清答疑?</div><span class="arrow">→</span>
+            <div class="node">招标中…评标</div><span class="arrow">→</span>
+            <div class="node opt">中标公示?</div><span class="arrow">→</span>
+            <div class="node alt">定标</div>
+          </div>
+          <table class="case-meta">
+            <tr><th>载体</th><td>标包头（④a）</td></tr>
+            <tr><th>写入</th><td>可选节点；有则写历程；无则跳过不占 Attempt</td></tr>
+            <tr><th>event</th><td><code>clarify</code> · <code>award_public</code></td></tr>
+            <tr><th>泳道</th><td>澄清归「发布/澄清答疑」细分；公示归「公示?/定标」细分（开标≠评标≠定标）</td></tr>
+            <tr><th class="ban">禁做</th><td class="ban">勿把澄清画成开标；勿把公示与定标合成一个码</td></tr>
+          </table>
+        </article>
       </div>
 
       <div class="section-label">⑤ 开发对照总表（实现清单）</div>
@@ -1905,11 +2238,11 @@
             <td>无 submit 不能 pass</td>
           </tr>
           <tr>
-            <td>F5</td><td>验收不合格</td>
-            <td>头/行结果</td>
-            <td><code>accept_fail</code></td>
-            <td>整改再验</td>
-            <td>不合格行不进预台账</td>
+            <td>F5</td><td>验收不合格/再验</td>
+            <td>阶段/行结果 + structure</td>
+            <td><code>accept_fail</code>/<code>accept_reinspect</code></td>
+            <td>同阶段 Attempt 或新单</td>
+            <td>脊图阶段行叠层；不合格行不进⑦</td>
           </tr>
           <tr>
             <td>F6</td><td>转正驳回</td>
@@ -1939,6 +2272,34 @@
             <td>改后重提</td>
             <td>withdrawn≠draft；禁抹史</td>
           </tr>
+          <tr>
+            <td>A2</td><td>作废</td>
+            <td><code>void_status</code></td>
+            <td><code>void</code></td>
+            <td>本单终止（≠挂起）</td>
+            <td>已驳回禁作废；禁物理删</td>
+          </tr>
+          <tr>
+            <td>S2</td><td>合同挂起/恢复</td>
+            <td>合同 <code>suspend_status</code></td>
+            <td><code>suspend</code>/<code>resume</code></td>
+            <td>同单续送签/盖章</td>
+            <td>挂起中禁生效落实</td>
+          </tr>
+          <tr>
+            <td>F7</td><td>叫停/废标</td>
+            <td>Attempt 结果=叫停</td>
+            <td><code>bid_halt_scope</code></td>
+            <td>再招/重议价重组/改方式</td>
+            <td>与流标、未通过分码</td>
+          </tr>
+          <tr>
+            <td>N1</td><td>澄清答疑/中标公示</td>
+            <td>可选节点历程</td>
+            <td><code>clarify</code>/<code>award_public</code></td>
+            <td>有则记、无则跳过</td>
+            <td>≠开标；≠定标</td>
+          </tr>
         </tbody>
       </table>
 
@@ -1959,8 +2320,10 @@
           <tr><td>approval_status</td><td>审核</td><td>院级/会签；pending=待审核 · in_review=会签中</td></tr>
           <tr><td>suspend_status</td><td>挂起</td><td>议价/组包/招标等可挂；可恢复</td></tr>
           <tr><td>void_status</td><td>作废</td><td>本单不再往下；已驳回禁作废</td></tr>
-          <tr><td>bargain_lock_status 等</td><td>落实（各单专用）</td><td>议价办结 / 组包锁定 / 发布 / 送签·盖章·生效 / 验收办结 / 转正…</td></tr>
-          <tr><td>purchase_method</td><td>采购方式</td><td>公开招标 / 单一来源等；历程必显；④a‖④b 互斥</td></tr>
+          <tr><td>package_lock_status 等</td><td>落实（各单专用）</td><td>议价办结 / <strong>组包锁定</strong> / 发布 / 送签·盖章·生效 / 验收办结 / 转正…（名收口见 ORTHO §5.5）</td></tr>
+          <tr><td>purchase_method</td><td>采购方式</td><td>公开招标 / 单一来源 / 邀请 / 竞谈 / 询价；历程必显；④a～④e 互斥</td></tr>
+          <tr><td>acceptance_structure</td><td>验收结构</td><td><code>phased</code> 一单多阶段 ‖ <code>multi_doc</code> 多单；逻辑段仍到货→试运行→终验</td></tr>
+          <tr><td>accept_stage / accept_kind</td><td>验收阶段</td><td>arrive / trial / final（multi_doc 另可 reinspect）</td></tr>
           <tr><td>purchase_phase</td><td>采购阶段投影</td><td>含 bargaining / packaged / bidding / awarded / contracted / accepting / pre_ledger / closed</td></tr>
         </tbody>
       </table>
@@ -1982,7 +2345,19 @@
           <tr><td>confirmed_at</td><td>录入者确认</td><td>—</td><td>写入后锁定</td></tr>
         </tbody>
       </table>
-      <p class="note">路径 B 可补：FRONT、议价、组包、标包、单一来源、合同、付款、验收、预台账转正等全节点（与脊图大阶段对齐）。</p>
+      <p class="note">路径 B 勾选（与 ORTHO §5.8 一致）：FRONT · 议价 · 组包 · ④a～④e 对应节点 · 合同/付款 · 验收（注明 structure）· 预台账/转正/入库。均须三时戳 + 确认锁定；正式 FK/`origin*`/chain；禁假主键。</p>
+      <table>
+        <thead><tr><th>勾选</th><th>节点</th><th>大阶段</th></tr></thead>
+        <tbody>
+          <tr><td>□</td><td>FRONT 各节点</td><td>①′</td></tr>
+          <tr><td>□</td><td>议价开会/办结</td><td>②</td></tr>
+          <tr><td>□</td><td>组包/锁定</td><td>③</td></tr>
+          <tr><td>□</td><td>④a～④e 对应节点</td><td>④</td></tr>
+          <tr><td>□</td><td>合同送签/盖章/生效/付款</td><td>⑤</td></tr>
+          <tr><td>□</td><td>到货/试运行/终验</td><td>⑥</td></tr>
+          <tr><td>□</td><td>预台账/转正/入库</td><td>⑦</td></tr>
+        </tbody>
+      </table>
     </section>
 
     <p class="footer">
@@ -2116,5 +2491,1008 @@
       select(currentId);
     })();
   </script>
+
+    <script>
+    /* === merged freeze swimlane (from deepseek, scoped sw-*) === */
+(function(){
+if (!document.getElementById('sw-svg-root')) return;
+
+/* ==================== 常量 ==================== */
+var STAGES = [
+  { key:'apply',    label:'① 申请域',   color:'#2f6fed', bg:'#f5f8ff' },
+  { key:'budget',   label:'①″ 预算占用', color:'#0e7490', bg:'#ecfeff' },
+  { key:'front',    label:'①′ 采购前端', color:'#2f6fed', bg:'#f5f8ff' },
+  { key:'bargain',  label:'② 议价',     color:'#b86e00', bg:'#fffaf0' },
+  { key:'pack',     label:'③ 组包',     color:'#b86e00', bg:'#fffaf0' },
+  { key:'method',   label:'④ 采购方式',  color:'#6b5b95', bg:'#f8f5fc' },
+  { key:'contract', label:'⑤ 合同',     color:'#1a7f4b', bg:'#f2faf5' },
+  { key:'accept',   label:'⑥ 验收',     color:'#3a6ea5', bg:'#f3f7fb' },
+  { key:'ledger',   label:'⑦ 预台账',   color:'#6b5b95', bg:'#f8f5fc' },
+  { key:'warranty', label:'⑧ 质保',     color:'#0e7490', bg:'#ecfeff' }
+];
+
+/* 细分阶段域（ORTHO §3.1）；泳道行=细分，大阶段列仅作分组 */
+var SUB_STAGES = [
+  { key:'apply_draft',     stage:'apply',    label:'草稿' },
+  { key:'apply_submit',    stage:'apply',    label:'提交/撤回' },
+  { key:'apply_accept',    stage:'apply',    label:'受理/打回' },
+  { key:'apply_approval',  stage:'apply',    label:'会签/审核终态' },
+  { key:'apply_confirm',   stage:'apply',    label:'申请确认' },
+  { key:'budget_flow',     stage:'budget',   label:'来源/核验/占用' },
+  { key:'front_research',  stage:'front',    label:'需求调研' },
+  { key:'front_engineer',  stage:'front',    label:'工程师/选型' },
+  { key:'front_argue',     stage:'front',    label:'论证/上会' },
+  { key:'front_submit',    stage:'front',    label:'需求提报' },
+  { key:'bargain_meet',    stage:'bargain',  label:'议价开会' },
+  { key:'bargain_lock',    stage:'bargain',  label:'审核/办结/挂起' },
+  { key:'pack_doc',        stage:'pack',     label:'组包单/重组' },
+  { key:'pack_lock',       stage:'pack',     label:'自查/锁定' },
+  { key:'method_head',     stage:'method',   label:'标包头/立案' },
+  { key:'method_prep',     stage:'method',   label:'情形/公示/预审/自查' },
+  { key:'method_publish',  stage:'method',   label:'发布/澄清答疑' },
+  { key:'method_bidding',  stage:'method',   label:'招标中/谈判/挂起' },
+  { key:'method_open',     stage:'method',   label:'开标' },
+  { key:'method_eval',     stage:'method',   label:'评标' },
+  { key:'method_award',    stage:'method',   label:'公示?/定标/流标废标' },
+  { key:'con_draft',       stage:'contract', label:'合同草案' },
+  { key:'con_check',       stage:'contract', label:'自查三段' },
+  { key:'con_sign',        stage:'contract', label:'送签' },
+  { key:'con_seal',        stage:'contract', label:'盖章' },
+  { key:'con_effect',      stage:'contract', label:'生效/付款旁轨' },
+  { key:'acc_arrive',      stage:'accept',   label:'到货初验/开箱' },
+  { key:'acc_install',     stage:'accept',   label:'安装/试运行/培训' },
+  { key:'acc_close',       stage:'accept',   label:'终验办结' },
+  { key:'led_pre',         stage:'ledger',   label:'预台账/卡片/转资' },
+  { key:'led_convert',     stage:'ledger',   label:'转正提交/通过' },
+  { key:'led_entry',       stage:'ledger',   label:'入库完成' },
+  { key:'led_outbound',    stage:'ledger',   label:'出库衔接' },
+  { key:'war_start',       stage:'warranty', label:'质保启动' }
+];
+
+
+var CODE_TO_SUB = {
+
+  withdraw:'apply_submit', return:'apply_accept', reject:'apply_approval',
+  clarify:'method_publish', award_public:'method_award',
+  outbound:'led_outbound',
+  draft:'apply_draft', submit:'apply_submit', accept:'apply_accept',
+  approval_step:'apply_approval', approved:'apply_approval', apply_confirm:'apply_confirm',
+  budget_source:'budget_flow', fund_check:'budget_flow', budget_lock:'budget_flow',
+  demand_research:'front_research', device_spec:'front_engineer', engineer_review:'front_engineer',
+  argumentation:'front_argue', meeting:'front_argue', demand_submit:'front_submit',
+  phase_bargain:'bargain_meet', bargain_fail:'bargain_lock', bargain_lock:'bargain_lock',
+  bargain_reopen:'bargain_meet', suspend:'bargain_lock', resume:'bargain_lock',
+  phase_packaged:'pack_doc', package_reopen:'pack_doc', package_lock:'pack_lock',
+  self_check_pass:'pack_lock', self_check_draft:'pack_lock', self_check_submit:'pack_lock',
+  bid_head:'method_head', single_source:'method_head',
+  sole_reason:'method_prep', sole_public:'method_prep', sole_argue:'method_prep',
+  vendor_prequal:'method_prep',
+  bid_publish:'method_publish',
+  phase_bidding:'method_bidding', negotiate:'method_bidding',
+  bid_open:'method_open', bid_eval:'method_eval',
+  phase_award:'method_award', negotiate_done:'method_award',
+  bid_abort_flow:'method_award', bid_halt_scope:'method_award',
+  phase_contracted:'con_draft', contract_sign:'con_sign', contract_seal:'con_seal',
+  contract_effect:'con_effect', pay_confirm:'con_effect',
+  arrive_count:'acc_arrive', arrive_check:'acc_arrive', unbox_check:'acc_arrive',
+  install_debug:'acc_install', install_trial:'acc_install', trial_run:'acc_install',
+  perf_test:'acc_install', training:'acc_install',
+  acceptance_close:'acc_close', accept_fail:'acc_close',
+  asset_card:'led_pre', finance_transfer:'led_pre', phase_pre_ledger:'led_pre',
+  convert_submit:'led_convert', convert_reject:'led_convert', convert:'led_convert',
+  phase_closed:'led_entry',
+  warranty_start:'war_start'
+};
+
+function resolveSub(e) {
+  if (e.sub) return e.sub;
+  var c = e.code || '';
+  if (c === 'suspend' || c === 'resume') {
+    if (e.stage === 'method') return 'method_bidding';
+    if (e.stage === 'pack') return 'pack_lock';
+    if (e.stage === 'bargain') return 'bargain_lock';
+    if (e.stage === 'contract') return 'con_check';
+    if (e.stage === 'apply') return 'apply_approval';
+  }
+  if (c.indexOf('self_check') === 0) {
+    if (e.stage === 'contract') return 'con_check';
+    if (e.stage === 'method') return 'method_prep';
+    if (e.stage === 'bargain') return 'bargain_lock';
+    if (e.stage === 'accept') return 'acc_close';
+    return 'pack_lock';
+  }
+  if (CODE_TO_SUB[c]) return CODE_TO_SUB[c];
+  for (var i = 0; i < SUB_STAGES.length; i++) {
+    if (SUB_STAGES[i].stage === e.stage) return SUB_STAGES[i].key;
+  }
+  return SUB_STAGES[0].key;
+}
+
+var CAT_CONFIG = {
+  ok:       { color:'#1a7f4b', label:'通过',       hollow:false, icon:null,       lineDashed:false },
+  fail:     { color:'#c0392b', label:'失败/叫停',   hollow:false, icon:null,       lineDashed:true  },
+  suspend:  { color:'#b86e00', label:'挂起',       hollow:true,  icon:'pause',    lineDashed:true  },
+  resume:   { color:'#1a7f4b', label:'恢复',       hollow:true,  icon:'play',     lineDashed:true  },
+  rollback: { color:'#6b5b95', label:'回跳/重做',   hollow:true,  icon:'rollback', lineDashed:false },
+  dev:      { color:'#0e7490', label:'设备专项',    hollow:false, icon:null,       lineDashed:false },
+  default:  { color:'#2f6fed', label:'进行中',     hollow:false, icon:null,       lineDashed:false }
+};
+
+/* ==================== 布局常量 ==================== */
+var MAJOR_W = 100;       /* 大阶段列宽 */
+var SUB_W = 120;          /* 细分阶段域列宽 */
+var LABEL_W = MAJOR_W + SUB_W; /* 左侧冻结总宽 */
+var TOP_H = 56;           /* 顶部冻结高度 */
+var ROW_H = 52;           /* 细分泳道行高（行更多故略收） */
+var INTERNAL_TOP_PAD = 26;/* 主画布内顶部留白（给回跳弧线） */
+var PAD_LEFT = 28;        /* 画布内左侧留白 */
+var PAD_RIGHT = 60;       /* 画布内右侧留白 */
+var PAD_BOTTOM = 34;
+var MIN_NODE_GAP = 82;    /* 同泳道最小节点间距（容纳 YYYY-MM-DD A1） */
+
+/* ==================== 场景 A ==================== */
+var SCENARIO_A = {
+  meta:
+    '<strong>设备</strong>：某型号分析仪 × 3 台　|　<strong>预算</strong>：技改专项 2026　|　<strong>Chain</strong>：CH-2026-001' +
+    '<span class="freeze-tip">大阶段|细分域 + 年月日已冻结</span><br>' +
+    '<span class="rule-note">关键业务：议价 A1失败→A2(挂起/恢复) → 组包#1 → 招标A1流标 → 【回跳】③重组包#2 → 招标A2(挂起/恢复) → 【叫停】 → 【回跳】②重新议价A3 → ③重做组包#3 → ④招标A3定标</span>',
+  events: [
+    /* ① 申请域 */
+    { id:'app_draft',   t:'2026-09-01', stage:'apply',    op:'申请草稿', code:'draft',         cat:'default', from:null,         operator:'张三' },
+    { id:'app_submit',  t:'2026-09-03', stage:'apply',    op:'提交申请', code:'submit',        cat:'ok',      from:'app_draft',  operator:'张三' },
+    { id:'app_accept',  t:'2026-09-04', stage:'apply',    op:'受理',     code:'accept',        cat:'ok',      from:'app_submit', operator:'李四' },
+    { id:'app_sign',    t:'2026-09-05', stage:'apply',    op:'会签逐条', code:'approval_step', cat:'ok',      from:'app_accept', operator:'王五' },
+    { id:'app_approve', t:'2026-09-06', stage:'apply',    op:'审核通过', code:'approved',      cat:'ok',      from:'app_sign',   operator:'赵六' },
+    { id:'app_confirm', t:'2026-09-07', stage:'apply',    op:'申请确认', code:'apply_confirm', cat:'ok',      from:'app_approve',operator:'张三' },
+
+    /* ①″ 预算 */
+    { id:'bud_source',  t:'2026-09-08', stage:'budget',   op:'预算来源', code:'budget_source', cat:'dev',     from:'app_confirm',operator:'财务' },
+    { id:'bud_check',   t:'2026-09-09', stage:'budget',   op:'资金核验', code:'fund_check',    cat:'dev',     from:'bud_source', operator:'财务' },
+    { id:'bud_lock',    t:'2026-09-10', stage:'budget',   op:'预算占用', code:'budget_lock',   cat:'dev',     from:'bud_check',  operator:'财务' },
+
+    /* ①′ 前端 */
+    { id:'front_res',   t:'2026-09-11', stage:'front',    op:'需求调研', code:'demand_research', cat:'ok',    from:'bud_lock',   operator:'设备科' },
+    { id:'front_spec',  t:'2026-09-12', stage:'front',    op:'设备选型', code:'device_spec',     cat:'dev',   from:'front_res',  operator:'工程师' },
+    { id:'front_sub',   t:'2026-09-13', stage:'front',    op:'需求提报', code:'demand_submit',   cat:'ok',    from:'front_spec', operator:'设备科' },
+
+    /* ② 议价（A1 fail -> A2 ok + suspend/resume） */
+    { id:'barg_a1',     t:'2026-09-15', stage:'bargain',  op:'议价开会', code:'phase_bargain', cat:'fail', attempt:'A1', from:'front_sub', operator:'采购部' },
+    { id:'barg_a2',     t:'2026-09-18', stage:'bargain',  op:'议价开会', code:'phase_bargain', cat:'ok',   attempt:'A2', from:'barg_a1',   operator:'采购部' },
+    { id:'barg_sus',    t:'2026-09-20', stage:'bargain',  op:'议价挂起', code:'suspend',       cat:'suspend',            from:'barg_a2',   operator:'采购部' },
+    { id:'barg_res',    t:'2026-09-23', stage:'bargain',  op:'议价恢复', code:'resume',        cat:'resume',             from:'barg_sus',  operator:'采购部' },
+    { id:'barg_lock1',  t:'2026-09-25', stage:'bargain',  op:'议价办结', code:'bargain_lock',  cat:'ok',                 from:'barg_res',  operator:'采购部' },
+
+    /* ③ 组包 #1 */
+    { id:'pack1',       t:'2026-09-27', stage:'pack',     op:'组包单#1', code:'phase_packaged', cat:'ok', from:'barg_lock1', operator:'采购部' },
+    { id:'pack1_lock',  t:'2026-09-29', stage:'pack',     op:'组包锁定', code:'package_lock',   cat:'ok', from:'pack1',      operator:'采购部' },
+
+    /* ④ 招标 A1 -> 流标 */
+    { id:'bid1_head',   t:'2026-10-01', stage:'method',   op:'标包头',   code:'bid_head',      cat:'ok',   attempt:'A1', from:'pack1_lock', operator:'招标办' },
+    { id:'bid1_pub',    t:'2026-10-03', stage:'method',   op:'发布公告', code:'bid_publish',   cat:'ok',   attempt:'A1', from:'bid1_head',  operator:'招标办' },
+    { id:'bid1_bid',    t:'2026-10-05', stage:'method',   op:'招标中',   code:'phase_bidding', cat:'ok',   attempt:'A1', from:'bid1_pub',   operator:'招标办' },
+    { id:'bid1_flow',   t:'2026-10-08', stage:'method',   op:'流标',     code:'bid_abort_flow',cat:'fail', attempt:'A1', from:'bid1_bid',   operator:'招标办' },
+
+    /* 【回跳 1】流标 -> ③重组包 #2 */
+    { id:'pack2_reopen',t:'2026-10-10', stage:'pack',     op:'重组包#2', code:'package_reopen',cat:'rollback',
+      from:'bid1_flow', edge:'rollback', edgeLabel:'流标→重组包#2', operator:'采购部' },
+    { id:'pack2_lock',  t:'2026-10-12', stage:'pack',     op:'新组包锁定',code:'package_lock',  cat:'ok', from:'pack2_reopen', operator:'采购部' },
+
+    /* ④ 招标 A2（含挂起/恢复 -> 叫停） */
+    { id:'bid2_head',   t:'2026-10-14', stage:'method',   op:'标包头A2', code:'bid_head',      cat:'ok',   attempt:'A2', from:'pack2_lock', operator:'招标办' },
+    { id:'bid2_prequal',t:'2026-10-15', stage:'method',   op:'供应商预审',code:'vendor_prequal',cat:'dev',              from:'bid2_head',  operator:'招标办' },
+    { id:'bid2_pub',    t:'2026-10-17', stage:'method',   op:'发布公告', code:'bid_publish',   cat:'ok',   attempt:'A2', from:'bid2_prequal',operator:'招标办' },
+    { id:'bid2_bid1',   t:'2026-10-19', stage:'method',   op:'招标中',   code:'phase_bidding', cat:'ok',   attempt:'A2', from:'bid2_pub',   operator:'招标办' },
+    { id:'bid2_sus',    t:'2026-10-21', stage:'method',   op:'招标挂起', code:'suspend',       cat:'suspend',            from:'bid2_bid1',  operator:'招标办' },
+    { id:'bid2_res',    t:'2026-10-24', stage:'method',   op:'招标恢复', code:'resume',        cat:'resume',             from:'bid2_sus',   operator:'招标办' },
+    { id:'bid2_bid2',   t:'2026-10-26', stage:'method',   op:'招标中',   code:'phase_bidding', cat:'ok',   attempt:'A2', from:'bid2_res',   operator:'招标办' },
+    { id:'bid2_halt',   t:'2026-10-28', stage:'method',   op:'叫停/废标',code:'bid_halt_scope',cat:'fail', attempt:'A2', from:'bid2_bid2',  operator:'招标办' },
+
+    /* 【回跳 2】叫停 -> ②重新议价 A3 */
+    { id:'barg3_reopen',t:'2026-10-30', stage:'bargain',  op:'重新议价A3',code:'bargain_reopen',cat:'rollback', attempt:'A3',
+      from:'bid2_halt', edge:'rollback', edgeLabel:'叫停→重议价A3', operator:'采购/财务' },
+    { id:'barg3_meet',  t:'2026-11-01', stage:'bargain',  op:'议价开会A3',code:'phase_bargain', cat:'ok', attempt:'A3', from:'barg3_reopen', operator:'采购部' },
+    { id:'barg3_lock',  t:'2026-11-03', stage:'bargain',  op:'议价办结A3',code:'bargain_lock',  cat:'ok', attempt:'A3', from:'barg3_meet',   operator:'采购部' },
+
+    /* ③ 按新议价重新组包 #3 */
+    { id:'pack3_adj',   t:'2026-11-05', stage:'pack',     op:'重做组包#3',code:'package_reopen',cat:'rollback',
+      from:'barg3_lock', edge:'normal', edgeLabel:'按A3限价重组包', operator:'采购部' },
+    { id:'pack3_lock',  t:'2026-11-07', stage:'pack',     op:'新组包锁定',code:'package_lock',  cat:'ok', from:'pack3_adj', operator:'采购部' },
+
+    /* ④ 招标 A3 -> 定标 */
+    { id:'bid3_head',   t:'2026-11-09', stage:'method',   op:'标包头A3', code:'bid_head',      cat:'ok',   attempt:'A3', from:'pack3_lock', operator:'招标办' },
+    { id:'bid3_pub',    t:'2026-11-11', stage:'method',   op:'发布公告', code:'bid_publish',   cat:'ok',   attempt:'A3', from:'bid3_head',  operator:'招标办' },
+    { id:'bid3_clarify',t:'2026-11-12', stage:'method',   op:'澄清答疑', code:'clarify',        cat:'ok',   attempt:'A3', from:'bid3_pub',   operator:'招标办' },
+    { id:'bid3_bid',    t:'2026-11-13', stage:'method',   op:'招标中',   code:'phase_bidding', cat:'ok',   attempt:'A3', from:'bid3_clarify', operator:'招标办' },
+    { id:'bid3_open',   t:'2026-11-15', stage:'method',   op:'开标',     code:'bid_open',      cat:'ok',   attempt:'A3', from:'bid3_bid',   operator:'招标办' },
+    { id:'bid3_eval',   t:'2026-11-17', stage:'method',   op:'评标',     code:'bid_eval',      cat:'ok',   attempt:'A3', from:'bid3_open',  operator:'评标委' },
+    { id:'bid3_public', t:'2026-11-18', stage:'method',   op:'中标公示', code:'award_public',  cat:'ok',   attempt:'A3', from:'bid3_eval',  operator:'招标办' },
+    { id:'bid3_award',  t:'2026-11-19', stage:'method',   op:'定标',     code:'phase_award',   cat:'ok',   attempt:'A3', from:'bid3_public',operator:'招标办' },
+
+    /* ⑤ 合同 */
+    { id:'con_draft',   t:'2026-11-21', stage:'contract', op:'合同草案', code:'phase_contracted', cat:'ok', from:'bid3_award', operator:'法务' },
+    { id:'con_check',   t:'2026-11-22', stage:'contract', op:'合同自查通过', code:'self_check_pass', cat:'ok', from:'con_draft',  operator:'法务' },
+    { id:'con_sign',    t:'2026-11-23', stage:'contract', op:'送签',     code:'contract_sign',    cat:'ok', from:'con_check',  operator:'法务' },
+    { id:'con_seal',    t:'2026-11-24', stage:'contract', op:'盖章',     code:'contract_seal',    cat:'ok', from:'con_sign',   operator:'院办' },
+    { id:'con_effect',  t:'2026-11-25', stage:'contract', op:'合同生效', code:'contract_effect',  cat:'ok', from:'con_seal',   operator:'法务' },
+
+    /* ⑥ 验收 */
+    { id:'acc_arrive',  t:'2026-11-25', stage:'accept',   op:'到货清点', code:'arrive_count',     cat:'dev',  from:'con_effect', operator:'仓库' },
+    { id:'acc_unbox1',  t:'2026-11-26', stage:'accept',   op:'开箱检验', code:'unbox_check',      cat:'fail', attempt:'A1', from:'acc_arrive', operator:'设备科' },
+    { id:'acc_unbox2',  t:'2026-11-28', stage:'accept',   op:'开箱检验', code:'unbox_check',      cat:'ok',   attempt:'A2', from:'acc_unbox1', operator:'设备科' },
+    { id:'acc_install', t:'2026-11-30', stage:'accept',   op:'安装调试', code:'install_debug',    cat:'dev',  from:'acc_unbox2', operator:'厂家' },
+    { id:'acc_trial',   t:'2026-12-02', stage:'accept',   op:'试运行',   code:'trial_run',        cat:'dev',  from:'acc_install',operator:'设备科' },
+    { id:'acc_perf',    t:'2026-12-04', stage:'accept',   op:'性能测试', code:'perf_test',        cat:'dev',  from:'acc_trial',  operator:'设备科' },
+    { id:'acc_train',   t:'2026-12-06', stage:'accept',   op:'操作培训', code:'training',         cat:'dev',  from:'acc_perf',   operator:'厂家' },
+    { id:'acc_close',   t:'2026-12-08', stage:'accept',   op:'终验办结', code:'acceptance_close', cat:'ok',   from:'acc_train',  operator:'设备科' },
+
+    /* ⑦ 预台账 */
+    { id:'led_card',    t:'2026-12-10', stage:'ledger',   op:'资产卡片', code:'asset_card',       cat:'dev',  from:'acc_close',  operator:'资产科' },
+    { id:'led_fin',     t:'2026-12-11', stage:'ledger',   op:'财务转资', code:'finance_transfer', cat:'dev',  from:'led_card',   operator:'财务' },
+    { id:'led_conv1',   t:'2026-12-12', stage:'ledger',   op:'转正提交', code:'convert_submit',   cat:'fail', attempt:'A1', from:'led_fin', operator:'资产科' },
+    { id:'led_conv2',   t:'2026-12-14', stage:'ledger',   op:'转正提交', code:'convert_submit',   cat:'ok',   attempt:'A2', from:'led_conv1',operator:'资产科' },
+    { id:'led_close',   t:'2026-12-15', stage:'ledger',   op:'入库完成', code:'phase_closed',     cat:'ok',   from:'led_conv2',  operator:'仓库' },
+
+    /* ⑧ 质保 */
+    { id:'war_start',   t:'2026-12-16', stage:'warranty', op:'质保启动', code:'warranty_start',   cat:'dev',  from:'led_close',  operator:'设备科' }
+  ]
+};
+
+/* ==================== 场景 B ==================== */
+var SCENARIO_B = {
+  meta: '<strong>设备</strong>：某专用检测设备 × 1 台　|　<strong>预算</strong>：基建专项 2026　|　<strong>采购方式</strong>：单一来源　|　<strong>Chain</strong>：CH-2026-002' +
+        '<span class="freeze-tip">大阶段|细分域 + 年月日已冻结</span>',
+  events: [
+    { id:'b_app_draft',  t:'2026-09-01', stage:'apply',    op:'申请草稿', code:'draft',            cat:'default', from:null,          operator:'张三' },
+    { id:'b_app_submit', t:'2026-09-03', stage:'apply',    op:'提交申请', code:'submit',           cat:'ok',      from:'b_app_draft', operator:'张三' },
+    { id:'b_app_approve',t:'2026-09-05', stage:'apply',    op:'审核通过', code:'approved',         cat:'ok',      from:'b_app_submit',operator:'赵六' },
+    { id:'b_app_confirm',t:'2026-09-06', stage:'apply',    op:'申请确认', code:'apply_confirm',    cat:'ok',      from:'b_app_approve',operator:'张三' },
+
+    { id:'b_bud_lock',   t:'2026-09-07', stage:'budget',   op:'预算占用', code:'budget_lock',      cat:'dev',     from:'b_app_confirm',operator:'财务' },
+    { id:'b_front_spec', t:'2026-09-08', stage:'front',    op:'设备选型', code:'device_spec',      cat:'dev',     from:'b_bud_lock',  operator:'工程师' },
+    { id:'b_front_sub',  t:'2026-09-10', stage:'front',    op:'需求提报', code:'demand_submit',    cat:'ok',      from:'b_front_spec',operator:'设备科' },
+
+    { id:'b_pack1',      t:'2026-09-12', stage:'pack',     op:'组包单',   code:'phase_packaged',   cat:'ok',      from:'b_front_sub', operator:'采购部' },
+    { id:'b_pack_lock',  t:'2026-09-15', stage:'pack',     op:'组包锁定', code:'package_lock',     cat:'ok',      from:'b_pack1',     operator:'采购部' },
+
+    { id:'b_sole_case',  t:'2026-09-18', stage:'method',   op:'单一来源案',code:'single_source',   cat:'ok',      from:'b_pack_lock', operator:'招标办' },
+    { id:'b_sole_reason',t:'2026-09-20', stage:'method',   op:'情形说明', code:'sole_reason',      cat:'ok',      from:'b_sole_case', operator:'招标办' },
+    { id:'b_sole_argue', t:'2026-09-25', stage:'method',   op:'专家论证', code:'sole_argue',       cat:'ok',      from:'b_sole_reason',operator:'专家组' },
+    { id:'b_nego1',      t:'2026-09-28', stage:'method',   op:'谈判',     code:'negotiate',        cat:'ok',      from:'b_sole_argue',operator:'采购部' },
+    { id:'b_nego_sus',   t:'2026-09-30', stage:'method',   op:'谈判挂起', code:'suspend',          cat:'suspend', from:'b_nego1',     operator:'采购部' },
+    { id:'b_nego_res',   t:'2026-10-03', stage:'method',   op:'谈判恢复', code:'resume',           cat:'resume',  from:'b_nego_sus',  operator:'采购部' },
+    { id:'b_nego_done',  t:'2026-10-05', stage:'method',   op:'达成',     code:'negotiate_done',   cat:'ok',      from:'b_nego_res',  operator:'采购部' },
+
+    { id:'b_con_draft',  t:'2026-10-08', stage:'contract', op:'合同草案', code:'phase_contracted', cat:'ok',      from:'b_nego_done', operator:'法务' },
+    { id:'b_con_eff',    t:'2026-10-10', stage:'contract', op:'合同生效', code:'contract_effect',  cat:'ok',      from:'b_con_draft', operator:'法务' },
+
+    { id:'b_acc_arr',    t:'2026-10-20', stage:'accept',   op:'到货清点', code:'arrive_count',     cat:'dev',     from:'b_con_eff',   operator:'仓库' },
+    { id:'b_acc_unbox',  t:'2026-10-21', stage:'accept',   op:'开箱检验', code:'unbox_check',      cat:'dev',     from:'b_acc_arr',   operator:'设备科' },
+    { id:'b_acc_inst',   t:'2026-10-25', stage:'accept',   op:'安装调试', code:'install_debug',    cat:'dev',     from:'b_acc_unbox', operator:'厂家' },
+    { id:'b_acc_trial',  t:'2026-10-28', stage:'accept',   op:'试运行',   code:'trial_run',        cat:'dev',     from:'b_acc_inst',  operator:'设备科' },
+    { id:'b_acc_perf',   t:'2026-10-30', stage:'accept',   op:'性能测试', code:'perf_test',        cat:'dev',     from:'b_acc_trial', operator:'设备科' },
+    { id:'b_acc_train',  t:'2026-11-02', stage:'accept',   op:'操作培训', code:'training',         cat:'dev',     from:'b_acc_perf',  operator:'厂家' },
+    { id:'b_acc_close',  t:'2026-11-05', stage:'accept',   op:'终验办结', code:'acceptance_close', cat:'ok',      from:'b_acc_train', operator:'设备科' },
+
+    { id:'b_led_card',   t:'2026-11-08', stage:'ledger',   op:'资产卡片', code:'asset_card',       cat:'dev',     from:'b_acc_close', operator:'资产科' },
+    { id:'b_led_conv',   t:'2026-11-10', stage:'ledger',   op:'转正通过', code:'convert',          cat:'ok',      from:'b_led_card',  operator:'资产科' },
+    { id:'b_led_close',  t:'2026-11-12', stage:'ledger',   op:'入库完成', code:'phase_closed',     cat:'ok',      from:'b_led_conv',  operator:'仓库' },
+
+    { id:'b_war_start',  t:'2026-11-13', stage:'warranty', op:'质保启动', code:'warranty_start',   cat:'dev',     from:'b_led_close', operator:'设备科' }
+  ]
+};
+
+/* ==================== 全局状态 ==================== */
+var currentScenario = SCENARIO_A;
+var zoom = 1;
+var svgEl = null;
+var tooltipEl = null;
+
+var scrollViewport, freezeTopInner, freezeLeftInner;
+
+/* ==================== 工具函数 ==================== */
+var NS = 'http://www.w3.org/2000/svg';
+
+function fmtYMD(tStr) {
+  var d = new Date(tStr);
+  var y = d.getFullYear();
+  var m = ('0' + (d.getMonth() + 1)).slice(-2);
+  var day = ('0' + d.getDate()).slice(-2);
+  return y + '-' + m + '-' + day;
+}
+
+function stageLabel(key) {
+  var s = STAGES.find(function(x){ return x.key === key; });
+  return s ? s.label : key;
+}
+function subLabel(key) {
+  var s = SUB_STAGES.find(function(x){ return x.key === key; });
+  return s ? s.label : key;
+}
+
+function linkPath(x1, y1, x2, y2) {
+  var dy = y2 - y1, dx = x2 - x1;
+  if (Math.abs(dy) < 1) return 'M ' + x1 + ' ' + y1 + ' L ' + x2 + ' ' + y2;
+  var midX = x1 + dx * 0.5;
+  var r = Math.min(8, Math.abs(dx) * 0.3, Math.abs(dy) * 0.3);
+  if (r < 1) {
+    return 'M ' + x1 + ' ' + y1 + ' L ' + midX + ' ' + y1 +
+           ' L ' + midX + ' ' + y2 + ' L ' + x2 + ' ' + y2;
+  }
+  var sy = dy > 0 ? 1 : -1;
+  return 'M ' + x1 + ' ' + y1 +
+    ' L ' + (midX - r) + ' ' + y1 +
+    ' Q ' + midX + ' ' + y1 + ' ' + midX + ' ' + (y1 + sy * r) +
+    ' L ' + midX + ' ' + (y2 - sy * r) +
+    ' Q ' + midX + ' ' + y2 + ' ' + (midX + r) + ' ' + y2 +
+    ' L ' + x2 + ' ' + y2;
+}
+
+function rollbackPath(x1, y1, x2, y2) {
+  var midX = (x1 + x2) / 2;
+  var dx = Math.abs(x2 - x1);
+  var dy = Math.abs(y2 - y1);
+  var arcH = Math.max(36, Math.min(76, dx * 0.22 + dy * 0.22));
+  var topY = Math.min(y1, y2) - arcH;
+  return 'M ' + x1 + ' ' + y1 + ' Q ' + midX + ' ' + topY + ' ' + x2 + ' ' + y2;
+}
+
+function rollbackLabelPos(x1, y1, x2, y2) {
+  var midX = (x1 + x2) / 2;
+  var dx = Math.abs(x2 - x1);
+  var dy = Math.abs(y2 - y1);
+  var arcH = Math.max(36, Math.min(76, dx * 0.22 + dy * 0.22));
+  return { x: midX, y: Math.min(y1, y2) - arcH * 0.52 - 4 };
+}
+
+function ensureTooltip() {
+  if (tooltipEl) return tooltipEl;
+  tooltipEl = document.createElement('div');
+  tooltipEl.id = 'sw-tl-tooltip';
+  document.body.appendChild(tooltipEl);
+  return tooltipEl;
+}
+
+function drawIcon(g, cx, cy, cat, color) {
+  var cfg = CAT_CONFIG[cat];
+  if (!cfg || !cfg.icon) return;
+  if (cfg.icon === 'pause') {
+    var r1 = document.createElementNS(NS, 'rect');
+    r1.setAttribute('x', cx - 3.5); r1.setAttribute('y', cy - 3.5);
+    r1.setAttribute('width', 2); r1.setAttribute('height', 7);
+    r1.setAttribute('fill', color);
+    g.appendChild(r1);
+    var r2 = document.createElementNS(NS, 'rect');
+    r2.setAttribute('x', cx + 1.5); r2.setAttribute('y', cy - 3.5);
+    r2.setAttribute('width', 2); r2.setAttribute('height', 7);
+    r2.setAttribute('fill', color);
+    g.appendChild(r2);
+  } else if (cfg.icon === 'play') {
+    var p = document.createElementNS(NS, 'polygon');
+    p.setAttribute('points', (cx - 3) + ',' + (cy - 4) + ' ' + (cx + 4) + ',' + cy + ' ' + (cx - 3) + ',' + (cy + 4));
+    p.setAttribute('fill', color);
+    g.appendChild(p);
+  } else if (cfg.icon === 'rollback') {
+    var t = document.createElementNS(NS, 'text');
+    t.setAttribute('x', cx); t.setAttribute('y', cy + 4);
+    t.setAttribute('text-anchor', 'middle');
+    t.setAttribute('font-size', 12);
+    t.setAttribute('font-weight', 700);
+    t.setAttribute('fill', color);
+    t.textContent = '↺';
+    g.appendChild(t);
+  }
+}
+
+function syncScroll() {
+  if (!scrollViewport) return;
+  var sl = scrollViewport.scrollLeft;
+  var st = scrollViewport.scrollTop;
+  if (freezeTopInner) freezeTopInner.style.transform = 'translateX(' + (-sl) + 'px)';
+  if (freezeLeftInner) freezeLeftInner.style.transform = 'translateY(' + (-st) + 'px)';
+}
+
+/* ==================== 渲染 ==================== */
+function render(scenario) {
+  var rootEl = document.getElementById('sw-svg-root');
+  var metaEl = document.getElementById('sw-meta-box');
+  metaEl.innerHTML = scenario.meta;
+  rootEl.innerHTML = '';
+  freezeTopInner.innerHTML = '';
+  freezeLeftInner.innerHTML = '';
+
+  var prevScrollLeft = scrollViewport.scrollLeft;
+  var prevScrollTop = scrollViewport.scrollTop;
+
+  var events = scenario.events.slice().sort(function(a, b) {
+    return new Date(a.t) - new Date(b.t);
+  });
+  var byId = {};
+  events.forEach(function(e) { byId[e.id] = e; });
+
+  var times = events.map(function(e){ return new Date(e.t).getTime(); });
+  var minT = Math.min.apply(null, times);
+  var maxT = Math.max.apply(null, times);
+  var dayMs = 86400000;
+  var spanDays = Math.max(1, (maxT - minT) / dayMs);
+  var spanT = maxT - minT || 1;
+
+  /* 根据时间跨度与事件数计算时间轴宽度（保证 1 天约 26px+，配合缩略/平移） */
+  var baseTimeW = Math.max(2200, spanDays * 28, events.length * 58);
+  var timeW = baseTimeW * zoom;
+
+  /* 水平坐标映射：x = PAD_LEFT + (t - minT)/spanT * timeW */
+  var xOf = function(t) {
+    return PAD_LEFT + ((new Date(t).getTime() - minT) / spanT) * timeW;
+  };
+  /* 垂直：按细分阶段域分行 */
+  var subIdx = {};
+  SUB_STAGES.forEach(function(s, i){ subIdx[s.key] = i; });
+  var yOfSub = function(sub) {
+    var idx = subIdx[sub];
+    if (idx === undefined) idx = 0;
+    return INTERNAL_TOP_PAD + idx * ROW_H + ROW_H / 2;
+  };
+
+  /* 同细分泳道防重叠 */
+  var subLastX = {};
+  events.forEach(function(e) {
+    e._sub = resolveSub(e);
+    var x = xOf(e.t);
+    var prev = subLastX[e._sub];
+    if (prev !== undefined && x - prev < MIN_NODE_GAP) x = prev + MIN_NODE_GAP;
+    subLastX[e._sub] = x;
+    e._x = x;
+    e._y = yOfSub(e._sub);
+  });
+
+  var maxX = 0;
+  events.forEach(function(e){ if (e._x > maxX) maxX = e._x; });
+  var contentW = Math.max(maxX + PAD_RIGHT, PAD_LEFT + timeW + PAD_RIGHT);
+  var contentH = INTERNAL_TOP_PAD + SUB_STAGES.length * ROW_H + PAD_BOTTOM;
+
+  /* ========== 1) 顶部冻结时间轴 SVG ========== */
+  var topSvg = document.createElementNS(NS, 'svg');
+  topSvg.setAttribute('width', contentW);
+  topSvg.setAttribute('height', TOP_H);
+  topSvg.setAttribute('viewBox', '0 0 ' + contentW + ' ' + TOP_H);
+  topSvg.style.display = 'block';
+  topSvg.style.fontFamily = '"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif';
+
+  /* 每天画淡网格线；标签按像素间距 >= 88px 抽稀，格式 YYYY-MM-DD */
+  var firstDay = Math.ceil(minT / dayMs) * dayMs;
+  var lastLabelX = -999;
+  var lastLineX = -999;
+  for (var t = firstDay; t <= maxT; t += dayMs) {
+    var tx = PAD_LEFT + ((t - minT) / spanT) * timeW;
+
+    if (tx - lastLineX >= 26) {
+      var ln = document.createElementNS(NS, 'line');
+      ln.setAttribute('x1', tx); ln.setAttribute('y1', 0);
+      ln.setAttribute('x2', tx); ln.setAttribute('y2', TOP_H);
+      ln.setAttribute('stroke', '#e2e8f0');
+      ln.setAttribute('stroke-width', 1);
+      ln.setAttribute('stroke-dasharray', '3,4');
+      topSvg.appendChild(ln);
+      lastLineX = tx;
+    }
+
+    if (tx - lastLabelX >= 92) {
+      var lbl = document.createElementNS(NS, 'text');
+      lbl.setAttribute('x', tx);
+      lbl.setAttribute('y', TOP_H - 14);
+      lbl.setAttribute('text-anchor', 'middle');
+      lbl.setAttribute('font-size', 10);
+      lbl.setAttribute('font-weight', 700);
+      lbl.setAttribute('fill', '#475569');
+      lbl.textContent = fmtYMD(t);
+      topSvg.appendChild(lbl);
+      lastLabelX = tx;
+    }
+  }
+  /* 顶部分隔底线 */
+  var topBorder = document.createElementNS(NS, 'line');
+  topBorder.setAttribute('x1', 0); topBorder.setAttribute('y1', TOP_H - 1);
+  topBorder.setAttribute('x2', contentW); topBorder.setAttribute('y2', TOP_H - 1);
+  topBorder.setAttribute('stroke', '#cbd5e1');
+  topBorder.setAttribute('stroke-width', 1);
+  topSvg.appendChild(topBorder);
+
+  freezeTopInner.appendChild(topSvg);
+
+  /* ========== 2) 左侧冻结：大阶段 | 细分阶段域 ========== */
+  var leftSvg = document.createElementNS(NS, 'svg');
+  leftSvg.setAttribute('width', LABEL_W);
+  leftSvg.setAttribute('height', contentH);
+  leftSvg.setAttribute('viewBox', '0 0 ' + LABEL_W + ' ' + contentH);
+  leftSvg.style.display = 'block';
+  leftSvg.style.fontFamily = '"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif';
+
+  /* 细分行 */
+  SUB_STAGES.forEach(function(ss, i) {
+    var st = STAGES.find(function(x){ return x.key === ss.stage; }) || STAGES[0];
+    var y = INTERNAL_TOP_PAD + i * ROW_H;
+    var subBg = document.createElementNS(NS, 'rect');
+    subBg.setAttribute('x', MAJOR_W + 2); subBg.setAttribute('y', y + 2);
+    subBg.setAttribute('width', SUB_W - 6);
+    subBg.setAttribute('height', ROW_H - 4);
+    subBg.setAttribute('fill', st.bg);
+    subBg.setAttribute('stroke', '#e2e8f0');
+    subBg.setAttribute('stroke-width', 1);
+    subBg.setAttribute('rx', 4);
+    leftSvg.appendChild(subBg);
+
+    var stxt = document.createElementNS(NS, 'text');
+    stxt.setAttribute('x', MAJOR_W + SUB_W / 2 - 1);
+    stxt.setAttribute('y', y + ROW_H / 2 + 3);
+    stxt.setAttribute('text-anchor', 'middle');
+    stxt.setAttribute('font-size', 10);
+    stxt.setAttribute('font-weight', 600);
+    stxt.setAttribute('fill', st.color);
+    stxt.textContent = ss.label.length > 9 ? ss.label.slice(0, 8) + '…' : ss.label;
+    leftSvg.appendChild(stxt);
+  });
+
+  /* 大阶段合并单元格 */
+  STAGES.forEach(function(st) {
+    var first = -1, last = -1;
+    SUB_STAGES.forEach(function(ss, i) {
+      if (ss.stage === st.key) {
+        if (first < 0) first = i;
+        last = i;
+      }
+    });
+    if (first < 0) return;
+    var y = INTERNAL_TOP_PAD + first * ROW_H;
+    var h = (last - first + 1) * ROW_H;
+    var bg = document.createElementNS(NS, 'rect');
+    bg.setAttribute('x', 3); bg.setAttribute('y', y + 3);
+    bg.setAttribute('width', MAJOR_W - 6);
+    bg.setAttribute('height', h - 6);
+    bg.setAttribute('fill', st.bg);
+    bg.setAttribute('stroke', st.color);
+    bg.setAttribute('stroke-width', 1.5);
+    bg.setAttribute('rx', 6);
+    leftSvg.appendChild(bg);
+
+    var lt = document.createElementNS(NS, 'text');
+    lt.setAttribute('x', MAJOR_W / 2);
+    lt.setAttribute('y', y + h / 2 + 4);
+    lt.setAttribute('text-anchor', 'middle');
+    lt.setAttribute('font-size', 11);
+    lt.setAttribute('font-weight', 700);
+    lt.setAttribute('fill', st.color);
+    /* 竖排短标签 */
+    var short = st.label;
+    if (h >= ROW_H * 3) {
+      lt.setAttribute('font-size', 11);
+      /* 多行大阶段：拆成两行文字 */
+      var lines = short.split(' ');
+      if (lines.length === 1 && short.length > 4) {
+        lt.textContent = short.slice(0, 4);
+        var lt2 = document.createElementNS(NS, 'text');
+        lt2.setAttribute('x', MAJOR_W / 2);
+        lt2.setAttribute('y', y + h / 2 + 16);
+        lt2.setAttribute('text-anchor', 'middle');
+        lt2.setAttribute('font-size', 11);
+        lt2.setAttribute('font-weight', 700);
+        lt2.setAttribute('fill', st.color);
+        lt2.textContent = short.slice(4);
+        leftSvg.appendChild(lt2);
+        lt.setAttribute('y', y + h / 2 - 4);
+      } else {
+        lt.textContent = short;
+      }
+    } else {
+      lt.setAttribute('font-size', 10);
+      lt.textContent = short.length > 7 ? short.slice(0, 7) : short;
+    }
+    leftSvg.appendChild(lt);
+  });
+
+  /* 中缝 */
+  var mid = document.createElementNS(NS, 'line');
+  mid.setAttribute('x1', MAJOR_W); mid.setAttribute('y1', INTERNAL_TOP_PAD);
+  mid.setAttribute('x2', MAJOR_W); mid.setAttribute('y2', contentH - PAD_BOTTOM);
+  mid.setAttribute('stroke', '#cbd5e1');
+  mid.setAttribute('stroke-width', 1);
+  leftSvg.appendChild(mid);
+
+  freezeLeftInner.appendChild(leftSvg);
+
+  /* ========== 3) 主滚动画布 SVG（节点+连线） ========== */
+  var svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('width', contentW);
+  svg.setAttribute('height', contentH);
+  svg.setAttribute('viewBox', '0 0 ' + contentW + ' ' + contentH);
+  svg.style.display = 'block';
+  svg.style.fontFamily = '"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif';
+  svgEl = svg;
+
+  /* defs 箭头 */
+  var defs = document.createElementNS(NS, 'defs');
+  Object.keys(CAT_CONFIG).forEach(function(cat) {
+    var m = document.createElementNS(NS, 'marker');
+    m.setAttribute('id', 'arr-' + cat);
+    m.setAttribute('viewBox', '0 0 10 10');
+    m.setAttribute('refX', '8'); m.setAttribute('refY', '5');
+    m.setAttribute('markerWidth', '5'); m.setAttribute('markerHeight', '5');
+    m.setAttribute('orient', 'auto');
+    var p = document.createElementNS(NS, 'path');
+    p.setAttribute('d', 'M0,1 L8,5 L0,9 Z');
+    p.setAttribute('fill', CAT_CONFIG[cat].color);
+    m.appendChild(p);
+    defs.appendChild(m);
+  });
+  svg.appendChild(defs);
+
+  /* 泳道背景条纹 + 与顶部时间刻度对齐的竖向虚线 */
+  SUB_STAGES.forEach(function(ss, i) {
+    var y = INTERNAL_TOP_PAD + i * ROW_H;
+    var bg = document.createElementNS(NS, 'rect');
+    bg.setAttribute('x', 0); bg.setAttribute('y', y);
+    bg.setAttribute('width', contentW); bg.setAttribute('height', ROW_H);
+    bg.setAttribute('fill', i % 2 === 0 ? '#fff' : '#f8fafc');
+    svg.appendChild(bg);
+  });
+  for (var t2 = firstDay; t2 <= maxT; t2 += dayMs) {
+    var gx = PAD_LEFT + ((t2 - minT) / spanT) * timeW;
+    var gl = document.createElementNS(NS, 'line');
+    gl.setAttribute('x1', gx); gl.setAttribute('y1', INTERNAL_TOP_PAD);
+    gl.setAttribute('x2', gx); gl.setAttribute('y2', INTERNAL_TOP_PAD + SUB_STAGES.length * ROW_H);
+    gl.setAttribute('stroke', '#eef2f6');
+    gl.setAttribute('stroke-width', 1);
+    svg.appendChild(gl);
+  }
+
+  /* 连线（显式 from） */
+  events.forEach(function(e) {
+    if (!e.from) return;
+    var prev = byId[e.from];
+    if (!prev) return;
+    var prevCat = prev.cat || 'default';
+    var prevCfg = CAT_CONFIG[prevCat] || CAT_CONFIG.default;
+    var edgeType = e.edge || 'normal';
+    var isArc = (edgeType === 'rollback');
+
+    var d = isArc
+      ? rollbackPath(prev._x, prev._y, e._x, e._y)
+      : linkPath(prev._x, prev._y, e._x, e._y);
+
+    var strokeColor = isArc ? '#6b5b95' : prevCfg.color;
+    var isDashed = isArc ? true : (prevCfg.lineDashed || e.cat === 'rollback' || e.cat === 'suspend' || e.cat === 'resume');
+    var markerId = isArc ? 'arr-rollback' : ('arr-' + prevCat);
+
+    var path = document.createElementNS(NS, 'path');
+    path.setAttribute('d', d);
+    path.setAttribute('fill', 'none');
+    path.setAttribute('stroke', strokeColor);
+    path.setAttribute('stroke-width', isArc ? 2.4 : 1.6);
+    if (isDashed) path.setAttribute('stroke-dasharray', '5,3');
+    path.setAttribute('marker-end', 'url(#' + markerId + ')');
+    path.setAttribute('class', 'link');
+    path.setAttribute('data-cat', e.cat || 'default');
+    path.setAttribute('data-from-id', prev.id);
+    path.setAttribute('data-to-id', e.id);
+    svg.appendChild(path);
+
+    if (e.edgeLabel) {
+      var pos = isArc
+        ? rollbackLabelPos(prev._x, prev._y, e._x, e._y)
+        : { x: (prev._x + e._x) / 2, y: (prev._y + e._y) / 2 - 10 };
+      var approxW = Math.max(68, e.edgeLabel.length * 11 + 12);
+      var lblBg = document.createElementNS(NS, 'rect');
+      lblBg.setAttribute('x', pos.x - approxW / 2);
+      lblBg.setAttribute('y', pos.y - 10);
+      lblBg.setAttribute('width', approxW);
+      lblBg.setAttribute('height', 18);
+      lblBg.setAttribute('rx', 9);
+      lblBg.setAttribute('fill', isArc ? '#f3eefb' : '#f8fafc');
+      lblBg.setAttribute('stroke', isArc ? '#6b5b95' : '#cbd5e1');
+      lblBg.setAttribute('stroke-width', 0.8);
+      lblBg.setAttribute('class', 'edge-label');
+      svg.appendChild(lblBg);
+
+      var lbl = document.createElementNS(NS, 'text');
+      lbl.setAttribute('x', pos.x);
+      lbl.setAttribute('y', pos.y + 2.5);
+      lbl.setAttribute('text-anchor', 'middle');
+      lbl.setAttribute('font-size', 10);
+      lbl.setAttribute('font-weight', 700);
+      lbl.setAttribute('fill', isArc ? '#5a4885' : '#475569');
+      lbl.textContent = e.edgeLabel;
+      lbl.setAttribute('class', 'edge-label-text');
+      svg.appendChild(lbl);
+    }
+  });
+
+  /* 节点 */
+  events.forEach(function(e) {
+    var cat = e.cat || 'default';
+    var cfg = CAT_CONFIG[cat] || CAT_CONFIG.default;
+    var color = cfg.color;
+
+    var g = document.createElementNS(NS, 'g');
+    g.setAttribute('class', 'event-group');
+    g.setAttribute('data-cat', cat);
+    if (e.attempt) g.setAttribute('data-attempt', e.attempt);
+
+    var halo = document.createElementNS(NS, 'circle');
+    halo.setAttribute('cx', e._x); halo.setAttribute('cy', e._y);
+    halo.setAttribute('r', 13);
+    halo.setAttribute('fill', color);
+    halo.setAttribute('fill-opacity', 0.18);
+    halo.setAttribute('class', 'halo');
+    g.appendChild(halo);
+
+    var circle = document.createElementNS(NS, 'circle');
+    circle.setAttribute('cx', e._x); circle.setAttribute('cy', e._y);
+    circle.setAttribute('r', 8);
+    circle.setAttribute('fill', cfg.hollow ? '#fff' : color);
+    circle.setAttribute('stroke', cfg.hollow ? color : '#fff');
+    circle.setAttribute('stroke-width', cfg.hollow ? 2.2 : 2);
+    circle.setAttribute('class', 'event-node');
+    circle.style.cursor = 'pointer';
+    g.appendChild(circle);
+
+    drawIcon(g, e._x, e._y, cat, color);
+
+    var opT = document.createElementNS(NS, 'text');
+    opT.setAttribute('x', e._x); opT.setAttribute('y', e._y - 15);
+    opT.setAttribute('text-anchor', 'middle');
+    opT.setAttribute('font-size', 9.5);
+    opT.setAttribute('font-weight', 600);
+    opT.setAttribute('fill', '#1a1d23');
+    opT.textContent = e.op.length > 8 ? e.op.slice(0, 7) + '…' : e.op;
+    g.appendChild(opT);
+
+    /* 年月日显示 + Attempt */
+    var dateLabel = fmtYMD(e.t);
+    if (e.attempt) dateLabel += ' ' + e.attempt;
+    var dateT = document.createElementNS(NS, 'text');
+    dateT.setAttribute('x', e._x); dateT.setAttribute('y', e._y + 23);
+    dateT.setAttribute('text-anchor', 'middle');
+    dateT.setAttribute('font-size', 9.5);
+    dateT.setAttribute('font-weight', 500);
+    dateT.setAttribute('fill', '#64748b');
+    dateT.textContent = dateLabel;
+    g.appendChild(dateT);
+
+    svg.appendChild(g);
+
+    circle.addEventListener('mouseenter', function(evt) {
+      showTooltip(evt, e);
+      highlightByAttempt(e.attempt);
+      highlightLinks(e);
+    });
+    circle.addEventListener('mousemove', moveTooltip);
+    circle.addEventListener('mouseleave', function() {
+      hideTooltip();
+      clearHighlight();
+    });
+    circle.addEventListener('click', function(evt) {
+      evt.stopPropagation();
+      showDetail(e);
+    });
+  });
+
+  rootEl.appendChild(svg);
+  applyLegendFilter();
+
+  /* 恢复/同步滚动位置 */
+  scrollViewport.scrollLeft = Math.min(prevScrollLeft, Math.max(0, contentW - scrollViewport.clientWidth));
+  scrollViewport.scrollTop = Math.min(prevScrollTop, Math.max(0, contentH - scrollViewport.clientHeight));
+  syncScroll();
+}
+
+/* ==================== 交互辅助 ==================== */
+function showTooltip(evt, e) {
+  var tt = ensureTooltip();
+  var cfg = CAT_CONFIG[e.cat] || CAT_CONFIG.default;
+  var badge = e.attempt
+    ? ' <span style="background:#3a4a5c;padding:1px 5px;border-radius:3px;font-size:10px;">' + e.attempt + '</span>'
+    : '';
+  tt.innerHTML =
+    '<div class="tt-title">' + e.op + badge + '</div>' +
+    '<div class="tt-date">' + fmtYMD(e.t) + '</div>' +
+    '<div class="tt-row">大阶段: ' + stageLabel(e.stage) + '</div>' +
+    '<div class="tt-row">细分: ' + subLabel(e._sub || resolveSub(e)) + '</div>' +
+    '<div class="tt-row">event: <code>' + e.code + '</code></div>' +
+    '<div class="tt-row">分类: <span style="color:' + cfg.color + ';font-weight:600;">' + cfg.label + '</span></div>' +
+    (e.from ? '<div class="tt-row">接续自: <code>' + e.from + '</code></div>' : '') +
+    (e.edgeLabel ? '<div class="tt-row">说明: ' + e.edgeLabel + '</div>' : '') +
+    (e.operator ? '<div class="tt-row">操作人: ' + e.operator + '</div>' : '');
+  tt.style.display = 'block';
+  moveTooltip(evt);
+}
+
+function moveTooltip(evt) {
+  if (!tooltipEl) return;
+  var x = evt.clientX + 14;
+  var y = evt.clientY + 14;
+  var tw = tooltipEl.offsetWidth;
+  var th = tooltipEl.offsetHeight;
+  if (x + tw > window.innerWidth - 10) x = evt.clientX - tw - 14;
+  if (y + th > window.innerHeight - 10) y = evt.clientY - th - 14;
+  if (x < 10) x = 10;
+  if (y < 10) y = 10;
+  tooltipEl.style.left = x + 'px';
+  tooltipEl.style.top = y + 'px';
+}
+
+function hideTooltip() {
+  if (tooltipEl) tooltipEl.style.display = 'none';
+}
+
+function highlightByAttempt(attempt) {
+  if (!svgEl) return;
+  svgEl.querySelectorAll('g.event-group').forEach(function(g) {
+    if (attempt && g.getAttribute('data-attempt') === attempt) {
+      g.classList.add('attempt-highlight');
+    } else {
+      g.classList.remove('attempt-highlight');
+    }
+  });
+}
+
+function highlightLinks(e) {
+  if (!svgEl) return;
+  svgEl.querySelectorAll('path.link').forEach(function(p) {
+    if (p.getAttribute('data-from-id') === e.id ||
+        p.getAttribute('data-to-id') === e.id) {
+      p.classList.add('link-highlight');
+    }
+  });
+}
+
+function clearHighlight() {
+  if (!svgEl) return;
+  svgEl.querySelectorAll('g.event-group.attempt-highlight').forEach(function(g) {
+    g.classList.remove('attempt-highlight');
+  });
+  svgEl.querySelectorAll('path.link.link-highlight').forEach(function(p) {
+    p.classList.remove('link-highlight');
+  });
+}
+
+function showDetail(e) {
+  var el = document.getElementById('sw-detail');
+  var cfg = CAT_CONFIG[e.cat] || CAT_CONFIG.default;
+  var badge = e.attempt ? '<span class="attempt-badge">' + e.attempt + '</span>' : '';
+  el.innerHTML =
+    '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">' +
+      '<div class="detail-title">' + e.op + badge + '</div>' +
+      '<button class="close-btn" id="detail-close">×</button>' +
+    '</div>' +
+    '<div class="detail-date">' + fmtYMD(e.t) + '</div>' +
+    '<div class="detail-grid">' +
+      '<div class="label">ID</div><div><code>' + e.id + '</code></div>' +
+      '<div class="label">大阶段</div><div>' + stageLabel(e.stage) + '</div>' +
+      '<div class="label">细分</div><div>' + subLabel(e._sub || resolveSub(e)) + '</div>' +
+      '<div class="label">event</div><div><code>' + e.code + '</code></div>' +
+      '<div class="label">分类</div><div><span class="detail-tag" style="background:' + cfg.color + '1a;color:' + cfg.color + ';">' + cfg.label + '</span></div>' +
+      (e.from ? '<div class="label">接续自</div><div><code>' + e.from + '</code></div>' : '') +
+      (e.edgeLabel ? '<div class="label">边说明</div><div>' + e.edgeLabel + '</div>' : '') +
+      (e.operator ? '<div class="label">操作人</div><div>' + e.operator + '</div>' : '') +
+    '</div>';
+  el.classList.add('show');
+  document.getElementById('detail-close').addEventListener('click', function() {
+    el.classList.remove('show');
+  });
+}
+
+/* ==================== 图例过滤 ==================== */
+function applyLegendFilter() {
+  var activeLg = document.querySelector('#sw-legend .lg.active');
+  if (!activeLg || !svgEl) return;
+  var filter = activeLg.getAttribute('data-filter');
+  svgEl.querySelectorAll('g.event-group').forEach(function(g) {
+    var cat = g.getAttribute('data-cat');
+    if (filter === 'all' || filter === cat) g.classList.remove('dim');
+    else g.classList.add('dim');
+  });
+  svgEl.querySelectorAll('path.link').forEach(function(p) {
+    var cat = p.getAttribute('data-cat');
+    if (filter === 'all' || filter === cat) p.classList.remove('dim');
+    else p.classList.add('dim');
+  });
+  svgEl.querySelectorAll('.edge-label, .edge-label-text').forEach(function(el) {
+    el.style.opacity = (filter === 'all') ? 1 : 0.15;
+  });
+}
+
+document.querySelectorAll('#sw-legend .lg').forEach(function(el) {
+  el.addEventListener('click', function() {
+    document.querySelectorAll('#sw-legend .lg').forEach(function(x) { x.classList.remove('active'); });
+    el.classList.add('active');
+    applyLegendFilter();
+  });
+});
+
+/* ==================== 初始化冻结窗格交互 ==================== */
+scrollViewport = document.getElementById('sw-scroll-viewport');
+freezeTopInner = document.getElementById('sw-freeze-top-inner');
+freezeLeftInner = document.getElementById('sw-freeze-left-inner');
+
+scrollViewport.addEventListener('scroll', syncScroll);
+
+/* 冻结条滚轮转发给主滚动区 */
+document.getElementById('sw-freeze-top').addEventListener('wheel', function(e) {
+  if (e.deltaX || e.deltaY) {
+    scrollViewport.scrollLeft += (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY);
+    e.preventDefault();
+  }
+}, { passive: false });
+
+document.getElementById('sw-freeze-left').addEventListener('wheel', function(e) {
+  if (e.deltaY || e.deltaX) {
+    scrollViewport.scrollTop += (Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX);
+    e.preventDefault();
+  }
+}, { passive: false });
+
+/* 主画布空白处按住拖拽平移（类似 Excel/流程图工具） */
+(function enableDragPan() {
+  var isDown = false, startX = 0, startY = 0, startLeft = 0, startTop = 0;
+  scrollViewport.addEventListener('mousedown', function(e) {
+    if (e.button !== 0) return;
+    var target = e.target;
+    /* 点在节点或连线上不触发平移，保留点击详情/悬停 */
+    if (target.closest && (target.closest('g.event-group') || target.closest('path.link'))) {
+      return;
+    }
+    isDown = true;
+    startX = e.clientX;
+    startY = e.clientY;
+    startLeft = scrollViewport.scrollLeft;
+    startTop = scrollViewport.scrollTop;
+    scrollViewport.classList.add('dragging');
+  });
+  window.addEventListener('mousemove', function(e) {
+    if (!isDown) return;
+    var dx = e.clientX - startX;
+    var dy = e.clientY - startY;
+    scrollViewport.scrollLeft = startLeft - dx;
+    scrollViewport.scrollTop = startTop - dy;
+  });
+  window.addEventListener('mouseup', function() {
+    if (!isDown) return;
+    isDown = false;
+    scrollViewport.classList.remove('dragging');
+  });
+})();
+
+/* ==================== 场景切换 / 缩放 ==================== */
+document.getElementById('sw-btn-a').addEventListener('click', function() {
+  currentScenario = SCENARIO_A;
+  document.getElementById('sw-btn-a').classList.add('active');
+  document.getElementById('sw-btn-b').classList.remove('active');
+  render(SCENARIO_A);
+});
+document.getElementById('sw-btn-b').addEventListener('click', function() {
+  currentScenario = SCENARIO_B;
+  document.getElementById('sw-btn-b').classList.add('active');
+  document.getElementById('sw-btn-a').classList.remove('active');
+  render(SCENARIO_B);
+});
+
+function updateZoom() {
+  document.getElementById('sw-zoom-val').textContent = Math.round(zoom * 100) + '%';
+  render(currentScenario);
+}
+document.getElementById('sw-zoom-in').addEventListener('click', function() {
+  zoom = Math.min(zoom + 0.2, 2.4); updateZoom();
+});
+document.getElementById('sw-zoom-out').addEventListener('click', function() {
+  zoom = Math.max(zoom - 0.2, 0.6); updateZoom();
+});
+document.getElementById('sw-reset').addEventListener('click', function() {
+  zoom = 1; updateZoom();
+});
+
+/* ==================== 初始化渲染 ==================== */
+render(SCENARIO_A);
+
+})();
+    </script>
 </body>
 </html>

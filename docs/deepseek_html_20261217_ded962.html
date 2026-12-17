@@ -1,0 +1,1238 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>设备采购历程 · 冻结窗格泳道时间轴（年月日 · 回跳 · 重议价）</title>
+<style>
+:root {
+  --bg:#f6f7f9; --panel:#fff; --ink:#1a1d23; --muted:#5c6570; --line:#d8dde4;
+  --accent:#2f6fed; --ok:#1a7f4b; --warn:#b86e00; --danger:#c0392b;
+  --dev:#0e7490; --alt:#6b5b95;
+}
+* { box-sizing: border-box; }
+body {
+  margin:0; font:14px/1.55 "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  color:var(--ink); background:var(--bg);
+}
+header {
+  background:var(--panel); border-bottom:1px solid var(--line);
+  padding:14px 20px 10px; position:sticky; top:0; z-index:30;
+}
+header h1 { margin:0 0 3px; font-size:1.2rem; font-weight:600; }
+header p { margin:0; color:var(--muted); font-size:12.5px; }
+main { padding:12px 20px 30px; max-width:1680px; margin:0 auto; }
+.panel { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px 16px 16px; }
+
+/* 工具栏 */
+.toolbar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:10px; }
+.toolbar button {
+  border:1px solid var(--line); background:#fff; color:var(--ink);
+  padding:6px 12px; border-radius:6px; cursor:pointer; font:inherit; transition:all .15s;
+}
+.toolbar button:hover { border-color:var(--accent); color:var(--accent); }
+.toolbar button.active {
+  border-color:var(--accent); background:#eef2fa; color:var(--accent); font-weight:600;
+}
+.toolbar .sep { width:1px; height:20px; background:var(--line); margin:0 4px; }
+.toolbar .zoom-val {
+  font-size:12px; color:var(--muted); min-width:44px; text-align:center;
+  font-variant-numeric:tabular-nums;
+}
+
+/* 图例 */
+.legend {
+  display:flex; flex-wrap:wrap; gap:6px 10px; margin-bottom:10px;
+  padding:7px 12px; background:#f8fafc; border-radius:6px;
+  font-size:12px; align-items:center;
+}
+.legend .lg {
+  display:inline-flex; align-items:center; gap:5px; cursor:pointer;
+  padding:2px 8px; border-radius:4px; transition:background .15s; user-select:none;
+}
+.legend .lg:hover { background:#eef2fa; }
+.legend .lg.active { background:#e0e7ff; color:var(--accent); font-weight:600; }
+.legend .lg i { display:inline-block; width:10px; height:10px; border-radius:50%; }
+.legend .lg i.hollow { background:#fff; border-width:2px; border-style:solid; }
+.legend .lg-line { display:inline-flex; align-items:center; gap:5px; color:var(--muted); }
+.legend .lg-line i { display:inline-block; width:20px; height:2px; }
+.legend .lg-line .ln-solid { background:var(--ok); }
+.legend .lg-line .ln-dashed {
+  background:repeating-linear-gradient(90deg, var(--danger) 0 4px, transparent 4px 7px);
+}
+.legend .lg-line .ln-arc {
+  height:0; border-top:2px dashed var(--alt); border-radius:12px;
+  position:relative; top:-4px;
+}
+
+/* 元信息 */
+.meta-box {
+  border:1px solid var(--line); border-radius:8px; background:#fff;
+  padding:8px 12px; font-size:12px; margin-bottom:10px; line-height:1.6;
+}
+.meta-box strong { color:var(--ink); }
+.meta-box .rule-note { color:var(--alt); font-weight:600; }
+.freeze-tip {
+  display:inline-block; margin-left:8px; font-size:11px; color:var(--accent);
+  background:#eef2fa; border:1px solid #c5d4f0; border-radius:999px; padding:1px 8px;
+}
+
+/* ===== 冻结窗格容器 ===== */
+.swim-viewport {
+  position: relative;
+  width: 100%;
+  height: 620px;
+  max-height: calc(100vh - 230px);
+  min-height: 420px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  overflow: hidden;
+  user-select: none;
+}
+
+/* 左上角固定交点 */
+#freeze-corner {
+  position: absolute;
+  left: 0; top: 0;
+  width: 220px; height: 56px;
+  background: #eef2f7;
+  border-right: 2px solid #cbd5e1;
+  border-bottom: 2px solid #cbd5e1;
+  z-index: 6;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 700; color: var(--muted);
+  line-height: 1.35;
+  box-shadow: 2px 2px 4px rgba(0,0,0,.06);
+}
+#freeze-corner small { font-weight: 500; font-size: 10px; color: #64748b; }
+
+/* 顶部冻结时间轴 */
+#freeze-top {
+  position: absolute;
+  left: 220px; top: 0; right: 0; height: 56px;
+  overflow: hidden;
+  background: #fcfdff;
+  border-bottom: 2px solid #cbd5e1;
+  box-shadow: 0 2px 5px rgba(0,0,0,.05);
+  z-index: 5;
+}
+#freeze-top-inner { will-change: transform; }
+
+/* 左侧冻结阶段域 */
+#freeze-left {
+  position: absolute;
+  left: 0; top: 56px; bottom: 0; width: 220px;
+  overflow: hidden;
+  background: #fcfdff;
+  border-right: 2px solid #cbd5e1;
+  box-shadow: 2px 0 5px rgba(0,0,0,.05);
+  z-index: 5;
+}
+#freeze-left-inner { will-change: transform; }
+
+/* 主滚动区（只滚节点内容） */
+#scroll-viewport {
+  position: absolute;
+  left: 220px; top: 56px; right: 0; bottom: 0;
+  overflow: auto;
+  background: #fff;
+  cursor: grab;
+}
+#scroll-viewport.dragging { cursor: grabbing; }
+#svg-root { display: inline-block; }
+
+/* 详情面板 */
+#detail {
+  position: fixed; right: 20px; bottom: 20px; width: 340px;
+  background: #fff; border: 1px solid var(--line); border-radius: 10px;
+  padding: 14px 16px; box-shadow: 0 6px 24px rgba(0,0,0,.15);
+  display: none; z-index: 100;
+}
+#detail.show { display: block; }
+#detail .close-btn {
+  border: none; background: none; cursor: pointer; font-size: 18px;
+  color: #94a3b8; line-height: 1; padding: 0 4px;
+}
+#detail .close-btn:hover { color: var(--ink); }
+#detail .detail-title { font-weight: 700; font-size: 14px; margin-bottom: 6px; }
+#detail .detail-date { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+#detail .detail-grid {
+  display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 12px;
+}
+#detail .detail-grid .label { color: var(--muted); }
+#detail .detail-grid code {
+  background: #eef2f8; padding: 1px 5px; border-radius: 3px; font-size: 11px;
+}
+#detail .detail-tag {
+  display: inline-block; padding: 2px 8px; border-radius: 12px;
+  font-size: 11px; font-weight: 700; margin-left: 6px;
+}
+.attempt-badge {
+  display: inline-block; background: #eef2fa; color: var(--accent);
+  padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: 600; margin-left: 4px;
+}
+
+g.event-group { transition: opacity .2s; }
+g.event-group.dim { opacity: .12; }
+g.event-group.attempt-highlight circle.event-node {
+  stroke-width: 3; stroke: var(--accent);
+  filter: drop-shadow(0 0 4px rgba(47,111,237,.6));
+}
+g.event-group.attempt-highlight .halo { fill-opacity: .35; }
+path.link { transition: stroke-width .15s, opacity .2s; }
+path.link.dim { opacity: .1; }
+path.link.link-highlight { stroke-width: 3; }
+
+#tl-tooltip {
+  position: fixed; padding: 10px 14px; background: #1a1d23; color: #fff;
+  border-radius: 6px; font-size: 12px; pointer-events: none; z-index: 9999;
+  display: none; max-width: 300px; line-height: 1.6;
+  box-shadow: 0 4px 12px rgba(0,0,0,.2);
+}
+#tl-tooltip .tt-title { font-weight: 700; margin-bottom: 4px; }
+#tl-tooltip .tt-date { color: #94a3b8; font-size: 11px; }
+#tl-tooltip .tt-row { margin-top: 2px; }
+#tl-tooltip code {
+  background: #3a4a5c; padding: 1px 4px; border-radius: 2px; font-size: 11px;
+}
+
+@media (max-width: 720px) {
+  main { padding: 10px; }
+  header { padding: 10px 14px; }
+  #detail { width: calc(100% - 24px); right: 12px; bottom: 12px; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>设备采购历程 · 交互式泳道时间轴（冻结窗格 · 年月日 · 回跳重议价）</h1>
+  <p>冻结窗格：大阶段 + 细分阶段域（ORTHO）| 顶栏年月日；节点按细分泳道排布，接续边不挤在同一行；支持流标回跳、重议价、挂起/恢复</p>
+</header>
+
+<main>
+  <div class="panel">
+    <div class="toolbar">
+      <button id="btn-a" class="active">场景 A · 公开招标（回跳+重议价）</button>
+      <button id="btn-b">场景 B · 单一来源</button>
+      <span class="sep"></span>
+      <button id="zoom-out" title="缩小">−</button>
+      <span class="zoom-val" id="zoom-val">100%</span>
+      <button id="zoom-in" title="放大">+</button>
+      <button id="reset" title="重置缩放">重置</button>
+    </div>
+
+    <div class="legend" id="legend">
+      <span class="lg active" data-filter="all"><i style="background:#2f6fed"></i>全部</span>
+      <span class="lg" data-filter="ok"><i style="background:#1a7f4b"></i>通过</span>
+      <span class="lg" data-filter="fail"><i style="background:#c0392b"></i>失败/叫停</span>
+      <span class="lg" data-filter="suspend"><i class="hollow" style="border-color:#b86e00"></i>挂起</span>
+      <span class="lg" data-filter="resume"><i class="hollow" style="border-color:#1a7f4b"></i>恢复</span>
+      <span class="lg" data-filter="rollback"><i class="hollow" style="border-color:#6b5b95"></i>回跳/重做</span>
+      <span class="lg" data-filter="dev"><i style="background:#0e7490"></i>设备专项</span>
+      <span class="lg" data-filter="default"><i style="background:#2f6fed"></i>进行中</span>
+      <span class="sep" style="width:1px;height:16px;background:#d8dde4;margin:0 4px;"></span>
+      <span class="lg-line"><i class="ln-solid"></i>正常/向前</span>
+      <span class="lg-line"><i class="ln-dashed"></i>失败/挂起/重试</span>
+      <span class="lg-line"><i class="ln-arc"></i>跨阶段回跳弧线</span>
+    </div>
+
+    <div class="meta-box" id="meta-box">加载中…</div>
+
+    <div class="swim-viewport" id="swim-viewport">
+      <div id="freeze-corner">
+        <span>大阶段 | 细分阶段域</span>
+        <small>对齐 ORTHO §3.1 · 时间 YYYY-MM-DD</small>
+      </div>
+      <div id="freeze-top"><div id="freeze-top-inner"></div></div>
+      <div id="freeze-left"><div id="freeze-left-inner"></div></div>
+      <div id="scroll-viewport">
+        <div id="svg-root"></div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<div id="detail"></div>
+
+<script>
+/* ==================== 常量 ==================== */
+var STAGES = [
+  { key:'apply',    label:'① 申请域',   color:'#2f6fed', bg:'#f5f8ff' },
+  { key:'budget',   label:'①″ 预算占用', color:'#0e7490', bg:'#ecfeff' },
+  { key:'front',    label:'①′ 采购前端', color:'#2f6fed', bg:'#f5f8ff' },
+  { key:'bargain',  label:'② 议价',     color:'#b86e00', bg:'#fffaf0' },
+  { key:'pack',     label:'③ 组包',     color:'#b86e00', bg:'#fffaf0' },
+  { key:'method',   label:'④ 采购方式',  color:'#6b5b95', bg:'#f8f5fc' },
+  { key:'contract', label:'⑤ 合同',     color:'#1a7f4b', bg:'#f2faf5' },
+  { key:'accept',   label:'⑥ 验收',     color:'#3a6ea5', bg:'#f3f7fb' },
+  { key:'ledger',   label:'⑦ 预台账',   color:'#6b5b95', bg:'#f8f5fc' },
+  { key:'warranty', label:'⑧ 质保',     color:'#0e7490', bg:'#ecfeff' }
+];
+
+/* 细分阶段域（ORTHO §3.1）；泳道行=细分，大阶段列仅作分组 */
+var SUB_STAGES = [
+  { key:'apply_draft',     stage:'apply',    label:'草稿' },
+  { key:'apply_submit',    stage:'apply',    label:'提交/撤回' },
+  { key:'apply_accept',    stage:'apply',    label:'受理' },
+  { key:'apply_approval',  stage:'apply',    label:'会签/审核终态' },
+  { key:'apply_confirm',   stage:'apply',    label:'申请确认' },
+  { key:'budget_flow',     stage:'budget',   label:'来源/核验/占用' },
+  { key:'front_research',  stage:'front',    label:'需求调研' },
+  { key:'front_engineer',  stage:'front',    label:'工程师/选型' },
+  { key:'front_argue',     stage:'front',    label:'论证/上会' },
+  { key:'front_submit',    stage:'front',    label:'需求提报' },
+  { key:'bargain_meet',    stage:'bargain',  label:'议价开会' },
+  { key:'bargain_lock',    stage:'bargain',  label:'审核/办结/挂起' },
+  { key:'pack_doc',        stage:'pack',     label:'组包单/重组' },
+  { key:'pack_lock',       stage:'pack',     label:'自查/锁定' },
+  { key:'method_head',     stage:'method',   label:'标包头/立案' },
+  { key:'method_prep',     stage:'method',   label:'情形/公示/预审/自查' },
+  { key:'method_publish',  stage:'method',   label:'发布公告' },
+  { key:'method_bidding',  stage:'method',   label:'招标中/谈判/挂起' },
+  { key:'method_open',     stage:'method',   label:'开标' },
+  { key:'method_eval',     stage:'method',   label:'评标' },
+  { key:'method_award',    stage:'method',   label:'定标/达成/流标废标' },
+  { key:'con_draft',       stage:'contract', label:'合同草案' },
+  { key:'con_effect',      stage:'contract', label:'自查/送签/盖章/生效' },
+  { key:'acc_arrive',      stage:'accept',   label:'到货初验/开箱' },
+  { key:'acc_install',     stage:'accept',   label:'安装/试运行/培训' },
+  { key:'acc_close',       stage:'accept',   label:'终验办结' },
+  { key:'led_pre',         stage:'ledger',   label:'预台账/卡片/转资' },
+  { key:'led_convert',     stage:'ledger',   label:'转正提交/通过' },
+  { key:'led_entry',       stage:'ledger',   label:'入库完成' },
+  { key:'war_start',       stage:'warranty', label:'质保启动' }
+];
+
+var CODE_TO_SUB = {
+  draft:'apply_draft', submit:'apply_submit', accept:'apply_accept',
+  approval_step:'apply_approval', approved:'apply_approval', apply_confirm:'apply_confirm',
+  budget_source:'budget_flow', fund_check:'budget_flow', budget_lock:'budget_flow',
+  demand_research:'front_research', device_spec:'front_engineer', engineer_review:'front_engineer',
+  argumentation:'front_argue', meeting:'front_argue', demand_submit:'front_submit',
+  phase_bargain:'bargain_meet', bargain_fail:'bargain_lock', bargain_lock:'bargain_lock',
+  bargain_reopen:'bargain_meet', suspend:'bargain_lock', resume:'bargain_lock',
+  phase_packaged:'pack_doc', package_reopen:'pack_doc', package_lock:'pack_lock',
+  self_check_pass:'pack_lock', self_check_draft:'pack_lock', self_check_submit:'pack_lock',
+  bid_head:'method_head', single_source:'method_head',
+  sole_reason:'method_prep', sole_public:'method_prep', sole_argue:'method_prep',
+  vendor_prequal:'method_prep',
+  bid_publish:'method_publish',
+  phase_bidding:'method_bidding', negotiate:'method_bidding',
+  bid_open:'method_open', bid_eval:'method_eval',
+  phase_award:'method_award', negotiate_done:'method_award',
+  bid_abort_flow:'method_award', bid_halt_scope:'method_award',
+  phase_contracted:'con_draft', contract_sign:'con_effect', contract_seal:'con_effect',
+  contract_effect:'con_effect', pay_confirm:'con_effect',
+  arrive_count:'acc_arrive', arrive_check:'acc_arrive', unbox_check:'acc_arrive',
+  install_debug:'acc_install', install_trial:'acc_install', trial_run:'acc_install',
+  perf_test:'acc_install', training:'acc_install',
+  acceptance_close:'acc_close', accept_fail:'acc_close',
+  asset_card:'led_pre', finance_transfer:'led_pre', phase_pre_ledger:'led_pre',
+  convert_submit:'led_convert', convert_reject:'led_convert', convert:'led_convert',
+  phase_closed:'led_entry',
+  warranty_start:'war_start'
+};
+
+function resolveSub(e) {
+  if (e.sub) return e.sub;
+  var c = e.code || '';
+  /* 挂起/恢复：跟当前大阶段的办结类细分，避免全落到议价 */
+  if (c === 'suspend' || c === 'resume') {
+    if (e.stage === 'method') return 'method_bidding';
+    if (e.stage === 'pack') return 'pack_lock';
+    if (e.stage === 'bargain') return 'bargain_lock';
+    if (e.stage === 'contract') return 'con_effect';
+  }
+  if (CODE_TO_SUB[c]) return CODE_TO_SUB[c];
+  /* fallback：大阶段第一细分 */
+  for (var i = 0; i < SUB_STAGES.length; i++) {
+    if (SUB_STAGES[i].stage === e.stage) return SUB_STAGES[i].key;
+  }
+  return SUB_STAGES[0].key;
+}
+
+var CAT_CONFIG = {
+  ok:       { color:'#1a7f4b', label:'通过',       hollow:false, icon:null,       lineDashed:false },
+  fail:     { color:'#c0392b', label:'失败/叫停',   hollow:false, icon:null,       lineDashed:true  },
+  suspend:  { color:'#b86e00', label:'挂起',       hollow:true,  icon:'pause',    lineDashed:true  },
+  resume:   { color:'#1a7f4b', label:'恢复',       hollow:true,  icon:'play',     lineDashed:true  },
+  rollback: { color:'#6b5b95', label:'回跳/重做',   hollow:true,  icon:'rollback', lineDashed:false },
+  dev:      { color:'#0e7490', label:'设备专项',    hollow:false, icon:null,       lineDashed:false },
+  default:  { color:'#2f6fed', label:'进行中',     hollow:false, icon:null,       lineDashed:false }
+};
+
+/* ==================== 布局常量 ==================== */
+var MAJOR_W = 100;       /* 大阶段列宽 */
+var SUB_W = 120;          /* 细分阶段域列宽 */
+var LABEL_W = MAJOR_W + SUB_W; /* 左侧冻结总宽 */
+var TOP_H = 56;           /* 顶部冻结高度 */
+var ROW_H = 52;           /* 细分泳道行高（行更多故略收） */
+var INTERNAL_TOP_PAD = 26;/* 主画布内顶部留白（给回跳弧线） */
+var PAD_LEFT = 28;        /* 画布内左侧留白 */
+var PAD_RIGHT = 60;       /* 画布内右侧留白 */
+var PAD_BOTTOM = 34;
+var MIN_NODE_GAP = 82;    /* 同泳道最小节点间距（容纳 YYYY-MM-DD A1） */
+
+/* ==================== 场景 A ==================== */
+var SCENARIO_A = {
+  meta:
+    '<strong>设备</strong>：某型号分析仪 × 3 台　|　<strong>预算</strong>：技改专项 2026　|　<strong>Chain</strong>：CH-2026-001' +
+    '<span class="freeze-tip">大阶段|细分域 + 年月日已冻结</span><br>' +
+    '<span class="rule-note">关键业务：议价 A1失败→A2(挂起/恢复) → 组包#1 → 招标A1流标 → 【回跳】③重组包#2 → 招标A2(挂起/恢复) → 【叫停】 → 【回跳】②重新议价A3 → ③重做组包#3 → ④招标A3定标</span>',
+  events: [
+    /* ① 申请域 */
+    { id:'app_draft',   t:'2026-09-01', stage:'apply',    op:'申请草稿', code:'draft',         cat:'default', from:null,         operator:'张三' },
+    { id:'app_submit',  t:'2026-09-03', stage:'apply',    op:'提交申请', code:'submit',        cat:'ok',      from:'app_draft',  operator:'张三' },
+    { id:'app_accept',  t:'2026-09-04', stage:'apply',    op:'受理',     code:'accept',        cat:'ok',      from:'app_submit', operator:'李四' },
+    { id:'app_sign',    t:'2026-09-05', stage:'apply',    op:'会签逐条', code:'approval_step', cat:'ok',      from:'app_accept', operator:'王五' },
+    { id:'app_approve', t:'2026-09-06', stage:'apply',    op:'审核通过', code:'approved',      cat:'ok',      from:'app_sign',   operator:'赵六' },
+    { id:'app_confirm', t:'2026-09-07', stage:'apply',    op:'申请确认', code:'apply_confirm', cat:'ok',      from:'app_approve',operator:'张三' },
+
+    /* ①″ 预算 */
+    { id:'bud_source',  t:'2026-09-08', stage:'budget',   op:'预算来源', code:'budget_source', cat:'dev',     from:'app_confirm',operator:'财务' },
+    { id:'bud_check',   t:'2026-09-09', stage:'budget',   op:'资金核验', code:'fund_check',    cat:'dev',     from:'bud_source', operator:'财务' },
+    { id:'bud_lock',    t:'2026-09-10', stage:'budget',   op:'预算占用', code:'budget_lock',   cat:'dev',     from:'bud_check',  operator:'财务' },
+
+    /* ①′ 前端 */
+    { id:'front_res',   t:'2026-09-11', stage:'front',    op:'需求调研', code:'demand_research', cat:'ok',    from:'bud_lock',   operator:'设备科' },
+    { id:'front_spec',  t:'2026-09-12', stage:'front',    op:'设备选型', code:'device_spec',     cat:'dev',   from:'front_res',  operator:'工程师' },
+    { id:'front_sub',   t:'2026-09-13', stage:'front',    op:'需求提报', code:'demand_submit',   cat:'ok',    from:'front_spec', operator:'设备科' },
+
+    /* ② 议价（A1 fail -> A2 ok + suspend/resume） */
+    { id:'barg_a1',     t:'2026-09-15', stage:'bargain',  op:'议价开会', code:'phase_bargain', cat:'fail', attempt:'A1', from:'front_sub', operator:'采购部' },
+    { id:'barg_a2',     t:'2026-09-18', stage:'bargain',  op:'议价开会', code:'phase_bargain', cat:'ok',   attempt:'A2', from:'barg_a1',   operator:'采购部' },
+    { id:'barg_sus',    t:'2026-09-20', stage:'bargain',  op:'议价挂起', code:'suspend',       cat:'suspend',            from:'barg_a2',   operator:'采购部' },
+    { id:'barg_res',    t:'2026-09-23', stage:'bargain',  op:'议价恢复', code:'resume',        cat:'resume',             from:'barg_sus',  operator:'采购部' },
+    { id:'barg_lock1',  t:'2026-09-25', stage:'bargain',  op:'议价办结', code:'bargain_lock',  cat:'ok',                 from:'barg_res',  operator:'采购部' },
+
+    /* ③ 组包 #1 */
+    { id:'pack1',       t:'2026-09-27', stage:'pack',     op:'组包单#1', code:'phase_packaged', cat:'ok', from:'barg_lock1', operator:'采购部' },
+    { id:'pack1_lock',  t:'2026-09-29', stage:'pack',     op:'组包锁定', code:'package_lock',   cat:'ok', from:'pack1',      operator:'采购部' },
+
+    /* ④ 招标 A1 -> 流标 */
+    { id:'bid1_head',   t:'2026-10-01', stage:'method',   op:'标包头',   code:'bid_head',      cat:'ok',   attempt:'A1', from:'pack1_lock', operator:'招标办' },
+    { id:'bid1_pub',    t:'2026-10-03', stage:'method',   op:'发布公告', code:'bid_publish',   cat:'ok',   attempt:'A1', from:'bid1_head',  operator:'招标办' },
+    { id:'bid1_bid',    t:'2026-10-05', stage:'method',   op:'招标中',   code:'phase_bidding', cat:'ok',   attempt:'A1', from:'bid1_pub',   operator:'招标办' },
+    { id:'bid1_flow',   t:'2026-10-08', stage:'method',   op:'流标',     code:'bid_abort_flow',cat:'fail', attempt:'A1', from:'bid1_bid',   operator:'招标办' },
+
+    /* 【回跳 1】流标 -> ③重组包 #2 */
+    { id:'pack2_reopen',t:'2026-10-10', stage:'pack',     op:'重组包#2', code:'package_reopen',cat:'rollback',
+      from:'bid1_flow', edge:'rollback', edgeLabel:'流标→重组包#2', operator:'采购部' },
+    { id:'pack2_lock',  t:'2026-10-12', stage:'pack',     op:'新组包锁定',code:'package_lock',  cat:'ok', from:'pack2_reopen', operator:'采购部' },
+
+    /* ④ 招标 A2（含挂起/恢复 -> 叫停） */
+    { id:'bid2_head',   t:'2026-10-14', stage:'method',   op:'标包头A2', code:'bid_head',      cat:'ok',   attempt:'A2', from:'pack2_lock', operator:'招标办' },
+    { id:'bid2_prequal',t:'2026-10-15', stage:'method',   op:'供应商预审',code:'vendor_prequal',cat:'dev',              from:'bid2_head',  operator:'招标办' },
+    { id:'bid2_pub',    t:'2026-10-17', stage:'method',   op:'发布公告', code:'bid_publish',   cat:'ok',   attempt:'A2', from:'bid2_prequal',operator:'招标办' },
+    { id:'bid2_bid1',   t:'2026-10-19', stage:'method',   op:'招标中',   code:'phase_bidding', cat:'ok',   attempt:'A2', from:'bid2_pub',   operator:'招标办' },
+    { id:'bid2_sus',    t:'2026-10-21', stage:'method',   op:'招标挂起', code:'suspend',       cat:'suspend',            from:'bid2_bid1',  operator:'招标办' },
+    { id:'bid2_res',    t:'2026-10-24', stage:'method',   op:'招标恢复', code:'resume',        cat:'resume',             from:'bid2_sus',   operator:'招标办' },
+    { id:'bid2_bid2',   t:'2026-10-26', stage:'method',   op:'招标中',   code:'phase_bidding', cat:'ok',   attempt:'A2', from:'bid2_res',   operator:'招标办' },
+    { id:'bid2_halt',   t:'2026-10-28', stage:'method',   op:'叫停/废标',code:'bid_halt_scope',cat:'fail', attempt:'A2', from:'bid2_bid2',  operator:'招标办' },
+
+    /* 【回跳 2】叫停 -> ②重新议价 A3 */
+    { id:'barg3_reopen',t:'2026-10-30', stage:'bargain',  op:'重新议价A3',code:'bargain_reopen',cat:'rollback', attempt:'A3',
+      from:'bid2_halt', edge:'rollback', edgeLabel:'叫停→重议价A3', operator:'采购/财务' },
+    { id:'barg3_meet',  t:'2026-11-01', stage:'bargain',  op:'议价开会A3',code:'phase_bargain', cat:'ok', attempt:'A3', from:'barg3_reopen', operator:'采购部' },
+    { id:'barg3_lock',  t:'2026-11-03', stage:'bargain',  op:'议价办结A3',code:'bargain_lock',  cat:'ok', attempt:'A3', from:'barg3_meet',   operator:'采购部' },
+
+    /* ③ 按新议价重新组包 #3 */
+    { id:'pack3_adj',   t:'2026-11-05', stage:'pack',     op:'重做组包#3',code:'package_reopen',cat:'rollback',
+      from:'barg3_lock', edge:'normal', edgeLabel:'按A3限价重组包', operator:'采购部' },
+    { id:'pack3_lock',  t:'2026-11-07', stage:'pack',     op:'新组包锁定',code:'package_lock',  cat:'ok', from:'pack3_adj', operator:'采购部' },
+
+    /* ④ 招标 A3 -> 定标 */
+    { id:'bid3_head',   t:'2026-11-09', stage:'method',   op:'标包头A3', code:'bid_head',      cat:'ok',   attempt:'A3', from:'pack3_lock', operator:'招标办' },
+    { id:'bid3_pub',    t:'2026-11-11', stage:'method',   op:'发布公告', code:'bid_publish',   cat:'ok',   attempt:'A3', from:'bid3_head',  operator:'招标办' },
+    { id:'bid3_bid',    t:'2026-11-13', stage:'method',   op:'招标中',   code:'phase_bidding', cat:'ok',   attempt:'A3', from:'bid3_pub',   operator:'招标办' },
+    { id:'bid3_open',   t:'2026-11-15', stage:'method',   op:'开标',     code:'bid_open',      cat:'ok',   attempt:'A3', from:'bid3_bid',   operator:'招标办' },
+    { id:'bid3_eval',   t:'2026-11-17', stage:'method',   op:'评标',     code:'bid_eval',      cat:'ok',   attempt:'A3', from:'bid3_open',  operator:'评标委' },
+    { id:'bid3_award',  t:'2026-11-19', stage:'method',   op:'定标',     code:'phase_award',   cat:'ok',   attempt:'A3', from:'bid3_eval',  operator:'招标办' },
+
+    /* ⑤ 合同 */
+    { id:'con_draft',   t:'2026-11-21', stage:'contract', op:'合同草案', code:'phase_contracted', cat:'ok', from:'bid3_award', operator:'法务' },
+    { id:'con_effect',  t:'2026-11-23', stage:'contract', op:'合同生效', code:'contract_effect',  cat:'ok', from:'con_draft',  operator:'法务' },
+
+    /* ⑥ 验收 */
+    { id:'acc_arrive',  t:'2026-11-25', stage:'accept',   op:'到货清点', code:'arrive_count',     cat:'dev',  from:'con_effect', operator:'仓库' },
+    { id:'acc_unbox1',  t:'2026-11-26', stage:'accept',   op:'开箱检验', code:'unbox_check',      cat:'fail', attempt:'A1', from:'acc_arrive', operator:'设备科' },
+    { id:'acc_unbox2',  t:'2026-11-28', stage:'accept',   op:'开箱检验', code:'unbox_check',      cat:'ok',   attempt:'A2', from:'acc_unbox1', operator:'设备科' },
+    { id:'acc_install', t:'2026-11-30', stage:'accept',   op:'安装调试', code:'install_debug',    cat:'dev',  from:'acc_unbox2', operator:'厂家' },
+    { id:'acc_trial',   t:'2026-12-02', stage:'accept',   op:'试运行',   code:'trial_run',        cat:'dev',  from:'acc_install',operator:'设备科' },
+    { id:'acc_perf',    t:'2026-12-04', stage:'accept',   op:'性能测试', code:'perf_test',        cat:'dev',  from:'acc_trial',  operator:'设备科' },
+    { id:'acc_train',   t:'2026-12-06', stage:'accept',   op:'操作培训', code:'training',         cat:'dev',  from:'acc_perf',   operator:'厂家' },
+    { id:'acc_close',   t:'2026-12-08', stage:'accept',   op:'终验办结', code:'acceptance_close', cat:'ok',   from:'acc_train',  operator:'设备科' },
+
+    /* ⑦ 预台账 */
+    { id:'led_card',    t:'2026-12-10', stage:'ledger',   op:'资产卡片', code:'asset_card',       cat:'dev',  from:'acc_close',  operator:'资产科' },
+    { id:'led_fin',     t:'2026-12-11', stage:'ledger',   op:'财务转资', code:'finance_transfer', cat:'dev',  from:'led_card',   operator:'财务' },
+    { id:'led_conv1',   t:'2026-12-12', stage:'ledger',   op:'转正提交', code:'convert_submit',   cat:'fail', attempt:'A1', from:'led_fin', operator:'资产科' },
+    { id:'led_conv2',   t:'2026-12-14', stage:'ledger',   op:'转正提交', code:'convert_submit',   cat:'ok',   attempt:'A2', from:'led_conv1',operator:'资产科' },
+    { id:'led_close',   t:'2026-12-15', stage:'ledger',   op:'入库完成', code:'phase_closed',     cat:'ok',   from:'led_conv2',  operator:'仓库' },
+
+    /* ⑧ 质保 */
+    { id:'war_start',   t:'2026-12-16', stage:'warranty', op:'质保启动', code:'warranty_start',   cat:'dev',  from:'led_close',  operator:'设备科' }
+  ]
+};
+
+/* ==================== 场景 B ==================== */
+var SCENARIO_B = {
+  meta: '<strong>设备</strong>：某专用检测设备 × 1 台　|　<strong>预算</strong>：基建专项 2026　|　<strong>采购方式</strong>：单一来源　|　<strong>Chain</strong>：CH-2026-002' +
+        '<span class="freeze-tip">大阶段|细分域 + 年月日已冻结</span>',
+  events: [
+    { id:'b_app_draft',  t:'2026-09-01', stage:'apply',    op:'申请草稿', code:'draft',            cat:'default', from:null,          operator:'张三' },
+    { id:'b_app_submit', t:'2026-09-03', stage:'apply',    op:'提交申请', code:'submit',           cat:'ok',      from:'b_app_draft', operator:'张三' },
+    { id:'b_app_approve',t:'2026-09-05', stage:'apply',    op:'审核通过', code:'approved',         cat:'ok',      from:'b_app_submit',operator:'赵六' },
+    { id:'b_app_confirm',t:'2026-09-06', stage:'apply',    op:'申请确认', code:'apply_confirm',    cat:'ok',      from:'b_app_approve',operator:'张三' },
+
+    { id:'b_bud_lock',   t:'2026-09-07', stage:'budget',   op:'预算占用', code:'budget_lock',      cat:'dev',     from:'b_app_confirm',operator:'财务' },
+    { id:'b_front_spec', t:'2026-09-08', stage:'front',    op:'设备选型', code:'device_spec',      cat:'dev',     from:'b_bud_lock',  operator:'工程师' },
+    { id:'b_front_sub',  t:'2026-09-10', stage:'front',    op:'需求提报', code:'demand_submit',    cat:'ok',      from:'b_front_spec',operator:'设备科' },
+
+    { id:'b_pack1',      t:'2026-09-12', stage:'pack',     op:'组包单',   code:'phase_packaged',   cat:'ok',      from:'b_front_sub', operator:'采购部' },
+    { id:'b_pack_lock',  t:'2026-09-15', stage:'pack',     op:'组包锁定', code:'package_lock',     cat:'ok',      from:'b_pack1',     operator:'采购部' },
+
+    { id:'b_sole_case',  t:'2026-09-18', stage:'method',   op:'单一来源案',code:'single_source',   cat:'ok',      from:'b_pack_lock', operator:'招标办' },
+    { id:'b_sole_reason',t:'2026-09-20', stage:'method',   op:'情形说明', code:'sole_reason',      cat:'ok',      from:'b_sole_case', operator:'招标办' },
+    { id:'b_sole_argue', t:'2026-09-25', stage:'method',   op:'专家论证', code:'sole_argue',       cat:'ok',      from:'b_sole_reason',operator:'专家组' },
+    { id:'b_nego1',      t:'2026-09-28', stage:'method',   op:'谈判',     code:'negotiate',        cat:'ok',      from:'b_sole_argue',operator:'采购部' },
+    { id:'b_nego_sus',   t:'2026-09-30', stage:'method',   op:'谈判挂起', code:'suspend',          cat:'suspend', from:'b_nego1',     operator:'采购部' },
+    { id:'b_nego_res',   t:'2026-10-03', stage:'method',   op:'谈判恢复', code:'resume',           cat:'resume',  from:'b_nego_sus',  operator:'采购部' },
+    { id:'b_nego_done',  t:'2026-10-05', stage:'method',   op:'达成',     code:'negotiate_done',   cat:'ok',      from:'b_nego_res',  operator:'采购部' },
+
+    { id:'b_con_draft',  t:'2026-10-08', stage:'contract', op:'合同草案', code:'phase_contracted', cat:'ok',      from:'b_nego_done', operator:'法务' },
+    { id:'b_con_eff',    t:'2026-10-10', stage:'contract', op:'合同生效', code:'contract_effect',  cat:'ok',      from:'b_con_draft', operator:'法务' },
+
+    { id:'b_acc_arr',    t:'2026-10-20', stage:'accept',   op:'到货清点', code:'arrive_count',     cat:'dev',     from:'b_con_eff',   operator:'仓库' },
+    { id:'b_acc_unbox',  t:'2026-10-21', stage:'accept',   op:'开箱检验', code:'unbox_check',      cat:'dev',     from:'b_acc_arr',   operator:'设备科' },
+    { id:'b_acc_inst',   t:'2026-10-25', stage:'accept',   op:'安装调试', code:'install_debug',    cat:'dev',     from:'b_acc_unbox', operator:'厂家' },
+    { id:'b_acc_trial',  t:'2026-10-28', stage:'accept',   op:'试运行',   code:'trial_run',        cat:'dev',     from:'b_acc_inst',  operator:'设备科' },
+    { id:'b_acc_perf',   t:'2026-10-30', stage:'accept',   op:'性能测试', code:'perf_test',        cat:'dev',     from:'b_acc_trial', operator:'设备科' },
+    { id:'b_acc_train',  t:'2026-11-02', stage:'accept',   op:'操作培训', code:'training',         cat:'dev',     from:'b_acc_perf',  operator:'厂家' },
+    { id:'b_acc_close',  t:'2026-11-05', stage:'accept',   op:'终验办结', code:'acceptance_close', cat:'ok',      from:'b_acc_train', operator:'设备科' },
+
+    { id:'b_led_card',   t:'2026-11-08', stage:'ledger',   op:'资产卡片', code:'asset_card',       cat:'dev',     from:'b_acc_close', operator:'资产科' },
+    { id:'b_led_conv',   t:'2026-11-10', stage:'ledger',   op:'转正通过', code:'convert',          cat:'ok',      from:'b_led_card',  operator:'资产科' },
+    { id:'b_led_close',  t:'2026-11-12', stage:'ledger',   op:'入库完成', code:'phase_closed',     cat:'ok',      from:'b_led_conv',  operator:'仓库' },
+
+    { id:'b_war_start',  t:'2026-11-13', stage:'warranty', op:'质保启动', code:'warranty_start',   cat:'dev',     from:'b_led_close', operator:'设备科' }
+  ]
+};
+
+/* ==================== 全局状态 ==================== */
+var currentScenario = SCENARIO_A;
+var zoom = 1;
+var svgEl = null;
+var tooltipEl = null;
+
+var scrollViewport, freezeTopInner, freezeLeftInner;
+
+/* ==================== 工具函数 ==================== */
+var NS = 'http://www.w3.org/2000/svg';
+
+function fmtYMD(tStr) {
+  var d = new Date(tStr);
+  var y = d.getFullYear();
+  var m = ('0' + (d.getMonth() + 1)).slice(-2);
+  var day = ('0' + d.getDate()).slice(-2);
+  return y + '-' + m + '-' + day;
+}
+
+function stageLabel(key) {
+  var s = STAGES.find(function(x){ return x.key === key; });
+  return s ? s.label : key;
+}
+function subLabel(key) {
+  var s = SUB_STAGES.find(function(x){ return x.key === key; });
+  return s ? s.label : key;
+}
+
+function linkPath(x1, y1, x2, y2) {
+  var dy = y2 - y1, dx = x2 - x1;
+  if (Math.abs(dy) < 1) return 'M ' + x1 + ' ' + y1 + ' L ' + x2 + ' ' + y2;
+  var midX = x1 + dx * 0.5;
+  var r = Math.min(8, Math.abs(dx) * 0.3, Math.abs(dy) * 0.3);
+  if (r < 1) {
+    return 'M ' + x1 + ' ' + y1 + ' L ' + midX + ' ' + y1 +
+           ' L ' + midX + ' ' + y2 + ' L ' + x2 + ' ' + y2;
+  }
+  var sy = dy > 0 ? 1 : -1;
+  return 'M ' + x1 + ' ' + y1 +
+    ' L ' + (midX - r) + ' ' + y1 +
+    ' Q ' + midX + ' ' + y1 + ' ' + midX + ' ' + (y1 + sy * r) +
+    ' L ' + midX + ' ' + (y2 - sy * r) +
+    ' Q ' + midX + ' ' + y2 + ' ' + (midX + r) + ' ' + y2 +
+    ' L ' + x2 + ' ' + y2;
+}
+
+function rollbackPath(x1, y1, x2, y2) {
+  var midX = (x1 + x2) / 2;
+  var dx = Math.abs(x2 - x1);
+  var dy = Math.abs(y2 - y1);
+  var arcH = Math.max(36, Math.min(76, dx * 0.22 + dy * 0.22));
+  var topY = Math.min(y1, y2) - arcH;
+  return 'M ' + x1 + ' ' + y1 + ' Q ' + midX + ' ' + topY + ' ' + x2 + ' ' + y2;
+}
+
+function rollbackLabelPos(x1, y1, x2, y2) {
+  var midX = (x1 + x2) / 2;
+  var dx = Math.abs(x2 - x1);
+  var dy = Math.abs(y2 - y1);
+  var arcH = Math.max(36, Math.min(76, dx * 0.22 + dy * 0.22));
+  return { x: midX, y: Math.min(y1, y2) - arcH * 0.52 - 4 };
+}
+
+function ensureTooltip() {
+  if (tooltipEl) return tooltipEl;
+  tooltipEl = document.createElement('div');
+  tooltipEl.id = 'tl-tooltip';
+  document.body.appendChild(tooltipEl);
+  return tooltipEl;
+}
+
+function drawIcon(g, cx, cy, cat, color) {
+  var cfg = CAT_CONFIG[cat];
+  if (!cfg || !cfg.icon) return;
+  if (cfg.icon === 'pause') {
+    var r1 = document.createElementNS(NS, 'rect');
+    r1.setAttribute('x', cx - 3.5); r1.setAttribute('y', cy - 3.5);
+    r1.setAttribute('width', 2); r1.setAttribute('height', 7);
+    r1.setAttribute('fill', color);
+    g.appendChild(r1);
+    var r2 = document.createElementNS(NS, 'rect');
+    r2.setAttribute('x', cx + 1.5); r2.setAttribute('y', cy - 3.5);
+    r2.setAttribute('width', 2); r2.setAttribute('height', 7);
+    r2.setAttribute('fill', color);
+    g.appendChild(r2);
+  } else if (cfg.icon === 'play') {
+    var p = document.createElementNS(NS, 'polygon');
+    p.setAttribute('points', (cx - 3) + ',' + (cy - 4) + ' ' + (cx + 4) + ',' + cy + ' ' + (cx - 3) + ',' + (cy + 4));
+    p.setAttribute('fill', color);
+    g.appendChild(p);
+  } else if (cfg.icon === 'rollback') {
+    var t = document.createElementNS(NS, 'text');
+    t.setAttribute('x', cx); t.setAttribute('y', cy + 4);
+    t.setAttribute('text-anchor', 'middle');
+    t.setAttribute('font-size', 12);
+    t.setAttribute('font-weight', 700);
+    t.setAttribute('fill', color);
+    t.textContent = '↺';
+    g.appendChild(t);
+  }
+}
+
+function syncScroll() {
+  if (!scrollViewport) return;
+  var sl = scrollViewport.scrollLeft;
+  var st = scrollViewport.scrollTop;
+  if (freezeTopInner) freezeTopInner.style.transform = 'translateX(' + (-sl) + 'px)';
+  if (freezeLeftInner) freezeLeftInner.style.transform = 'translateY(' + (-st) + 'px)';
+}
+
+/* ==================== 渲染 ==================== */
+function render(scenario) {
+  var rootEl = document.getElementById('svg-root');
+  var metaEl = document.getElementById('meta-box');
+  metaEl.innerHTML = scenario.meta;
+  rootEl.innerHTML = '';
+  freezeTopInner.innerHTML = '';
+  freezeLeftInner.innerHTML = '';
+
+  var prevScrollLeft = scrollViewport.scrollLeft;
+  var prevScrollTop = scrollViewport.scrollTop;
+
+  var events = scenario.events.slice().sort(function(a, b) {
+    return new Date(a.t) - new Date(b.t);
+  });
+  var byId = {};
+  events.forEach(function(e) { byId[e.id] = e; });
+
+  var times = events.map(function(e){ return new Date(e.t).getTime(); });
+  var minT = Math.min.apply(null, times);
+  var maxT = Math.max.apply(null, times);
+  var dayMs = 86400000;
+  var spanDays = Math.max(1, (maxT - minT) / dayMs);
+  var spanT = maxT - minT || 1;
+
+  /* 根据时间跨度与事件数计算时间轴宽度（保证 1 天约 26px+，配合缩略/平移） */
+  var baseTimeW = Math.max(2200, spanDays * 28, events.length * 58);
+  var timeW = baseTimeW * zoom;
+
+  /* 水平坐标映射：x = PAD_LEFT + (t - minT)/spanT * timeW */
+  var xOf = function(t) {
+    return PAD_LEFT + ((new Date(t).getTime() - minT) / spanT) * timeW;
+  };
+  /* 垂直：按细分阶段域分行 */
+  var subIdx = {};
+  SUB_STAGES.forEach(function(s, i){ subIdx[s.key] = i; });
+  var yOfSub = function(sub) {
+    var idx = subIdx[sub];
+    if (idx === undefined) idx = 0;
+    return INTERNAL_TOP_PAD + idx * ROW_H + ROW_H / 2;
+  };
+
+  /* 同细分泳道防重叠 */
+  var subLastX = {};
+  events.forEach(function(e) {
+    e._sub = resolveSub(e);
+    var x = xOf(e.t);
+    var prev = subLastX[e._sub];
+    if (prev !== undefined && x - prev < MIN_NODE_GAP) x = prev + MIN_NODE_GAP;
+    subLastX[e._sub] = x;
+    e._x = x;
+    e._y = yOfSub(e._sub);
+  });
+
+  var maxX = 0;
+  events.forEach(function(e){ if (e._x > maxX) maxX = e._x; });
+  var contentW = Math.max(maxX + PAD_RIGHT, PAD_LEFT + timeW + PAD_RIGHT);
+  var contentH = INTERNAL_TOP_PAD + SUB_STAGES.length * ROW_H + PAD_BOTTOM;
+
+  /* ========== 1) 顶部冻结时间轴 SVG ========== */
+  var topSvg = document.createElementNS(NS, 'svg');
+  topSvg.setAttribute('width', contentW);
+  topSvg.setAttribute('height', TOP_H);
+  topSvg.setAttribute('viewBox', '0 0 ' + contentW + ' ' + TOP_H);
+  topSvg.style.display = 'block';
+  topSvg.style.fontFamily = '"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif';
+
+  /* 每天画淡网格线；标签按像素间距 >= 88px 抽稀，格式 YYYY-MM-DD */
+  var firstDay = Math.ceil(minT / dayMs) * dayMs;
+  var lastLabelX = -999;
+  var lastLineX = -999;
+  for (var t = firstDay; t <= maxT; t += dayMs) {
+    var tx = PAD_LEFT + ((t - minT) / spanT) * timeW;
+
+    if (tx - lastLineX >= 26) {
+      var ln = document.createElementNS(NS, 'line');
+      ln.setAttribute('x1', tx); ln.setAttribute('y1', 0);
+      ln.setAttribute('x2', tx); ln.setAttribute('y2', TOP_H);
+      ln.setAttribute('stroke', '#e2e8f0');
+      ln.setAttribute('stroke-width', 1);
+      ln.setAttribute('stroke-dasharray', '3,4');
+      topSvg.appendChild(ln);
+      lastLineX = tx;
+    }
+
+    if (tx - lastLabelX >= 92) {
+      var lbl = document.createElementNS(NS, 'text');
+      lbl.setAttribute('x', tx);
+      lbl.setAttribute('y', TOP_H - 14);
+      lbl.setAttribute('text-anchor', 'middle');
+      lbl.setAttribute('font-size', 10);
+      lbl.setAttribute('font-weight', 700);
+      lbl.setAttribute('fill', '#475569');
+      lbl.textContent = fmtYMD(t);
+      topSvg.appendChild(lbl);
+      lastLabelX = tx;
+    }
+  }
+  /* 顶部分隔底线 */
+  var topBorder = document.createElementNS(NS, 'line');
+  topBorder.setAttribute('x1', 0); topBorder.setAttribute('y1', TOP_H - 1);
+  topBorder.setAttribute('x2', contentW); topBorder.setAttribute('y2', TOP_H - 1);
+  topBorder.setAttribute('stroke', '#cbd5e1');
+  topBorder.setAttribute('stroke-width', 1);
+  topSvg.appendChild(topBorder);
+
+  freezeTopInner.appendChild(topSvg);
+
+  /* ========== 2) 左侧冻结：大阶段 | 细分阶段域 ========== */
+  var leftSvg = document.createElementNS(NS, 'svg');
+  leftSvg.setAttribute('width', LABEL_W);
+  leftSvg.setAttribute('height', contentH);
+  leftSvg.setAttribute('viewBox', '0 0 ' + LABEL_W + ' ' + contentH);
+  leftSvg.style.display = 'block';
+  leftSvg.style.fontFamily = '"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif';
+
+  /* 细分行 */
+  SUB_STAGES.forEach(function(ss, i) {
+    var st = STAGES.find(function(x){ return x.key === ss.stage; }) || STAGES[0];
+    var y = INTERNAL_TOP_PAD + i * ROW_H;
+    var subBg = document.createElementNS(NS, 'rect');
+    subBg.setAttribute('x', MAJOR_W + 2); subBg.setAttribute('y', y + 2);
+    subBg.setAttribute('width', SUB_W - 6);
+    subBg.setAttribute('height', ROW_H - 4);
+    subBg.setAttribute('fill', st.bg);
+    subBg.setAttribute('stroke', '#e2e8f0');
+    subBg.setAttribute('stroke-width', 1);
+    subBg.setAttribute('rx', 4);
+    leftSvg.appendChild(subBg);
+
+    var stxt = document.createElementNS(NS, 'text');
+    stxt.setAttribute('x', MAJOR_W + SUB_W / 2 - 1);
+    stxt.setAttribute('y', y + ROW_H / 2 + 3);
+    stxt.setAttribute('text-anchor', 'middle');
+    stxt.setAttribute('font-size', 10);
+    stxt.setAttribute('font-weight', 600);
+    stxt.setAttribute('fill', st.color);
+    stxt.textContent = ss.label.length > 9 ? ss.label.slice(0, 8) + '…' : ss.label;
+    leftSvg.appendChild(stxt);
+  });
+
+  /* 大阶段合并单元格 */
+  STAGES.forEach(function(st) {
+    var first = -1, last = -1;
+    SUB_STAGES.forEach(function(ss, i) {
+      if (ss.stage === st.key) {
+        if (first < 0) first = i;
+        last = i;
+      }
+    });
+    if (first < 0) return;
+    var y = INTERNAL_TOP_PAD + first * ROW_H;
+    var h = (last - first + 1) * ROW_H;
+    var bg = document.createElementNS(NS, 'rect');
+    bg.setAttribute('x', 3); bg.setAttribute('y', y + 3);
+    bg.setAttribute('width', MAJOR_W - 6);
+    bg.setAttribute('height', h - 6);
+    bg.setAttribute('fill', st.bg);
+    bg.setAttribute('stroke', st.color);
+    bg.setAttribute('stroke-width', 1.5);
+    bg.setAttribute('rx', 6);
+    leftSvg.appendChild(bg);
+
+    var lt = document.createElementNS(NS, 'text');
+    lt.setAttribute('x', MAJOR_W / 2);
+    lt.setAttribute('y', y + h / 2 + 4);
+    lt.setAttribute('text-anchor', 'middle');
+    lt.setAttribute('font-size', 11);
+    lt.setAttribute('font-weight', 700);
+    lt.setAttribute('fill', st.color);
+    /* 竖排短标签 */
+    var short = st.label;
+    if (h >= ROW_H * 3) {
+      lt.setAttribute('font-size', 11);
+      /* 多行大阶段：拆成两行文字 */
+      var lines = short.split(' ');
+      if (lines.length === 1 && short.length > 4) {
+        lt.textContent = short.slice(0, 4);
+        var lt2 = document.createElementNS(NS, 'text');
+        lt2.setAttribute('x', MAJOR_W / 2);
+        lt2.setAttribute('y', y + h / 2 + 16);
+        lt2.setAttribute('text-anchor', 'middle');
+        lt2.setAttribute('font-size', 11);
+        lt2.setAttribute('font-weight', 700);
+        lt2.setAttribute('fill', st.color);
+        lt2.textContent = short.slice(4);
+        leftSvg.appendChild(lt2);
+        lt.setAttribute('y', y + h / 2 - 4);
+      } else {
+        lt.textContent = short;
+      }
+    } else {
+      lt.setAttribute('font-size', 10);
+      lt.textContent = short.length > 7 ? short.slice(0, 7) : short;
+    }
+    leftSvg.appendChild(lt);
+  });
+
+  /* 中缝 */
+  var mid = document.createElementNS(NS, 'line');
+  mid.setAttribute('x1', MAJOR_W); mid.setAttribute('y1', INTERNAL_TOP_PAD);
+  mid.setAttribute('x2', MAJOR_W); mid.setAttribute('y2', contentH - PAD_BOTTOM);
+  mid.setAttribute('stroke', '#cbd5e1');
+  mid.setAttribute('stroke-width', 1);
+  leftSvg.appendChild(mid);
+
+  freezeLeftInner.appendChild(leftSvg);
+
+  /* ========== 3) 主滚动画布 SVG（节点+连线） ========== */
+  var svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('width', contentW);
+  svg.setAttribute('height', contentH);
+  svg.setAttribute('viewBox', '0 0 ' + contentW + ' ' + contentH);
+  svg.style.display = 'block';
+  svg.style.fontFamily = '"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif';
+  svgEl = svg;
+
+  /* defs 箭头 */
+  var defs = document.createElementNS(NS, 'defs');
+  Object.keys(CAT_CONFIG).forEach(function(cat) {
+    var m = document.createElementNS(NS, 'marker');
+    m.setAttribute('id', 'arr-' + cat);
+    m.setAttribute('viewBox', '0 0 10 10');
+    m.setAttribute('refX', '8'); m.setAttribute('refY', '5');
+    m.setAttribute('markerWidth', '5'); m.setAttribute('markerHeight', '5');
+    m.setAttribute('orient', 'auto');
+    var p = document.createElementNS(NS, 'path');
+    p.setAttribute('d', 'M0,1 L8,5 L0,9 Z');
+    p.setAttribute('fill', CAT_CONFIG[cat].color);
+    m.appendChild(p);
+    defs.appendChild(m);
+  });
+  svg.appendChild(defs);
+
+  /* 泳道背景条纹 + 与顶部时间刻度对齐的竖向虚线 */
+  SUB_STAGES.forEach(function(ss, i) {
+    var y = INTERNAL_TOP_PAD + i * ROW_H;
+    var bg = document.createElementNS(NS, 'rect');
+    bg.setAttribute('x', 0); bg.setAttribute('y', y);
+    bg.setAttribute('width', contentW); bg.setAttribute('height', ROW_H);
+    bg.setAttribute('fill', i % 2 === 0 ? '#fff' : '#f8fafc');
+    svg.appendChild(bg);
+  });
+  for (var t2 = firstDay; t2 <= maxT; t2 += dayMs) {
+    var gx = PAD_LEFT + ((t2 - minT) / spanT) * timeW;
+    var gl = document.createElementNS(NS, 'line');
+    gl.setAttribute('x1', gx); gl.setAttribute('y1', INTERNAL_TOP_PAD);
+    gl.setAttribute('x2', gx); gl.setAttribute('y2', INTERNAL_TOP_PAD + SUB_STAGES.length * ROW_H);
+    gl.setAttribute('stroke', '#eef2f6');
+    gl.setAttribute('stroke-width', 1);
+    svg.appendChild(gl);
+  }
+
+  /* 连线（显式 from） */
+  events.forEach(function(e) {
+    if (!e.from) return;
+    var prev = byId[e.from];
+    if (!prev) return;
+    var prevCat = prev.cat || 'default';
+    var prevCfg = CAT_CONFIG[prevCat] || CAT_CONFIG.default;
+    var edgeType = e.edge || 'normal';
+    var isArc = (edgeType === 'rollback');
+
+    var d = isArc
+      ? rollbackPath(prev._x, prev._y, e._x, e._y)
+      : linkPath(prev._x, prev._y, e._x, e._y);
+
+    var strokeColor = isArc ? '#6b5b95' : prevCfg.color;
+    var isDashed = isArc ? true : (prevCfg.lineDashed || e.cat === 'rollback' || e.cat === 'suspend' || e.cat === 'resume');
+    var markerId = isArc ? 'arr-rollback' : ('arr-' + prevCat);
+
+    var path = document.createElementNS(NS, 'path');
+    path.setAttribute('d', d);
+    path.setAttribute('fill', 'none');
+    path.setAttribute('stroke', strokeColor);
+    path.setAttribute('stroke-width', isArc ? 2.4 : 1.6);
+    if (isDashed) path.setAttribute('stroke-dasharray', '5,3');
+    path.setAttribute('marker-end', 'url(#' + markerId + ')');
+    path.setAttribute('class', 'link');
+    path.setAttribute('data-cat', e.cat || 'default');
+    path.setAttribute('data-from-id', prev.id);
+    path.setAttribute('data-to-id', e.id);
+    svg.appendChild(path);
+
+    if (e.edgeLabel) {
+      var pos = isArc
+        ? rollbackLabelPos(prev._x, prev._y, e._x, e._y)
+        : { x: (prev._x + e._x) / 2, y: (prev._y + e._y) / 2 - 10 };
+      var approxW = Math.max(68, e.edgeLabel.length * 11 + 12);
+      var lblBg = document.createElementNS(NS, 'rect');
+      lblBg.setAttribute('x', pos.x - approxW / 2);
+      lblBg.setAttribute('y', pos.y - 10);
+      lblBg.setAttribute('width', approxW);
+      lblBg.setAttribute('height', 18);
+      lblBg.setAttribute('rx', 9);
+      lblBg.setAttribute('fill', isArc ? '#f3eefb' : '#f8fafc');
+      lblBg.setAttribute('stroke', isArc ? '#6b5b95' : '#cbd5e1');
+      lblBg.setAttribute('stroke-width', 0.8);
+      lblBg.setAttribute('class', 'edge-label');
+      svg.appendChild(lblBg);
+
+      var lbl = document.createElementNS(NS, 'text');
+      lbl.setAttribute('x', pos.x);
+      lbl.setAttribute('y', pos.y + 2.5);
+      lbl.setAttribute('text-anchor', 'middle');
+      lbl.setAttribute('font-size', 10);
+      lbl.setAttribute('font-weight', 700);
+      lbl.setAttribute('fill', isArc ? '#5a4885' : '#475569');
+      lbl.textContent = e.edgeLabel;
+      lbl.setAttribute('class', 'edge-label-text');
+      svg.appendChild(lbl);
+    }
+  });
+
+  /* 节点 */
+  events.forEach(function(e) {
+    var cat = e.cat || 'default';
+    var cfg = CAT_CONFIG[cat] || CAT_CONFIG.default;
+    var color = cfg.color;
+
+    var g = document.createElementNS(NS, 'g');
+    g.setAttribute('class', 'event-group');
+    g.setAttribute('data-cat', cat);
+    if (e.attempt) g.setAttribute('data-attempt', e.attempt);
+
+    var halo = document.createElementNS(NS, 'circle');
+    halo.setAttribute('cx', e._x); halo.setAttribute('cy', e._y);
+    halo.setAttribute('r', 13);
+    halo.setAttribute('fill', color);
+    halo.setAttribute('fill-opacity', 0.18);
+    halo.setAttribute('class', 'halo');
+    g.appendChild(halo);
+
+    var circle = document.createElementNS(NS, 'circle');
+    circle.setAttribute('cx', e._x); circle.setAttribute('cy', e._y);
+    circle.setAttribute('r', 8);
+    circle.setAttribute('fill', cfg.hollow ? '#fff' : color);
+    circle.setAttribute('stroke', cfg.hollow ? color : '#fff');
+    circle.setAttribute('stroke-width', cfg.hollow ? 2.2 : 2);
+    circle.setAttribute('class', 'event-node');
+    circle.style.cursor = 'pointer';
+    g.appendChild(circle);
+
+    drawIcon(g, e._x, e._y, cat, color);
+
+    var opT = document.createElementNS(NS, 'text');
+    opT.setAttribute('x', e._x); opT.setAttribute('y', e._y - 15);
+    opT.setAttribute('text-anchor', 'middle');
+    opT.setAttribute('font-size', 9.5);
+    opT.setAttribute('font-weight', 600);
+    opT.setAttribute('fill', '#1a1d23');
+    opT.textContent = e.op.length > 8 ? e.op.slice(0, 7) + '…' : e.op;
+    g.appendChild(opT);
+
+    /* 年月日显示 + Attempt */
+    var dateLabel = fmtYMD(e.t);
+    if (e.attempt) dateLabel += ' ' + e.attempt;
+    var dateT = document.createElementNS(NS, 'text');
+    dateT.setAttribute('x', e._x); dateT.setAttribute('y', e._y + 23);
+    dateT.setAttribute('text-anchor', 'middle');
+    dateT.setAttribute('font-size', 9.5);
+    dateT.setAttribute('font-weight', 500);
+    dateT.setAttribute('fill', '#64748b');
+    dateT.textContent = dateLabel;
+    g.appendChild(dateT);
+
+    svg.appendChild(g);
+
+    circle.addEventListener('mouseenter', function(evt) {
+      showTooltip(evt, e);
+      highlightByAttempt(e.attempt);
+      highlightLinks(e);
+    });
+    circle.addEventListener('mousemove', moveTooltip);
+    circle.addEventListener('mouseleave', function() {
+      hideTooltip();
+      clearHighlight();
+    });
+    circle.addEventListener('click', function(evt) {
+      evt.stopPropagation();
+      showDetail(e);
+    });
+  });
+
+  rootEl.appendChild(svg);
+  applyLegendFilter();
+
+  /* 恢复/同步滚动位置 */
+  scrollViewport.scrollLeft = Math.min(prevScrollLeft, Math.max(0, contentW - scrollViewport.clientWidth));
+  scrollViewport.scrollTop = Math.min(prevScrollTop, Math.max(0, contentH - scrollViewport.clientHeight));
+  syncScroll();
+}
+
+/* ==================== 交互辅助 ==================== */
+function showTooltip(evt, e) {
+  var tt = ensureTooltip();
+  var cfg = CAT_CONFIG[e.cat] || CAT_CONFIG.default;
+  var badge = e.attempt
+    ? ' <span style="background:#3a4a5c;padding:1px 5px;border-radius:3px;font-size:10px;">' + e.attempt + '</span>'
+    : '';
+  tt.innerHTML =
+    '<div class="tt-title">' + e.op + badge + '</div>' +
+    '<div class="tt-date">' + fmtYMD(e.t) + '</div>' +
+    '<div class="tt-row">大阶段: ' + stageLabel(e.stage) + '</div>' +
+    '<div class="tt-row">细分: ' + subLabel(e._sub || resolveSub(e)) + '</div>' +
+    '<div class="tt-row">event: <code>' + e.code + '</code></div>' +
+    '<div class="tt-row">分类: <span style="color:' + cfg.color + ';font-weight:600;">' + cfg.label + '</span></div>' +
+    (e.from ? '<div class="tt-row">接续自: <code>' + e.from + '</code></div>' : '') +
+    (e.edgeLabel ? '<div class="tt-row">说明: ' + e.edgeLabel + '</div>' : '') +
+    (e.operator ? '<div class="tt-row">操作人: ' + e.operator + '</div>' : '');
+  tt.style.display = 'block';
+  moveTooltip(evt);
+}
+
+function moveTooltip(evt) {
+  if (!tooltipEl) return;
+  var x = evt.clientX + 14;
+  var y = evt.clientY + 14;
+  var tw = tooltipEl.offsetWidth;
+  var th = tooltipEl.offsetHeight;
+  if (x + tw > window.innerWidth - 10) x = evt.clientX - tw - 14;
+  if (y + th > window.innerHeight - 10) y = evt.clientY - th - 14;
+  if (x < 10) x = 10;
+  if (y < 10) y = 10;
+  tooltipEl.style.left = x + 'px';
+  tooltipEl.style.top = y + 'px';
+}
+
+function hideTooltip() {
+  if (tooltipEl) tooltipEl.style.display = 'none';
+}
+
+function highlightByAttempt(attempt) {
+  if (!svgEl) return;
+  svgEl.querySelectorAll('g.event-group').forEach(function(g) {
+    if (attempt && g.getAttribute('data-attempt') === attempt) {
+      g.classList.add('attempt-highlight');
+    } else {
+      g.classList.remove('attempt-highlight');
+    }
+  });
+}
+
+function highlightLinks(e) {
+  if (!svgEl) return;
+  svgEl.querySelectorAll('path.link').forEach(function(p) {
+    if (p.getAttribute('data-from-id') === e.id ||
+        p.getAttribute('data-to-id') === e.id) {
+      p.classList.add('link-highlight');
+    }
+  });
+}
+
+function clearHighlight() {
+  if (!svgEl) return;
+  svgEl.querySelectorAll('g.event-group.attempt-highlight').forEach(function(g) {
+    g.classList.remove('attempt-highlight');
+  });
+  svgEl.querySelectorAll('path.link.link-highlight').forEach(function(p) {
+    p.classList.remove('link-highlight');
+  });
+}
+
+function showDetail(e) {
+  var el = document.getElementById('detail');
+  var cfg = CAT_CONFIG[e.cat] || CAT_CONFIG.default;
+  var badge = e.attempt ? '<span class="attempt-badge">' + e.attempt + '</span>' : '';
+  el.innerHTML =
+    '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">' +
+      '<div class="detail-title">' + e.op + badge + '</div>' +
+      '<button class="close-btn" id="detail-close">×</button>' +
+    '</div>' +
+    '<div class="detail-date">' + fmtYMD(e.t) + '</div>' +
+    '<div class="detail-grid">' +
+      '<div class="label">ID</div><div><code>' + e.id + '</code></div>' +
+      '<div class="label">大阶段</div><div>' + stageLabel(e.stage) + '</div>' +
+      '<div class="label">细分</div><div>' + subLabel(e._sub || resolveSub(e)) + '</div>' +
+      '<div class="label">event</div><div><code>' + e.code + '</code></div>' +
+      '<div class="label">分类</div><div><span class="detail-tag" style="background:' + cfg.color + '1a;color:' + cfg.color + ';">' + cfg.label + '</span></div>' +
+      (e.from ? '<div class="label">接续自</div><div><code>' + e.from + '</code></div>' : '') +
+      (e.edgeLabel ? '<div class="label">边说明</div><div>' + e.edgeLabel + '</div>' : '') +
+      (e.operator ? '<div class="label">操作人</div><div>' + e.operator + '</div>' : '') +
+    '</div>';
+  el.classList.add('show');
+  document.getElementById('detail-close').addEventListener('click', function() {
+    el.classList.remove('show');
+  });
+}
+
+/* ==================== 图例过滤 ==================== */
+function applyLegendFilter() {
+  var activeLg = document.querySelector('.legend .lg.active');
+  if (!activeLg || !svgEl) return;
+  var filter = activeLg.getAttribute('data-filter');
+  svgEl.querySelectorAll('g.event-group').forEach(function(g) {
+    var cat = g.getAttribute('data-cat');
+    if (filter === 'all' || filter === cat) g.classList.remove('dim');
+    else g.classList.add('dim');
+  });
+  svgEl.querySelectorAll('path.link').forEach(function(p) {
+    var cat = p.getAttribute('data-cat');
+    if (filter === 'all' || filter === cat) p.classList.remove('dim');
+    else p.classList.add('dim');
+  });
+  svgEl.querySelectorAll('.edge-label, .edge-label-text').forEach(function(el) {
+    el.style.opacity = (filter === 'all') ? 1 : 0.15;
+  });
+}
+
+document.querySelectorAll('.legend .lg').forEach(function(el) {
+  el.addEventListener('click', function() {
+    document.querySelectorAll('.legend .lg').forEach(function(x) { x.classList.remove('active'); });
+    el.classList.add('active');
+    applyLegendFilter();
+  });
+});
+
+/* ==================== 初始化冻结窗格交互 ==================== */
+scrollViewport = document.getElementById('scroll-viewport');
+freezeTopInner = document.getElementById('freeze-top-inner');
+freezeLeftInner = document.getElementById('freeze-left-inner');
+
+scrollViewport.addEventListener('scroll', syncScroll);
+
+/* 冻结条滚轮转发给主滚动区 */
+document.getElementById('freeze-top').addEventListener('wheel', function(e) {
+  if (e.deltaX || e.deltaY) {
+    scrollViewport.scrollLeft += (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY);
+    e.preventDefault();
+  }
+}, { passive: false });
+
+document.getElementById('freeze-left').addEventListener('wheel', function(e) {
+  if (e.deltaY || e.deltaX) {
+    scrollViewport.scrollTop += (Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX);
+    e.preventDefault();
+  }
+}, { passive: false });
+
+/* 主画布空白处按住拖拽平移（类似 Excel/流程图工具） */
+(function enableDragPan() {
+  var isDown = false, startX = 0, startY = 0, startLeft = 0, startTop = 0;
+  scrollViewport.addEventListener('mousedown', function(e) {
+    if (e.button !== 0) return;
+    var target = e.target;
+    /* 点在节点或连线上不触发平移，保留点击详情/悬停 */
+    if (target.closest && (target.closest('g.event-group') || target.closest('path.link'))) {
+      return;
+    }
+    isDown = true;
+    startX = e.clientX;
+    startY = e.clientY;
+    startLeft = scrollViewport.scrollLeft;
+    startTop = scrollViewport.scrollTop;
+    scrollViewport.classList.add('dragging');
+  });
+  window.addEventListener('mousemove', function(e) {
+    if (!isDown) return;
+    var dx = e.clientX - startX;
+    var dy = e.clientY - startY;
+    scrollViewport.scrollLeft = startLeft - dx;
+    scrollViewport.scrollTop = startTop - dy;
+  });
+  window.addEventListener('mouseup', function() {
+    if (!isDown) return;
+    isDown = false;
+    scrollViewport.classList.remove('dragging');
+  });
+})();
+
+/* ==================== 场景切换 / 缩放 ==================== */
+document.getElementById('btn-a').addEventListener('click', function() {
+  currentScenario = SCENARIO_A;
+  document.getElementById('btn-a').classList.add('active');
+  document.getElementById('btn-b').classList.remove('active');
+  render(SCENARIO_A);
+});
+document.getElementById('btn-b').addEventListener('click', function() {
+  currentScenario = SCENARIO_B;
+  document.getElementById('btn-b').classList.add('active');
+  document.getElementById('btn-a').classList.remove('active');
+  render(SCENARIO_B);
+});
+
+function updateZoom() {
+  document.getElementById('zoom-val').textContent = Math.round(zoom * 100) + '%';
+  render(currentScenario);
+}
+document.getElementById('zoom-in').addEventListener('click', function() {
+  zoom = Math.min(zoom + 0.2, 2.4); updateZoom();
+});
+document.getElementById('zoom-out').addEventListener('click', function() {
+  zoom = Math.max(zoom - 0.2, 0.6); updateZoom();
+});
+document.getElementById('reset').addEventListener('click', function() {
+  zoom = 1; updateZoom();
+});
+
+/* ==================== 初始化渲染 ==================== */
+render(SCENARIO_A);
+</script>
+
+</body>
+</html>
