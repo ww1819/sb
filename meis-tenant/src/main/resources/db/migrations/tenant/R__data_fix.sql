@@ -1513,6 +1513,15 @@ WHERE COALESCE(d.is_shared_device, FALSE) = TRUE
 -- PUR-CHAIN-01 / AST-LC-01：阶段/结果字典 + 链回填
 INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
 ('lifecycle_stage', 'apply', '申请', 'apply', 10),
+('lifecycle_stage', 'apply_draft', '草稿', 'apply_draft', 11),
+('lifecycle_stage', 'apply_submit', '提交', 'apply_submit', 12),
+('lifecycle_stage', 'apply_withdraw', '撤回', 'apply_withdraw', 13),
+('lifecycle_stage', 'apply_accept', '受理', 'apply_accept', 14),
+('lifecycle_stage', 'apply_return', '打回', 'apply_return', 15),
+('lifecycle_stage', 'apply_countersign', '会签', 'apply_countersign', 16),
+('lifecycle_stage', 'apply_final', '审核终态', 'apply_final', 17),
+('lifecycle_stage', 'apply_approval', '审核终态', 'apply_approval', 18),
+('lifecycle_stage', 'apply_confirm', '申请确认', 'apply_confirm', 19),
 ('lifecycle_stage', 'apply_approve', '批复', 'apply_approve', 20),
 ('lifecycle_stage', 'meeting', '上会', 'meeting', 25),
 ('lifecycle_stage', 'demand_research', '需求调研', 'demand_research', 30),
@@ -1542,7 +1551,14 @@ INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) 
 ('lifecycle_result', 'repacked', '已重新组包', 'repacked', 6),
 ('lifecycle_result', 'completed', '已完成', 'completed', 7),
 ('lifecycle_result', 'discovered', '可投影未正式关联', 'discovered', 8),
-('lifecycle_result', 'draft', '草稿', 'draft', 9)
+('lifecycle_result', 'draft', '草稿', 'draft', 9),
+('lifecycle_result', 'submitted', '已提交', 'submitted', 10),
+('lifecycle_result', 'withdrawn', '已撤回', 'withdrawn', 11),
+('lifecycle_result', 'accepted', '已受理', 'accepted', 12),
+('lifecycle_result', 'returned', '已打回', 'returned', 13),
+('lifecycle_result', 'suspend', '挂起', 'suspend', 14),
+('lifecycle_result', 'resume', '恢复', 'resume', 15),
+('lifecycle_result', 'voided', '已作废', 'voided', 16)
 ON CONFLICT (dict_type, dict_code) DO NOTHING;
 
 INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES

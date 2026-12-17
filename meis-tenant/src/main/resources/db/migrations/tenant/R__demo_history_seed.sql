@@ -3276,20 +3276,20 @@ WHERE id IN (
   'a1000020-0000-4000-8000-000000000014'::uuid
 );
 
--- 打回后再签：补一条「打回前草稿意见」进程（中止）
+-- 打回前草稿意见进程（confirm=draft，不进历程主轴；UUID 勿与 Doc 冲突）
 INSERT INTO biz_manual_audit_process (
     id, entity_type, entity_id, biz_no, audit_level, auditor_name,
     signed_at, opinion, audit_result, confirm_status, confirmed_at, confirmed_by_name,
     is_deleted, created_by_name, create_channel, confirm_channel, created_at
 )
-SELECT 'a1000030-0000-4000-8000-00000000002e'::uuid,
+SELECT 'a1000030-0000-4000-8000-00000000002a'::uuid,
        'purchase_plan', p.id, p.plan_code,
        '科室主任', '演示主任',
-       '2025-03-03 11:00:00+08'::timestamptz,
-       'PUR-HIST：首提后处理侧打回前草稿意见（中止，不计入终态会签）',
+       '2025-03-03 13:50:00+08'::timestamptz,
+       'PUR-HIST：打回前草稿意见（中止清空，不计入终态会签/历程主轴）',
        'record_only', 'draft', NULL, NULL,
        0, '演示种子', 'web', NULL,
-       '2025-03-03 11:00:00+08'::timestamptz
+       '2025-03-03 13:50:00+08'::timestamptz
 FROM purchase_plan p
 WHERE p.plan_code = 'PP-DEMO-LC-004' AND COALESCE(p.is_deleted, 0) = 0
 LIMIT 1;
@@ -3490,7 +3490,9 @@ WHERE ac.acceptance_no = 'AC-DEMO-004' AND COALESCE(ac.is_deleted, 0) = 0
   AND src.acceptance_no = 'AC-DEMO-004-ARRIVE' AND COALESCE(src.is_deleted, 0) = 0
   AND (ac.origin_acceptance_id IS NULL OR ac.origin_acceptance_id IS DISTINCT FROM src.id);
 
--- H4) LC-004 申请域 / 组包 / 标包 Doc（草稿→提交→打回→再提交→受理→会签×3→完成→确认→阶段）
+-- H4) LC-004 申请域 Doc：
+-- 草稿→提交→撤回→回草稿→再提交→打回→回草稿→再提交→受理→会签×3→完成→确认→阶段
+-- （打回/撤回后必须回草稿并再次提交，禁止旁路直达受理；撤回与打回之间亦须有提交）
 INSERT INTO sys_doc_change_log (
     id, module, doc_type, doc_id, doc_no, event_type, client, operator_name, remark, created_at,
     entry_mode, confirm_status, occurred_at, occurred_by_name, recorded_at, recorded_by_name,
@@ -3502,9 +3504,13 @@ FROM purchase_plan p
 CROSS JOIN (VALUES
   ('a1000030-0000-4000-8000-000000000030'::uuid, 'created', '演示种子', '2025-03-01 09:00:00+08'::timestamptz, '创建申请草稿'),
   ('a1000030-0000-4000-8000-000000000031'::uuid, 'submit', '演示种子', '2025-03-02 10:00:00+08'::timestamptz, '首次提交申请'),
+  ('a1000030-0000-4000-8000-00000000002e'::uuid, 'withdraw', '演示种子', '2025-03-02 16:00:00+08'::timestamptz, '撤回申请（回草稿）'),
+  ('a1000030-0000-4000-8000-00000000002d'::uuid, 'draft', '演示种子', '2025-03-03 09:00:00+08'::timestamptz, '撤回后补正草稿'),
+  ('a1000030-0000-4000-8000-00000000002c'::uuid, 'resubmit', '演示种子', '2025-03-03 11:00:00+08'::timestamptz, '撤回后再次提交'),
   ('a1000030-0000-4000-8000-000000000032'::uuid, 'return', '演示装备受理人', '2025-03-03 14:00:00+08'::timestamptz, '打回：参数说明不足，退回科室补正'),
-  ('a1000030-0000-4000-8000-000000000033'::uuid, 'submit', '演示种子', '2025-03-04 10:30:00+08'::timestamptz, '补正后再次提交'),
-  ('a1000030-0000-4000-8000-000000000034'::uuid, 'accept', '演示装备受理人', '2025-03-05 09:00:00+08'::timestamptz, '受理'),
+  ('a1000030-0000-4000-8000-00000000002b'::uuid, 'draft', '演示种子', '2025-03-03 14:20:00+08'::timestamptz, '打回后回草稿补正'),
+  ('a1000030-0000-4000-8000-000000000033'::uuid, 'resubmit', '演示种子', '2025-03-04 10:30:00+08'::timestamptz, '打回补正后再次提交'),
+  ('a1000030-0000-4000-8000-000000000034'::uuid, 'accept', '演示装备受理人', '2025-03-05 09:00:00+08'::timestamptz, '受理（再提交后方可受理）'),
   ('a1000030-0000-4000-8000-000000000035'::uuid, 'manual_audit_confirm', '演示主任', '2025-03-10 09:10:00+08'::timestamptz, '会签确认 · 科室主任 · 结果：通过'),
   ('a1000030-0000-4000-8000-000000000036'::uuid, 'manual_audit_confirm', '演示装备审核人', '2025-03-15 11:10:00+08'::timestamptz, '会签确认 · 装备部 · 结果：通过'),
   ('a1000030-0000-4000-8000-000000000037'::uuid, 'manual_audit_confirm', '演示分管院长', '2025-03-20 15:40:00+08'::timestamptz, '会签确认 · 分管院长 · 结果：通过'),
@@ -3519,20 +3525,7 @@ CROSS JOIN (VALUES
 ) AS v(id, etype, opname, at, remark)
 WHERE p.plan_code = 'PP-DEMO-LC-004' AND COALESCE(p.is_deleted, 0) = 0;
 
-INSERT INTO sys_doc_change_log (
-    id, module, doc_type, doc_id, doc_no, event_type, client, operator_name, remark, created_at,
-    entry_mode, confirm_status, occurred_at, occurred_by_name, recorded_at, recorded_by_name,
-    confirmed_at, confirmed_by_name
-)
-SELECT 'a1000030-0000-4000-8000-00000000002f'::uuid,
-       'purchase', 'purchase_plan', p.id, p.plan_code, 'manual_audit_abort', 'web', '演示装备受理人',
-       '会签中止 · 打回清空待审草稿进程', '2025-03-03 14:05:00+08'::timestamptz,
-       'realtime', 'confirmed',
-       '2025-03-03 14:05:00+08'::timestamptz, '演示装备受理人',
-       '2025-03-03 14:05:00+08'::timestamptz, '演示装备受理人',
-       '2025-03-03 14:05:00+08'::timestamptz, '演示装备受理人'
-FROM purchase_plan p
-WHERE p.plan_code = 'PP-DEMO-LC-004' AND COALESCE(p.is_deleted, 0) = 0;
+-- 打回清待审：仅保留草稿进程（confirm=draft）；不再写 manual_audit_abort 进历程主轴
 
 INSERT INTO sys_doc_change_log (
     id, module, doc_type, doc_id, doc_no, event_type, client, operator_name, remark, created_at,
@@ -4051,6 +4044,18 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM sys_doc_change_log WHERE id = 'a1000030-0000-4000-8000-000000000032'::uuid AND event_type='return' AND confirm_status='confirmed') THEN
     missing := missing || ' plan_return';
   END IF;
+  IF NOT EXISTS (SELECT 1 FROM sys_doc_change_log WHERE id = 'a1000030-0000-4000-8000-00000000002e'::uuid AND event_type='withdraw' AND confirm_status='confirmed') THEN
+    missing := missing || ' plan_withdraw';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM sys_doc_change_log WHERE id = 'a1000030-0000-4000-8000-00000000002c'::uuid AND event_type='resubmit' AND confirm_status='confirmed') THEN
+    missing := missing || ' plan_resubmit_after_withdraw';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM sys_doc_change_log WHERE id = 'a1000030-0000-4000-8000-000000000033'::uuid AND event_type='resubmit' AND confirm_status='confirmed') THEN
+    missing := missing || ' plan_resubmit_after_return';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM sys_doc_change_log WHERE id = 'a1000030-0000-4000-8000-00000000002b'::uuid AND event_type='draft' AND confirm_status='confirmed') THEN
+    missing := missing || ' plan_draft_after_return';
+  END IF;
   IF NOT EXISTS (SELECT 1 FROM sys_doc_change_log WHERE id = 'a1000030-0000-4000-8000-0000000000c0'::uuid AND entry_mode='backfill' AND confirm_status='confirmed') THEN
     missing := missing || ' backfill_confirmed';
   END IF;
@@ -4073,4 +4078,88 @@ BEGIN
     RAISE NOTICE 'PUR-HIST-SEED-01 baseline OK: full/repack/fail-bid/suspend/void/single_source/reinspect + % doc events + % audit rows', doc_cnt, proc_cnt;
   END IF;
 END $$;
+
+
+-- =====================================================================
+-- AST-LC-DEMO-05：跨段回跳可见性 + 台账时间对齐（幂等）
+-- 历程流向：申请(03)→前端(03)→旧组包/流标(04)→新组包再招(05)→合同(06)→验收(07)→启用(07-25)
+-- =====================================================================
+
+-- U1) 台账日期对齐采购闭环（禁止启用早于验收/入库）
+UPDATE medical_device d SET
+  enable_date = '2025-07-25'::date,
+  production_date = '2025-06-20'::date,
+  acceptance_date = COALESCE(d.acceptance_date, '2025-07-15'::date),
+  updated_at = NOW(),
+  updated_by_name = COALESCE(d.updated_by_name, '演示种子')
+WHERE d.device_code = 'DEMO-HIST-004' AND COALESCE(d.is_deleted, 0) = 0
+  AND (
+    d.enable_date IS DISTINCT FROM '2025-07-25'::date
+    OR d.production_date IS DISTINCT FROM '2025-06-20'::date
+  );
+
+-- U2) 归属/位置区间对齐启用日（与历程流向一致）
+UPDATE device_ownership_period h SET
+  effective_from = '2025-07-25 00:00:00+08'::timestamptz,
+  confirmed_at = COALESCE(h.confirmed_at, '2025-07-25 00:00:00+08'::timestamptz)
+WHERE h.device_id = (SELECT id FROM medical_device WHERE device_code = 'DEMO-HIST-004' AND COALESCE(is_deleted,0)=0 LIMIT 1)
+  AND COALESCE(h.is_deleted, 0) = 0
+  AND h.id = 'a1000020-0000-4000-8000-000000000070'::uuid;
+
+UPDATE device_location_period h SET
+  effective_from = '2025-07-25 00:00:00+08'::timestamptz,
+  confirmed_at = COALESCE(h.confirmed_at, '2025-07-25 00:00:00+08'::timestamptz)
+WHERE h.device_id = (SELECT id FROM medical_device WHERE device_code = 'DEMO-HIST-004' AND COALESCE(is_deleted,0)=0 LIMIT 1)
+  AND COALESCE(h.is_deleted, 0) = 0
+  AND h.id = 'a1000020-0000-4000-8000-000000000071'::uuid;
+
+-- U3) 新链 Attempt1 fork=repack 备注点明「引用申请确认 + 承接旧链流标」
+UPDATE purchase_biz_attempt a SET
+  remark = COALESCE(NULLIF(TRIM(a.remark), ''), '流标后重新组包：引用 PP-DEMO-LC-004 申请确认终端；承接 CH-DEMO-004-OLD'),
+  fork_reason = COALESCE(NULLIF(TRIM(a.fork_reason), ''), 'repack'),
+  updated_at = NOW()
+FROM purchase_biz_chain c
+WHERE a.chain_id = c.id
+  AND c.chain_no = 'CH-DEMO-004'
+  AND COALESCE(c.is_deleted, 0) = 0
+  AND COALESCE(a.is_deleted, 0) = 0
+  AND a.attempt_no = 1;
+
+-- U4) 显式 Doc：旧链流标终点 → 新组包（便于历程网/时间轴引用边语义）
+INSERT INTO sys_doc_change_log (
+    id, module, doc_type, doc_id, doc_no, event_type, client, operator_name, remark, created_at,
+    entry_mode, confirm_status, occurred_at, occurred_by_name, recorded_at, recorded_by_name,
+    confirmed_at, confirmed_by_name
+)
+SELECT 'a1000030-0000-4000-8000-0000000000d1'::uuid,
+       'purchase', 'purchase_package', pkg.id, pkg.package_no, 'repack_from_failed_bid', 'web', '演示种子',
+       '跨段回跳：承接 CH-DEMO-004-OLD 流标后重组；引用申请确认 PP-DEMO-LC-004',
+       '2025-05-02 09:30:00+08'::timestamptz,
+       'realtime', 'confirmed',
+       '2025-05-02 09:30:00+08'::timestamptz, '演示种子',
+       '2025-05-02 09:30:00+08'::timestamptz, '演示种子',
+       '2025-05-02 09:30:00+08'::timestamptz, '演示种子'
+FROM purchase_package pkg
+WHERE pkg.package_no = 'PKG-DEMO-004' AND COALESCE(pkg.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM sys_doc_change_log WHERE id = 'a1000030-0000-4000-8000-0000000000d1'::uuid);
+
+-- U5) 确保新旧链均 formal 挂到 DEMO-HIST-004（引用边依赖双链投影）
+INSERT INTO device_lifecycle_link (
+    id, device_id, device_code, device_name, chain_id, attempt_id,
+    link_type, linked_at, remark, created_by_name, is_deleted, create_channel
+)
+SELECT 'a1000020-0000-4000-8000-000000000062'::uuid,
+       d.id, d.device_code, d.device_name, c.id,
+       (SELECT a.id FROM purchase_biz_attempt a WHERE a.chain_id = c.id AND COALESCE(a.is_deleted,0)=0 ORDER BY a.attempt_no LIMIT 1),
+       'formal', '2025-07-20 12:00:00+08'::timestamptz,
+       'AST-LC-DEMO-05：确保旧链挂载以展示跨段回跳',
+       '演示种子', 0, 'web'
+FROM medical_device d
+JOIN purchase_biz_chain c ON c.chain_no = 'CH-DEMO-004-OLD' AND COALESCE(c.is_deleted, 0) = 0
+WHERE d.device_code = 'DEMO-HIST-004' AND COALESCE(d.is_deleted, 0) = 0
+  AND NOT EXISTS (
+    SELECT 1 FROM device_lifecycle_link l
+    WHERE l.device_id = d.id AND l.chain_id = c.id AND COALESCE(l.is_deleted, 0) = 0
+  )
+  AND NOT EXISTS (SELECT 1 FROM device_lifecycle_link WHERE id = 'a1000020-0000-4000-8000-000000000062'::uuid);
 

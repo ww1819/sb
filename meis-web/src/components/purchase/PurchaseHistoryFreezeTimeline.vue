@@ -4,14 +4,24 @@
     <template v-else>
       <div class="ft-legend">
         <span><i class="dot ok"></i>通过/完成</span>
-        <span><i class="dot fail"></i>失败/中断</span>
-        <span><i class="hollow suspend"></i>挂起</span>
+        <span><i class="dot run"></i>进行中</span>
+        <span><i class="dot fail"></i>失败</span>
+        <span><i class="dot abort"></i>中断/强制结束</span>
+        <span><i class="hollow suspend"></i>挂起/暂停</span>
         <span><i class="hollow resume"></i>恢复</span>
         <span><i class="hollow rollback"></i>回跳/重做</span>
-        <span><i class="dot run"></i>进行中</span>
-        <span><i class="ln solid"></i>正常接续</span>
-        <span><i class="ln dash"></i>失败/挂起/回跳</span>
-        <span class="hint">悬停看摘要 · 点击下钻 · 图表底拖滑块 / 空白处拖拽平移</span>
+        <span><i class="ln solid ok"></i>正常接续</span>
+        <span><i class="ln dash fail"></i>失败</span>
+        <span><i class="ln dash abort"></i>中断</span>
+        <span><i class="ln dot suspend"></i>挂起</span>
+        <span><i class="ln dash rollback"></i>回跳/重组</span>
+        <span><i class="ln dot ref"></i>引用关联</span>
+        <span><i class="ln dash instant"></i>瞬时回落</span>
+        <label class="ft-split-tog" :title="instantFallbackSplit ? '当前：撤回/打回与回草稿分列显示' : '当前：撤回/打回与回草稿同列上下（虚线竖向）'">
+          <input type="checkbox" v-model="instantFallbackSplit" @change="persistInstantSplit" />
+          瞬时回落分列
+        </label>
+        <span class="hint">悬停摘要卡可点「查看更多」· 点击节点才弹完整详情 · 底栏拖滑块</span>
       </div>
 
       <!-- 四象限冻结；自绘横条挂图表视口底（非页面底）；空白处可拖拽 -->
@@ -20,17 +30,26 @@
           <div class="ft-freeze-corner">
             <div class="ft-corner-major">大阶段</div>
             <div class="ft-corner-sub">细分域</div>
+            <div class="ft-corner-res">结果</div>
+            <div class="ft-corner-end">结束</div>
+            <div class="ft-corner-void">作废</div>
             <small>图表底横拖 · 已冻结</small>
           </div>
 
           <div class="ft-freeze-top" @wheel="onTopWheel">
             <div class="ft-freeze-top-inner" :style="topInnerStyle">
               <span
-                v-for="t in layout.ticks"
+                v-for="(t, ti) in layout.ticks"
                 :key="t.key"
                 class="ft-tick"
-                :class="{ 'is-dt': t.showTime }"
-                :style="{ left: t.xLeft + 'px', width: layout.colW + 'px' }"
+                :class="{
+                  'is-dt': t.showTime,
+                  'is-aim': aim?.colIdx === ti,
+                  'is-instant-from': t.instantTone === 'from',
+                  'is-instant-to': t.instantTone === 'to'
+                }"
+                :style="{ left: t.xLeft + 'px', width: (t.width || layout.colW) + 'px' }"
+                @mouseenter="aimAtCol(ti)"
               >
                 <template v-if="t.showTime">
                   <span class="ft-tick-d">{{ t.day }}</span>
@@ -57,9 +76,49 @@
               >
                 <span class="ft-major-text">{{ m.label }}</span>
               </div>
-              <div v-for="row in layout.rows" :key="row.key" class="ft-row" :style="{ height: rowH + 'px' }">
+              <div
+                v-for="row in layout.rows"
+                :key="row.key"
+                class="ft-row"
+                :class="{ 'is-aim': aim?.rowKey === row.key }"
+                :style="{ height: rowH + 'px' }"
+              >
                 <div class="ft-major-slot"></div>
-                <div class="ft-sub" :style="{ background: row.bg, color: row.fg }">{{ row.subLabel }}</div>
+                <div
+                  v-if="row.pair"
+                  class="ft-sub ft-sub-pair"
+                  :class="{ 'is-aim': aim?.rowKey === row.key }"
+                >
+                  <span
+                    class="ft-pair-cell fail"
+                    :class="{ on: pairSideLit(row.key, true), dim: !pairSideLit(row.key, true) }"
+                    :title="row.pair.failLabel"
+                  >{{ row.pair.failLabel }}</span>
+                  <span
+                    class="ft-pair-cell ok"
+                    :class="{ on: pairSideLit(row.key, false), dim: !pairSideLit(row.key, false) }"
+                    :title="row.pair.okLabel"
+                  >{{ row.pair.okLabel }}</span>
+                </div>
+                <div v-else class="ft-sub" :style="{ background: row.bg, color: row.fg }">{{ row.subLabel }}</div>
+                <div class="ft-out ft-out-res" :title="'流程结果：通过 / 挂起'">
+                  <span class="ft-out-chip pass" :class="{ on: rowOutcomeLit(row.key, 'pass') }">通过</span>
+                  <span class="ft-out-chip suspend" :class="{ on: rowOutcomeLit(row.key, 'suspend') }">挂起</span>
+                </div>
+                <div
+                  class="ft-out ft-out-end"
+                  :class="{ on: rowOutcomeLit(row.key, 'ended') }"
+                  title="结束（上级命令/不可抗力）"
+                >
+                  结束
+                </div>
+                <div
+                  class="ft-out ft-out-void"
+                  :class="{ on: rowOutcomeLit(row.key, 'voided') }"
+                  title="作废（录入异常/人为）"
+                >
+                  作废
+                </div>
               </div>
             </div>
           </div>
@@ -71,8 +130,10 @@
             @scroll="onScroll"
             @wheel="onContentWheel"
             @pointerdown="onPanStart"
+            @mousemove="onCanvasMove"
+            @mouseleave="onCanvasLeave"
           >
-            <div class="ft-scroll" :style="scrollStyle" @mouseleave="hideTip">
+            <div class="ft-scroll" :style="scrollStyle">
               <svg
                 class="ft-svg"
                 :width="layout.canvasW"
@@ -85,13 +146,14 @@
                     :key="'arr-' + c.id"
                     :id="'ft-arr-' + c.id"
                     viewBox="0 0 10 10"
-                    refX="8"
+                    refX="9"
                     refY="5"
-                    markerWidth="5"
-                    markerHeight="5"
+                    markerWidth="7"
+                    markerHeight="7"
+                    markerUnits="userSpaceOnUse"
                     orient="auto"
                   >
-                    <path d="M0,1 L8,5 L0,9 Z" :fill="c.color" />
+                    <path d="M0,1 L9,5 L0,9 Z" :fill="c.color" />
                   </marker>
                 </defs>
                 <rect
@@ -124,26 +186,26 @@
                   stroke="#e2e8f0"
                   stroke-width="1"
                 />
-                <path
+                  <path
                   v-for="(ln, i) in layout.lines"
                   :key="'ln-' + i"
                   :d="ln.d"
                   :stroke="ln.color"
-                  :stroke-dasharray="ln.dashed ? '5 3' : undefined"
-                  :stroke-width="ln.rollback ? 2.4 : 1.6"
+                  :stroke-dasharray="ln.dash || undefined"
+                  :stroke-width="ln.rollback ? 2.4 : ln.wide ? 2 : 1.6"
                   fill="none"
                   :marker-end="'url(#ft-arr-' + ln.marker + ')'"
-                  opacity="0.88"
+                  opacity="0.9"
                 />
                 <g
                   v-for="p in layout.points"
                   :key="p.id"
                   class="ft-node"
-                  :class="{ hl: p.id === highlightId || p.id === selectedId }"
+                  :class="{
+                    hl: p.id === highlightId || p.id === selectedId || aim?.colIdx === p._colIdx
+                  }"
                   @click="onPick(p)"
-                  @mouseenter="showTip(p, $event)"
-                  @mousemove="showTip(p, $event)"
-                  @mouseleave="hideTip"
+                  @mouseenter="onNodeEnter(p, p._colIdx)"
                 >
                   <circle :cx="p.x" :cy="p.y" r="13" :fill="p.color" fill-opacity="0.18" />
                   <circle
@@ -172,6 +234,19 @@
                     font-weight="700"
                     :fill="p.color"
                   >↺</text>
+                  <g v-else-if="p.icon === 'fail'" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round">
+                    <line :x1="p.x - 3.2" :y1="p.y - 3.2" :x2="p.x + 3.2" :y2="p.y + 3.2" />
+                    <line :x1="p.x + 3.2" :y1="p.y - 3.2" :x2="p.x - 3.2" :y2="p.y + 3.2" />
+                  </g>
+                  <rect
+                    v-else-if="p.icon === 'abort'"
+                    :x="p.x - 3.2"
+                    :y="p.y - 3.2"
+                    width="6.4"
+                    height="6.4"
+                    rx="0.8"
+                    fill="#ffffff"
+                  />
                   <text :x="p.x" :y="p.y - 14" text-anchor="middle" class="ft-name" fill="#1a1d23">
                     {{ p.name }}
                   </text>
@@ -184,16 +259,115 @@
                     :fill="p.color"
                   >{{ p.badge }}</text>
                 </g>
+                <!-- 列悬停瞄准镜：竖=时点列，横=所处域（画在节点之上） -->
+                <g v-if="aim" class="ft-aim" pointer-events="none">
+                  <rect
+                    :x="aim.xLeft"
+                    y="0"
+                    :width="aim.colW || layout.colW"
+                    :height="layout.canvasH"
+                    fill="rgba(47,111,237,0.06)"
+                  />
+                  <line
+                    :x1="aim.x"
+                    y1="0"
+                    :x2="aim.x"
+                    :y2="layout.canvasH"
+                    stroke="#2f6fed"
+                    stroke-width="1.5"
+                    stroke-dasharray="4 3"
+                    opacity="0.85"
+                  />
+                  <line
+                    x1="0"
+                    :y1="aim.y"
+                    :x2="layout.canvasW"
+                    :y2="aim.y"
+                    stroke="#2f6fed"
+                    stroke-width="1.5"
+                    stroke-dasharray="4 3"
+                    opacity="0.85"
+                  />
+                  <circle :cx="aim.x" :cy="aim.y" r="16" fill="none" stroke="#2f6fed" stroke-width="2" opacity="0.9" />
+                  <circle :cx="aim.x" :cy="aim.y" r="3" fill="#2f6fed" />
+                </g>
               </svg>
-              <div v-if="tip.visible" class="ft-tip" :style="{ left: tip.x + 'px', top: tip.y + 'px' }">
-                <div class="ft-tip-title">{{ tip.title }}</div>
-                <div class="ft-tip-row">{{ tip.time }}</div>
-                <div class="ft-tip-row">{{ tip.stage }}</div>
-                <div class="ft-tip-row">{{ tip.result }}</div>
-                <div v-if="tip.bizNo" class="ft-tip-row mono">{{ tip.bizNo }}</div>
-                <div v-if="tip.chain" class="ft-tip-row">{{ tip.chain }}</div>
+              <!-- 悬停摘要卡：闭合漫画气泡尾挂在卡上；侧向错开准星 -->
+              <div
+                v-if="aim"
+                ref="aimCardRef"
+                class="ft-aim-card"
+                :class="{ 'is-expanded': aimExpanded }"
+                :style="{
+                  left: aim.cardX + 'px',
+                  top: aim.cardY + 'px',
+                  minHeight: aim.bodyH + 'px'
+                }"
+                @pointerdown.stop
+                @pointermove.stop
+                @mousemove.stop
+                @pointerenter="onAimCardEnter"
+                @pointerleave="onAimCardLeave"
+              >
+                <!-- 一体对白气泡：圆角窗+角上粗三角尾同一路径（对齐截图） -->
+                <svg
+                  class="ft-aim-card__bubble"
+                  :width="aim.bubbleW"
+                  :height="aim.bubbleH"
+                  :style="{ left: -aim.bubblePad + 'px', top: -aim.bubblePad + 'px' }"
+                  aria-hidden="true"
+                >
+                  <path
+                    :d="aim.bubbleD"
+                    fill="rgba(15, 23, 42, 0.96)"
+                    stroke="rgba(148, 163, 184, 0.65)"
+                    stroke-width="1.25"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+                <div class="ft-aim-card__time">{{ aim.time }}</div>
+                <div class="ft-aim-card__stage">
+                  <span class="ft-aim-card__major">{{ aim.major }}</span>
+                  <span class="ft-aim-card__sep">/</span>
+                  <span class="ft-aim-card__sub" :style="{ color: aim.subFg }">{{ aim.sub }}</span>
+                </div>
+                <div class="ft-aim-card__title">{{ aim.title }}</div>
+                <div class="ft-aim-card__grid">
+                  <span class="k">结果</span>
+                  <span class="v" :style="{ color: aim.resultFg }">{{ aim.result }}</span>
+                  <span v-if="aim.bizNo" class="k">单号</span><span v-if="aim.bizNo" class="v mono">{{ aim.bizNo }}</span>
+                  <span v-if="aim.attempt" class="k">轮次</span><span v-if="aim.attempt" class="v">{{ aim.attempt }}</span>
+                  <span v-if="aim.chain" class="k">业务链</span><span v-if="aim.chain" class="v mono">{{ aim.chain }}</span>
+                </div>
+                <div v-if="aimExpanded" class="ft-aim-card__grid ft-aim-card__extra">
+                  <span v-if="aim.channel" class="k">途径</span><span v-if="aim.channel" class="v">{{ aim.channel }}</span>
+                  <span v-if="aim.operator" class="k">操作人</span><span v-if="aim.operator" class="v">{{ aim.operator }}</span>
+                  <span v-if="aim.eventType" class="k">事件</span><span v-if="aim.eventType" class="v">{{ aim.eventType }}</span>
+                  <span v-if="aim.refTable" class="k">单据表</span><span v-if="aim.refTable" class="v mono">{{ aim.refTable }}</span>
+                </div>
+                <div class="ft-aim-card__actions">
+                  <button type="button" class="ft-aim-card__more" @click.stop="toggleAimMore">
+                    {{ aimExpanded ? '收起' : '查看更多' }}
+                  </button>
+                  <span class="ft-aim-card__hint">点击节点 → 完整详情弹窗</span>
+                </div>
               </div>
             </div>
+          </div>
+
+          <!-- 点击后更大浮动详情 -->
+          <div v-if="detailOpen && selected" class="ft-pop" @pointerdown.stop>
+            <div class="ft-pop__head">
+              <div class="ft-pop__title">{{ selected.title || selected.stageLabel || '节点详情' }}</div>
+              <button type="button" class="ft-pop__close" aria-label="关闭" @click="closeDetail">×</button>
+            </div>
+            <div class="ft-pop__body">
+              <div v-for="row in detailRows" :key="row.k" class="ft-pop__row">
+                <span class="k">{{ row.k }}</span>
+                <span class="v" :class="{ mono: row.mono }">{{ row.v }}</span>
+              </div>
+            </div>
+            <div class="ft-pop__foot">已同步选中；有单据时将尝试下钻打开</div>
           </div>
         </div>
 
@@ -216,18 +390,6 @@
           </div>
         </div>
       </div>
-
-      <div v-if="selected" class="ft-detail">
-        <div class="ft-detail-title">{{ selected.title || selected.stageLabel || '节点' }}</div>
-        <div class="muted">
-          {{ formatTime(selected.occurred_at) }}
-          · {{ selected._majorLabel || '' }} / {{ selected._subLabel || selected.stageLabel || '—' }}
-          · {{ selected.resultLabel || selected.result || '—' }}
-          <template v-if="selected.attemptNo != null"> · 第{{ selected.attemptNo }}次</template>
-          <template v-if="selected.chainNo"> · {{ selected.chainNo }}</template>
-        </div>
-        <div v-if="selected.bizNo" class="ft-detail-no">{{ selected.bizNo }}</div>
-      </div>
     </template>
   </div>
 </template>
@@ -245,33 +407,55 @@ type SubDef = {
   bg: string
   fg: string
   border: string
+  /** 同层左右格：左=异常旁路，右=正常推进（非上下分行） */
+  pair?: { okLabel: string; failLabel: string }
 }
 
-type CatKey = 'ok' | 'fail' | 'suspend' | 'resume' | 'rollback' | 'default'
+type CatKey = 'ok' | 'fail' | 'abort' | 'suspend' | 'resume' | 'rollback' | 'default'
 
+/** 展示层状态：先细分图示/连线；不强制改后端 result 字典（由 resolveCat 映射） */
 const CAT_CONFIG: Record<
   CatKey,
-  { color: string; label: string; hollow: boolean; icon: string | null; lineDashed: boolean }
+  {
+    color: string
+    label: string
+    hollow: boolean
+    icon: string | null
+    /** null=实线；否则为 stroke-dasharray */
+    lineDash: string | null
+    lineWide?: boolean
+  }
 > = {
-  ok: { color: '#1a7f4b', label: '通过', hollow: false, icon: null, lineDashed: false },
-  fail: { color: '#c0392b', label: '失败/叫停', hollow: false, icon: null, lineDashed: true },
-  suspend: { color: '#b86e00', label: '挂起', hollow: true, icon: 'pause', lineDashed: true },
-  resume: { color: '#1a7f4b', label: '恢复', hollow: true, icon: 'play', lineDashed: true },
-  rollback: { color: '#6b5b95', label: '回跳/重做', hollow: true, icon: 'rollback', lineDashed: true },
-  default: { color: '#2f6fed', label: '进行中', hollow: false, icon: null, lineDashed: false }
+  ok: { color: '#1a7f4b', label: '通过/完成', hollow: false, icon: null, lineDash: null },
+  default: { color: '#2f6fed', label: '进行中', hollow: false, icon: null, lineDash: null },
+  fail: { color: '#c0392b', label: '失败', hollow: false, icon: 'fail', lineDash: '6 3' },
+  abort: { color: '#7f1d1d', label: '中断/强制结束', hollow: false, icon: 'abort', lineDash: '2.5 2', lineWide: true },
+  suspend: { color: '#b86e00', label: '挂起/暂停', hollow: true, icon: 'pause', lineDash: '1.5 3.5' },
+  resume: { color: '#0f766e', label: '恢复', hollow: true, icon: 'play', lineDash: null },
+  rollback: { color: '#6b5b95', label: '回跳/重做', hollow: true, icon: 'rollback', lineDash: '8 3 2 3', lineWide: true }
 }
 
 const markerColors = Object.entries(CAT_CONFIG).map(([id, c]) => ({ id, color: c.color }))
 
+export type FreezeEdge = {
+  fromKey?: string
+  toKey?: string
+  edgeType?: string
+  label?: string
+}
+
 const props = withDefaults(
   defineProps<{
     events?: FreezeEvent[] | null
+    /** 引用关联边：repack / ref_apply（大跨度回跳与申请引用） */
+    edges?: FreezeEdge[] | null
     loading?: boolean
     emptyText?: string
     highlightId?: string
   }>(),
   {
     events: () => [],
+    edges: () => [],
     loading: false,
     emptyText: '暂无采购历程时间点',
     highlightId: ''
@@ -291,8 +475,622 @@ const panning = ref(false)
 let panMoved = false
 let suppressClick = false
 
+/** 瞬时回落分列：开=撤回/打回与草稿各占一列；关=同列上下（默认） */
+const INSTANT_SPLIT_KEY = 'meis.ft.instantFallbackSplit'
+const instantFallbackSplit = ref(
+  typeof localStorage !== 'undefined' && localStorage.getItem(INSTANT_SPLIT_KEY) === '1'
+)
+function persistInstantSplit() {
+  try {
+    localStorage.setItem(INSTANT_SPLIT_KEY, instantFallbackSplit.value ? '1' : '0')
+  } catch {
+    /* ignore */
+  }
+}
+
+type AimState = {
+  colIdx: number
+  rowKey: string
+  x: number
+  y: number
+  xLeft: number
+  colW: number
+  time: string
+  major: string
+  sub: string
+  /** 与左侧细分域字色统一 */
+  subFg: string
+  title: string
+  result: string
+  resultFg: string
+  bizNo: string
+  chain: string
+  attempt: string
+  channel: string
+  operator: string
+  eventType: string
+  refTable: string
+  cardX: number
+  cardY: number
+  /** 卡片内容区高度（须盖住「查看更多」等底部操作） */
+  bodyH: number
+  /** 一体对白气泡 path（圆角窗 + 角上粗三角尾） */
+  bubblePad: number
+  bubbleW: number
+  bubbleH: number
+  bubbleD: string
+}
+
+const aim = ref<AimState | null>(null)
+const aimCardRef = ref<HTMLElement | null>(null)
+const aimExpanded = ref(false)
+const aimCardHover = ref(false)
+const detailOpen = ref(false)
+const AIM_CARD_W = 268
+/** 含底部「查看更多」行，须被黑色气泡完全覆盖 */
+const AIM_CARD_H = 208
+const AIM_CARD_H_EXP = 292
+/** 与节点纵向拉开，气泡尾不与准星竖线重合 */
+const AIM_GAP = 40
+/** 横向侧移，强制斜指（避免气泡尾贴准星虚线） */
+const AIM_SIDE = 56
+/** 一体气泡角上粗三角尾长度（截图式短粗喙） */
+const AIM_BEAK_LEN = 36
+/** 喙在角两侧的根宽 */
+const AIM_BEAK_BASE = 22
+/** 圆角 */
+const AIM_BUBBLE_R = 8
+/** SVG 外扩容纳喙 */
+const AIM_BUBBLE_PAD = 48
+/** 节点相对表头/底边的最小可视边距（不够则自动滚） */
+const AIM_VIEW_EDGE = 100
+type BubbleCorner = 'tl' | 'tr' | 'bl' | 'br'
+
 function playPoints(p: { x: number; y: number }) {
   return `${p.x - 3},${p.y - 4} ${p.x + 4},${p.y} ${p.x - 3},${p.y + 4}`
+}
+
+function strField(r: FreezeEvent, ...keys: string[]) {
+  for (const k of keys) {
+    const v = r[k]
+    if (v != null && String(v).trim() !== '') return String(v)
+  }
+  return ''
+}
+
+/** 取距节点最近的角（用于一体气泡喙） */
+function nearestBubbleCorner(
+  nx: number,
+  ny: number,
+  cardX: number,
+  cardY: number,
+  cardW: number,
+  cardH: number
+): { corner: BubbleCorner; x: number; y: number } {
+  const list: { corner: BubbleCorner; x: number; y: number }[] = [
+    { corner: 'tl', x: cardX, y: cardY },
+    { corner: 'tr', x: cardX + cardW, y: cardY },
+    { corner: 'bl', x: cardX, y: cardY + cardH },
+    { corner: 'br', x: cardX + cardW, y: cardY + cardH }
+  ]
+  let best = list[0]
+  let bestD = Infinity
+  for (const c of list) {
+    const d = (c.x - nx) * (c.x - nx) + (c.y - ny) * (c.y - ny)
+    if (d < bestD) {
+      bestD = d
+      best = c
+    }
+  }
+  return best
+}
+
+/**
+ * 截图式一体对白：圆角矩形 + 指定角伸出粗三角喙，单 path 闭合描边。
+ * ox/oy 为矩形在 SVG 中的原点；tip 为喙尖（可在矩形外）。
+ */
+function unifiedBubblePath(
+  ox: number,
+  oy: number,
+  w: number,
+  h: number,
+  r: number,
+  corner: BubbleCorner,
+  tipX: number,
+  tipY: number,
+  base: number
+) {
+  const rr = Math.min(r, w / 4, h / 4)
+  const b = Math.min(base, w * 0.35, h * 0.35)
+  // 逆时针：顶边 → 右边 → 底边 → 左边；在对应角插入喙
+  if (corner === 'bl') {
+    // 左下角喙（截图形态）
+    return (
+      `M${ox + rr},${oy}` +
+      ` L${ox + w - rr},${oy}` +
+      ` Q${ox + w},${oy} ${ox + w},${oy + rr}` +
+      ` L${ox + w},${oy + h - rr}` +
+      ` Q${ox + w},${oy + h} ${ox + w - rr},${oy + h}` +
+      ` L${ox + b},${oy + h}` +
+      ` L${tipX},${tipY}` +
+      ` L${ox},${oy + h - b}` +
+      ` L${ox},${oy + rr}` +
+      ` Q${ox},${oy} ${ox + rr},${oy} Z`
+    )
+  }
+  if (corner === 'br') {
+    return (
+      `M${ox + rr},${oy}` +
+      ` L${ox + w - rr},${oy}` +
+      ` Q${ox + w},${oy} ${ox + w},${oy + rr}` +
+      ` L${ox + w},${oy + h - b}` +
+      ` L${tipX},${tipY}` +
+      ` L${ox + w - b},${oy + h}` +
+      ` L${ox + rr},${oy + h}` +
+      ` Q${ox},${oy + h} ${ox},${oy + h - rr}` +
+      ` L${ox},${oy + rr}` +
+      ` Q${ox},${oy} ${ox + rr},${oy} Z`
+    )
+  }
+  if (corner === 'tl') {
+    return (
+      `M${ox + b},${oy}` +
+      ` L${ox + w - rr},${oy}` +
+      ` Q${ox + w},${oy} ${ox + w},${oy + rr}` +
+      ` L${ox + w},${oy + h - rr}` +
+      ` Q${ox + w},${oy + h} ${ox + w - rr},${oy + h}` +
+      ` L${ox + rr},${oy + h}` +
+      ` Q${ox},${oy + h} ${ox},${oy + h - rr}` +
+      ` L${ox},${oy + b}` +
+      ` L${tipX},${tipY}` +
+      ` L${ox + b},${oy}` +
+      ` Z`
+    )
+  }
+  // tr
+  return (
+    `M${ox + rr},${oy}` +
+    ` L${ox + w - b},${oy}` +
+    ` L${tipX},${tipY}` +
+    ` L${ox + w},${oy + b}` +
+    ` L${ox + w},${oy + h - rr}` +
+    ` Q${ox + w},${oy + h} ${ox + w - rr},${oy + h}` +
+    ` L${ox + rr},${oy + h}` +
+    ` Q${ox},${oy + h} ${ox},${oy + h - rr}` +
+    ` L${ox},${oy + rr}` +
+    ` Q${ox},${oy} ${ox + rr},${oy} Z`
+  )
+}
+
+/** 色值与白混合，得到浅于字体的域填充色 */
+function mixWhite(hex: string, t: number) {
+  const n = hex.replace('#', '')
+  if (n.length !== 6) return hex
+  const r = parseInt(n.slice(0, 2), 16)
+  const g = parseInt(n.slice(2, 4), 16)
+  const b = parseInt(n.slice(4, 6), 16)
+  const m = (v: number) => Math.round(v + (255 - v) * t)
+  return `#${[m(r), m(g), m(b)].map((x) => x.toString(16).padStart(2, '0')).join('')}`
+}
+
+const LANE_STATUS_RANK: Record<CatKey | 'idle', number> = {
+  abort: 6,
+  fail: 5,
+  suspend: 4,
+  rollback: 3,
+  default: 2,
+  resume: 1,
+  ok: 0,
+  idle: -1
+}
+
+/** 细分域按泳道事件状态着色：字色=状态色，填充浅于字色 */
+function laneStatusStyle(cat: CatKey | 'idle') {
+  if (cat === 'idle') {
+    return { fg: '#94a3b8', bg: '#f1f5f9', border: '#cbd5e1' }
+  }
+  const fg = CAT_CONFIG[cat].color
+  return { fg, bg: mixWhite(fg, 0.88), border: fg }
+}
+
+/**
+ * 节点贴近视口顶/底/左右时加大边距滚入，保证气泡尾尖可见。
+ */
+function ensureNodeComfortable(nx: number, ny: number) {
+  const el = viewportRef.value
+  if (!el) return
+  const vH = el.clientHeight
+  const vW = viewW()
+  let top = el.scrollTop
+  let left = scrollLeft.value
+  let changed = false
+  if (ny - top < AIM_VIEW_EDGE) {
+    top = Math.max(0, ny - AIM_VIEW_EDGE)
+    changed = true
+  } else if (top + vH - ny < AIM_VIEW_EDGE) {
+    top = Math.min(maxScrollY(), ny + AIM_VIEW_EDGE - vH)
+    changed = true
+  }
+  const hEdge = Math.min(72, AIM_VIEW_EDGE)
+  if (nx - left < hEdge) {
+    left = Math.max(0, nx - hEdge)
+    changed = true
+  } else if (left + vW - nx < hEdge) {
+    left = Math.min(maxScrollX(), nx + hEdge - vW)
+    changed = true
+  }
+  if (!changed) return
+  setScrollTop(top)
+  setScrollLeft(left)
+}
+
+/**
+ * 当前视野若完全没有节点（常见于「早日期列 × 晚阶段行」错位），
+ * 优先横向对齐到当前纵带内的节点，避免大片空白。
+ */
+let alignBlankTimer: ReturnType<typeof setTimeout> | null = null
+function scheduleAlignBlankViewport() {
+  if (alignBlankTimer) clearTimeout(alignBlankTimer)
+  alignBlankTimer = setTimeout(() => {
+    alignBlankTimer = null
+    alignBlankViewport()
+  }, 80)
+}
+
+function alignBlankViewport() {
+  const pts = layout.value.points
+  if (!pts.length || !viewportRef.value) return
+  const vLeft = scrollLeft.value
+  const vTop = scrollTop.value
+  const vW = viewW()
+  const vH = viewportRef.value.clientHeight || 360
+  const m = 12
+  const hasVisible = pts.some(
+    (p) => p.x >= vLeft - m && p.x <= vLeft + vW + m && p.y >= vTop - m && p.y <= vTop + vH + m
+  )
+  if (hasVisible) return
+
+  // 当前纵带（用户滚到的阶段）内若有节点 → 只横移对齐
+  const inBand = pts.filter((p) => p.y >= vTop - m && p.y <= vTop + vH + m)
+  if (inBand.length) {
+    const cx = vLeft + vW / 2
+    let best = inBand[0]
+    let bestD = Infinity
+    for (const p of inBand) {
+      const d = Math.abs(p.x - cx)
+      if (d < bestD) {
+        bestD = d
+        best = p
+      }
+    }
+    setScrollLeft(best.x - vW * 0.35)
+    return
+  }
+
+  // 纵带也无节点 → 滚到最近节点
+  const cx = vLeft + vW / 2
+  const cy = vTop + vH / 2
+  let best = pts[0]
+  let bestD = Infinity
+  for (const p of pts) {
+    const d = (p.x - cx) * (p.x - cx) + (p.y - cy) * (p.y - cy)
+    if (d < bestD) {
+      bestD = d
+      best = p
+    }
+  }
+  setScrollLeft(best.x - vW * 0.35)
+  setScrollTop(best.y - vH * 0.4)
+}
+
+/**
+ * 卡片夹入可视区；贴四边时按剩余空间翻转方位（上/下/左/右），尾从最近角伸出。
+ */
+function placeAimCard(nx: number, ny: number, cardH = AIM_CARD_H) {
+  const cardW = AIM_CARD_W
+  const canvasW = layout.value.canvasW
+  const canvasH = layout.value.canvasH
+  const vLeft = scrollLeft.value
+  const vTop = scrollTop.value
+  const vW = viewW()
+  const vH = viewportRef.value?.clientHeight || 360
+  const vRight = vLeft + vW
+  const vBottom = vTop + vH
+  const pad = 10
+  const minX = Math.max(pad, vLeft + pad)
+  const maxX = Math.max(minX, Math.min(canvasW, vRight) - cardW - pad)
+  const edgePad = Math.min(28, AIM_VIEW_EDGE / 3)
+  const minY = Math.max(pad, vTop + edgePad)
+  const maxY = Math.max(minY, Math.min(canvasH, vBottom) - cardH - edgePad)
+
+  const spaceAbove = ny - vTop
+  const spaceBelow = vBottom - ny
+  const spaceLeft = nx - vLeft
+  const spaceRight = vRight - nx
+  // 贴四边：哪侧空间够就把卡放到哪侧，避免卡出视野或挡住节点
+  const needH = cardH + AIM_GAP + edgePad
+  const needW = cardW * 0.55 + AIM_SIDE
+  let placeBelow = spaceBelow >= needH || spaceBelow >= spaceAbove
+  if (spaceAbove < AIM_VIEW_EDGE * 0.55 && spaceBelow >= spaceAbove) placeBelow = true
+  if (spaceBelow < AIM_VIEW_EDGE * 0.55 && spaceAbove > spaceBelow) placeBelow = false
+  let placeRight = spaceRight >= needW || spaceRight >= spaceLeft
+  if (spaceLeft < 96 && spaceRight >= spaceLeft) placeRight = true
+  if (spaceRight < 96 && spaceLeft > spaceRight) placeRight = false
+
+  let cardY = placeBelow ? ny + AIM_GAP : ny - AIM_GAP - cardH
+  let cardX = placeRight ? nx + AIM_SIDE - cardW * 0.22 : nx - cardW - AIM_SIDE + cardW * 0.22
+  // 兜底：禁止卡心与节点列准星重合
+  if (Math.abs(cardX + cardW / 2 - nx) < AIM_SIDE * 0.45) {
+    cardX = placeRight ? nx + 36 : nx - cardW - 36
+  }
+  cardY = Math.min(Math.max(cardY, minY), maxY)
+  cardX = Math.min(Math.max(cardX, minX), maxX)
+
+  // 一体气泡：最近角伸出短粗喙，始终朝向节点（节点在区外时亦指向其方位）
+  const nearest = nearestBubbleCorner(nx, ny, cardX, cardY, cardW, cardH)
+  const dx = nx - nearest.x
+  const dy = ny - nearest.y
+  const len = Math.hypot(dx, dy) || 1
+  const ux = dx / len
+  const uy = dy / len
+  // 节点在视口外时略加长喙，方位更易辨
+  const nodeOut =
+    nx < vLeft - 4 || nx > vRight + 4 || ny < vTop - 4 || ny > vBottom + 4
+  const beakLen = nodeOut ? AIM_BEAK_LEN + 14 : AIM_BEAK_LEN
+  const padSvg = AIM_BUBBLE_PAD
+  const ox = padSvg
+  const oy = padSvg
+  const tipX = +(ox + (nearest.x - cardX) + ux * beakLen).toFixed(1)
+  const tipY = +(oy + (nearest.y - cardY) + uy * beakLen).toFixed(1)
+  const bubbleD = unifiedBubblePath(
+    ox,
+    oy,
+    cardW,
+    cardH,
+    AIM_BUBBLE_R,
+    nearest.corner,
+    tipX,
+    tipY,
+    AIM_BEAK_BASE
+  )
+
+  return {
+    cardX,
+    cardY,
+    bodyH: cardH,
+    bubblePad: padSvg,
+    bubbleW: cardW + padSvg * 2,
+    bubbleH: cardH + padSvg * 2,
+    bubbleD
+  }
+}
+
+/** 按实际 DOM 高度重绘气泡，保证「查看更多」等落在黑色区域内 */
+function syncAimBubbleToContent() {
+  const el = aimCardRef.value
+  const a = aim.value
+  if (!el || !a) return
+  const h = Math.ceil(el.getBoundingClientRect().height)
+  if (!Number.isFinite(h) || h < 80) return
+  if (Math.abs(h - a.bodyH) <= 1) return
+  const padSvg = AIM_BUBBLE_PAD
+  const cardW = AIM_CARD_W
+  const nearest = nearestBubbleCorner(a.x, a.y, a.cardX, a.cardY, cardW, h)
+  const dx = a.x - nearest.x
+  const dy = a.y - nearest.y
+  const len = Math.hypot(dx, dy) || 1
+  const ux = dx / len
+  const uy = dy / len
+  const vLeft = scrollLeft.value
+  const vTop = scrollTop.value
+  const vW = viewW()
+  const vH = viewportRef.value?.clientHeight || 360
+  const nodeOut =
+    a.x < vLeft - 4 || a.x > vLeft + vW + 4 || a.y < vTop - 4 || a.y > vTop + vH + 4
+  const beakLen = nodeOut ? AIM_BEAK_LEN + 14 : AIM_BEAK_LEN
+  const tipX = +(padSvg + (nearest.x - a.cardX) + ux * beakLen).toFixed(1)
+  const tipY = +(padSvg + (nearest.y - a.cardY) + uy * beakLen).toFixed(1)
+  const bubbleD = unifiedBubblePath(
+    padSvg,
+    padSvg,
+    cardW,
+    h,
+    AIM_BUBBLE_R,
+    nearest.corner,
+    tipX,
+    tipY,
+    AIM_BEAK_BASE
+  )
+  aim.value = {
+    ...a,
+    bodyH: h,
+    bubblePad: padSvg,
+    bubbleW: cardW + padSvg * 2,
+    bubbleH: h + padSvg * 2,
+    bubbleD
+  }
+}
+
+function setAimFromPoint(
+  p: { x: number; y: number; id: string; raw: FreezeEvent; cat?: CatKey; badge?: string },
+  colIdx: number,
+  keepExpanded = false
+) {
+  const tick = layout.value.ticks[colIdx]
+  if (!tick) return
+  const r = p.raw
+  const cat = CAT_CONFIG[(p.cat || resolveCat(r)) as CatKey]
+  const resultCore = strField(r, 'resultLabel', 'result') || '—'
+  const attempt =
+    r.attemptNo != null && r.attemptNo !== ''
+      ? `第${r.attemptNo}次`
+      : p.badge
+        ? String(p.badge)
+        : ''
+  if (!keepExpanded) aimExpanded.value = false
+  const cardH = aimExpanded.value ? AIM_CARD_H_EXP : AIM_CARD_H
+  // 节点贴表头/底边时先滚出边距，再算卡位与闭合尾
+  ensureNodeComfortable(p.x, p.y)
+  const place = placeAimCard(p.x, p.y, cardH)
+  const subKey = String(r._subKey || '')
+  const rowStyle = layout.value.rows.find((row) => row.key === subKey)
+  const catKey = (p.cat || resolveCat(r)) as CatKey
+  const subFg = rowStyle?.fg || laneStatusStyle(catKey).fg
+  aim.value = {
+    colIdx,
+    rowKey: subKey,
+    x: p.x,
+    y: p.y,
+    xLeft: tick.xLeft,
+    colW: Number((tick as { width?: number }).width) || layout.value.colW || colWDay,
+    time: formatTime(r.occurred_at),
+    major: strField(r, '_majorLabel') || '—',
+    sub: strField(r, '_subLabel', 'stageLabel') || '—',
+    subFg,
+    title: strField(r, 'title', 'stageLabel') || '节点',
+    result: `${resultCore} · ${cat.label}`,
+    resultFg: cat.color,
+    bizNo: strField(r, 'bizNo'),
+    chain: strField(r, 'chainNo', 'chain_no'),
+    attempt,
+    channel: strField(r, 'channel', 'client', 'operate_channel', 'operateChannel'),
+    operator: strField(
+      r,
+      'operatorName',
+      'operator_name',
+      'created_by_name',
+      'updated_by_name',
+      'actorName'
+    ),
+    eventType: strField(r, 'eventType', 'event_type', 'code'),
+    refTable: strField(r, 'refTable', 'ref_table'),
+    ...place
+  }
+  nextTick(() => syncAimBubbleToContent())
+}
+
+function pointsInCol(colIdx: number) {
+  return layout.value.points.filter((p) => p._colIdx === colIdx)
+}
+
+function aimAtCol(colIdx: number, preferY?: number) {
+  if (aimCardHover.value) return
+  const pts = pointsInCol(colIdx).sort((a, b) => a._t - b._t || a.y - b.y)
+  if (!pts.length) {
+    aim.value = null
+    aimExpanded.value = false
+    return
+  }
+  let p = pts[0]
+  if (preferY != null && pts.length > 1) {
+    p = pts.reduce((best, cur) =>
+      Math.abs(cur.y - preferY) < Math.abs(best.y - preferY) ? cur : best
+    )
+  }
+  // 同列移动时保留展开态（同节点）
+  const keep = aim.value?.colIdx === colIdx && aim.value?.rowKey === String(p.raw._subKey || '') && aimExpanded.value
+  setAimFromPoint(p, colIdx, keep)
+}
+
+function onNodeEnter(
+  p: { x: number; y: number; id: string; raw: FreezeEvent; cat: CatKey; badge: string },
+  colIdx: number
+) {
+  if (aimCardHover.value) return
+  setAimFromPoint(p, colIdx)
+}
+
+/** 仅 elementsFromPoint 判定是否在黑卡上（去掉宽松几何兜底，避免移出后仍锁死） */
+function isOverAimCardStrict(clientX: number, clientY: number) {
+  if (!aim.value) return false
+  try {
+    const stack = document.elementsFromPoint(clientX, clientY) || []
+    return stack.some((el) => (el as Element).closest?.('.ft-aim-card'))
+  } catch {
+    return false
+  }
+}
+
+function reaimAtClient(clientX: number, clientY: number) {
+  const host = viewportRef.value
+  if (!host) return
+  const rect = host.getBoundingClientRect()
+  if (
+    clientX < rect.left ||
+    clientX > rect.right ||
+    clientY < rect.top ||
+    clientY > rect.bottom
+  ) {
+    aim.value = null
+    aimExpanded.value = false
+    return
+  }
+  const x = clientX - rect.left + scrollLeft.value
+  const y = clientY - rect.top + scrollTop.value
+  const edges = layout.value.colEdges || []
+  let idx = -1
+  for (let i = 0; i < edges.length - 1; i++) {
+    if (x >= edges[i] && x < edges[i + 1]) {
+      idx = i
+      break
+    }
+  }
+  if (idx < 0) {
+    aim.value = null
+    aimExpanded.value = false
+    return
+  }
+  aimAtCol(idx, y)
+}
+
+function onAimCardEnter() {
+  // 进入黑卡：锁定当前列/节点，卡内移动不换列
+  aimCardHover.value = true
+}
+
+function onAimCardLeave(ev: PointerEvent) {
+  const to = ev.relatedTarget as Element | null
+  if (to?.closest?.('.ft-aim-card')) return
+  aimCardHover.value = false
+  // 移出黑卡后立刻按当前位置重新瞄准，避免「已出卡仍不切换」
+  reaimAtClient(ev.clientX, ev.clientY)
+}
+
+function toggleAimMore() {
+  if (!aim.value) return
+  aimCardHover.value = true
+  aimExpanded.value = !aimExpanded.value
+  const rowKey = aim.value.rowKey
+  const p =
+    pointsInCol(aim.value.colIdx).find((pt) => String(pt.raw._subKey || '') === rowKey) ||
+    pointsInCol(aim.value.colIdx)[0]
+  if (!p) return
+  setAimFromPoint(p, aim.value.colIdx, true)
+}
+
+/** 在画布上按鼠标 X 落列，瞄准该列节点 */
+function onCanvasMove(ev: MouseEvent) {
+  if (panning.value) return
+  const overCard = isOverAimCardStrict(ev.clientX, ev.clientY)
+  if (overCard) {
+    aimCardHover.value = true
+    return
+  }
+  // 已不在黑卡上：解除锁定并允许换列
+  if (aimCardHover.value) aimCardHover.value = false
+  reaimAtClient(ev.clientX, ev.clientY)
+}
+
+function onCanvasLeave(ev: MouseEvent) {
+  if (panning.value) return
+  const to = ev.relatedTarget as Element | null
+  if (to?.closest?.('.ft-aim-card') || isOverAimCardStrict(ev.clientX, ev.clientY)) {
+    aimCardHover.value = true
+    return
+  }
+  aimCardHover.value = false
+  aim.value = null
+  aimExpanded.value = false
 }
 
 function viewW() {
@@ -390,13 +1188,17 @@ onMounted(() => nextTick(bindTrackRo))
 onBeforeUnmount(() => {
   trackRo?.disconnect()
   trackRo = null
+  if (alignBlankTimer) {
+    clearTimeout(alignBlankTimer)
+    alignBlankTimer = null
+  }
 })
 
 /** 空白处左键拖拽平移；点在节点上保留点击下钻 */
 function onPanStart(ev: PointerEvent) {
   if (ev.button !== 0) return
   const t = ev.target as Element | null
-  if (t?.closest?.('.ft-node') || t?.closest?.('.ft-tip')) return
+  if (t?.closest?.('.ft-node') || t?.closest?.('.ft-aim-card') || t?.closest?.('.ft-pop')) return
   const startX = ev.clientX
   const startY = ev.clientY
   const startLeft = scrollLeft.value
@@ -423,6 +1225,7 @@ function onPanStart(ev: PointerEvent) {
         suppressClick = false
         panMoved = false
       }, 0)
+      scheduleAlignBlankViewport()
     }
   }
   window.addEventListener('pointermove', onMove)
@@ -430,27 +1233,29 @@ function onPanStart(ev: PointerEvent) {
 }
 const selected = ref<FreezeEvent | null>(null)
 const selectedId = ref('')
-const tip = ref({
-  visible: false,
-  x: 0,
-  y: 0,
-  title: '',
-  time: '',
-  stage: '',
-  result: '',
-  bizNo: '',
-  chain: ''
-})
 const rowH = 52
 const padL = 56
 const padR = 56
 const colWDay = 108
 const colWTime = 128
 
-const FAIL = new Set(['failed_bid', 'rejected', 'cancelled', 'repacked', 'returned', 'fail', 'voided', 'void'])
-const SUSPEND = new Set(['suspend', 'suspended'])
+/** 业务失败（流标/驳回/未通过等） */
+const FAIL = new Set(['failed_bid', 'rejected', 'repacked', 'returned', 'withdrawn', 'fail'])
+/** 中断/强制结束/作废（与失败分开展示） */
+const ABORT = new Set([
+  'cancelled',
+  'voided',
+  'void',
+  'aborted',
+  'abort',
+  'terminated',
+  'force_stop',
+  'ended',
+  'end'
+])
+const SUSPEND = new Set(['suspend', 'suspended', 'paused', 'pause'])
 const RESUME = new Set(['resume', 'resumed'])
-const ROLLBACK = new Set(['rollback', 'reopen', 'repack'])
+const ROLLBACK = new Set(['rollback', 'reopen', 'repack', 'repacked'])
 const OK = new Set([
   'passed',
   'approved',
@@ -459,17 +1264,49 @@ const OK = new Set([
   'formal',
   'verified',
   'submitted',
+  'accepted',
   'backfill',
   'converted',
-  'awarded'
+  'awarded',
+  'continue',
+  'continued'
 ])
 
 /** 对齐 HTML SUB_STAGES：有采购节点时展示完整细分泳道 */
 const SUB_DEFS: SubDef[] = [
   { key: 'apply_draft', major: 'apply', majorLabel: '①申请域', label: '草稿', bg: '#f5f8ff', fg: '#2f6fed', border: '#2f6fed' },
-  { key: 'apply_submit', major: 'apply', majorLabel: '①申请域', label: '提交/撤回', bg: '#f5f8ff', fg: '#2f6fed', border: '#2f6fed' },
-  { key: 'apply_accept', major: 'apply', majorLabel: '①申请域', label: '受理/打回', bg: '#f5f8ff', fg: '#2f6fed', border: '#2f6fed' },
-  { key: 'apply_approval', major: 'apply', majorLabel: '①申请域', label: '会签/审核终态', bg: '#f5f8ff', fg: '#2f6fed', border: '#2f6fed' },
+  {
+    key: 'apply_submit',
+    major: 'apply',
+    majorLabel: '①申请域',
+    label: '提交|撤回',
+    bg: '#f5f8ff',
+    fg: '#2f6fed',
+    border: '#2f6fed',
+    pair: { okLabel: '提交', failLabel: '撤回' }
+  },
+  {
+    key: 'apply_accept',
+    major: 'apply',
+    majorLabel: '①申请域',
+    label: '受理|打回',
+    bg: '#f5f8ff',
+    fg: '#2f6fed',
+    border: '#2f6fed',
+    pair: { okLabel: '受理', failLabel: '打回' }
+  },
+  { key: 'apply_cs_pre', major: 'apply', majorLabel: '①申请域', label: '会签前', bg: '#f5f8ff', fg: '#2f6fed', border: '#2f6fed' },
+  { key: 'apply_cs_ing', major: 'apply', majorLabel: '①申请域', label: '会签中', bg: '#f5f8ff', fg: '#2f6fed', border: '#2f6fed' },
+  {
+    key: 'apply_cs_done',
+    major: 'apply',
+    majorLabel: '①申请域',
+    label: '会签完成',
+    bg: '#f5f8ff',
+    fg: '#2f6fed',
+    border: '#2f6fed',
+    pair: { okLabel: '通过', failLabel: '不通过' }
+  },
   { key: 'apply_confirm', major: 'apply', majorLabel: '①申请域', label: '申请确认', bg: '#f5f8ff', fg: '#2f6fed', border: '#2f6fed' },
   { key: 'budget_flow', major: 'budget', majorLabel: '①″预算', label: '来源/核验/占用', bg: '#ecfeff', fg: '#0e7490', border: '#0e7490' },
   { key: 'front_research', major: 'front', majorLabel: '①′前端', label: '需求调研', bg: '#f5f8ff', fg: '#2f6fed', border: '#2f6fed' },
@@ -508,6 +1345,7 @@ const MAJOR_ORDER = [...new Set(SUB_DEFS.map((s) => s.major))]
 /** 内容区仅纵滚；横移由底栏自绘滑块 + transform 负责 */
 function onScroll() {
   scrollTop.value = viewportRef.value?.scrollTop || 0
+  scheduleAlignBlankViewport()
 }
 
 /** 冻结顶轴滚轮 → 横移 */
@@ -516,6 +1354,7 @@ function onTopWheel(ev: WheelEvent) {
   if (!dx) return
   ev.preventDefault()
   setScrollLeft(scrollLeft.value + dx)
+  scheduleAlignBlankViewport()
 }
 
 /** 内容区：触控板横滑 / Shift+滚轮 → 横移；纵滚交给原生 */
@@ -524,6 +1363,7 @@ function onContentWheel(ev: WheelEvent) {
   if (!dx) return
   ev.preventDefault()
   setScrollLeft(scrollLeft.value + dx)
+  scheduleAlignBlankViewport()
 }
 
 /** 冻结左侧域滚轮 → 纵滚 */
@@ -534,14 +1374,62 @@ function onLeftWheel(ev: WheelEvent) {
   if (!dy) return
   ev.preventDefault()
   el.scrollTop += dy
+  scheduleAlignBlankViewport()
 }
 
 function onPick(p: { id: string; raw: FreezeEvent }) {
   if (suppressClick || panMoved) return
   selected.value = p.raw
   selectedId.value = p.id
+  detailOpen.value = true
   emit('select', p.raw)
 }
+
+function closeDetail() {
+  detailOpen.value = false
+}
+
+const detailRows = computed(() => {
+  const r = selected.value
+  if (!r) return [] as { k: string; v: string; mono?: boolean }[]
+  const cat = CAT_CONFIG[resolveCat(r)]
+  const rows: { k: string; v: string; mono?: boolean }[] = [
+    { k: '发生时间', v: formatTime(r.occurred_at) },
+    { k: '大阶段', v: strField(r, '_majorLabel') || '—' },
+    { k: '细分域', v: strField(r, '_subLabel', 'stageLabel') || '—' },
+    { k: '摘要', v: strField(r, 'title') || '—' },
+    { k: '结果', v: `${strField(r, 'resultLabel', 'result') || '—'} · ${cat.label}` },
+    { k: '业务单号', v: strField(r, 'bizNo') || '—', mono: true },
+    {
+      k: '轮次',
+      v: r.attemptNo != null && r.attemptNo !== '' ? `第${r.attemptNo}次` : '—'
+    },
+    { k: '业务链', v: strField(r, 'chainNo', 'chain_no') || '—', mono: true },
+    { k: '链标题', v: strField(r, 'chainTitle', 'chain_title', 'chainName') || '—' },
+    {
+      k: '操作途径',
+      v: strField(r, 'channel', 'client', 'operate_channel', 'operateChannel') || '—'
+    },
+    {
+      k: '操作人',
+      v:
+        strField(
+          r,
+          'operatorName',
+          'operator_name',
+          'created_by_name',
+          'updated_by_name',
+          'actorName'
+        ) || '—'
+    },
+    { k: '事件类型', v: strField(r, 'eventType', 'event_type', 'code') || '—' },
+    { k: '关联类型', v: strField(r, 'linkType', 'link_type') || '—' },
+    { k: '单据表', v: strField(r, 'refTable', 'ref_table') || '—', mono: true },
+    { k: '单据ID', v: strField(r, 'refId', 'ref_id') || '—', mono: true }
+  ]
+  const always = new Set(['发生时间', '大阶段', '细分域', '摘要', '结果'])
+  return rows.filter((x) => always.has(x.k) || (x.v && x.v !== '—'))
+})
 
 function formatTime(v: unknown) {
   if (v == null || v === '') return '—'
@@ -572,48 +1460,30 @@ function ts(v: unknown) {
   return Number.isFinite(t) ? t : NaN
 }
 
-function tipPos(ev: MouseEvent) {
-  const host = (ev.currentTarget as Element)?.closest('.ft-scroll') as HTMLElement | null
-  if (!host) return { x: 12, y: 12 }
-  const rect = host.getBoundingClientRect()
-  let x = ev.clientX - rect.left + 14
-  let y = ev.clientY - rect.top + 14
-  if (x > rect.width - 220) x = Math.max(8, ev.clientX - rect.left - 230)
-  if (y > rect.height - 120) y = Math.max(8, ev.clientY - rect.top - 130)
-  return { x, y }
-}
-
-function showTip(p: { raw: FreezeEvent; badge: string; cat: CatKey }, ev: MouseEvent) {
-  const pos = tipPos(ev)
-  const r = p.raw
-  const cat = CAT_CONFIG[p.cat]
-  tip.value = {
-    visible: true,
-    x: pos.x,
-    y: pos.y,
-    title: String(r.title || r.stageLabel || '节点'),
-    time: formatTime(r.occurred_at),
-    stage: `${r._majorLabel || ''} / ${r._subLabel || r.stageLabel || '—'}`,
-    result: `${String(r.resultLabel || r.result || '—')}${p.badge ? ` · ${p.badge}` : ''} · ${cat.label}`,
-    bizNo: String(r.bizNo || ''),
-    chain: r.chainNo ? String(r.chainNo) : ''
-  }
-}
-
-function hideTip() {
-  tip.value.visible = false
-}
-
 function resolveCat(n: FreezeEvent): CatKey {
   const result = String(n.result || '').toLowerCase()
   const title = String(n.title || '')
+  const label = String(n.resultLabel || '')
+  const blob = title + label
   const eventType = String(n.eventType || n.event_type || n.code || '').toLowerCase()
-  if (SUSPEND.has(result) || SUSPEND.has(eventType) || /挂起/.test(title)) return 'suspend'
-  if (RESUME.has(result) || RESUME.has(eventType) || /恢复/.test(title)) return 'resume'
-  if (ROLLBACK.has(result) || ROLLBACK.has(eventType) || /回跳|重组|重做|重新/.test(title)) return 'rollback'
-  if (FAIL.has(result) || /流标|废标|未通过|失败|作废|叫停/.test(title + String(n.resultLabel || ''))) {
-    return 'fail'
+  if (SUSPEND.has(result) || SUSPEND.has(eventType) || /挂起|暂停/.test(blob)) return 'suspend'
+  if (RESUME.has(result) || RESUME.has(eventType) || /恢复/.test(blob)) return 'resume'
+  if (
+    ROLLBACK.has(result) ||
+    ROLLBACK.has(eventType) ||
+    result === 'repacked' ||
+    /回跳|重组|重做|重新组包/.test(blob)
+  ) {
+    return 'rollback'
   }
+  if (
+    ABORT.has(result) ||
+    ABORT.has(eventType) ||
+    /作废|叫停|中断|强制结束|强制终止|终止|(^|[^签])结束/.test(blob)
+  ) {
+    return 'abort'
+  }
+  if (FAIL.has(result) || /流标|废标|未通过|失败|驳回/.test(blob)) return 'fail'
   if (OK.has(result)) return 'ok'
   if (['in_progress', 'pending', 'draft', 'planning', 'discovered'].includes(result)) return 'default'
   return 'ok'
@@ -624,6 +1494,140 @@ function shortName(n: FreezeEvent): string {
   return t.length > 8 ? t.slice(0, 7) + '…' : t
 }
 
+/** 同层旁路 / 旧码兼容：后端分 stage，前端并入同一泳道行 */
+const SUB_ROW_ALIAS: Record<string, string> = {
+  apply_withdraw: 'apply_submit',
+  apply_return: 'apply_accept',
+  apply_countersign: 'apply_cs_ing',
+  apply_final: 'apply_cs_done',
+  apply_approval: 'apply_cs_done',
+  apply_approve: 'apply_cs_done',
+  // 挂起改由结果列表达；旧 suspend 行并入会签中（有进度上下文时后端会投到前/中/完成）
+  apply_suspend: 'apply_cs_ing'
+}
+
+function isPairFailSide(n: FreezeEvent, rowKey: string) {
+  const stage = String(n.stage || '')
+  const title = String(n.title || '')
+  const result = String(n.result || '').toLowerCase()
+  const eventType = String(n.eventType || n.event_type || n.code || '').toLowerCase()
+  if (rowKey === 'apply_submit') {
+    // stage/result/事件优先；「撤回后再提交」含「撤回」字但属提交侧
+    if (
+      stage === 'apply_submit' ||
+      result === 'submitted' ||
+      eventType === 'submit' ||
+      eventType === 'resubmit'
+    ) {
+      return false
+    }
+    if (stage === 'apply_withdraw' || result === 'withdrawn' || eventType === 'withdraw') {
+      return true
+    }
+    if (/提交/.test(title)) return false
+    return /撤回/.test(title)
+  }
+  if (rowKey === 'apply_accept') {
+    if (stage === 'apply_accept' || result === 'accepted' || eventType === 'accept') {
+      return false
+    }
+    if (
+      stage === 'apply_return' ||
+      result === 'returned' ||
+      eventType === 'return' ||
+      eventType === 'plan_return'
+    ) {
+      return true
+    }
+    if (/受理/.test(title) && !/打回|退回/.test(title)) return false
+    return /打回|退回/.test(title)
+  }
+  if (rowKey === 'apply_cs_done') {
+    if (result === 'passed' || result === 'approved' || eventType === 'approve' || eventType === 'audit_complete') {
+      return false
+    }
+    if (result === 'rejected' || eventType === 'reject' || /不通过/.test(title)) return true
+    return false
+  }
+  if (rowKey === 'apply_suspend') {
+    if (result === 'resume' || eventType === 'resume' || /恢复/.test(title)) return false
+    if (result === 'suspend' || eventType === 'suspend' || /挂起/.test(title)) return true
+    return false
+  }
+  return false
+}
+
+function pairPartLabel(rowKey: string, n: FreezeEvent) {
+  const def = SUB_BY_KEY[rowKey]
+  if (!def?.pair) return def?.label || rowKey
+  return isPairFailSide(n, rowKey) ? def.pair.failLabel : def.pair.okLabel
+}
+
+/** 并列态：仅当前瞄准节点所属侧点亮，其余关闭 */
+function pairSideLit(rowKey: string, failSide: boolean) {
+  const a = aim.value
+  if (!a || a.rowKey !== rowKey) return false
+  const p = layout.value.points.find(
+    (pt) => pt._colIdx === a.colIdx && String(pt.raw._subKey || '') === rowKey
+  )
+  if (!p) return false
+  const isFail = p.raw._pairFail === true
+  return failSide ? isFail : !isFail
+}
+
+/** 左冻结结果/结束/作废列：仅瞄准列×该细分行点亮 */
+function rowOutcomeLit(rowKey: string, kind: 'pass' | 'suspend' | 'ended' | 'voided') {
+  const a = aim.value
+  if (!a || a.rowKey !== rowKey) return false
+  const pts = layout.value.points.filter(
+    (pt) => pt._colIdx === a.colIdx && String(pt.raw._subKey || '') === rowKey
+  )
+  if (!pts.length) return false
+  const blobOf = (p: (typeof pts)[0]) =>
+    String(p.raw.result || '') + String(p.raw.title || '') + String(p.name || '')
+  const hasVoid = pts.some((p) => /voided|void|作废/i.test(blobOf(p)))
+  const hasEnd = pts.some((p) => /ended|^end$|结束/i.test(blobOf(p)) && !/voided|作废/i.test(blobOf(p)))
+  const hasSuspend = pts.some((p) => p.cat === 'suspend' || /suspend|挂起/i.test(blobOf(p)))
+  const hasPass = pts.some(
+    (p) =>
+      (p.cat === 'ok' || p.cat === 'resume' || /passed|continue|通过|继续|恢复/i.test(blobOf(p))) &&
+      !/voided|作废|ended|结束|挂起|suspend/i.test(blobOf(p))
+  )
+  if (kind === 'voided') return hasVoid
+  if (kind === 'ended') return hasEnd
+  if (kind === 'suspend') return hasSuspend
+  if (kind === 'pass') return hasPass && !hasSuspend
+  return false
+}
+
+function docKeyOf(e: FreezeEvent) {
+  const no = String(e.bizNo || '')
+  if (no) return 'no:' + no
+  const table = String(e.refTable || '')
+  const id = String(e.refId || '')
+  if (table && id) return table + ':' + id
+  return String(e._chain || '_orphan')
+}
+
+/** 撤回/打回 → 紧随草稿：瞬时回落对 */
+function isInstantFallbackTrigger(e: FreezeEvent) {
+  const stage = String(e.stage || '')
+  const sub = String(e._subKey || '')
+  const et = String(e.eventType || e.event_type || e.code || '').toLowerCase()
+  if (stage === 'apply_withdraw' || et === 'withdraw') return true
+  if (stage === 'apply_return' || et === 'return' || et === 'plan_return') return true
+  if (sub === 'apply_submit' && e._pairFail === true) return true
+  if (sub === 'apply_accept' && e._pairFail === true) return true
+  return false
+}
+
+function isInstantFallbackDraft(e: FreezeEvent) {
+  const stage = String(e.stage || '')
+  const sub = String(e._subKey || '')
+  const et = String(e.eventType || e.event_type || e.code || '').toLowerCase()
+  return stage === 'apply_draft' || sub === 'apply_draft' || et === 'draft' || et === 'created'
+}
+
 function resolveSubKey(n: FreezeEvent): string {
   const stage = String(n.stage || '')
   const table = String(n.refTable || '')
@@ -631,6 +1635,7 @@ function resolveSubKey(n: FreezeEvent): string {
   const title = String(n.title || '')
   const result = String(n.result || '')
   const cat = resolveCat(n)
+  if (SUB_ROW_ALIAS[stage]) return SUB_ROW_ALIAS[stage]
   // 后端已按 HTML 细分码投影时直接落行
   if (SUB_BY_KEY[stage]) return stage
 
@@ -676,14 +1681,39 @@ function resolveSubKey(n: FreezeEvent): string {
   }
   if (stage === 'entry' || no.startsWith('EN-') || table === 'device_entry') return 'led_entry'
   if (stage === 'issue' || no.startsWith('OB-') || table === 'device_outbound') return 'led_outbound'
-  if (stage === 'apply_approve' || /批复|会签|审核终|审核完成/.test(title)) return 'apply_approval'
+  if (stage === 'apply_cs_pre' || /会签前/.test(title)) return 'apply_cs_pre'
+  if (stage === 'apply_cs_ing' || stage === 'apply_countersign') return 'apply_cs_ing'
+  if (stage === 'apply_cs_done' || stage === 'apply_final' || stage === 'apply_approval' || stage === 'apply_approve') {
+    if (/挂起|恢复/.test(title) || result === 'suspend' || result === 'resume') return 'apply_suspend'
+    if (/会签前/.test(title)) return 'apply_cs_pre'
+    if (/会签中/.test(title) || (/会签/.test(title) && !/完成|通过|不通过|审核|批复/.test(title))) {
+      return 'apply_cs_ing'
+    }
+    return 'apply_cs_done'
+  }
+  if (stage === 'apply_suspend') return 'apply_suspend'
+  if (/会签/.test(title) && !/审核|批复|完成|通过|不通过/.test(title)) return 'apply_cs_ing'
+  if (/批复|审核完成|整单不通过|会签完成|会签通过/.test(title)) return 'apply_cs_done'
   if (stage === 'apply' || table === 'purchase_plan' || table === 'sys_doc_change_log') {
     if (/确认/.test(title) || result === 'confirm') return 'apply_confirm'
-    if (/打回|退回|受理/.test(title) || result === 'returned' || result === 'accepted') return 'apply_accept'
-    if (/提交|撤回/.test(title) || result === 'submitted') return 'apply_submit'
+    if (/打回|退回/.test(title) || result === 'returned') return 'apply_accept'
+    if (/受理/.test(title) || result === 'accepted') return 'apply_accept'
+    if (/撤回/.test(title) || result === 'withdrawn') return 'apply_submit'
+    if (/提交/.test(title) || result === 'submitted') return 'apply_submit'
     if (/草稿|创建/.test(title) || result === 'draft') return 'apply_draft'
-    if (result === 'approved' || result === 'passed') return 'apply_approval'
-    if (/挂起|恢复/.test(title)) return 'apply_approval'
+    if (/挂起|恢复/.test(title) || result === 'suspend' || result === 'resume') return 'apply_suspend'
+    if (/会签前/.test(title)) return 'apply_cs_pre'
+    if (/会签中/.test(title) || /会签/.test(title)) return 'apply_cs_ing'
+    if (
+      result === 'approved' ||
+      result === 'passed' ||
+      result === 'rejected' ||
+      result === 'ended' ||
+      result === 'voided' ||
+      /作废|结束|审核|批复|不通过/.test(title)
+    ) {
+      return 'apply_cs_done'
+    }
     return 'apply_confirm'
   }
   if (stage === 'pack' || no.startsWith('PKG-') || table === 'purchase_package') {
@@ -724,33 +1754,109 @@ function majorIndexOf(subKey: string) {
   return i < 0 ? 0 : i
 }
 
+/** 端点缩进，箭头尖露在节点圆外，表示传递方向 */
+const FLOW_START_CLEAR = 9
+const FLOW_END_CLEAR = 13
+
+function trimAlong(x1: number, y1: number, x2: number, y2: number, clear: number, fromStart: boolean) {
+  const dx = x2 - x1
+  const dy = y2 - y1
+  const len = Math.hypot(dx, dy) || 1
+  const t = Math.min(clear, len * 0.42) / len
+  if (fromStart) return { x: x1 + dx * t, y: y1 + dy * t }
+  return { x: x2 - dx * t, y: y2 - dy * t }
+}
+
 function orthoPath(x1: number, y1: number, x2: number, y2: number) {
+  return roundedElbowPath(x1, y1, x2, y2, false)
+}
+
+/**
+ * 瞬时回落错位肘形（对齐草图）：
+ * 上一节点偏左、下一节点偏右；从左圆右侧出 → 中间竖段 → 从右圆左侧入。
+ * 竖段在两节点之间，箭头进入下一节点左侧（禁止绕到下一节点右侧再接入）。
+ */
+function staggerElbowPath(x1: number, y1: number, x2: number, y2: number) {
   const dy = y2 - y1
   const dx = x2 - x1
-  if (Math.abs(dy) < 1) return `M ${x1} ${y1} L ${x2} ${y2}`
-  const midX = x1 + dx * 0.5
-  const r = Math.min(8, Math.abs(dx) * 0.3, Math.abs(dy) * 0.3)
-  if (r < 1) {
-    return `M ${x1} ${y1} L ${midX} ${y1} L ${midX} ${y2} L ${x2} ${y2}`
+  if (Math.abs(dy) < 1) {
+    const s = trimAlong(x1, y1, x2, y2, FLOW_START_CLEAR, true)
+    const e = trimAlong(x1, y1, x2, y2, FLOW_END_CLEAR, false)
+    return `M ${s.x} ${s.y} L ${e.x} ${e.y}`
   }
+  const nodeR = 9
+  // 无水平错位时略推开，保证肘形可见
+  let ax = x1
+  let bx = x2
+  if (Math.abs(dx) < 28) {
+    ax = x1 - 22
+    bx = x2 + 22
+  }
+  const outward = bx >= ax ? 1 : -1
+  const s = { x: ax + outward * (nodeR + 2), y: y1 }
+  const e = { x: bx - outward * (nodeR + 2), y: y2 }
+  const midX = (ax + bx) / 2
+  const run1 = Math.abs(midX - s.x)
+  const run2 = Math.abs(e.x - midX)
+  const r = Math.max(6, Math.min(12, run1 * 0.4, run2 * 0.4, Math.abs(dy) * 0.28))
   const sy = dy > 0 ? 1 : -1
+  const sx1 = midX >= s.x ? 1 : -1
+  const sx2 = e.x >= midX ? 1 : -1
   return (
-    `M ${x1} ${y1}` +
-    ` L ${midX - r} ${y1}` +
-    ` Q ${midX} ${y1} ${midX} ${y1 + sy * r}` +
-    ` L ${midX} ${y2 - sy * r}` +
-    ` Q ${midX} ${y2} ${midX + r} ${y2}` +
-    ` L ${x2} ${y2}`
+    `M ${s.x} ${s.y}` +
+    ` L ${midX - sx1 * r} ${s.y}` +
+    ` Q ${midX} ${s.y} ${midX} ${s.y + sy * r}` +
+    ` L ${midX} ${e.y - sy * r}` +
+    ` Q ${midX} ${e.y} ${midX + sx2 * r} ${e.y}` +
+    ` L ${e.x} ${e.y}`
+  )
+}
+
+/**
+ * 肘形连线（横→纵→横），拐弯圆角。
+ * compress=true：瞬时回落走 staggerElbowPath（错位肘）。
+ */
+function roundedElbowPath(x1: number, y1: number, x2: number, y2: number, compress: boolean) {
+  const dy = y2 - y1
+  const dx = x2 - x1
+  if (Math.abs(dy) < 1) {
+    const s = trimAlong(x1, y1, x2, y2, FLOW_START_CLEAR, true)
+    const e = trimAlong(x1, y1, x2, y2, FLOW_END_CLEAR, false)
+    return `M ${s.x} ${s.y} L ${e.x} ${e.y}`
+  }
+
+  if (compress || Math.abs(dx) < 48) {
+    return staggerElbowPath(x1, y1, x2, y2)
+  }
+
+  const s = trimAlong(x1, y1, x1 + dx, y1, FLOW_START_CLEAR, true)
+  const midX = x1 + dx * 0.5
+  const e = trimAlong(midX, y2, x2, y2, FLOW_END_CLEAR, false)
+  const run1 = Math.abs(midX - s.x)
+  const run2 = Math.abs(e.x - midX)
+  const r = Math.max(6, Math.min(14, run1 * 0.42, run2 * 0.42, Math.abs(dy) * 0.35))
+  const sy = dy > 0 ? 1 : -1
+  const sx1 = midX >= s.x ? 1 : -1
+  const sx2 = e.x >= midX ? 1 : -1
+  return (
+    `M ${s.x} ${s.y}` +
+    ` L ${midX - sx1 * r} ${s.y}` +
+    ` Q ${midX} ${s.y} ${midX} ${s.y + sy * r}` +
+    ` L ${midX} ${e.y - sy * r}` +
+    ` Q ${midX} ${e.y} ${midX + sx2 * r} ${e.y}` +
+    ` L ${e.x} ${e.y}`
   )
 }
 
 function rollbackPath(x1: number, y1: number, x2: number, y2: number) {
-  const midX = (x1 + x2) / 2
-  const dx = Math.abs(x2 - x1)
-  const dy = Math.abs(y2 - y1)
+  const s = trimAlong(x1, y1, x2, y2, FLOW_START_CLEAR, true)
+  const e = trimAlong(x1, y1, x2, y2, FLOW_END_CLEAR, false)
+  const midX = (s.x + e.x) / 2
+  const dx = Math.abs(e.x - s.x)
+  const dy = Math.abs(e.y - s.y)
   const arcH = Math.max(28, Math.min(64, dx * 0.22 + dy * 0.22))
-  const topY = Math.min(y1, y2) - arcH
-  return `M ${x1} ${y1} Q ${midX} ${topY} ${x2} ${y2}`
+  const topY = Math.min(s.y, e.y) - arcH
+  return `M ${s.x} ${s.y} Q ${midX} ${topY} ${e.x} ${e.y}`
 }
 
 const enriched = computed(() => {
@@ -760,12 +1866,14 @@ const enriched = computed(() => {
       const subKey = resolveSubKey(n)
       const def = SUB_BY_KEY[subKey] || SUB_DEFS[0]
       const cat = resolveCat(n)
+      const failSide = !!def.pair && isPairFailSide(n, subKey)
       return {
         ...n,
         _subKey: subKey,
         _major: def.major,
         _majorLabel: def.majorLabel,
-        _subLabel: def.label,
+        _subLabel: pairPartLabel(subKey, n),
+        _pairFail: failSide,
         _cat: cat,
         _chain: String(n.chainNo || n.chain_no || '') || '_orphan'
       } as FreezeEvent
@@ -795,6 +1903,7 @@ const layout = computed(() => {
     bg: string
     fg: string
     border: string
+    pair?: { okLabel: string; failLabel: string }
   }[] = []
   let i = 0
   while (i < rowsSrc.length) {
@@ -812,7 +1921,8 @@ const layout = computed(() => {
         y: (i + j) * rowH,
         bg: s.bg,
         fg: s.fg,
-        border: s.border
+        border: s.border,
+        pair: s.pair ? { okLabel: s.pair.okLabel, failLabel: s.pair.failLabel } : undefined
       })
     }
     i += span
@@ -850,6 +1960,9 @@ const layout = computed(() => {
     showTime: boolean
     day: string
     time: string
+    width: number
+    /** 分列瞬时对：from=触发列 / to=草稿列，顶轴同文案、底色错落 */
+    instantTone: 'from' | 'to' | null
   }
   type Pt = {
     id: string
@@ -867,6 +1980,9 @@ const layout = computed(() => {
     _t: number
     _majorIdx: number
     _idx: number
+    _colIdx: number
+    _instantPair: boolean
+    _instantRole: 'pair' | 'from' | 'to' | null
   }
   if (!evs.length || !rows.length) {
     return {
@@ -874,7 +1990,14 @@ const layout = computed(() => {
       majors,
       ticks: [] as Tick[],
       points: [] as Pt[],
-      lines: [] as { d: string; dashed: boolean; color: string; marker: string; rollback: boolean }[],
+      lines: [] as {
+        d: string
+        dash: string | null
+        color: string
+        marker: string
+        rollback: boolean
+        wide: boolean
+      }[],
       colEdges: [] as number[],
       canvasW: 480,
       canvasH: Math.max(rowH, rows.length * rowH),
@@ -882,72 +2005,181 @@ const layout = computed(() => {
     }
   }
 
-  // 一节点一列：同日仅 1 事件 → 列头日期；同日多事件 → 每列显示到秒
+  // 列分组：默认同列合并；分列时仍标记瞬时对并加宽列，肘形虚线连接
+  type ColGroup = {
+    evs: FreezeEvent[]
+    instant: boolean
+    role: 'pair' | 'from' | 'to' | null
+    wide: boolean
+    /** 分列时顶轴统一显示的时刻（取触发态） */
+    tickAt: string | null
+  }
+  const colGroups: ColGroup[] = []
+  const mergeInstant = !instantFallbackSplit.value
+  const INSTANT_COL_W = 196
+  for (let i = 0; i < evs.length; ) {
+    const cur = evs[i]
+    const nxt = evs[i + 1]
+    const isPair =
+      !!nxt &&
+      isInstantFallbackTrigger(cur) &&
+      isInstantFallbackDraft(nxt) &&
+      docKeyOf(cur) === docKeyOf(nxt)
+    if (isPair && mergeInstant) {
+      colGroups.push({
+        evs: [cur, nxt],
+        instant: true,
+        role: 'pair',
+        wide: true,
+        tickAt: String(cur.occurred_at || '')
+      })
+      i += 2
+    } else if (isPair && !mergeInstant) {
+      const tickAt = String(cur.occurred_at || '')
+      colGroups.push({ evs: [cur], instant: true, role: 'from', wide: true, tickAt })
+      colGroups.push({ evs: [nxt], instant: true, role: 'to', wide: true, tickAt })
+      i += 2
+    } else {
+      colGroups.push({ evs: [cur], instant: false, role: null, wide: false, tickAt: null })
+      i += 1
+    }
+  }
+
   const dayCount = new Map<string, number>()
-  for (const e of evs) {
-    const d = dayOf(e.occurred_at)
+  for (const g of colGroups) {
+    const d = dayOf(g.evs[0].occurred_at)
     dayCount.set(d, (dayCount.get(d) || 0) + 1)
   }
-  const anyMulti = [...dayCount.values()].some((c) => c > 1)
-  const colW = anyMulti ? colWTime : colWDay
+  const anyMulti = [...dayCount.values()].some((c) => c > 1) || colGroups.some((g) => g.instant)
+  const baseColW = anyMulti ? colWTime : colWDay
 
-  const points: Pt[] = evs.map((e, idx) => {
-    const sub = String(e._subKey)
-    const t = ts(e.occurred_at)
-    const day = dayOf(e.occurred_at)
-    const showTime = (dayCount.get(day) || 0) > 1
-    const x = padL + idx * colW + colW / 2
-    const cat = (e._cat as CatKey) || 'ok'
-    const cfg = CAT_CONFIG[cat]
-    const id = String(e.refId || e.bizNo || `${sub}-${idx}`)
-    const att = e.attemptNo != null ? `A${e.attemptNo}` : ''
-    return {
-      id,
-      x,
-      y: rowY.get(sub) ?? rowH / 2,
-      color: cfg.color,
-      hollow: cfg.hollow,
-      icon: cfg.icon,
-      cat,
-      badge: att,
-      name: shortName(e),
-      dateLabel: '',
-      raw: e,
-      _chain: String(e._chain),
-      _t: t,
-      _majorIdx: majorIndexOf(sub),
-      _idx: idx,
-      _showTime: showTime,
-      _day: day,
-      _time: timeOf(e.occurred_at)
-    } as Pt & { _showTime: boolean; _day: string; _time: string }
-  })
-
-  const ticks: Tick[] = points.map((p, idx) => {
-    const showTime = (p as Pt & { _showTime?: boolean })._showTime === true
-    const day = (p as Pt & { _day?: string })._day || dayOf(p.raw.occurred_at)
-    const time = (p as Pt & { _time?: string })._time || timeOf(p.raw.occurred_at)
-    const xLeft = padL + idx * colW
-    return {
-      key: `col-${idx}-${p.id}`,
-      label: showTime ? dateTimeOf(p.raw.occurred_at) : day,
-      x: p.x,
+  const points: Pt[] = []
+  const ticks: Tick[] = []
+  const colEdges: number[] = [padL]
+  let cursorX = padL
+  colGroups.forEach((g, colIdx) => {
+    const head = g.evs[0]
+    // 分列瞬时对：两列顶轴时刻统一为触发态时间（不可各显各的）
+    const tickSrc = g.tickAt || head.occurred_at
+    const day = dayOf(tickSrc)
+    const showTime = (dayCount.get(dayOf(head.occurred_at)) || 0) > 1 || g.instant || g.evs.length > 1
+    const w = g.wide ? INSTANT_COL_W : baseColW
+    const xLeft = cursorX
+    const xCenter = xLeft + w / 2
+    ticks.push({
+      key: `col-${colIdx}-${String(head.refId || head.bizNo || colIdx)}`,
+      label: showTime ? dateTimeOf(tickSrc) : day,
+      x: xCenter,
       xLeft,
       showTime,
       day,
-      time
-    }
+      time: timeOf(tickSrc),
+      width: w,
+      instantTone: g.role === 'from' || g.role === 'to' ? g.role : null
+    })
+    // 同列错开；分列则节点居中（不再套左右格偏置）
+    const instantStagger = g.role === 'pair' ? w * 0.24 : 0
+    const splitCenter = g.role === 'from' || g.role === 'to'
+    g.evs.forEach((e, j) => {
+      const sub = String(e._subKey)
+      const def = SUB_BY_KEY[sub]
+      const failSide = e._pairFail === true
+      let slotDx = 0
+      if (splitCenter) {
+        slotDx = 0
+      } else if (instantStagger > 0) {
+        if (isInstantFallbackTrigger(e)) slotDx = -instantStagger
+        else if (isInstantFallbackDraft(e)) slotDx = instantStagger
+        else slotDx = def?.pair ? (failSide ? -w * 0.2 : w * 0.2) : 0
+      } else {
+        slotDx = def?.pair ? (failSide ? -w * 0.2 : w * 0.2) : 0
+      }
+      const cat = (e._cat as CatKey) || 'ok'
+      const cfg = CAT_CONFIG[cat]
+      const id = String(e.refId || e.bizNo || `${sub}-${colIdx}-${j}`)
+      const att = e.attemptNo != null ? `A${e.attemptNo}` : ''
+      points.push({
+        id,
+        x: xCenter + slotDx,
+        y: rowY.get(sub) ?? rowH / 2,
+        color: cfg.color,
+        hollow: cfg.hollow,
+        icon: cfg.icon,
+        cat,
+        badge: att,
+        name: shortName(e),
+        dateLabel: '',
+        raw: e,
+        _chain: String(e._chain),
+        _t: ts(e.occurred_at),
+        _majorIdx: majorIndexOf(sub),
+        _idx: points.length,
+        _colIdx: colIdx,
+        _instantPair: g.instant,
+        _instantRole: g.role
+      })
+    })
+    cursorX += w
+    colEdges.push(cursorX)
   })
 
-  // 列边（含最右）：竖线落在日期两侧，不穿过日期中心
-  const colEdges: number[] = []
-  for (let i = 0; i <= points.length; i++) colEdges.push(padL + i * colW)
-
-  const canvasW = Math.ceil(padL + points.length * colW + padR)
+  const canvasW = Math.ceil(cursorX + padR)
   const canvasH = rows.length * rowH
+  const colW = baseColW
 
-  // 连线：同链时间序（列序即时间序）；阶段回退用弧线
-  const lines: { d: string; dashed: boolean; color: string; marker: string; rollback: boolean }[] = []
+  const lines: {
+    d: string
+    dash: string | null
+    color: string
+    marker: string
+    rollback: boolean
+    wide: boolean
+  }[] = []
+
+  // 瞬时回落：圆滑肘形虚线（同列压缩横臂 / 分列加宽列间肘形）
+  {
+    const fromPts = points.filter((p) => p._instantRole === 'from')
+    const toPts = points.filter((p) => p._instantRole === 'to')
+    const pairCols = new Map<number, Pt[]>()
+    for (const p of points) {
+      if (p._instantRole === 'pair') {
+        if (!pairCols.has(p._colIdx)) pairCols.set(p._colIdx, [])
+        pairCols.get(p._colIdx)!.push(p)
+      }
+    }
+    for (const pair of pairCols.values()) {
+      const sorted = [...pair].sort((u, v) => u._t - v._t || u.y - v.y)
+      for (let k = 0; k < sorted.length - 1; k++) {
+        const u = sorted[k]
+        const v = sorted[k + 1]
+        lines.push({
+          d: staggerElbowPath(u.x, u.y, v.x, v.y),
+          dash: '4 3',
+          color: CAT_CONFIG.fail.color,
+          marker: 'fail',
+          rollback: false,
+          wide: true
+        })
+      }
+    }
+    const usedTo = new Set<string>()
+    for (const u of [...fromPts].sort((a, b) => a._t - b._t)) {
+      const v = toPts
+        .filter((t) => !usedTo.has(t.id) && docKeyOf(t.raw) === docKeyOf(u.raw) && t._t >= u._t)
+        .sort((a, b) => a._t - b._t || a._colIdx - b._colIdx)[0]
+      if (!v) continue
+      usedTo.add(v.id)
+      lines.push({
+        d: staggerElbowPath(u.x, u.y, v.x, v.y),
+        dash: '4 3',
+        color: CAT_CONFIG.fail.color,
+        marker: 'fail',
+        rollback: false,
+        wide: true
+      })
+    }
+  }
+
   const byChain = new Map<string, Pt[]>()
   for (const p of points) {
     const k = p._chain
@@ -959,16 +2191,75 @@ const layout = computed(() => {
     for (let k = 0; k < sorted.length - 1; k++) {
       const a = sorted[k]
       const b = sorted[k + 1]
+      // 瞬时回落对已画左肘，禁止主链再画（含 stageBack 弧线）造成右绕叠线
+      if (a._instantPair && b._instantPair && docKeyOf(a.raw) === docKeyOf(b.raw)) {
+        if (a._instantRole === 'pair' && b._instantRole === 'pair') continue
+        if (a._instantRole === 'from' && b._instantRole === 'to') continue
+      }
       if (b.x + 4 < a.x) continue
-      const cfg = CAT_CONFIG[a.cat]
       const stageBack = b._majorIdx < a._majorIdx
       const rollback = stageBack || a.cat === 'rollback' || b.cat === 'rollback'
-      const dashed = rollback || cfg.lineDashed || b.cat === 'suspend' || b.cat === 'resume' || b.cat === 'fail'
-      const color = rollback ? CAT_CONFIG.rollback.color : cfg.color
-      const marker = rollback ? 'rollback' : a.cat
+      const lineCat: CatKey = rollback
+        ? 'rollback'
+        : a.cat === 'ok' || a.cat === 'default' || a.cat === 'resume'
+          ? b.cat === 'fail' || b.cat === 'abort' || b.cat === 'suspend' || b.cat === 'rollback'
+            ? b.cat
+            : a.cat
+          : a.cat
+      const cfg = CAT_CONFIG[lineCat]
+      const color = cfg.color
+      const marker = lineCat
+      const dash = cfg.lineDash
+      const wide = !!cfg.lineWide
       const d = rollback ? rollbackPath(a.x, a.y, b.x, b.y) : orthoPath(a.x, a.y, b.x, b.y)
-      lines.push({ d, dashed, color, marker, rollback })
+      lines.push({ d, dash, color, marker, rollback, wide })
     }
+  }
+
+  // 引用关联边：repack（流标→新组包）、ref_apply（组包→申请确认）
+  const byNodeKey = new Map<string, Pt>()
+  for (const p of points) {
+    const k = String(p.raw.nodeKey || '')
+    if (k) byNodeKey.set(k, p)
+  }
+  for (const edge of props.edges || []) {
+    const a = byNodeKey.get(String(edge.fromKey || ''))
+    const b = byNodeKey.get(String(edge.toKey || ''))
+    if (!a || !b) continue
+    const et = String(edge.edgeType || 'ref_apply')
+    const isRepack = et === 'repack'
+    const d = isRepack ? rollbackPath(a.x, a.y, b.x, b.y) : orthoPath(a.x, a.y, b.x, b.y)
+    lines.push({
+      d,
+      dash: isRepack ? '8 3 2 3' : '2 4',
+      color: isRepack ? CAT_CONFIG.rollback.color : '#64748b',
+      marker: isRepack ? 'rollback' : 'default',
+      rollback: isRepack,
+      wide: true
+    })
+  }
+
+  // 细分域按泳道事件状态着色（中断>失败>挂起>回跳>进行中>恢复>通过；无事件=闲置灰）
+  // 同层左右格：点亮由瞄准节点所属侧决定（pairSideLit），此处不双亮历史两侧
+  const laneWorst = new Map<string, CatKey | 'idle'>()
+  for (const p of points) {
+    const key = String(p.raw._subKey || '')
+    if (!key) continue
+    const prev = laneWorst.get(key) || 'idle'
+    if (LANE_STATUS_RANK[p.cat] > LANE_STATUS_RANK[prev]) laneWorst.set(key, p.cat)
+  }
+  for (const row of rows) {
+    if (row.pair) {
+      row.fg = '#334155'
+      row.bg = '#f8fafc'
+      row.border = '#94a3b8'
+      continue
+    }
+    const cat = laneWorst.get(row.key) || 'idle'
+    const st = laneStatusStyle(cat)
+    row.fg = st.fg
+    row.bg = st.bg
+    row.border = st.border
   }
 
   return { rows, majors, ticks, points, lines, colEdges, canvasW, canvasH, colW }
@@ -1011,6 +2302,10 @@ watch(
   () => {
     selected.value = null
     selectedId.value = ''
+    detailOpen.value = false
+    aim.value = null
+    aimExpanded.value = false
+    aimCardHover.value = false
   },
   { deep: true }
 )
@@ -1030,6 +2325,31 @@ watch(
   margin-left: auto;
   color: var(--el-text-color-placeholder);
 }
+.ft-split-tog {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 4px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 12px;
+  cursor: pointer;
+  user-select: none;
+}
+.ft-split-tog input {
+  margin: 0;
+  cursor: pointer;
+}
+.ln.dash.instant {
+  width: 18px;
+  height: 0;
+  border-top: 1.5px dashed #c0392b;
+  margin-right: 4px;
+  vertical-align: middle;
+}
 .dot {
   display: inline-block;
   width: 10px;
@@ -1043,6 +2363,10 @@ watch(
 }
 .dot.fail {
   background: #c0392b;
+}
+.dot.abort {
+  background: #7f1d1d;
+  border-radius: 2px;
 }
 .dot.run {
   background: #2f6fed;
@@ -1059,7 +2383,7 @@ watch(
   box-sizing: border-box;
 }
 .hollow.resume {
-  border-color: #1a7f4b;
+  border-color: #0f766e;
 }
 .hollow.rollback {
   border-color: #6b5b95;
@@ -1071,14 +2395,32 @@ watch(
   margin-right: 4px;
   vertical-align: 3px;
 }
-.ln.solid {
-  border-top: 2px solid #67c23a;
+.ln.solid.ok {
+  border-top: 2px solid #1a7f4b;
 }
-.ln.dash {
+.ln.dash.fail {
   border-top: 2px dashed #c0392b;
 }
+.ln.dash.abort {
+  border-top: 2px dashed #7f1d1d;
+  border-top-style: dotted;
+}
+.ln.dot.suspend {
+  border-top: 2px dotted #b86e00;
+}
+.ln.dash.rollback {
+  border-top: 2px dashed #6b5b95;
+}
+.ln.dot.ref {
+  border-top: 2px dotted #64748b;
+}
 .ft-viewport {
-  --ft-label-w: 220px;
+  --ft-label-w: 360px;
+  --ft-major-w: 72px;
+  --ft-sub-w: 108px;
+  --ft-res-w: 72px;
+  --ft-end-w: 44px;
+  --ft-void-w: 44px;
   --ft-top-h: 56px;
   --ft-hbar-h: 22px;
   display: flex;
@@ -1107,22 +2449,36 @@ watch(
   height: var(--ft-top-h);
   z-index: 6;
   display: grid;
-  grid-template-columns: 88px 1fr;
+  grid-template-columns:
+    var(--ft-major-w) var(--ft-sub-w) var(--ft-res-w) var(--ft-end-w) var(--ft-void-w);
   grid-template-rows: auto auto;
-  gap: 0 4px;
+  gap: 0 2px;
   align-content: center;
   background: #eef2f7;
   border-right: 2px solid #cbd5e1;
   border-bottom: 2px solid #cbd5e1;
-  padding: 6px 8px;
-  font-size: 11px;
+  padding: 4px 6px;
+  font-size: 10px;
   font-weight: 600;
   box-sizing: border-box;
   box-shadow: 2px 2px 4px rgba(0, 0, 0, 0.06);
 }
 .ft-corner-major,
-.ft-corner-sub {
-  line-height: 1.2;
+.ft-corner-sub,
+.ft-corner-res,
+.ft-corner-end,
+.ft-corner-void {
+  line-height: 1.15;
+  text-align: center;
+}
+.ft-corner-major {
+  text-align: left;
+}
+.ft-corner-end {
+  color: #9a3412;
+}
+.ft-corner-void {
+  color: #9f1239;
 }
 .ft-freeze-corner small {
   grid-column: 1 / -1;
@@ -1175,6 +2531,34 @@ watch(
   font-size: 10px;
   white-space: normal;
 }
+.ft-tick.is-aim {
+  background: #dbeafe;
+  color: #1d4ed8;
+  box-shadow: inset 0 0 0 2px #2f6fed;
+  z-index: 2;
+}
+.ft-tick.is-aim .ft-tick-t {
+  color: #1e40af;
+}
+/* 分列瞬时对：同文案时刻，底色错落便于辨认两列一体 */
+.ft-tick.is-instant-from {
+  background: #fff1f2;
+  color: #9f1239;
+}
+.ft-tick.is-instant-from .ft-tick-t {
+  color: #be123c;
+}
+.ft-tick.is-instant-to {
+  background: #eff6ff;
+  color: #1e40af;
+}
+.ft-tick.is-instant-to .ft-tick-t {
+  color: #2563eb;
+}
+.ft-tick.is-aim.is-instant-from,
+.ft-tick.is-aim.is-instant-to {
+  box-shadow: inset 0 0 0 2px #2f6fed;
+}
 .ft-tick-d,
 .ft-tick-t {
   display: block;
@@ -1204,7 +2588,7 @@ watch(
 .ft-major-band {
   position: absolute;
   left: 4px;
-  width: 80px;
+  width: calc(var(--ft-major-w) - 8px);
   z-index: 2;
   border: 1.5px solid;
   border-radius: 6px;
@@ -1226,13 +2610,18 @@ watch(
 }
 .ft-row {
   display: grid;
-  grid-template-columns: 88px 1fr;
+  grid-template-columns:
+    var(--ft-major-w) var(--ft-sub-w) var(--ft-res-w) var(--ft-end-w) var(--ft-void-w);
   box-sizing: border-box;
   border-bottom: 1px solid #e2e8f0;
   position: relative;
 }
+.ft-row.is-aim .ft-sub {
+  box-shadow: inset 0 0 0 2px #2f6fed;
+  font-weight: 700;
+}
 .ft-major-slot {
-  width: 88px;
+  width: var(--ft-major-w);
   border-right: 1px solid #e2e8f0;
   box-sizing: border-box;
 }
@@ -1240,13 +2629,113 @@ watch(
   display: flex;
   align-items: center;
   justify-content: center;
-  margin: 4px 6px;
-  padding: 0 6px;
+  margin: 4px 3px;
+  padding: 0 4px;
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 700;
   border-radius: 4px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid currentColor;
+  border-color: color-mix(in srgb, currentColor 35%, #e2e8f0);
   box-sizing: border-box;
+  min-width: 0;
+}
+.ft-out {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 4px 2px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #94a3b8;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 3px;
+  box-sizing: border-box;
+  min-width: 0;
+}
+.ft-out-res {
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px;
+}
+.ft-out-chip {
+  display: block;
+  width: 100%;
+  text-align: center;
+  line-height: 1.2;
+  padding: 1px 0;
+  border-radius: 2px;
+  color: #94a3b8;
+  background: #f1f5f9;
+}
+.ft-out-chip.pass.on {
+  color: #1a7f4b;
+  background: #eef8f2;
+}
+.ft-out-chip.suspend.on {
+  color: #b86e00;
+  background: #fff7ed;
+}
+.ft-out-end.on {
+  color: #9a3412;
+  background: #ffedd5;
+  border-color: #fdba74;
+}
+.ft-out-void.on {
+  color: #9f1239;
+  background: #fff1f2;
+  border-color: #fda4af;
+}
+.ft-sub-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  padding: 3px;
+  margin: 4px 4px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+}
+.ft-pair-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 22px;
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: 700;
+  border: 1px solid transparent;
+  line-height: 1.2;
+  padding: 0 2px;
+}
+.ft-pair-cell.ok {
+  color: #94a3b8;
+  background: #f1f5f9;
+  border-color: #e2e8f0;
+}
+.ft-pair-cell.fail {
+  color: #94a3b8;
+  background: #f1f5f9;
+  border-color: #e2e8f0;
+}
+.ft-pair-cell.ok.on {
+  color: #1a7f4b;
+  background: #eef8f2;
+  border-color: #9dceb2;
+  box-shadow: 0 0 0 1px #9dceb2;
+}
+.ft-pair-cell.fail.on {
+  color: #c0392b;
+  background: #fdf0ee;
+  border-color: #e5a8a1;
+  box-shadow: 0 0 0 1px #e5a8a1;
+}
+.ft-pair-cell.dim {
+  opacity: 0.42;
+  filter: grayscale(0.45);
+}
+.ft-row.is-aim .ft-sub-pair {
+  box-shadow: inset 0 0 0 2px #2f6fed;
 }
 .ft-scroll-viewport {
   position: absolute;
@@ -1319,31 +2808,6 @@ watch(
   cursor: grabbing;
   background: #0f172a;
 }
-.ft-tip {
-  position: absolute;
-  z-index: 20;
-  min-width: 180px;
-  max-width: 260px;
-  padding: 8px 10px;
-  border-radius: 6px;
-  background: rgba(48, 49, 51, 0.94);
-  color: #fff;
-  font-size: 12px;
-  line-height: 1.45;
-  pointer-events: none;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
-}
-.ft-tip-title {
-  font-weight: 600;
-  margin-bottom: 4px;
-}
-.ft-tip-row {
-  opacity: 0.92;
-}
-.ft-tip-row.mono {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  color: #a0cfff;
-}
 .ft-svg {
   display: block;
 }
@@ -1363,22 +2827,189 @@ watch(
   font-weight: 500;
   pointer-events: none;
 }
-.ft-detail {
-  margin-top: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 6px;
-  background: var(--el-fill-color-blank);
+.ft-aim-card {
+  position: absolute;
+  z-index: 24;
+  width: 268px;
+  padding: 10px 12px 10px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  /* 底色/描边改由一体 SVG 气泡承担；高度须盖住「查看更多」 */
+  background: transparent;
+  color: #f8fafc;
+  font-size: 12px;
+  line-height: 1.45;
+  pointer-events: auto;
+  cursor: default;
+  border: none;
+  box-shadow: none;
+  overflow: visible;
+  filter: drop-shadow(0 8px 18px rgba(15, 23, 42, 0.32));
 }
-.ft-detail-title {
-  font-weight: 600;
+.ft-aim-card__bubble {
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+.ft-aim-card__time,
+.ft-aim-card__stage,
+.ft-aim-card__title,
+.ft-aim-card__grid,
+.ft-aim-card__actions {
+  position: relative;
+  z-index: 1;
+}
+.ft-aim-card__time {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-weight: 700;
   font-size: 13px;
+  color: #93c5fd;
   margin-bottom: 4px;
 }
-.ft-detail-no {
+.ft-aim-card__stage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+.ft-aim-card__major {
+  color: #e2e8f0;
+}
+.ft-aim-card__sep {
+  color: #64748b;
+}
+.ft-aim-card__sub {
+  color: #bfdbfe; /* 运行时由 aim.subFg 覆盖，与左侧细分域统一 */
+  font-weight: 700;
+}
+.ft-aim-card__title {
+  font-weight: 600;
+  margin-bottom: 8px;
+  color: #fff;
+}
+.ft-aim-card__grid {
+  display: grid;
+  grid-template-columns: 52px 1fr;
+  gap: 3px 8px;
+  margin-bottom: 6px;
+}
+.ft-aim-card__grid .k {
+  color: #94a3b8;
+}
+.ft-aim-card__grid .v {
+  color: #e2e8f0;
+  word-break: break-all;
+}
+.ft-aim-card__grid .mono,
+.ft-pop__row .mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: #93c5fd;
+}
+.ft-aim-card__extra {
   margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px dashed rgba(148, 163, 184, 0.28);
+}
+.ft-aim-card__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(148, 163, 184, 0.25);
+}
+.ft-aim-card__more {
+  border: 1px solid #60a5fa;
+  background: rgba(47, 111, 237, 0.22);
+  color: #bfdbfe;
   font-size: 12px;
-  color: var(--el-color-primary);
+  font-weight: 600;
+  border-radius: 4px;
+  padding: 3px 10px;
+  cursor: pointer;
+  line-height: 1.4;
+}
+.ft-aim-card__more:hover {
+  background: rgba(47, 111, 237, 0.4);
+  color: #fff;
+}
+.ft-aim-card__hint {
+  font-size: 11px;
+  color: #94a3b8;
+  text-align: right;
+}
+.ft-pop {
+  position: absolute;
+  right: 12px;
+  top: 64px;
+  z-index: 30;
+  width: min(360px, calc(100% - 24px));
+  max-height: calc(100% - 80px);
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.18);
+  overflow: hidden;
+}
+.ft-pop__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px 12px 8px;
+  border-bottom: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+.ft-pop__title {
+  flex: 1;
+  font-size: 14px;
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.35;
+}
+.ft-pop__close {
+  border: none;
+  background: transparent;
+  color: #64748b;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 2px;
+}
+.ft-pop__close:hover {
+  color: #0f172a;
+}
+.ft-pop__body {
+  padding: 10px 12px;
+  overflow: auto;
+  flex: 1 1 auto;
+}
+.ft-pop__row {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  gap: 4px 10px;
+  padding: 4px 0;
+  font-size: 12px;
+  border-bottom: 1px dashed #f1f5f9;
+}
+.ft-pop__row .k {
+  color: #64748b;
+}
+.ft-pop__row .v {
+  color: #1e293b;
+  word-break: break-all;
+}
+.ft-pop__foot {
+  padding: 8px 12px;
+  font-size: 11px;
+  color: #64748b;
+  background: #f8fafc;
+  border-top: 1px solid #e2e8f0;
 }
 .muted {
   color: var(--el-text-color-secondary);

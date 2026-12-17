@@ -105,7 +105,7 @@
           :closable="false"
           show-icon
           class="swim-hint"
-          title="冻结历程：表头/左侧域冻结；列框在日期两侧；横条在图表视口底常显；空白处可拖拽平移"
+          title="冻结历程：悬停摘要卡可点「查看更多」且卡内不换列；仅点击节点弹完整详情；底栏可拖"
         />
         <div class="swim-toolbar">
           <el-button size="small" :loading="loading" @click="load">刷新</el-button>
@@ -113,6 +113,7 @@
         </div>
         <PurchaseHistoryFreezeTimeline
           :events="nodes"
+          :edges="lifecycleEdges"
           :loading="loading"
           empty-text="暂无采购历程时间点；请先关联业务链或补录历程"
           @select="onTimelineSelect"
@@ -213,6 +214,7 @@ const linking = ref(false)
 const chainLoading = ref(false)
 const mainTab = ref('ledger')
 const nodes = ref<Record<string, unknown>[]>([])
+const lifecycleEdges = ref<Record<string, unknown>[]>([])
 const links = ref<Record<string, unknown>[]>([])
 const linkVisible = ref(false)
 const dagVisible = ref(false)
@@ -870,6 +872,7 @@ async function load() {
     const { data } = await http.get(`/asset/device/${props.deviceId}/lifecycle`)
     const payload = data.data ?? {}
     nodes.value = Array.isArray(payload.nodes) ? payload.nodes : []
+    lifecycleEdges.value = Array.isArray(payload.edges) ? payload.edges : []
     links.value = Array.isArray(payload.links) ? payload.links : []
     needsFormalLink.value = !!payload.needs_formal_link
     discoveredChainNo.value = payload.discovered_chain_no ? String(payload.discovered_chain_no) : ''

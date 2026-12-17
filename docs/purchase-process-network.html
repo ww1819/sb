@@ -2513,11 +2513,13 @@ var STAGES = [
 
 /* 细分阶段域（ORTHO §3.1）；泳道行=细分，大阶段列仅作分组 */
 var SUB_STAGES = [
-  { key:'apply_draft',     stage:'apply',    label:'草稿' },
-  { key:'apply_submit',    stage:'apply',    label:'提交/撤回' },
-  { key:'apply_accept',    stage:'apply',    label:'受理/打回' },
-  { key:'apply_approval',  stage:'apply',    label:'会签/审核终态' },
-  { key:'apply_confirm',   stage:'apply',    label:'申请确认' },
+  { key:'apply_draft',         stage:'apply',    label:'草稿' },
+  { key:'apply_submit',        stage:'apply',    label:'提交|撤回' },
+  { key:'apply_accept',        stage:'apply',    label:'受理|打回' },
+  { key:'apply_cs_pre',        stage:'apply',    label:'会签前' },
+  { key:'apply_cs_ing',        stage:'apply',    label:'会签中' },
+  { key:'apply_cs_done',       stage:'apply',    label:'会签完成' },
+  { key:'apply_confirm',       stage:'apply',    label:'申请确认' },
   { key:'budget_flow',     stage:'budget',   label:'来源/核验/占用' },
   { key:'front_research',  stage:'front',    label:'需求调研' },
   { key:'front_engineer',  stage:'front',    label:'工程师/选型' },
@@ -2552,11 +2554,12 @@ var SUB_STAGES = [
 
 var CODE_TO_SUB = {
 
-  withdraw:'apply_submit', return:'apply_accept', reject:'apply_approval',
+  withdraw:'apply_submit', return:'apply_accept', reject:'apply_cs_done',
   clarify:'method_publish', award_public:'method_award',
   outbound:'led_outbound',
   draft:'apply_draft', submit:'apply_submit', accept:'apply_accept',
-  approval_step:'apply_approval', approved:'apply_approval', apply_confirm:'apply_confirm',
+  approval_step:'apply_cs_ing', approved:'apply_cs_done', apply_confirm:'apply_confirm',
+  apply_countersign:'apply_cs_ing', apply_final:'apply_cs_done',
   budget_source:'budget_flow', fund_check:'budget_flow', budget_lock:'budget_flow',
   demand_research:'front_research', device_spec:'front_engineer', engineer_review:'front_engineer',
   argumentation:'front_argue', meeting:'front_argue', demand_submit:'front_submit',
