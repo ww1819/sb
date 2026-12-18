@@ -114,6 +114,7 @@ export const DICT_TYPE_LABELS: Record<string, string> = {
   outbound_status: '出库状态',
   owner_type: '归属类型',
   ownership_change_reason: '归属变更原因',
+  ownership_source_biz_type: '归属来源单据类型',
   paid_status: '收费状态',
   part_channel: '换件登记途径',
   payment_confirm_status: '付款确认状态',

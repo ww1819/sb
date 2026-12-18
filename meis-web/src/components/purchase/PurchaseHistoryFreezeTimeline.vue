@@ -1,5 +1,6 @@
 <template>
-  <div ref="rootRef" class="ft" v-loading="loading">
+  <Teleport to="body" :disabled="!chartFullscreen">
+  <div ref="rootRef" class="ft" :class="{ 'is-fs': chartFullscreen }" v-loading="loading">
     <el-empty v-if="!loading && !layout.points.length" :description="emptyText" :image-size="64" />
     <template v-else>
       <div class="ft-legend">
@@ -22,6 +23,17 @@
           <input type="checkbox" v-model="instantFallbackSplit" @change="persistInstantSplit" />
           瞬时回落分列
         </label>
+        <label
+          v-if="domain !== 'hospital'"
+          class="ft-split-tog"
+          title="关闭后隐藏无事件的采购细分泳道（AST-LC-UX-CHART-01）"
+        >
+          <input type="checkbox" v-model="showEmptyPurchaseLanes" @change="persistPurchaseEmptyLanes" />
+          显示空泳道
+        </label>
+        <button type="button" class="ft-fs-btn" :title="chartFullscreen ? '退出全屏（Esc）' : '全屏查看'" @click="toggleChartFullscreen">
+          {{ chartFullscreen ? '退出全屏' : '全屏' }}
+        </button>
         <template v-if="domain === 'hospital'">
           <el-radio-group v-model="hospitalViewMode" size="small" class="ft-hosp-mode" @change="persistHospitalView">
             <el-radio-button value="timeline">时间轴</el-radio-button>
@@ -522,6 +534,7 @@
       </div>
     </template>
   </div>
+  </Teleport>
 </template>
 
 <script setup lang="ts">
@@ -633,6 +646,7 @@ const HOSPITAL_EVENT_KEYS = HOSPITAL_EVENT_OPTIONS.map((e) => e.key)
 /** AST-LC-UX-CONCUR-01：院内 时间轴 | 日记矩阵；默认折叠空泳道 */
 const HOSP_VIEW_KEY = 'meis.ft.hospitalViewMode'
 const HOSP_EMPTY_KEY = 'meis.ft.showEmptyHospitalLanes'
+const PUR_EMPTY_KEY = 'meis.ft.showEmptyPurchaseLanes'
 const HOSP_EVENTS_KEY = 'meis.ft.hospitalEvents'
 function loadHospitalEvents(): string[] {
   if (typeof localStorage === 'undefined') return [...HOSPITAL_EVENT_KEYS]
@@ -683,6 +697,10 @@ const hospitalViewMode = ref<'timeline' | 'diary'>(
 const showEmptyHospitalLanes = ref(
   typeof localStorage !== 'undefined' && localStorage.getItem(HOSP_EMPTY_KEY) === '1'
 )
+const showEmptyPurchaseLanes = ref(
+  typeof localStorage !== 'undefined' && localStorage.getItem(PUR_EMPTY_KEY) === '1'
+)
+const chartFullscreen = ref(false)
 const isHospitalDiary = computed(
   () => props.domain === 'hospital' && hospitalViewMode.value === 'diary'
 )
@@ -698,6 +716,59 @@ function persistHospitalEmptyLanes() {
     localStorage.setItem(HOSP_EMPTY_KEY, showEmptyHospitalLanes.value ? '1' : '0')
   } catch {
     /* ignore */
+  }
+}
+function persistPurchaseEmptyLanes() {
+  try {
+    localStorage.setItem(PUR_EMPTY_KEY, showEmptyPurchaseLanes.value ? '1' : '0')
+  } catch {
+    /* ignore */
+  }
+}
+function isBrowserFullscreen() {
+  return typeof document !== 'undefined' && document.fullscreenElement === rootRef.value
+}
+async function toggleChartFullscreen() {
+  const leaving = isBrowserFullscreen() || chartFullscreen.value
+  if (leaving) {
+    if (document.fullscreenElement) {
+      try {
+        await document.exitFullscreen()
+      } catch {
+        /* 浏览器拒绝退出时仍走 CSS 还原 */
+      }
+    }
+    chartFullscreen.value = false
+  } else {
+    chartFullscreen.value = true
+    await nextTick()
+    const el = rootRef.value
+    if (el?.requestFullscreen) {
+      try {
+        await el.requestFullscreen()
+      } catch {
+        /* 嵌入页/权限不足时保留 Teleport + CSS 铺满视口 */
+      }
+    }
+  }
+  nextTick(bindTrackRo)
+}
+function onFullscreenChange() {
+  if (document.fullscreenElement === rootRef.value) {
+    chartFullscreen.value = true
+  } else if (!document.fullscreenElement && chartFullscreen.value) {
+    chartFullscreen.value = false
+  }
+  nextTick(bindTrackRo)
+}
+function onChartFsKey(ev: KeyboardEvent) {
+  if (ev.key === 'Escape' && chartFullscreen.value) {
+    ev.preventDefault()
+    ev.stopPropagation()
+    ev.stopImmediatePropagation()
+    if (document.fullscreenElement) void document.exitFullscreen()
+    chartFullscreen.value = false
+    nextTick(bindTrackRo)
   }
 }
 function persistInstantSplit() {
@@ -1484,10 +1555,15 @@ function getExportSnapshot() {
 
 defineExpose({
   getRootEl: () => rootRef.value,
-  getExportSnapshot
+  getExportSnapshot,
+  toggleChartFullscreen
 })
 
-onMounted(() => nextTick(bindTrackRo))
+onMounted(() => {
+  nextTick(bindTrackRo)
+  document.addEventListener('fullscreenchange', onFullscreenChange)
+  document.addEventListener('keydown', onChartFsKey, true)
+})
 onBeforeUnmount(() => {
   trackRo?.disconnect()
   trackRo = null
@@ -1495,6 +1571,9 @@ onBeforeUnmount(() => {
     clearTimeout(alignBlankTimer)
     alignBlankTimer = null
   }
+  document.removeEventListener('fullscreenchange', onFullscreenChange)
+  document.removeEventListener('keydown', onChartFsKey, true)
+  if (document.fullscreenElement === rootRef.value) void document.exitFullscreen()
 })
 
 /** 空白处左键拖拽平移；点在节点上保留点击下钻 */
@@ -1806,6 +1885,18 @@ const HOSPITAL_FLOW_SUB_KEYS = new Set([
   'led_outbound',
   'led_receive'
 ])
+
+/** AST-LC-UX-CHART-01：院内仅 flow/own/repair/loan 连线 */
+function hospitalChainAllowsLink(chainKey: string) {
+  const c = String(chainKey || '')
+  return c.startsWith('flow:') || c.startsWith('own:') || c.startsWith('repair:') || c.startsWith('loan:')
+}
+function hospitalConnectChain(n: FreezeEvent, chain: string) {
+  const c = String(chain || '')
+  if (hospitalChainAllowsLink(c)) return c
+  const id = String(n.nodeKey || n.refId || n.id || n.bizNo || '')
+  return 'solo:' + (id || `${n.occurred_at || ''}:${n.stage || ''}`)
+}
 
 /** wo_status / laneKey → 院内维修泳道 */
 const REPAIR_STATUS_LANE: Record<string, string> = {
@@ -2700,6 +2791,9 @@ const enriched = computed(() => {
       // 院内流转：入库（采购链号）与出库/调拨/退库/退货统一 flow:{deviceId} 连线
       if (props.domain === 'hospital' && HOSPITAL_FLOW_SUB_KEYS.has(subKey) && props.deviceId) {
         chain = 'flow:' + props.deviceId
+      } else if (props.domain === 'hospital') {
+        // AST-LC-UX-CHART-01：仅同业务链连线；独立运维事件各自成点，禁止 _orphan 串线
+        chain = hospitalConnectChain(n, chain)
       }
       return {
         ...n,
@@ -2772,8 +2866,7 @@ function onDiaryPick(ev: FreezeEvent) {
 const layout = computed(() => {
   const evs = enriched.value
   const defs = activeSubDefs()
-  // 采购域：有节点时展示完整 SUB_STAGES（避免草稿/提交空泳道被裁）
-  // 院内域：默认折叠无事件子泳道（AST-LC-UX-CONCUR-01）；可勾选「显示空泳道」
+  // 采购/院内：有节点时默认折叠无事件子泳道；可勾选「显示空泳道」
   let rowsSrc: SubDef[] =
     evs.length > 0
       ? defs
@@ -2808,7 +2901,11 @@ const layout = computed(() => {
       if (!rowsSrc.length) rowsSrc = defs.slice(0, 1)
     }
   }
-  if (props.domain === 'hospital' && evs.length > 0 && !showEmptyHospitalLanes.value) {
+  const hideEmpty =
+    evs.length > 0 &&
+    ((props.domain === 'hospital' && !showEmptyHospitalLanes.value) ||
+      (props.domain !== 'hospital' && !showEmptyPurchaseLanes.value))
+  if (hideEmpty) {
     const used = new Set(evs.map((e) => String(e._subKey || '')))
     const filtered = rowsSrc.filter((d) => used.has(d.key))
     rowsSrc = filtered.length ? filtered : rowsSrc.slice(0, 1)
@@ -3196,8 +3293,10 @@ const layout = computed(() => {
     if (!byChain.has(k)) byChain.set(k, [])
     byChain.get(k)!.push(p)
   }
-  for (const group of byChain.values()) {
+  for (const [chainKey, group] of byChain.entries()) {
+    if (props.domain === 'hospital' && !hospitalChainAllowsLink(chainKey)) continue
     const sorted = [...group].sort((a, b) => a._t - b._t || a._idx - b._idx)
+    if (sorted.length < 2) continue
     for (let k = 0; k < sorted.length - 1; k++) {
       const a = sorted[k]
       const b = sorted[k + 1]
@@ -3322,6 +3421,47 @@ watch(
 </script>
 
 <style scoped>
+.ft.is-fs {
+  position: fixed;
+  inset: 0;
+  z-index: 5200;
+  background: #fff;
+  padding: 12px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.ft.is-fs .ft-viewport {
+  flex: 1 1 auto;
+  height: auto;
+  max-height: none;
+  min-height: 0;
+}
+.ft.is-fs .ft-diary {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ft.is-fs .ft-diary-scroll {
+  flex: 1 1 auto;
+  max-height: none;
+}
+.ft-fs-btn {
+  margin-left: 4px;
+  padding: 2px 10px;
+  border-radius: 4px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 12px;
+  cursor: pointer;
+  line-height: 1.5;
+}
+.ft-fs-btn:hover {
+  border-color: #2f6fed;
+  color: #2f6fed;
+}
 .ft-legend {
   display: flex;
   flex-wrap: wrap;

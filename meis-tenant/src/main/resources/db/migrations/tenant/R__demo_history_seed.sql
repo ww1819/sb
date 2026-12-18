@@ -1300,7 +1300,7 @@ INSERT INTO device_ownership_period (
 )
 SELECT 'a1000020-0000-4000-8000-000000000070'::uuid,
        d.id, d.device_code, d.device_name, c.id, c.campus_name,
-       'department', dept.id, dept.dept_name,
+       'dept', dept.id, dept.dept_name,
        '2025-08-01 00:00:00+08'::timestamptz, NULL,
        'issue', 'manual_backfill', 'confirmed',
        '2025-08-01 00:00:00+08'::timestamptz, '演示种子',
@@ -1853,7 +1853,7 @@ INSERT INTO device_ownership_period (
 )
 SELECT 'a1000021-0000-4000-8000-000000000101'::uuid,
        d.id, d.device_code, d.device_name, camp.id, camp.campus_name,
-       'department', dept.id, dept.dept_name,
+       'dept', dept.id, dept.dept_name,
        '2025-06-01 00:00:00+08'::timestamptz, '2025-07-01 00:00:00+08'::timestamptz,
        'transfer', 'manual_backfill', 'draft',
        '演示：手工补录归属草稿（待确认）', 0, '演示种子'
@@ -2018,11 +2018,12 @@ WHERE d.device_code = 'DEMO-HIST-004' AND COALESCE(d.is_deleted, 0) = 0
 
 -- H16b) AST-LC-UX-GRAN-01：借调审过/计费起止与归还审核（持续条口径）
 UPDATE shared_device_loan
-SET approved_at = COALESCE(approved_at, '2025-09-01 16:00:00+08'::timestamptz),
-    billing_start_at = COALESCE(billing_start_at, '2025-09-01 16:00:00+08'::timestamptz),
-    billing_end_at = COALESCE(billing_end_at, '2025-09-05 17:30:00+08'::timestamptz),
-    loan_time = COALESCE(loan_time, '2025-09-02 09:00:00+08'::timestamptz),
-    return_time = COALESCE(return_time, '2025-09-05 17:00:00+08'::timestamptz),
+SET created_at = '2025-09-01 09:00:00+08'::timestamptz,
+    approved_at = '2025-09-01 16:00:00+08'::timestamptz,
+    billing_start_at = '2025-09-01 16:00:00+08'::timestamptz,
+    billing_end_at = '2025-09-05 17:30:00+08'::timestamptz,
+    loan_time = '2025-09-02 09:00:00+08'::timestamptz,
+    return_time = '2025-09-05 17:00:00+08'::timestamptz,
     status = 'returned',
     approval_status = COALESCE(NULLIF(TRIM(approval_status), ''), 'approved'),
     updated_at = CURRENT_TIMESTAMP
@@ -2969,6 +2970,10 @@ WHERE r.id = 'a1000021-0000-4000-8000-000000000070'::uuid
   AND (r.workorder_id IS NULL OR r.wo_no IS NULL OR TRIM(r.wo_no) = '');
 
 -- M2) 归属历史：发放段关联出库 OB-DEMO-004；仓管段关联入库 EN-DEMO-004
+UPDATE device_ownership_period
+SET owner_type = 'dept', updated_at = CURRENT_TIMESTAMP
+WHERE owner_type = 'department' AND COALESCE(is_deleted, 0) = 0;
+
 UPDATE device_ownership_period p
 SET source_mode = 'biz_doc',
     source_biz_type = 'device_outbound',
@@ -3031,13 +3036,15 @@ WHERE w.id = 'a1000021-0000-4000-8000-000000000050'::uuid
 -- AST-LC-UX-02：招标明细可下钻——补供应商 + 议价通过快照（幂等 a1000024-*）
 -- =====================================================================
 
--- L0) 演示招标行统一议价通过（只读下钻不依赖写门禁，但与招标模块语义一致）
+-- L0) 仅成功招标行保留议价；流标/未通过行清掉误贴的议价字段（AST-LC-UX-CHART-01）
 UPDATE purchase_plan_item i
-SET bargain_review_result = COALESCE(NULLIF(TRIM(i.bargain_review_result), ''), 'passed'),
-    bargain_reviewed_at = COALESCE(i.bargain_reviewed_at, i.bidding_reviewed_at, NOW()),
-    bargain_reviewed_by_name = COALESCE(NULLIF(TRIM(i.bargain_reviewed_by_name), ''), '演示装备审核人'),
+SET bargain_review_result = NULL,
+    bargain_reviewed_at = NULL,
+    bargain_reviewed_by_name = NULL,
+    bargain_at = NULL,
+    order_no = CASE WHEN COALESCE(TRIM(i.order_no), '') LIKE 'OR-DEMO%' THEN NULL ELSE i.order_no END,
     updated_at = CURRENT_TIMESTAMP
-WHERE i.bidding_no IN ('BD-DEMO-004', 'BD-DEMO-004-F1', 'BD-DEMO-004-F2', 'BD-DEMO-004-F3')
+WHERE i.bidding_no IN ('BD-DEMO-004-F1', 'BD-DEMO-004-F2', 'BD-DEMO-004-F3')
   AND COALESCE(i.is_deleted, 0) = 0;
 
 -- L1) 流标/未通过行：有投标供应商但无中标
@@ -3188,16 +3195,16 @@ WHERE ac.acceptance_no = 'AC-DEMO-004' AND COALESCE(ac.is_deleted, 0) = 0
   AND NOT EXISTS (SELECT 1 FROM purchase_pre_device WHERE pre_no = 'PD-DEMO-004' AND COALESCE(is_deleted, 0) = 0)
 LIMIT 1;
 
--- T4) 议价字段贴合（成功招标行）
+-- T4) 议价字段贴合（成功招标行）；强制覆盖时序：前端 03-26 之后、旧组包 04-01 之前
 UPDATE purchase_plan_item i
-SET order_no = COALESCE(NULLIF(TRIM(i.order_no), ''), 'OR-DEMO-004'),
-    bargain_at = COALESCE(i.bargain_at, '2025-04-10 14:00:00+08'::timestamptz),
+SET order_no = 'OR-DEMO-004',
+    bargain_at = '2025-03-28 14:00:00+08'::timestamptz,
     bargain_meeting_location = COALESCE(NULLIF(TRIM(i.bargain_meeting_location), ''), '装备部会议室'),
-    bargain_meeting_time = COALESCE(i.bargain_meeting_time, '2025-04-10'::date),
+    bargain_meeting_time = '2025-03-28'::date,
     bargain_meeting_content = COALESCE(NULLIF(TRIM(i.bargain_meeting_content), ''), '麻醉机议价会：核对配置与保修'),
     bargain_meeting_conclusion = COALESCE(NULLIF(TRIM(i.bargain_meeting_conclusion), ''), '同意按 68 万议价通过'),
-    bargain_review_result = COALESCE(NULLIF(TRIM(i.bargain_review_result), ''), 'passed'),
-    bargain_reviewed_at = COALESCE(i.bargain_reviewed_at, '2025-04-11 10:00:00+08'::timestamptz),
+    bargain_review_result = 'passed',
+    bargain_reviewed_at = '2025-03-29 10:00:00+08'::timestamptz,
     bargain_reviewed_by_name = COALESCE(NULLIF(TRIM(i.bargain_reviewed_by_name), ''), '演示装备审核人'),
     updated_at = CURRENT_TIMESTAMP
 WHERE i.bidding_no = 'BD-DEMO-004' AND COALESCE(i.is_deleted, 0) = 0;
@@ -4361,7 +4368,8 @@ WHERE h.device_id = (SELECT id FROM medical_device WHERE device_code = 'DEMO-HIS
 UPDATE purchase_biz_attempt a SET
   remark = COALESCE(NULLIF(TRIM(a.remark), ''), '流标后重新组包：引用 PP-DEMO-LC-004 申请确认终端；承接 CH-DEMO-004-OLD'),
   fork_reason = COALESCE(NULLIF(TRIM(a.fork_reason), ''), 'repack'),
-  updated_at = NOW()
+  created_at = '2025-05-05 10:00:00+08'::timestamptz,
+  updated_at = '2025-05-12 18:00:00+08'::timestamptz
 FROM purchase_biz_chain c
 WHERE a.chain_id = c.id
   AND c.chain_no = 'CH-DEMO-004'
@@ -4407,3 +4415,43 @@ WHERE d.device_code = 'DEMO-HIST-004' AND COALESCE(d.is_deleted, 0) = 0
   )
   AND NOT EXISTS (SELECT 1 FROM device_lifecycle_link WHERE id = 'a1000020-0000-4000-8000-000000000062'::uuid);
 
+-- =====================================================================
+-- AST-LC-UX-CHART-01：演示时序强制覆盖 + 清冒烟残留
+-- =====================================================================
+
+UPDATE purchase_biz_attempt SET
+  created_at = '2025-04-05 10:00:00+08'::timestamptz,
+  updated_at = '2025-04-20 18:00:00+08'::timestamptz
+WHERE id = 'a1000020-0000-4000-8000-000000000021'::uuid AND COALESCE(is_deleted, 0) = 0;
+
+UPDATE purchase_biz_attempt SET
+  created_at = '2025-04-22 09:00:00+08'::timestamptz,
+  updated_at = '2025-04-28 17:00:00+08'::timestamptz
+WHERE id = 'a1000020-0000-4000-8000-000000000022'::uuid AND COALESCE(is_deleted, 0) = 0;
+
+UPDATE purchase_biz_attempt SET
+  created_at = '2025-05-15 09:00:00+08'::timestamptz,
+  updated_at = '2025-05-18 16:00:00+08'::timestamptz
+WHERE id = 'a1000020-0000-4000-8000-000000000032'::uuid AND COALESCE(is_deleted, 0) = 0;
+
+UPDATE purchase_package SET
+  created_at = '2025-04-01 10:30:00+08'::timestamptz,
+  locked_at = '2025-04-02 11:00:00+08'::timestamptz,
+  updated_at = '2025-04-20 18:10:00+08'::timestamptz
+WHERE package_no = 'PKG-DEMO-004-OLD' AND COALESCE(is_deleted, 0) = 0;
+
+UPDATE purchase_package SET
+  created_at = '2025-05-01 11:00:00+08'::timestamptz,
+  locked_at = '2025-05-02 11:00:00+08'::timestamptz,
+  updated_at = '2025-05-02 11:00:00+08'::timestamptz
+WHERE package_no = 'PKG-DEMO-004' AND COALESCE(is_deleted, 0) = 0;
+
+DELETE FROM sys_doc_change_log
+ WHERE doc_no LIKE 'AC-SMOKE%'
+    OR doc_id IN (SELECT id FROM purchase_acceptance WHERE acceptance_no LIKE 'AC-SMOKE%');
+
+UPDATE purchase_acceptance
+   SET origin_acceptance_id = NULL
+ WHERE origin_acceptance_id IN (SELECT id FROM purchase_acceptance WHERE acceptance_no LIKE 'AC-SMOKE%');
+
+DELETE FROM purchase_acceptance WHERE acceptance_no LIKE 'AC-SMOKE%';

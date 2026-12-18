@@ -161,7 +161,7 @@ function formatCell(prop: string, value: unknown) {
   if (value == null || value === '') return '—'
   if (typeof value === 'boolean') return value ? '是' : '否'
   const p = prop.toLowerCase()
-  if (p.endsWith('_at') || p.endsWith('_time') || p === 'report_time') return formatDisplayDateTime(value)
+  if (p.endsWith('_at') || p.endsWith('_time') || p === 'report_time' || p === 'effective_from' || p === 'effective_to') return formatDisplayDateTime(value)
   if (p.endsWith('_date') || p === 'loan_start' || p === 'loan_end') return formatDisplayDate(value)
   return String(value)
 }

@@ -390,7 +390,7 @@ INSERT INTO device_ownership_period (
 )
 SELECT 'a1000021-0000-4000-8000-000000000101'::uuid,
        d.id, d.device_code, d.device_name, camp.id, camp.campus_name,
-       'department', dept.id, dept.dept_name,
+       'dept', dept.id, dept.dept_name,
        '2025-06-01 00:00:00+08'::timestamptz, '2025-07-01 00:00:00+08'::timestamptz,
        'transfer', 'manual_backfill', 'draft',
        '演示：手工补录归属草稿（待确认）', 0, '演示种子'

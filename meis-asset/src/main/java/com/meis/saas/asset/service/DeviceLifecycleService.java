@@ -199,7 +199,7 @@ public class DeviceLifecycleService {
             ));
         }
         for (UUID chainId : chainIds) {
-            nodes.addAll(projectPurchaseNodes(deviceId, chainId, linkTypeByChain.get(chainId)));
+            nodes.addAll(projectPurchaseNodes(deviceId, chainId, linkTypeByChain.get(chainId), chainIds));
         }
         nodes.addAll(projectUsageNodes(deviceId));
         nodes.sort(Comparator.comparing(n -> String.valueOf(n.getOrDefault("occurred_at", "")),
@@ -424,7 +424,8 @@ public class DeviceLifecycleService {
         return chainId;
     }
 
-    private List<Map<String, Object>> projectPurchaseNodes(UUID deviceId, UUID chainId, String linkType) {
+    private List<Map<String, Object>> projectPurchaseNodes(
+            UUID deviceId, UUID chainId, String linkType, Set<UUID> linkedChainIds) {
         List<Map<String, Object>> nodes = new ArrayList<>();
         var chains = jdbc.queryForList("""
                 SELECT * FROM purchase_biz_chain WHERE id = ?::uuid
@@ -447,7 +448,9 @@ public class DeviceLifecycleService {
             if (!plans.isEmpty()) {
                 Map<String, Object> p = plans.get(0);
                 // 申请域/会签：仅在 formal（或非 backfill）链投影一次，避免旧链重复刷申请节点
-                boolean projectPlanAxis = !"backfill".equals(linkType);
+                // AST-LC-UX-CHART-01：已挂子链的父链不再重复计划级节点
+                boolean skipSharedPlanNodes = hasLinkedDescendant(chainId, linkedChainIds);
+                boolean projectPlanAxis = !"backfill".equals(linkType) && !skipSharedPlanNodes;
                 if (projectPlanAxis) {
                     int beforeDocs = nodes.size();
                     nodes.addAll(projectPlanDocNodes(p, linkType, chainNo));
@@ -500,11 +503,13 @@ public class DeviceLifecycleService {
                 // 组包 / 标包（ORTHO 颗粒度，按 chain_id）
                 nodes.addAll(projectPackageBidNodes(chainId, chainNo, linkType, attempts));
                 // TRACE-LINK / Q-D1：议价环（挂 purchase_plan_item，不另建主单）
+                // AST-LC-UX-CHART-01：须有议价发生时间或议价单号，禁止招标审核行冒充议价
+                if (projectPlanAxis) {
                 var bargains = jdbc.queryForList("""
                         SELECT id, order_no, bargain_review_result, bargain_reviewed_at, bargain_at, created_at
                         FROM purchase_plan_item WHERE plan_id = ?::uuid
-                          AND (bargain_reviewed_at IS NOT NULL OR bargain_at IS NOT NULL
-                               OR COALESCE(bargain_review_result,'') <> '')
+                          AND (bargain_at IS NOT NULL
+                               OR (bargain_reviewed_at IS NOT NULL AND COALESCE(TRIM(order_no),'') <> ''))
                         """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan_item", null) + """
                         ORDER BY COALESCE(bargain_reviewed_at, bargain_at, created_at)
                         """, planId);
@@ -520,6 +525,7 @@ public class DeviceLifecycleService {
                                     firstNonNull(it.get("bargain_at"), it.get("created_at"))),
                             null, linkType, chainNo));
                 }
+                }
                 var items = jdbc.queryForList("""
                         SELECT id, order_no, bidding_no, bidding_review_result, bidding_review_comment,
                                bidding_reviewed_at, created_at
@@ -529,6 +535,7 @@ public class DeviceLifecycleService {
                         ORDER BY bidding_reviewed_at
                         """, planId);
                 for (Map<String, Object> it : items) {
+                    if (!attemptWindowCovers(attempts, it.get("bidding_reviewed_at"))) continue;
                     String result = String.valueOf(it.get("bidding_review_result"));
                     Integer attemptNo = resolveAttemptNo(attempts, it.get("bidding_reviewed_at"));
                     nodes.add(node("bidding", result,
@@ -537,6 +544,7 @@ public class DeviceLifecycleService {
                             it.get("bidding_reviewed_at"), attemptNo, linkType, chainNo));
                 }
                 // TRACE-LINK：采购项目作标包替身（单计划；非 BID-PACK 多申请组包）
+                if (projectPlanAxis) {
                 var projects = jdbc.queryForList("""
                         SELECT id, project_code, project_name, status, approval_status,
                                bid_open_date, award_date, created_at
@@ -551,6 +559,7 @@ public class DeviceLifecycleService {
                             firstNonNull(pj.get("award_date"),
                                     firstNonNull(pj.get("bid_open_date"), pj.get("created_at"))),
                             null, linkType, chainNo));
+                }
                 }
             }
         }
@@ -920,7 +929,13 @@ public class DeviceLifecycleService {
                     "sys_doc_change_log", d.get("id"),
                     at, null, linkType, chainNo));
         }
-        return nodes;
+        // AST-LC-UX-CHART-01：同阶段同时刻只保留先出现的一点（实时受理与补录受理勿叠点）
+        LinkedHashMap<String, Map<String, Object>> uniq = new LinkedHashMap<>();
+        for (Map<String, Object> n : nodes) {
+            String k = n.get("stage") + "|" + n.get("occurred_at") + "|" + n.get("result");
+            uniq.putIfAbsent(k, n);
+        }
+        return new ArrayList<>(uniq.values());
     }
 
     /** 作废/结束落点：按事件时刻会签进度选会签前/中/完成 */
@@ -1031,28 +1046,6 @@ public class DeviceLifecycleService {
                     "组包 " + nz(no, pkg.get("title")),
                     no, "purchase_package", pkg.get("id"),
                     pkg.get("created_at"), null, linkType, chainNo));
-            if ("passed".equals(String.valueOf(pkg.get("self_check_status")))
-                    || "submitted".equals(String.valueOf(pkg.get("self_check_status")))) {
-                nodes.add(node("pack_lock", "passed",
-                        "办内自查 " + nz(no, ""),
-                        no, "purchase_package", pkg.get("id"),
-                        firstNonNull(pkg.get("locked_at"), pkg.get("created_at")),
-                        null, linkType, chainNo));
-            }
-            if ("locked".equals(String.valueOf(pkg.get("package_lock_status"))) && pkg.get("locked_at") != null) {
-                nodes.add(node("pack_lock", "passed",
-                        "组包锁定 " + nz(no, ""),
-                        no, "purchase_package", pkg.get("id"),
-                        pkg.get("locked_at"), null, linkType, chainNo));
-            }
-            if ("voided".equals(String.valueOf(pkg.get("void_status")))) {
-                nodes.add(node("pack_doc", "voided",
-                        "组包作废 " + nz(no, ""),
-                        no, "purchase_package", pkg.get("id"),
-                        firstNonNull(pkg.get("updated_at"), pkg.get("locked_at")),
-                        null, linkType, chainNo));
-            }
-            // 组包 Doc（自查/锁定补充）
             var pkgDocs = jdbc.queryForList("""
                     SELECT id, event_type, remark, occurred_at, created_at
                     FROM sys_doc_change_log
@@ -1060,6 +1053,38 @@ public class DeviceLifecycleService {
                       AND confirm_status = 'confirmed'
                     ORDER BY COALESCE(occurred_at, created_at)
                     """, pkg.get("id"));
+            boolean docSelfCheck = pkgDocs.stream().anyMatch(d -> {
+                String et = String.valueOf(d.get("event_type") == null ? "" : d.get("event_type"));
+                return et.startsWith("self_check_");
+            });
+            boolean docLock = pkgDocs.stream().anyMatch(d ->
+                    "package_lock".equals(String.valueOf(d.get("event_type") == null ? "" : d.get("event_type"))));
+            boolean docVoid = pkgDocs.stream().anyMatch(d -> {
+                String et = String.valueOf(d.get("event_type") == null ? "" : d.get("event_type"));
+                return "void".equals(et) || "voided".equals(et);
+            });
+            // AST-LC-UX-CHART-01：有 Doc 时不再用字段回落叠点
+            if (!docSelfCheck && ("passed".equals(String.valueOf(pkg.get("self_check_status")))
+                    || "submitted".equals(String.valueOf(pkg.get("self_check_status"))))) {
+                nodes.add(node("pack_lock", "passed",
+                        "办内自查 " + nz(no, ""),
+                        no, "purchase_package", pkg.get("id"),
+                        firstNonNull(pkg.get("locked_at"), pkg.get("created_at")),
+                        null, linkType, chainNo));
+            }
+            if (!docLock && "locked".equals(String.valueOf(pkg.get("package_lock_status"))) && pkg.get("locked_at") != null) {
+                nodes.add(node("pack_lock", "passed",
+                        "组包锁定 " + nz(no, ""),
+                        no, "purchase_package", pkg.get("id"),
+                        pkg.get("locked_at"), null, linkType, chainNo));
+            }
+            if (!docVoid && "voided".equals(String.valueOf(pkg.get("void_status")))) {
+                nodes.add(node("pack_doc", "voided",
+                        "组包作废 " + nz(no, ""),
+                        no, "purchase_package", pkg.get("id"),
+                        firstNonNull(pkg.get("updated_at"), pkg.get("locked_at")),
+                        null, linkType, chainNo));
+            }
             for (Map<String, Object> d : pkgDocs) {
                 String et = String.valueOf(d.get("event_type") == null ? "" : d.get("event_type"));
                 if ("self_check_pass".equals(et) || "self_check_submit".equals(et) || "self_check_return".equals(et)) {
@@ -1080,6 +1105,12 @@ public class DeviceLifecycleService {
                             no, "sys_doc_change_log", d.get("id"),
                             firstNonNull(d.get("occurred_at"), d.get("created_at")),
                             null, linkType, chainNo));
+                } else if ("void".equals(et) || "voided".equals(et)) {
+                    nodes.add(node("pack_doc", "voided",
+                            nz(d.get("remark"), "组包作废") + " " + nz(no, ""),
+                            no, "sys_doc_change_log", d.get("id"),
+                            firstNonNull(d.get("occurred_at"), d.get("created_at")),
+                            null, linkType, chainNo));
                 }
             }
         }
@@ -1093,12 +1124,6 @@ public class DeviceLifecycleService {
         for (Map<String, Object> b : bids) {
             Object no = b.get("bid_no");
             Integer att = b.get("attempt_no") instanceof Number n ? n.intValue() : resolveAttemptNo(attempts, b.get("published_at"));
-            nodes.add(node("method_publish",
-                    "published".equals(String.valueOf(b.get("bid_publish_status"))) ? "passed" : "in_progress",
-                    "标包发布 " + nz(no, b.get("title")),
-                    no, "purchase_bid", b.get("id"),
-                    firstNonNull(b.get("published_at"), b.get("created_at")),
-                    att, linkType, chainNo));
             var bidDocs = jdbc.queryForList("""
                     SELECT id, event_type, remark, occurred_at, created_at
                     FROM sys_doc_change_log
@@ -1106,6 +1131,16 @@ public class DeviceLifecycleService {
                       AND confirm_status = 'confirmed'
                     ORDER BY COALESCE(occurred_at, created_at)
                     """, b.get("id"));
+            boolean docPublish = bidDocs.stream().anyMatch(d ->
+                    "bid_publish".equals(String.valueOf(d.get("event_type") == null ? "" : d.get("event_type"))));
+            if (!docPublish) {
+                nodes.add(node("method_publish",
+                        "published".equals(String.valueOf(b.get("bid_publish_status"))) ? "passed" : "in_progress",
+                        "标包发布 " + nz(no, b.get("title")),
+                        no, "purchase_bid", b.get("id"),
+                        firstNonNull(b.get("published_at"), b.get("created_at")),
+                        att, linkType, chainNo));
+            }
             for (Map<String, Object> d : bidDocs) {
                 MappedDoc m = mapBidDocEvent(String.valueOf(d.get("event_type") == null ? "" : d.get("event_type")));
                 if (m == null) continue;
@@ -1222,6 +1257,45 @@ public class DeviceLifecycleService {
             }
         }
         return hit != null ? hit : ((Number) attempts.get(0).get("attempt_no")).intValue();
+    }
+
+    /** AST-LC-UX-CHART-01：招标审核行只挂本链 Attempt 时间窗，避免旧链结果串到新链 */
+    private boolean attemptWindowCovers(List<Map<String, Object>> attempts, Object occurredAt) {
+        if (attempts == null || attempts.isEmpty()) return true;
+        if (occurredAt == null) return false;
+        String ts = String.valueOf(occurredAt);
+        boolean started = false;
+        String end = null;
+        for (Map<String, Object> a : attempts) {
+            Object created = a.get("created_at");
+            if (created != null && String.valueOf(created).compareTo(ts) <= 0) {
+                started = true;
+            }
+            Object closed = firstNonNull(a.get("updated_at"), a.get("created_at"));
+            if (closed != null) {
+                String c = String.valueOf(closed);
+                if (end == null || c.compareTo(end) > 0) end = c;
+            }
+        }
+        if (!started) return false;
+        return end == null || ts.compareTo(end) <= 0;
+    }
+
+    /** 已 formal/backfill 挂上的子链存在时，父链不再重复投影计划级节点 */
+    private boolean hasLinkedDescendant(UUID chainId, Set<UUID> linkedChainIds) {
+        if (chainId == null || linkedChainIds == null || linkedChainIds.size() < 2) return false;
+        var rows = jdbc.queryForList("""
+                SELECT id, origin_chain_id FROM purchase_biz_chain
+                WHERE origin_chain_id IS NOT NULL
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, CHAIN, null));
+        for (Map<String, Object> r : rows) {
+            if (r.get("id") == null || r.get("origin_chain_id") == null) continue;
+            UUID id = r.get("id") instanceof UUID u ? u : UUID.fromString(String.valueOf(r.get("id")));
+            UUID origin = r.get("origin_chain_id") instanceof UUID o
+                    ? o : UUID.fromString(String.valueOf(r.get("origin_chain_id")));
+            if (chainId.equals(origin) && linkedChainIds.contains(id)) return true;
+        }
+        return false;
     }
 
     /** 合同历程：Doc 展开；无 Doc 时按落实态给可读单点（仍避免无关键词的「草案」误判） */

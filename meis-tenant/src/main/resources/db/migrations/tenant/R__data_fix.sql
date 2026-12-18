@@ -1199,7 +1199,12 @@ INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) 
 DELETE FROM sys_dict WHERE dict_type = 'owner_type';
 INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
 ('owner_type', 'warehouse', '仓库', 'warehouse', 1),
-('owner_type', 'dept', '科室', 'dept', 2);
+('owner_type', 'dept', '科室', 'dept', 2),
+('owner_type', 'department', '科室', 'department', 3);
+
+UPDATE device_ownership_period
+SET owner_type = 'dept'
+WHERE owner_type = 'department' AND COALESCE(is_deleted, 0) = 0;
 
 DELETE FROM sys_dict WHERE dict_type = 'ownership_change_reason';
 INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
@@ -1207,7 +1212,22 @@ INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) 
 ('ownership_change_reason', 'manual_transfer', '手工真变更', 'manual_transfer', 2),
 ('ownership_change_reason', 'manual_correct', '手工纠错', 'manual_correct', 3),
 ('ownership_change_reason', 'manual_backfill', '手工补录', 'manual_backfill', 4),
-('ownership_change_reason', 'import', '导入', 'import', 5);
+('ownership_change_reason', 'import', '导入', 'import', 5),
+('ownership_change_reason', 'inbound', '入库', 'inbound', 6),
+('ownership_change_reason', 'issue', '发放', 'issue', 7),
+('ownership_change_reason', 'outbound', '出库', 'outbound', 8),
+('ownership_change_reason', 'transfer', '调拨', 'transfer', 9);
+
+DELETE FROM sys_dict WHERE dict_type = 'ownership_source_biz_type';
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('ownership_source_biz_type', 'device_entry', '入库单', 'device_entry', 1),
+('ownership_source_biz_type', 'entry', '入库单', 'entry', 2),
+('ownership_source_biz_type', 'device_outbound', '出库单', 'device_outbound', 3),
+('ownership_source_biz_type', 'outbound', '出库单', 'outbound', 4),
+('ownership_source_biz_type', 'device_return', '退库单', 'device_return', 5),
+('ownership_source_biz_type', 'asset_transfer', '调拨单', 'asset_transfer', 6),
+('ownership_source_biz_type', 'device_transfer', '调拨单', 'device_transfer', 7),
+('ownership_source_biz_type', 'transfer', '调拨单', 'transfer', 8);
 
 DELETE FROM sys_dict WHERE dict_type = 'device_person_role';
 INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES

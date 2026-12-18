@@ -337,6 +337,10 @@ class DeviceLifecycleServiceGranularityTest {
                 .filter(n -> "maintain".equals(String.valueOf(n.get("stage"))))
                 .toList();
         assertEquals(2, maintains.size(), "应投影两条保养: " + maintains);
+        assertTrue(maintains.stream().allMatch(n -> n.get("chainNo") == null
+                        || String.valueOf(n.get("chainNo")).isBlank()
+                        || "null".equals(String.valueOf(n.get("chainNo")))),
+                "独立保养不应挂业务链: " + maintains);
         assertTrue(maintains.stream().anyMatch(n ->
                         "qualified".equals(String.valueOf(n.get("result")))
                                 && "合格".equals(String.valueOf(n.get("resultLabel")))

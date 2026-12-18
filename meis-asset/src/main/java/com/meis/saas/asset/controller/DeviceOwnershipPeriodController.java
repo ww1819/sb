@@ -28,6 +28,11 @@ public class DeviceOwnershipPeriodController {
         return Result.ok(ownershipService.listByDevice(deviceId, includeDraft));
     }
 
+    @GetMapping("/detail/{id}")
+    public Result<Map<String, Object>> get(@PathVariable UUID id) {
+        return Result.ok(ownershipService.getConfirmed(id));
+    }
+
     @GetMapping("/location/by-device/{deviceId}")
     public Result<List<Map<String, Object>>> locationByDevice(
             @PathVariable UUID deviceId,

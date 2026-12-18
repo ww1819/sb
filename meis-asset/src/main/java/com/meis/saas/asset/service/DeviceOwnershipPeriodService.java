@@ -43,6 +43,15 @@ public class DeviceOwnershipPeriodService implements DeviceOwnershipWriteback {
         return jdbc.queryForList(sql.toString(), deviceId);
     }
 
+    /** 生命周期下钻：仅已确认且未软删。 */
+    public Map<String, Object> getConfirmed(UUID id) {
+        Map<String, Object> row = loadOwnership(id);
+        if (!"confirmed".equals(String.valueOf(row.get("confirm_status")))) {
+            throw new BizException(404, "归属区间不存在");
+        }
+        return row;
+    }
+
     public List<Map<String, Object>> listLocationByDevice(UUID deviceId, boolean includeDraft) {
         ensureInitialLocationPeriodIfMissing(deviceId);
         StringBuilder sql = new StringBuilder("""

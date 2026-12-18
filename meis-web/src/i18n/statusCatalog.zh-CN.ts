@@ -692,6 +692,7 @@ const ZH: Record<string, Record<string, string>> = {
   owner_type: {
     warehouse: '仓库',
     dept: '科室',
+    department: '科室',
   },
   ownership_change_reason: {
     biz_doc: '业务单据',
@@ -699,6 +700,20 @@ const ZH: Record<string, Record<string, string>> = {
     manual_correct: '手工纠错',
     manual_backfill: '手工补录',
     import: '导入',
+    inbound: '入库',
+    issue: '发放',
+    outbound: '出库',
+    transfer: '调拨',
+  },
+  ownership_source_biz_type: {
+    device_entry: '入库单',
+    entry: '入库单',
+    device_outbound: '出库单',
+    outbound: '出库单',
+    device_return: '退库单',
+    asset_transfer: '调拨单',
+    device_transfer: '调拨单',
+    transfer: '调拨单',
   },
   device_person_role: {
     clinical_owner: '临床责任人',

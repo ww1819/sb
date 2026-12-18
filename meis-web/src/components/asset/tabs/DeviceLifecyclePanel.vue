@@ -58,6 +58,7 @@
         />
         <div class="swim-toolbar">
           <el-button size="small" :loading="loading" @click="load">刷新</el-button>
+          <el-button size="small" @click="purchaseTimelineRef?.toggleChartFullscreen?.()">全屏</el-button>
           <el-button size="small" type="primary" link @click="openHistNetwork">打开历程网</el-button>
           <el-dropdown trigger="click" :disabled="exporting" @command="(c: string) => onExport('purchase', c)">
             <el-button size="small" :loading="exporting">
@@ -94,6 +95,7 @@
         />
         <div class="swim-toolbar">
           <el-button size="small" :loading="loading" @click="load">刷新</el-button>
+          <el-button size="small" @click="hospitalTimelineRef?.toggleChartFullscreen?.()">全屏</el-button>
           <el-dropdown trigger="click" :disabled="exporting" @command="(c: string) => onExport('hospital', c)">
             <el-button size="small" :loading="exporting">
               导出
@@ -191,10 +193,12 @@ const dagChainId = ref('')
 const purchaseTimelineRef = ref<{
   getRootEl: () => HTMLElement | null
   getExportSnapshot: () => TimelineExportSnapshot
+  toggleChartFullscreen: () => void
 } | null>(null)
 const hospitalTimelineRef = ref<{
   getRootEl: () => HTMLElement | null
   getExportSnapshot: () => TimelineExportSnapshot
+  toggleChartFullscreen: () => void
 } | null>(null)
 
 const docVisible = ref(false)
@@ -718,6 +722,7 @@ const DRILL_BY_TABLE: Record<string, DrillConfig> = {
   },
   device_ownership_period: {
     title: '归属变更',
+    url: '/asset/ownership-period/detail/{id}',
     fields: [
       { prop: 'owner_type', label: '归属类型', dictType: 'owner_type' },
       { prop: 'dept_name', label: '科室' },
@@ -725,8 +730,8 @@ const DRILL_BY_TABLE: Record<string, DrillConfig> = {
       { prop: 'effective_from', label: '生效起' },
       { prop: 'effective_to', label: '生效止' },
       { prop: 'source_biz_no', label: '来源单号' },
-      { prop: 'source_biz_type', label: '来源类型' },
-      { prop: 'change_reason', label: '变更原因' },
+      { prop: 'source_biz_type', label: '来源类型', dictType: 'ownership_source_biz_type' },
+      { prop: 'change_reason', label: '变更原因', dictType: 'ownership_change_reason' },
       { prop: 'confirm_status', label: '确认状态', dictType: 'confirm_status' }
     ]
   },

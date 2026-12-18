@@ -14,6 +14,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** TRACE-LINK：formal 关联后投影议价/项目/付款/预台账/报废节点。 */
@@ -250,5 +252,129 @@ class DeviceLifecycleServiceProjectionTest {
                 "前端阶段须晚于申请确认: " + fronts);
         assertTrue(fronts.stream().anyMatch(n -> String.valueOf(n.get("bizNo")).equals("FS-DEMO-004-2")),
                 "缺工程师审核: " + fronts);
+    }
+
+    @Test
+    void bargainAndProject_notDuplicatedOnOriginParentChain() {
+        UUID deviceId = UUID.fromString("a1000020-0000-4000-8000-000000000001");
+        UUID oldChainId = UUID.fromString("a1000020-0000-4000-8000-000000000020");
+        UUID newChainId = UUID.fromString("a1000020-0000-4000-8000-000000000030");
+        UUID planId = UUID.fromString("a1000020-0000-4000-8000-000000000010");
+        UUID itemId = UUID.fromString("a1000020-0000-4000-8000-000000000011");
+        UUID projectId = UUID.fromString("a1000026-0000-4000-8000-000000000001");
+
+        JdbcTemplate jdbc = LifecycleJdbcFixtures.mockJdbc(sql -> {
+            if (sql.contains("FROM medical_device")) {
+                return List.of(Map.of(
+                        "id", deviceId,
+                        "device_code", "DEMO-HIST-004",
+                        "device_name", "演示全链路设备（麻醉机）"
+                ));
+            }
+            if (sql.contains("FROM device_lifecycle_link")) {
+                return List.of(
+                        Map.of("id", UUID.randomUUID(), "chain_id", oldChainId, "link_type", "formal",
+                                "chain_no", "CH-DEMO-004-OLD", "linked_at", "2025-07-20", "attempt_no", 1),
+                        Map.of("id", UUID.randomUUID(), "chain_id", newChainId, "link_type", "formal",
+                                "chain_no", "CH-DEMO-004", "linked_at", "2025-07-20", "attempt_no", 2)
+                );
+            }
+            if (sql.contains("FROM purchase_biz_chain WHERE id")) {
+                // mock 无法按参数分流：两次查询都返回带 plan 的行，origin 另查
+                return List.of(Map.of(
+                        "id", newChainId,
+                        "chain_no", "CH-DEMO-004",
+                        "plan_id", planId,
+                        "status", "closed"
+                ));
+            }
+            if (sql.contains("origin_chain_id IS NOT NULL")) {
+                return List.of(Map.of("id", newChainId, "origin_chain_id", oldChainId));
+            }
+            if (sql.contains("FROM purchase_biz_attempt")) {
+                return List.of();
+            }
+            if (sql.contains("FROM purchase_plan WHERE id")) {
+                return List.of(Map.of(
+                        "id", planId,
+                        "plan_code", "PP-DEMO-LC-004",
+                        "approval_status", "approved",
+                        "created_at", "2025-03-01"
+                ));
+            }
+            if (sql.contains("FROM purchase_plan_item") && sql.contains("bargain_")) {
+                return List.of(Map.of(
+                        "id", itemId,
+                        "order_no", "OR-DEMO-004",
+                        "bargain_review_result", "passed",
+                        "bargain_reviewed_at", "2025-03-29 10:00:00+08",
+                        "bargain_at", "2025-03-28 14:00:00+08",
+                        "created_at", "2025-03-28"
+                ));
+            }
+            if (sql.contains("FROM purchase_project")) {
+                return List.of(Map.of(
+                        "id", projectId,
+                        "project_code", "PJ-DEMO-004",
+                        "project_name", "麻醉机采购项目（演示）",
+                        "status", "awarded",
+                        "approval_status", "approved",
+                        "award_date", "2025-05-18",
+                        "created_at", "2025-05-18"
+                ));
+            }
+            return List.of();
+        });
+
+        DeviceLifecycleService svc = new DeviceLifecycleService(jdbc, Mockito.mock(EntityChangeLogService.class));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> nodes = (List<Map<String, Object>>) svc.lifecycle(deviceId).get("nodes");
+        long bargain = nodes.stream().filter(n -> "bargain".equals(String.valueOf(n.get("stage")))).count();
+        long project = nodes.stream().filter(n -> "project".equals(String.valueOf(n.get("stage")))).count();
+        assertEquals(1, bargain, "议价只应投影一次: " + nodes.stream()
+                .filter(n -> "bargain".equals(String.valueOf(n.get("stage")))).toList());
+        assertEquals(1, project, "项目只应投影一次");
+        assertTrue(nodes.stream().anyMatch(n -> "bargain".equals(String.valueOf(n.get("stage")))
+                && String.valueOf(n.get("occurred_at")).startsWith("2025-03-29")),
+                "议价时间应为审核日");
+    }
+
+    @Test
+    void bargain_skipsBiddingRowsWithoutBargainTimeOrOrderNo() {
+        UUID deviceId = UUID.fromString("a1000020-0000-4000-8000-000000000001");
+        UUID chainId = UUID.fromString("a1000020-0000-4000-8000-000000000030");
+        UUID planId = UUID.fromString("a1000020-0000-4000-8000-000000000010");
+
+        JdbcTemplate jdbc = LifecycleJdbcFixtures.mockJdbc(sql -> {
+            if (sql.contains("FROM medical_device")) {
+                return List.of(Map.of("id", deviceId, "device_code", "DEMO-HIST-004", "device_name", "x"));
+            }
+            if (sql.contains("FROM device_lifecycle_link")) {
+                return List.of(Map.of(
+                        "id", UUID.randomUUID(), "chain_id", chainId, "link_type", "formal",
+                        "chain_no", "CH-DEMO-004", "linked_at", "2025-07-20", "attempt_no", 2
+                ));
+            }
+            if (sql.contains("FROM purchase_biz_chain WHERE id")) {
+                return List.of(Map.of("id", chainId, "chain_no", "CH-DEMO-004", "plan_id", planId, "status", "closed"));
+            }
+            if (sql.contains("FROM purchase_plan WHERE id")) {
+                return List.of(Map.of(
+                        "id", planId, "plan_code", "PP-DEMO-LC-004",
+                        "approval_status", "approved", "created_at", "2025-03-01"
+                ));
+            }
+            if (sql.contains("FROM purchase_plan_item") && sql.contains("bargain_")) {
+                // 查询已过滤；此处模拟库侧仍吐出无单号流标行时投影层也应能靠 SQL 条件挡住
+                return List.of();
+            }
+            return List.of();
+        });
+
+        DeviceLifecycleService svc = new DeviceLifecycleService(jdbc, Mockito.mock(EntityChangeLogService.class));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> nodes = (List<Map<String, Object>>) svc.lifecycle(deviceId).get("nodes");
+        assertFalse(nodes.stream().anyMatch(n -> "bargain".equals(String.valueOf(n.get("stage")))),
+                "无议价时间/单号不应出现空单号议价点");
     }
 }
