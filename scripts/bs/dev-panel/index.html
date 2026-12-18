@@ -844,6 +844,7 @@
         <label><input type="checkbox" id="log-auto" checked onchange="toggleLogAuto()" /> 自动刷新</label>
         <button onclick="refreshLogs()">刷新日志</button>
         <button onclick="scrollLogBottom()">滚到底部</button>
+        <button onclick="clearPanelLogs()" title="清空 logs 目录运行日志，减轻面板刷新负担；一般不阻塞 JVM 启动">清理日志</button>
         <button onclick="toggleLogDrawer(true, 'all')">全部文本</button>
         <button onclick="toggleLogDrawer(true, 'single')">日志详情</button>
         <span class="log-meta" id="log-meta">—</span>
@@ -2120,6 +2121,17 @@
       const el = document.getElementById('log-console')
       el.scrollTop = el.scrollHeight
       logFollowBottom = true
+    }
+
+    async function clearPanelLogs() {
+      if (!confirm('清空 logs 下运行日志文件？\n（仅清文件内容，不停止服务；大日志主要拖慢面板刷新）')) return
+      try {
+        const data = await api('/api/logs/clear?service=all', 'POST')
+        showToast(data.message || '已清理', !!data.ok)
+        await refreshLogs()
+      } catch (e) {
+        showToast('清理失败: ' + e.message, false)
+      }
     }
 
     async function refreshLogs() {

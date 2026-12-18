@@ -74,6 +74,10 @@
         v-show="activeTab === 'person_backfill'"
         :device-id="deviceId"
       />
+      <DevicePurchaseHistoryBackfillPanel
+        v-show="activeTab === 'purchase_hist_backfill'"
+        :device-id="deviceId"
+      />
       <DevicePartReplacementPanel
         v-show="activeTab === 'part_replace_edit'"
         :device-id="deviceId"
@@ -408,6 +412,7 @@ import DevicePowerMonitorPanel from '@/components/asset/tabs/DevicePowerMonitorP
 import DeviceWarrantyPanel from '@/components/asset/tabs/DeviceWarrantyPanel.vue'
 import DeviceOwnershipBackfillPanel from '@/components/asset/tabs/DeviceOwnershipBackfillPanel.vue'
 import DeviceLifecyclePanel from '@/components/asset/tabs/DeviceLifecyclePanel.vue'
+import DevicePurchaseHistoryBackfillPanel from '@/components/asset/tabs/DevicePurchaseHistoryBackfillPanel.vue'
 import DeviceLocationBackfillPanel from '@/components/asset/tabs/DeviceLocationBackfillPanel.vue'
 import DevicePersonBackfillPanel from '@/components/asset/tabs/DevicePersonBackfillPanel.vue'
 import DeviceLicensePanel from '@/components/asset/tabs/DeviceLicensePanel.vue'
@@ -458,6 +463,7 @@ const editTabs = [
   { key: 'ownership_backfill', label: '补录归属历史' },
   { key: 'location_backfill', label: '补录位置历史' },
   { key: 'person_backfill', label: '补录责任人历史' },
+  { key: 'purchase_hist_backfill', label: '采购历程补录' },
   { key: 'part_replace_edit', label: '非维修配件更换' }
 ]
 

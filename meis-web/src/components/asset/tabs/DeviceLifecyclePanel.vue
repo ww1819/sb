@@ -2,9 +2,6 @@
   <div class="lifecycle-panel">
     <div class="toolbar">
       <el-button size="small" :loading="loading" @click="load">刷新</el-button>
-      <el-button v-if="!readonly" size="small" type="primary" @click="openLink">关联采购过程</el-button>
-      <el-button size="small" @click="openHistNetwork">打开历程网</el-button>
-      <el-button size="small" type="warning" plain @click="openHistBackfill">补采购历程</el-button>
     </div>
     <el-alert
       v-if="needsFormalLink"
@@ -13,7 +10,11 @@
       show-icon
       class="formal-hint"
       title="合同链号可投影但未正式关联"
-      :description="discoveredChainNo ? `发现链号 ${discoveredChainNo}；请入库完成或手工「关联采购过程」，查看态不会自动 formal。` : '请入库完成或手工关联采购过程；查看态不会自动 formal。'"
+      :description="
+        discoveredChainNo
+          ? `发现链号 ${discoveredChainNo}；请到修改态「采购历程补录」关联。查看态只读。`
+          : '请到修改态「采购历程补录」关联采购过程；查看态只读。'
+      "
     />
 
     <el-tabs v-model="mainTab" class="lc-tabs">
@@ -47,95 +48,84 @@
         </el-table>
       </el-tab-pane>
 
-      <el-tab-pane label="阶段历程" name="flow">
-        <div v-loading="loading" class="flow-board">
-          <PageEmpty v-if="!flowLanes.length && !loading" description="暂无流程节点" :image-size="64" />
-          <div v-for="lane in flowLanes" :key="lane.key" class="flow-lane">
-            <div class="flow-lane__head">
-              <div class="flow-lane__title">
-                <span>{{ lane.title }}</span>
-                <el-tag v-if="lane.attemptNo != null" size="small" class="ml">第{{ lane.attemptNo }}次</el-tag>
-                <el-tag v-if="lane.interrupted" size="small" type="danger" class="ml">含中断</el-tag>
-              </div>
-              <el-button
-                v-if="lane.chainId"
-                link
-                type="primary"
-                size="small"
-                @click="openDag({ chain_id: lane.chainId })"
-              >
-                查看 DAG
-              </el-button>
-            </div>
-            <el-timeline class="flow-lane__timeline">
-              <el-timeline-item
-                v-for="(n, idx) in lane.nodes"
-                :key="String(n.refId || n.bizNo || idx)"
-                :type="timelineType(n.result)"
-                :timestamp="formatTime(n.occurred_at)"
-                placement="top"
-              >
-                <div class="flow-node">
-                  <div class="flow-node__main">
-                    <span class="flow-node__stage">{{ n.stageLabel || '节点' }}</span>
-                    <el-tag size="small" :type="resultTag(n.result)">{{ displayResult(n) }}</el-tag>
-                    <el-tag v-if="isInterrupt(n.result)" size="small" type="danger" class="ml">中断</el-tag>
-                  </div>
-                  <div class="flow-node__title">{{ n.title || '—' }}</div>
-                  <div class="flow-node__meta">
-                    <el-button v-if="canDrill(n)" link type="primary" @click="openDoc(n)">
-                      {{ n.bizNo || '查看单据' }}
-                    </el-button>
-                    <span v-else class="muted">{{ n.bizNo || '—' }}</span>
-                    <span v-if="n.linkType" class="muted ml">{{ linkTypeLabel(n.linkType) }}</span>
-                  </div>
-                  <div v-if="isInterrupt(n.result) && lane.nextAttemptHint" class="flow-node__fork">
-                    → {{ lane.nextAttemptHint }}
-                  </div>
-                </div>
-              </el-timeline-item>
-            </el-timeline>
-          </div>
-        </div>
-      </el-tab-pane>
-
-      <el-tab-pane label="历程时间轴" name="swim">
+      <el-tab-pane label="采购历程时间轴" name="purchase">
         <el-alert
           type="info"
           :closable="false"
           show-icon
           class="swim-hint"
-          title="冻结历程：悬停摘要卡可点「查看更多」且卡内不换列；仅点击节点弹完整详情；底栏可拖"
+          title="采购域（至入库完成）：悬停摘要可「查看更多」；点击节点弹详情；空白处拖拽平移"
         />
         <div class="swim-toolbar">
           <el-button size="small" :loading="loading" @click="load">刷新</el-button>
           <el-button size="small" type="primary" link @click="openHistNetwork">打开历程网</el-button>
+          <el-dropdown trigger="click" :disabled="exporting" @command="(c: string) => onExport('purchase', c)">
+            <el-button size="small" :loading="exporting">
+              导出
+              <span class="caret">▾</span>
+            </el-button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="html">导出交互图表 (HTML)</el-dropdown-item>
+                <el-dropdown-item command="excel">导出 Excel 流水</el-dropdown-item>
+                <el-dropdown-item command="pdf">导出 PDF 静态归档</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
         </div>
         <PurchaseHistoryFreezeTimeline
-          :events="nodes"
-          :edges="lifecycleEdges"
+          ref="purchaseTimelineRef"
+          domain="purchase"
+          :events="purchaseNodes"
+          :edges="purchaseEdges"
           :loading="loading"
-          empty-text="暂无采购历程时间点；请先关联业务链或补录历程"
+          empty-text="暂无采购历程时间点；请先关联业务链或到修改态补录"
           @select="onTimelineSelect"
+        />
+      </el-tab-pane>
+
+      <el-tab-pane label="生命周期时间轴" name="hospital">
+        <el-alert
+          type="info"
+          :closable="false"
+          show-icon
+          class="swim-hint"
+          title="院内域（入库完成之后）：含入库交接锚点；维修/保养/巡检/计量/借调/盘点/报废等"
+        />
+        <div class="swim-toolbar">
+          <el-button size="small" :loading="loading" @click="load">刷新</el-button>
+          <el-dropdown trigger="click" :disabled="exporting" @command="(c: string) => onExport('hospital', c)">
+            <el-button size="small" :loading="exporting">
+              导出
+              <span class="caret">▾</span>
+            </el-button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="html">导出交互图表 (HTML)</el-dropdown-item>
+                <el-dropdown-item command="excel">导出 Excel 流水</el-dropdown-item>
+                <el-dropdown-item command="pdf">导出 PDF 静态归档</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+        </div>
+        <PurchaseHistoryFreezeTimeline
+          ref="hospitalTimelineRef"
+          domain="hospital"
+          :events="hospitalNodes"
+          :edges="hospitalEdges"
+          :loading="loading"
+          empty-text="暂无院内生命周期时间点"
+          @select="onHospitalSelect"
         />
       </el-tab-pane>
     </el-tabs>
 
     <div v-if="links.length" class="links">
-      <div class="links-title">已关联业务链</div>
+      <div class="links-title">已关联业务链（只读）</div>
       <div v-for="l in links" :key="String(l.id)" class="link-row">
         <span>{{ l.chain_no }} · {{ l.chain_title || '' }}</span>
         <el-tag size="small" class="ml">{{ linkTypeLabel(l.link_type) }}</el-tag>
         <el-button link type="primary" size="small" @click="openDag(l)">查看 DAG</el-button>
-        <el-button
-          v-if="!readonly && l.link_type === 'backfill'"
-          link
-          type="danger"
-          size="small"
-          @click="unlink(l)"
-        >
-          解除
-        </el-button>
       </div>
     </div>
 
@@ -156,51 +146,29 @@
       :biz-no="docBizNo"
       :config="docConfig"
     />
-
-    <AppModal v-model="linkVisible" title="关联采购业务链" size="sm">
-      <el-form label-width="96px">
-        <el-form-item label="业务链" required>
-          <el-select
-            v-model="linkForm.chain_id"
-            filterable
-            remote
-            clearable
-            placeholder="搜索链编号/标题"
-            :remote-method="searchChains"
-            :loading="chainLoading"
-            style="width: 100%"
-          >
-            <el-option
-              v-for="c in chainOptions"
-              :key="String(c.id)"
-              :label="`${c.chain_no} ${c.title || ''}`"
-              :value="String(c.id)"
-            />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="备注">
-          <el-input v-model="linkForm.remark" type="textarea" :rows="2" maxlength="200" show-word-limit />
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="linkVisible = false">取消</el-button>
-        <el-button type="primary" :loading="linking" @click="submitLink">确定</el-button>
-      </template>
-    </AppModal>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { computed, onMounted, ref, watch } from 'vue'
+import { ElMessage } from 'element-plus'
 import http from '@/api/http'
 import AppModal from '@/components/AppModal.vue'
-import PageEmpty from '@/components/table/PageEmpty.vue'
 import PurchaseChainDagPanel from '@/components/purchase/PurchaseChainDagPanel.vue'
 import PurchaseHistoryFreezeTimeline from '@/components/purchase/PurchaseHistoryFreezeTimeline.vue'
 import LifecycleDocDrawer, { type DrillConfig } from '@/components/asset/tabs/LifecycleDocDrawer.vue'
 import { resolveCodedLabel } from '@/i18n/resolveCodedLabel'
 import { openPurchaseFocus } from '@/utils/purchaseHistory'
+import {
+  filterLifecycleEdges,
+  filterLifecycleNodes,
+  type LifecycleTimelineDomain
+} from '@/utils/lifecycleTimelineDomain'
+import { exportLifecycleExcel, exportLifecyclePdf } from '@/utils/lifecycleTimelineExport'
+import {
+  downloadInteractiveTimelineHtml,
+  type TimelineExportSnapshot
+} from '@/utils/lifecycleTimelineHtmlExport'
 
 const props = withDefaults(
   defineProps<{ deviceId: string; readonly?: boolean }>(),
@@ -208,25 +176,36 @@ const props = withDefaults(
 )
 
 const loading = ref(false)
+const exporting = ref(false)
 const needsFormalLink = ref(false)
 const discoveredChainNo = ref('')
-const linking = ref(false)
-const chainLoading = ref(false)
 const mainTab = ref('ledger')
 const nodes = ref<Record<string, unknown>[]>([])
 const lifecycleEdges = ref<Record<string, unknown>[]>([])
 const links = ref<Record<string, unknown>[]>([])
-const linkVisible = ref(false)
+const deviceCode = ref('')
+const deviceName = ref('')
 const dagVisible = ref(false)
 const dagChainId = ref('')
-const chainOptions = ref<Record<string, unknown>[]>([])
-const linkForm = reactive({ chain_id: '', remark: '' })
+const purchaseTimelineRef = ref<{
+  getRootEl: () => HTMLElement | null
+  getExportSnapshot: () => TimelineExportSnapshot
+} | null>(null)
+const hospitalTimelineRef = ref<{
+  getRootEl: () => HTMLElement | null
+  getExportSnapshot: () => TimelineExportSnapshot
+} | null>(null)
 
 const docVisible = ref(false)
 const docRefTable = ref('')
 const docRefId = ref('')
 const docBizNo = ref('')
 const docConfig = ref<DrillConfig | null>(null)
+
+const purchaseNodes = computed(() => filterLifecycleNodes(nodes.value, 'purchase'))
+const hospitalNodes = computed(() => filterLifecycleNodes(nodes.value, 'hospital'))
+const purchaseEdges = computed(() => filterLifecycleEdges(lifecycleEdges.value, purchaseNodes.value))
+const hospitalEdges = computed(() => filterLifecycleEdges(lifecycleEdges.value, hospitalNodes.value))
 
 /** AST-LC-UX-02：富只读下钻配置 */
 /** 议价与招标同表 purchase_plan_item，按 stage 分流 */
@@ -716,71 +695,6 @@ const DRILL_BY_TABLE: Record<string, DrillConfig> = {
   }
 }
 
-type FlowLane = {
-  key: string
-  title: string
-  attemptNo: number | null
-  chainId: string
-  interrupted: boolean
-  nextAttemptHint: string
-  nodes: Record<string, unknown>[]
-}
-
-const flowLanes = computed<FlowLane[]>(() => {
-  const groups = new Map<string, Record<string, unknown>[]>()
-  for (const n of nodes.value) {
-    const chain = String(n.chainNo || n.chain_no || '')
-    const att = n.attemptNo != null ? String(n.attemptNo) : 'x'
-    const key = `${chain}::${att}`
-    if (!groups.has(key)) groups.set(key, [])
-    groups.get(key)!.push(n)
-  }
-  const lanes: FlowLane[] = []
-  const sortedKeys = [...groups.keys()].sort((a, b) => {
-    const [ca, aa] = a.split('::')
-    const [cb, bb] = b.split('::')
-    if (ca !== cb) return ca.localeCompare(cb)
-    const na = Number(aa)
-    const nb = Number(bb)
-    if (Number.isFinite(na) && Number.isFinite(nb)) return na - nb
-    return aa.localeCompare(bb)
-  })
-  for (let i = 0; i < sortedKeys.length; i++) {
-    const key = sortedKeys[i]
-    const list = [...(groups.get(key) || [])].sort((x, y) =>
-      String(x.occurred_at || '').localeCompare(String(y.occurred_at || ''))
-    )
-    const sample = list[0] || {}
-    const attemptNo = sample.attemptNo != null ? Number(sample.attemptNo) : null
-    const chainNo = String(sample.chainNo || sample.chain_no || '')
-    const chainId = resolveChainId(chainNo)
-    const interrupted = list.some((n) => isInterrupt(n.result))
-    let nextAttemptHint = ''
-    if (interrupted && i + 1 < sortedKeys.length) {
-      const next = sortedKeys[i + 1]
-      const nextAtt = next.split('::')[1]
-      const nextNo = Number(nextAtt)
-      nextAttemptHint = Number.isFinite(nextNo) ? `第 ${nextNo} 次尝试` : '后续尝试'
-    }
-    lanes.push({
-      key,
-      title: chainNo || '未关联链',
-      attemptNo: Number.isFinite(attemptNo as number) ? attemptNo : null,
-      chainId,
-      interrupted,
-      nextAttemptHint,
-      nodes: list
-    })
-  }
-  return lanes
-})
-
-function resolveChainId(chainNo: string) {
-  if (!chainNo) return ''
-  const hit = links.value.find((l) => String(l.chain_no) === chainNo)
-  return hit?.chain_id ? String(hit.chain_id) : ''
-}
-
 function openDag(row: Record<string, unknown>) {
   dagChainId.value = String(row.chain_id || '')
   dagVisible.value = !!dagChainId.value
@@ -814,13 +728,6 @@ function resultTag(result: unknown) {
   if (['passed', 'completed', 'approved', 'verified', 'returned', 'formal'].includes(r)) return 'success'
   if (['failed_bid', 'rejected', 'cancelled', 'closed', 'repacked'].includes(r)) return 'danger'
   return 'info'
-}
-
-function timelineType(result: unknown): 'primary' | 'success' | 'warning' | 'danger' | 'info' {
-  const tag = resultTag(result)
-  if (tag === 'success') return 'success'
-  if (tag === 'danger') return 'danger'
-  return 'primary'
 }
 
 function isInterrupt(result: unknown) {
@@ -876,6 +783,8 @@ async function load() {
     links.value = Array.isArray(payload.links) ? payload.links : []
     needsFormalLink.value = !!payload.needs_formal_link
     discoveredChainNo.value = payload.discovered_chain_no ? String(payload.discovered_chain_no) : ''
+    deviceCode.value = payload.device_code ? String(payload.device_code) : ''
+    deviceName.value = payload.device_name ? String(payload.device_name) : ''
   } catch (e: unknown) {
     const err = e as { response?: { data?: { message?: string } } }
     ElMessage.error(err?.response?.data?.message || '加载生命周期失败')
@@ -884,7 +793,7 @@ async function load() {
   }
 }
 
-/** AST-LC-TIMELINE-01：时间轴节点点击 → 有单据则下钻，否则打开历程网 */
+/** AST-LC-TIMELINE-01：采购轴节点点击 → 有单据则下钻，否则打开历程网 */
 function onTimelineSelect(row: Record<string, unknown>) {
   if (canDrill(row)) {
     openDoc(row)
@@ -895,16 +804,9 @@ function onTimelineSelect(row: Record<string, unknown>) {
   }
 }
 
-async function searchChains(kw: string) {
-  chainLoading.value = true
-  try {
-    const { data } = await http.get('/purchase/biz-chain/page', {
-      params: { page: 1, size: 30, keyword: kw || undefined }
-    })
-    chainOptions.value = data.data?.records ?? []
-  } finally {
-    chainLoading.value = false
-  }
+/** 院内轴：仅下钻单据，不跳历程网 */
+function onHospitalSelect(row: Record<string, unknown>) {
+  if (canDrill(row)) openDoc(row)
 }
 
 function openHistNetwork() {
@@ -916,65 +818,46 @@ function openHistNetwork() {
   })
 }
 
-function openHistBackfill() {
-  if (!props.deviceId) return
-  void ElMessageBox.confirm(
-    '将打开历程网并定位本设备；补录节点须三时戳确认锁定（PUR-BACKFILL-01 / HIST-NET H2）。是否继续？',
-    '补采购历程',
-    { type: 'info' }
-  )
-    .then(() =>
-      openPurchaseFocus({
-        nodeType: 'device',
-        nodeId: `device:${props.deviceId}`,
-        prefer: 'network'
-      })
-    )
-    .catch(() => undefined)
-}
-
-function openLink() {
-  linkForm.chain_id = ''
-  linkForm.remark = ''
-  linkVisible.value = true
-  searchChains('')
-}
-
-async function submitLink() {
-  if (!linkForm.chain_id) {
-    ElMessage.warning('请选择业务链')
+async function onExport(domain: LifecycleTimelineDomain, cmd: string) {
+  const list = domain === 'hospital' ? hospitalNodes.value : purchaseNodes.value
+  if (!list.length) {
+    ElMessage.warning('暂无事件可导出')
     return
   }
-  linking.value = true
+  exporting.value = true
   try {
-    await http.post(`/asset/device/${props.deviceId}/lifecycle/link`, {
-      chain_id: linkForm.chain_id,
-      remark: linkForm.remark || null,
-      client: 'web'
+    const meta = {
+      deviceCode: deviceCode.value,
+      deviceName: deviceName.value,
+      domain,
+      nodes: list
+    }
+    const ref = domain === 'hospital' ? hospitalTimelineRef.value : purchaseTimelineRef.value
+    if (cmd === 'html') {
+      const snapshot = ref?.getExportSnapshot?.()
+      if (!snapshot?.points?.length) {
+        ElMessage.warning('图表尚未就绪，请稍后再试')
+        return
+      }
+      downloadInteractiveTimelineHtml({ ...meta, snapshot })
+      ElMessage.success('已导出交互图表 HTML（可用浏览器打开拖拽查看）')
+      return
+    }
+    if (cmd === 'excel') {
+      exportLifecycleExcel(meta)
+      ElMessage.success('已导出 Excel')
+      return
+    }
+    await exportLifecyclePdf({
+      ...meta,
+      captureEl: ref?.getRootEl?.() || null
     })
-    ElMessage.success('已关联')
-    linkVisible.value = false
-    await load()
-  } catch (e: unknown) {
-    const err = e as { response?: { data?: { message?: string } } }
-    ElMessage.error(err?.response?.data?.message || '关联失败')
+    ElMessage.success('已导出 PDF 静态归档')
+  } catch (e) {
+    console.error(e)
+    ElMessage.error('导出失败')
   } finally {
-    linking.value = false
-  }
-}
-
-async function unlink(row: Record<string, unknown>) {
-  try {
-    await ElMessageBox.confirm('确认解除该事后补关联？', '提示', { type: 'warning' })
-    await http.delete(`/asset/device/${props.deviceId}/lifecycle/link/${row.id}`, {
-      data: { client: 'web' }
-    })
-    ElMessage.success('已解除')
-    await load()
-  } catch (e: unknown) {
-    if (e === 'cancel') return
-    const err = e as { response?: { data?: { message?: string } } }
-    ElMessage.error(err?.response?.data?.message || '解除失败')
+    exporting.value = false
   }
 }
 
@@ -1001,57 +884,17 @@ onMounted(load)
 .lc-tabs :deep(.el-tabs__header) {
   margin-bottom: 12px;
 }
-.flow-board {
-  padding-right: 4px;
-}
-.flow-lane {
-  margin-bottom: 18px;
-  padding: 12px 14px 4px;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 8px;
-  background: var(--el-fill-color-blank);
-}
-.flow-lane__head {
+.swim-toolbar {
   display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
   align-items: center;
-  justify-content: space-between;
-  margin-bottom: 8px;
 }
-.flow-lane__title {
-  display: flex;
-  align-items: center;
-  font-size: 13px;
-  font-weight: 600;
-}
-.flow-lane__timeline {
-  padding-left: 4px;
-}
-.flow-node__main {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 4px;
-}
-.flow-node__stage {
-  font-weight: 600;
-  font-size: 13px;
-}
-.flow-node__title {
-  font-size: 13px;
-  color: var(--el-text-color-regular);
-  margin-bottom: 2px;
-}
-.flow-node__meta {
-  display: flex;
-  align-items: center;
-  font-size: 12px;
-}
-.flow-node__fork {
-  margin-top: 6px;
-  font-size: 12px;
-  color: var(--el-color-danger);
-  border-left: 2px dashed var(--el-color-danger-light-5);
-  padding-left: 8px;
+.caret {
+  margin-left: 4px;
+  font-size: 10px;
+  opacity: 0.7;
 }
 .muted {
   color: var(--el-text-color-secondary);
@@ -1078,11 +921,6 @@ onMounted(load)
   margin-left: 4px;
 }
 .swim-hint {
-  margin-bottom: 10px;
-}
-.swim-toolbar {
-  display: flex;
-  gap: 8px;
   margin-bottom: 10px;
 }
 </style>

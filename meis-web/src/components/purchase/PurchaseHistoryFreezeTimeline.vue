@@ -1,5 +1,5 @@
 <template>
-  <div class="ft" v-loading="loading">
+  <div ref="rootRef" class="ft" v-loading="loading">
     <el-empty v-if="!loading && !layout.points.length" :description="emptyText" :image-size="64" />
     <template v-else>
       <div class="ft-legend">
@@ -17,6 +17,7 @@
         <span><i class="ln dash rollback"></i>回跳/重组</span>
         <span><i class="ln dot ref"></i>引用关联</span>
         <span><i class="ln dash instant"></i>瞬时回落</span>
+        <span class="hint" title="继续=该步推进中，不是挂起/结束/作废类断点">继续列=推进（非断点）</span>
         <label class="ft-split-tog" :title="instantFallbackSplit ? '当前：撤回/打回与回草稿分列显示' : '当前：撤回/打回与回草稿同列上下（虚线竖向）'">
           <input type="checkbox" v-model="instantFallbackSplit" @change="persistInstantSplit" />
           瞬时回落分列
@@ -31,6 +32,8 @@
             <div class="ft-corner-major">大阶段</div>
             <div class="ft-corner-sub">细分域</div>
             <div class="ft-corner-res">结果</div>
+            <div class="ft-corner-suspend">挂起</div>
+            <div class="ft-corner-cont" title="推进中，非断点">继续</div>
             <div class="ft-corner-end">结束</div>
             <div class="ft-corner-void">作废</div>
             <small>图表底横拖 · 已冻结</small>
@@ -85,9 +88,16 @@
               >
                 <div class="ft-major-slot"></div>
                 <div
-                  v-if="row.pair"
-                  class="ft-sub ft-sub-pair"
+                  class="ft-sub"
                   :class="{ 'is-aim': aim?.rowKey === row.key }"
+                  :style="{ background: row.bg, color: row.fg }"
+                >
+                  {{ row.subLabel }}
+                </div>
+                <div
+                  v-if="row.pair"
+                  class="ft-out ft-out-res ft-out-res-pair"
+                  title="阶段结果（左异常 / 右正向结局）"
                 >
                   <span
                     class="ft-pair-cell fail"
@@ -100,10 +110,32 @@
                     :title="row.pair.okLabel"
                   >{{ row.pair.okLabel }}</span>
                 </div>
-                <div v-else class="ft-sub" :style="{ background: row.bg, color: row.fg }">{{ row.subLabel }}</div>
-                <div class="ft-out ft-out-res" :title="'流程结果：通过 / 挂起'">
-                  <span class="ft-out-chip pass" :class="{ on: rowOutcomeLit(row.key, 'pass') }">通过</span>
-                  <span class="ft-out-chip suspend" :class="{ on: rowOutcomeLit(row.key, 'suspend') }">挂起</span>
+                <div
+                  v-else-if="isProgressOnlyRow(row.key)"
+                  class="ft-out ft-out-res ft-out-res-empty"
+                  title="会签前/中无二元结果，推进看「继续」列"
+                >
+                  —
+                </div>
+                <div v-else class="ft-out ft-out-res" :title="resultChipTitle(row.key)">
+                  <span
+                    class="ft-out-chip pass"
+                    :class="{ on: rowOutcomeLit(row.key, 'pass') }"
+                  >{{ resultChipLabel(row.key) }}</span>
+                </div>
+                <div
+                  class="ft-out ft-out-suspend"
+                  :class="{ on: rowOutcomeLit(row.key, 'suspend') }"
+                  title="挂起（可恢复）"
+                >
+                  挂起
+                </div>
+                <div
+                  class="ft-out ft-out-cont"
+                  :class="{ on: rowOutcomeLit(row.key, 'continue') }"
+                  title="继续（推进，非断点）"
+                >
+                  继续
                 </div>
                 <div
                   class="ft-out ft-out-end"
@@ -452,13 +484,16 @@ const props = withDefaults(
     loading?: boolean
     emptyText?: string
     highlightId?: string
+    /** AST-LC-TIMELINE-02：采购轴 / 院内轴 */
+    domain?: 'purchase' | 'hospital'
   }>(),
   {
     events: () => [],
     edges: () => [],
     loading: false,
     emptyText: '暂无采购历程时间点',
-    highlightId: ''
+    highlightId: '',
+    domain: 'purchase'
   }
 )
 
@@ -466,6 +501,7 @@ const emit = defineEmits<{
   (e: 'select', row: FreezeEvent): void
 }>()
 
+const rootRef = ref<HTMLElement | null>(null)
 const viewportRef = ref<HTMLElement | null>(null)
 const hbarTrackRef = ref<HTMLElement | null>(null)
 const scrollLeft = ref(0)
@@ -1184,6 +1220,89 @@ function bindTrackRo() {
   if (viewportRef.value) trackRo.observe(viewportRef.value)
   measureTrack()
 }
+function getExportSnapshot() {
+  const L = layout.value
+  return {
+    domain: props.domain,
+    labelW: 460,
+    headH: 44,
+    canvasW: L.canvasW,
+    canvasH: L.canvasH,
+    rows: L.rows.map((r) => ({
+      key: r.key,
+      subLabel: r.subLabel,
+      majorLabel: r.majorLabel,
+      y: r.y,
+      bg: r.bg,
+      fg: r.fg,
+      border: r.border,
+      majorEnd: r.majorEnd,
+      pair: r.pair
+    })),
+    majors: L.majors.map((m) => ({
+      key: m.key,
+      label: m.label,
+      y: m.y,
+      h: m.h,
+      bg: m.bg,
+      border: m.border
+    })),
+    ticks: L.ticks.map((t) => ({
+      key: t.key,
+      xLeft: t.xLeft,
+      width: t.width || L.colW,
+      showTime: !!t.showTime,
+      day: t.day || '',
+      time: t.time || '',
+      label: t.label || ''
+    })),
+    points: L.points.map((p) => ({
+      id: p.id,
+      x: p.x,
+      y: p.y,
+      color: p.color,
+      hollow: !!p.hollow,
+      icon: p.icon,
+      cat: p.cat,
+      badge: p.badge || '',
+      name: p.name || '',
+      detail: (() => {
+        const raw = p.raw as Record<string, unknown>
+        const out: Record<string, string> = {}
+        const put = (k: string, v: unknown) => {
+          if (v == null || String(v).trim() === '') return
+          out[k] = String(v)
+        }
+        put('发生时间', String(raw.occurred_at || '').replace('T', ' ').slice(0, 19))
+        put('大阶段', raw._majorLabel)
+        put('细分域', raw._subLabel || raw.stageLabel)
+        put('结果', raw.resultLabel || raw.result)
+        put('摘要', raw.title)
+        put('单号', raw.bizNo)
+        put('链号', raw.chainNo || raw.chain_no)
+        if (raw.attemptNo != null) put('轮次', `第${raw.attemptNo}次`)
+        put('关联方式', raw.linkType || raw.link_type)
+        put('关联表', raw.refTable)
+        put('途径', raw.channel || raw.client)
+        put('操作人', raw.operator_name || raw.operatorName || raw.updated_by_name)
+        return out
+      })()
+    })),
+    lines: L.lines.map((ln) => ({
+      d: ln.d,
+      dash: ln.dash,
+      color: ln.color,
+      wide: !!ln.wide
+    })),
+    colEdges: L.colEdges || []
+  }
+}
+
+defineExpose({
+  getRootEl: () => rootRef.value,
+  getExportSnapshot
+})
+
 onMounted(() => nextTick(bindTrackRo))
 onBeforeUnmount(() => {
   trackRo?.disconnect()
@@ -1279,21 +1398,21 @@ const SUB_DEFS: SubDef[] = [
     key: 'apply_submit',
     major: 'apply',
     majorLabel: '①申请域',
-    label: '提交|撤回',
+    label: '提交',
     bg: '#f5f8ff',
     fg: '#2f6fed',
     border: '#2f6fed',
-    pair: { okLabel: '提交', failLabel: '撤回' }
+    pair: { okLabel: '已提交', failLabel: '撤回' }
   },
   {
     key: 'apply_accept',
     major: 'apply',
     majorLabel: '①申请域',
-    label: '受理|打回',
+    label: '受理',
     bg: '#f5f8ff',
     fg: '#2f6fed',
     border: '#2f6fed',
-    pair: { okLabel: '受理', failLabel: '打回' }
+    pair: { okLabel: '已受理', failLabel: '打回' }
   },
   { key: 'apply_cs_pre', major: 'apply', majorLabel: '①申请域', label: '会签前', bg: '#f5f8ff', fg: '#2f6fed', border: '#2f6fed' },
   { key: 'apply_cs_ing', major: 'apply', majorLabel: '①申请域', label: '会签中', bg: '#f5f8ff', fg: '#2f6fed', border: '#2f6fed' },
@@ -1308,39 +1427,119 @@ const SUB_DEFS: SubDef[] = [
     pair: { okLabel: '通过', failLabel: '不通过' }
   },
   { key: 'apply_confirm', major: 'apply', majorLabel: '①申请域', label: '申请确认', bg: '#f5f8ff', fg: '#2f6fed', border: '#2f6fed' },
-  { key: 'budget_flow', major: 'budget', majorLabel: '①″预算', label: '来源/核验/占用', bg: '#ecfeff', fg: '#0e7490', border: '#0e7490' },
+  /* ①″预算：拆开来源/核验/占用，挂起不进域名 */
+  { key: 'budget_source', major: 'budget', majorLabel: '①″预算', label: '来源', bg: '#ecfeff', fg: '#0e7490', border: '#0e7490' },
+  { key: 'budget_verify', major: 'budget', majorLabel: '①″预算', label: '核验', bg: '#ecfeff', fg: '#0e7490', border: '#0e7490' },
+  { key: 'budget_occupy', major: 'budget', majorLabel: '①″预算', label: '占用', bg: '#ecfeff', fg: '#0e7490', border: '#0e7490' },
+  /* ①′前端 */
   { key: 'front_research', major: 'front', majorLabel: '①′前端', label: '需求调研', bg: '#f5f8ff', fg: '#2f6fed', border: '#2f6fed' },
-  { key: 'front_engineer', major: 'front', majorLabel: '①′前端', label: '工程师/选型', bg: '#f5f8ff', fg: '#2f6fed', border: '#2f6fed' },
-  { key: 'front_argue', major: 'front', majorLabel: '①′前端', label: '论证/上会', bg: '#f5f8ff', fg: '#2f6fed', border: '#2f6fed' },
+  { key: 'front_engineer', major: 'front', majorLabel: '①′前端', label: '工程师选型', bg: '#f5f8ff', fg: '#2f6fed', border: '#2f6fed' },
+  { key: 'front_argue', major: 'front', majorLabel: '①′前端', label: '论证', bg: '#f5f8ff', fg: '#2f6fed', border: '#2f6fed' },
+  { key: 'front_meeting', major: 'front', majorLabel: '①′前端', label: '上会', bg: '#f5f8ff', fg: '#2f6fed', border: '#2f6fed' },
   { key: 'front_submit', major: 'front', majorLabel: '①′前端', label: '需求提报', bg: '#f5f8ff', fg: '#2f6fed', border: '#2f6fed' },
+  /* ②议价：挂起进断点列 */
   { key: 'bargain_meet', major: 'bargain', majorLabel: '②议价', label: '议价开会', bg: '#fffaf0', fg: '#b86e00', border: '#b86e00' },
-  { key: 'bargain_lock', major: 'bargain', majorLabel: '②议价', label: '审核/办结/挂起', bg: '#fffaf0', fg: '#b86e00', border: '#b86e00' },
-  { key: 'pack_doc', major: 'pack', majorLabel: '③组包', label: '组包单/重组', bg: '#fffaf0', fg: '#b86e00', border: '#b86e00' },
-  { key: 'pack_lock', major: 'pack', majorLabel: '③组包', label: '自查/锁定', bg: '#fffaf0', fg: '#b86e00', border: '#b86e00' },
-  { key: 'method_head', major: 'method', majorLabel: '④采购方式', label: '标包头/立案', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' },
-  { key: 'method_prep', major: 'method', majorLabel: '④采购方式', label: '情形/公示/预审/自查', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' },
-  { key: 'method_publish', major: 'method', majorLabel: '④采购方式', label: '发布/澄清答疑', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' },
-  { key: 'method_bidding', major: 'method', majorLabel: '④采购方式', label: '招标中/谈判/挂起', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' },
+  {
+    key: 'bargain_review',
+    major: 'bargain',
+    majorLabel: '②议价',
+    label: '议价审核',
+    bg: '#fffaf0',
+    fg: '#b86e00',
+    border: '#b86e00',
+    pair: { okLabel: '通过', failLabel: '不通过' }
+  },
+  { key: 'bargain_close', major: 'bargain', majorLabel: '②议价', label: '办结', bg: '#fffaf0', fg: '#b86e00', border: '#b86e00' },
+  /* ③组包 */
+  { key: 'pack_doc', major: 'pack', majorLabel: '③组包', label: '组包单', bg: '#fffaf0', fg: '#b86e00', border: '#b86e00' },
+  { key: 'pack_repack', major: 'pack', majorLabel: '③组包', label: '重组', bg: '#fffaf0', fg: '#b86e00', border: '#b86e00' },
+  { key: 'pack_check', major: 'pack', majorLabel: '③组包', label: '自查', bg: '#fffaf0', fg: '#b86e00', border: '#b86e00' },
+  { key: 'pack_lock', major: 'pack', majorLabel: '③组包', label: '锁定', bg: '#fffaf0', fg: '#b86e00', border: '#b86e00' },
+  /* ④采购方式 */
+  { key: 'method_head', major: 'method', majorLabel: '④采购方式', label: '标包头', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' },
+  { key: 'method_file', major: 'method', majorLabel: '④采购方式', label: '立案', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' },
+  { key: 'method_case', major: 'method', majorLabel: '④采购方式', label: '情形', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' },
+  { key: 'method_notice', major: 'method', majorLabel: '④采购方式', label: '公示', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' },
+  { key: 'method_prequal', major: 'method', majorLabel: '④采购方式', label: '预审', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' },
+  { key: 'method_selfcheck', major: 'method', majorLabel: '④采购方式', label: '自查', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' },
+  { key: 'method_publish', major: 'method', majorLabel: '④采购方式', label: '发布', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' },
+  { key: 'method_clarify', major: 'method', majorLabel: '④采购方式', label: '澄清答疑', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' },
+  { key: 'method_bidding', major: 'method', majorLabel: '④采购方式', label: '招标中', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' },
+  { key: 'method_negotiate', major: 'method', majorLabel: '④采购方式', label: '谈判', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' },
   { key: 'method_open', major: 'method', majorLabel: '④采购方式', label: '开标', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' },
   { key: 'method_eval', major: 'method', majorLabel: '④采购方式', label: '评标', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' },
-  { key: 'method_award', major: 'method', majorLabel: '④采购方式', label: '定标/流标废标', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' },
+  {
+    key: 'method_award',
+    major: 'method',
+    majorLabel: '④采购方式',
+    label: '定标',
+    bg: '#f8f5fc',
+    fg: '#6b5b95',
+    border: '#6b5b95',
+    pair: { okLabel: '定标', failLabel: '流标' }
+  },
+  /* ⑤合同 */
   { key: 'con_draft', major: 'contract', majorLabel: '⑤合同', label: '合同草案', bg: '#f2faf5', fg: '#1a7f4b', border: '#1a7f4b' },
-  { key: 'con_check', major: 'contract', majorLabel: '⑤合同', label: '自查三段', bg: '#f2faf5', fg: '#1a7f4b', border: '#1a7f4b' },
+  { key: 'con_check', major: 'contract', majorLabel: '⑤合同', label: '合同自查', bg: '#f2faf5', fg: '#1a7f4b', border: '#1a7f4b' },
   { key: 'con_sign', major: 'contract', majorLabel: '⑤合同', label: '送签', bg: '#f2faf5', fg: '#1a7f4b', border: '#1a7f4b' },
   { key: 'con_seal', major: 'contract', majorLabel: '⑤合同', label: '盖章', bg: '#f2faf5', fg: '#1a7f4b', border: '#1a7f4b' },
-  { key: 'con_effect', major: 'contract', majorLabel: '⑤合同', label: '生效/付款旁轨', bg: '#f2faf5', fg: '#1a7f4b', border: '#1a7f4b' },
-  { key: 'acc_arrive', major: 'accept', majorLabel: '⑥验收', label: '到货初验/开箱', bg: '#f3f7fb', fg: '#3a6ea5', border: '#3a6ea5' },
-  { key: 'acc_install', major: 'accept', majorLabel: '⑥验收', label: '安装/试运行/培训', bg: '#f3f7fb', fg: '#3a6ea5', border: '#3a6ea5' },
-  { key: 'acc_close', major: 'accept', majorLabel: '⑥验收', label: '终验办结', bg: '#f3f7fb', fg: '#3a6ea5', border: '#3a6ea5' },
-  { key: 'led_pre', major: 'ledger', majorLabel: '⑦预台账', label: '预台账/卡片/转资', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' },
-  { key: 'led_convert', major: 'ledger', majorLabel: '⑦预台账', label: '转正提交/通过', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' },
-  { key: 'led_entry', major: 'ledger', majorLabel: '⑦预台账', label: '入库完成', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' },
-  { key: 'led_outbound', major: 'ledger', majorLabel: '⑦预台账', label: '出库衔接', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' },
-  { key: 'war_start', major: 'warranty', majorLabel: '⑧质保', label: '质保启动', bg: '#ecfeff', fg: '#0e7490', border: '#0e7490' }
+  { key: 'con_effect', major: 'contract', majorLabel: '⑤合同', label: '生效', bg: '#f2faf5', fg: '#1a7f4b', border: '#1a7f4b' },
+  { key: 'con_pay', major: 'contract', majorLabel: '⑤合同', label: '付款', bg: '#f2faf5', fg: '#1a7f4b', border: '#1a7f4b' },
+  /* ⑥验收 */
+  { key: 'acc_arrive', major: 'accept', majorLabel: '⑥验收', label: '到货初验', bg: '#f3f7fb', fg: '#3a6ea5', border: '#3a6ea5' },
+  { key: 'acc_unpack', major: 'accept', majorLabel: '⑥验收', label: '开箱', bg: '#f3f7fb', fg: '#3a6ea5', border: '#3a6ea5' },
+  { key: 'acc_install', major: 'accept', majorLabel: '⑥验收', label: '安装', bg: '#f3f7fb', fg: '#3a6ea5', border: '#3a6ea5' },
+  { key: 'acc_trial', major: 'accept', majorLabel: '⑥验收', label: '试运行', bg: '#f3f7fb', fg: '#3a6ea5', border: '#3a6ea5' },
+  { key: 'acc_train', major: 'accept', majorLabel: '⑥验收', label: '培训', bg: '#f3f7fb', fg: '#3a6ea5', border: '#3a6ea5' },
+  { key: 'acc_close', major: 'accept', majorLabel: '⑥验收', label: '终验', bg: '#f3f7fb', fg: '#3a6ea5', border: '#3a6ea5' },
+  /* ⑦预台账 */
+  { key: 'led_pre', major: 'ledger', majorLabel: '⑦预台账', label: '预台账', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' },
+  { key: 'led_card', major: 'ledger', majorLabel: '⑦预台账', label: '卡片', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' },
+  { key: 'led_capital', major: 'ledger', majorLabel: '⑦预台账', label: '转资', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' },
+  {
+    key: 'led_convert',
+    major: 'ledger',
+    majorLabel: '⑦预台账',
+    label: '转正',
+    bg: '#f8f5fc',
+    fg: '#6b5b95',
+    border: '#6b5b95',
+    pair: { okLabel: '通过', failLabel: '退回' }
+  },
+  { key: 'led_entry', major: 'ledger', majorLabel: '⑦预台账', label: '入库完成', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' }
 ]
 
-const SUB_BY_KEY = Object.fromEntries(SUB_DEFS.map((s) => [s.key, s])) as Record<string, SubDef>
-const MAJOR_ORDER = [...new Set(SUB_DEFS.map((s) => s.major))]
+/** 院内生命周期时间轴（入院后；入库完成为交接锚点） */
+const HOSPITAL_SUB_DEFS: SubDef[] = [
+  { key: 'led_entry', major: 'handoff', majorLabel: '①入院交接', label: '入库完成', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' },
+  { key: 'led_outbound', major: 'handoff', majorLabel: '①入院交接', label: '出库', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' },
+  { key: 'led_receive', major: 'handoff', majorLabel: '①入院交接', label: '领用', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' },
+  { key: 'war_start', major: 'warranty', majorLabel: '②质保', label: '质保启动', bg: '#ecfeff', fg: '#0e7490', border: '#0e7490' },
+  { key: 'use_repair', major: 'ops', majorLabel: '③运维', label: '维修', bg: '#fff7ed', fg: '#c2410c', border: '#c2410c' },
+  { key: 'use_maintain', major: 'ops', majorLabel: '③运维', label: '保养', bg: '#fff7ed', fg: '#c2410c', border: '#c2410c' },
+  { key: 'use_inspect', major: 'ops', majorLabel: '③运维', label: '巡检', bg: '#fff7ed', fg: '#c2410c', border: '#c2410c' },
+  { key: 'use_pm', major: 'ops', majorLabel: '③运维', label: 'PM', bg: '#fff7ed', fg: '#c2410c', border: '#c2410c' },
+  { key: 'use_metrology', major: 'ops', majorLabel: '③运维', label: '计量', bg: '#fff7ed', fg: '#c2410c', border: '#c2410c' },
+  { key: 'use_other', major: 'ops', majorLabel: '③运维', label: '其他使用期', bg: '#fff7ed', fg: '#c2410c', border: '#c2410c' },
+  { key: 'use_loan', major: 'flow', majorLabel: '④流转', label: '借调', bg: '#f0fdf4', fg: '#15803d', border: '#15803d' },
+  { key: 'use_inventory', major: 'flow', majorLabel: '④流转', label: '盘点', bg: '#f0fdf4', fg: '#15803d', border: '#15803d' },
+  { key: 'use_adverse', major: 'qc', majorLabel: '⑤质控', label: '不良事件', bg: '#fef2f2', fg: '#b91c1c', border: '#b91c1c' },
+  { key: 'use_scrap', major: 'end', majorLabel: '⑥处置', label: '报废', bg: '#fafafa', fg: '#525252', border: '#525252' }
+]
+
+const PURCHASE_SUB_DEFS = SUB_DEFS
+
+function activeSubDefs(): SubDef[] {
+  return props.domain === 'hospital' ? HOSPITAL_SUB_DEFS : PURCHASE_SUB_DEFS
+}
+
+function activeSubByKey(): Record<string, SubDef> {
+  return Object.fromEntries(activeSubDefs().map((s) => [s.key, s])) as Record<string, SubDef>
+}
+
+function activeMajorOrder(): string[] {
+  return [...new Set(activeSubDefs().map((s) => s.major))]
+}
 
 /** 内容区仅纵滚；横移由底栏自绘滑块 + transform 负责 */
 function onScroll() {
@@ -1502,8 +1701,12 @@ const SUB_ROW_ALIAS: Record<string, string> = {
   apply_final: 'apply_cs_done',
   apply_approval: 'apply_cs_done',
   apply_approve: 'apply_cs_done',
-  // 挂起改由结果列表达；旧 suspend 行并入会签中（有进度上下文时后端会投到前/中/完成）
-  apply_suspend: 'apply_cs_ing'
+  apply_suspend: 'apply_cs_ing',
+  /* 旧混态行名 → 新纯名行 */
+  budget_flow: 'budget_source',
+  bargain_lock: 'bargain_close',
+  method_prep: 'method_case',
+  con_pay_legacy: 'con_pay'
 }
 
 function isPairFailSide(n: FreezeEvent, rowKey: string) {
@@ -1542,23 +1745,27 @@ function isPairFailSide(n: FreezeEvent, rowKey: string) {
     if (/受理/.test(title) && !/打回|退回/.test(title)) return false
     return /打回|退回/.test(title)
   }
-  if (rowKey === 'apply_cs_done') {
+  if (rowKey === 'apply_cs_done' || rowKey === 'bargain_review') {
     if (result === 'passed' || result === 'approved' || eventType === 'approve' || eventType === 'audit_complete') {
       return false
     }
-    if (result === 'rejected' || eventType === 'reject' || /不通过/.test(title)) return true
+    if (result === 'rejected' || eventType === 'reject' || /不通过|未通过/.test(title)) return true
     return false
   }
-  if (rowKey === 'apply_suspend') {
-    if (result === 'resume' || eventType === 'resume' || /恢复/.test(title)) return false
-    if (result === 'suspend' || eventType === 'suspend' || /挂起/.test(title)) return true
+  if (rowKey === 'method_award') {
+    if (FAIL.has(result) || /流标|废标|未通过|失败/.test(title + result)) return true
+    if (result === 'awarded' || result === 'passed' || /定标|中标/.test(title)) return false
+    return /流标|废标/.test(title)
+  }
+  if (rowKey === 'led_convert') {
+    if (result === 'returned' || /退回|驳回|不通过/.test(title)) return true
     return false
   }
   return false
 }
 
 function pairPartLabel(rowKey: string, n: FreezeEvent) {
-  const def = SUB_BY_KEY[rowKey]
+  const def = activeSubByKey()[rowKey]
   if (!def?.pair) return def?.label || rowKey
   return isPairFailSide(n, rowKey) ? def.pair.failLabel : def.pair.okLabel
 }
@@ -1575,8 +1782,62 @@ function pairSideLit(rowKey: string, failSide: boolean) {
   return failSide ? isFail : !isFail
 }
 
-/** 左冻结结果/结束/作废列：仅瞄准列×该细分行点亮 */
-function rowOutcomeLit(rowKey: string, kind: 'pass' | 'suspend' | 'ended' | 'voided') {
+/** 推进中行：结果列不强制「通过」单灯，推进看继续列 */
+function isProgressOnlyRow(rowKey: string) {
+  return (
+    rowKey === 'apply_cs_pre' ||
+    rowKey === 'apply_cs_ing' ||
+    rowKey === 'bargain_meet' ||
+    rowKey === 'method_bidding' ||
+    rowKey === 'method_negotiate' ||
+    rowKey === 'method_publish' ||
+    rowKey === 'method_clarify' ||
+    rowKey === 'con_sign' ||
+    rowKey === 'con_seal'
+  )
+}
+
+/** 挂起：申请域仅会签进度；其他大阶段进度行可亮（挂起不进细分域名） */
+function canSuspendOnRow(rowKey: string) {
+  if (
+    rowKey === 'apply_draft' ||
+    rowKey === 'apply_submit' ||
+    rowKey === 'apply_accept' ||
+    rowKey === 'apply_confirm' ||
+    rowKey === 'led_entry'
+  ) {
+    return false
+  }
+  if (rowKey.startsWith('apply_')) {
+    return rowKey === 'apply_cs_pre' || rowKey === 'apply_cs_ing' || rowKey === 'apply_cs_done'
+  }
+  return true
+}
+
+/** 继续：申请会签前/中 + 其他大阶段进行中行 */
+function canContinueOnRow(rowKey: string) {
+  if (rowKey === 'apply_cs_pre' || rowKey === 'apply_cs_ing') return true
+  if (rowKey.startsWith('apply_')) return false
+  return isProgressOnlyRow(rowKey) || rowKey.startsWith('method_') || rowKey.startsWith('bargain_')
+}
+
+function resultChipLabel(rowKey: string) {
+  if (rowKey === 'apply_confirm') return '已确认'
+  if (rowKey === 'apply_draft') return '草稿'
+  return '通过'
+}
+
+function resultChipTitle(rowKey: string) {
+  if (rowKey === 'apply_confirm') return '申请确认固化'
+  if (rowKey === 'apply_draft') return '草稿态'
+  return '阶段结果（通过）'
+}
+
+/** 左冻结：结果 | 挂起 | 继续 | 结束 | 作废；瞄准列×该细分行点亮 */
+function rowOutcomeLit(
+  rowKey: string,
+  kind: 'pass' | 'suspend' | 'continue' | 'ended' | 'voided'
+) {
   const a = aim.value
   if (!a || a.rowKey !== rowKey) return false
   const pts = layout.value.points.filter(
@@ -1584,19 +1845,48 @@ function rowOutcomeLit(rowKey: string, kind: 'pass' | 'suspend' | 'ended' | 'voi
   )
   if (!pts.length) return false
   const blobOf = (p: (typeof pts)[0]) =>
-    String(p.raw.result || '') + String(p.raw.title || '') + String(p.name || '')
+    String(p.raw.result || '') +
+    String(p.raw.eventType || p.raw.event_type || '') +
+    String(p.raw.title || '') +
+    String(p.name || '')
   const hasVoid = pts.some((p) => /voided|void|作废/i.test(blobOf(p)))
-  const hasEnd = pts.some((p) => /ended|^end$|结束/i.test(blobOf(p)) && !/voided|作废/i.test(blobOf(p)))
-  const hasSuspend = pts.some((p) => p.cat === 'suspend' || /suspend|挂起/i.test(blobOf(p)))
-  const hasPass = pts.some(
-    (p) =>
-      (p.cat === 'ok' || p.cat === 'resume' || /passed|continue|通过|继续|恢复/i.test(blobOf(p))) &&
-      !/voided|作废|ended|结束|挂起|suspend/i.test(blobOf(p))
+  const hasEnd = pts.some(
+    (p) => /ended|^end$|结束/i.test(blobOf(p)) && !/voided|作废/i.test(blobOf(p))
   )
+  const hasSuspend = pts.some((p) => p.cat === 'suspend' || /suspend|挂起/i.test(blobOf(p)))
+  const hasContinue = pts.some((p) => {
+    const b = blobOf(p)
+    return (
+      (/continue|继续/i.test(b) || String(p.raw.result || '') === 'continue') &&
+      !/suspend|挂起|voided|作废|ended|结束/i.test(b)
+    )
+  })
+  const hasPass = pts.some((p) => {
+    const b = blobOf(p)
+    if (rowKey === 'apply_confirm') {
+      return (
+        (p.cat === 'ok' || /passed|confirm|确认/i.test(b)) &&
+        !/voided|作废|ended|结束|挂起|suspend/i.test(b)
+      )
+    }
+    return (
+      (p.cat === 'ok' || p.cat === 'resume' || /passed|通过|恢复|draft|草稿/i.test(b)) &&
+      !/voided|作废|ended|结束|挂起|suspend|continue|继续/i.test(b)
+    )
+  })
+  // 互斥优先：作废 > 结束 > 挂起 > 继续 > 通过
   if (kind === 'voided') return hasVoid
-  if (kind === 'ended') return hasEnd
-  if (kind === 'suspend') return hasSuspend
-  if (kind === 'pass') return hasPass && !hasSuspend
+  if (kind === 'ended') return hasEnd && !hasVoid
+  if (kind === 'suspend') {
+    return canSuspendOnRow(rowKey) && hasSuspend && !hasVoid && !hasEnd
+  }
+  if (kind === 'continue') {
+    return canContinueOnRow(rowKey) && hasContinue && !hasVoid && !hasEnd && !hasSuspend
+  }
+  if (kind === 'pass') {
+    if (isProgressOnlyRow(rowKey)) return false
+    return hasPass && !hasVoid && !hasEnd && !hasSuspend && !hasContinue
+  }
   return false
 }
 
@@ -1637,61 +1927,92 @@ function resolveSubKey(n: FreezeEvent): string {
   const cat = resolveCat(n)
   if (SUB_ROW_ALIAS[stage]) return SUB_ROW_ALIAS[stage]
   // 后端已按 HTML 细分码投影时直接落行
-  if (SUB_BY_KEY[stage]) return stage
+  if (props.domain === 'hospital') return resolveHospitalSubKey(n)
 
+  if (activeSubByKey()[stage]) return stage
+
+  if (stage === 'budget' || /预算|核验|占用|来源/.test(title)) {
+    if (/核验|校验/.test(title)) return 'budget_verify'
+    if (/占用|冻结/.test(title)) return 'budget_occupy'
+    return 'budget_source'
+  }
   if (stage === 'demand_research' || (no.startsWith('FS-') && title.includes('调研'))) return 'front_research'
   if (stage === 'engineer_review') return 'front_engineer'
-  if (stage === 'argumentation' || stage === 'meeting') return 'front_argue'
+  if (stage === 'meeting' || /上会/.test(title)) return 'front_meeting'
+  if (stage === 'argumentation' || /论证/.test(title)) return 'front_argue'
   if (stage === 'demand_submit') return 'front_submit'
   if (table === 'purchase_front_stage') {
     if (stage === 'demand_research' || /调研/.test(title)) return 'front_research'
     if (stage === 'engineer_review' || /工程师/.test(title)) return 'front_engineer'
+    if (stage === 'meeting' || /上会/.test(title)) return 'front_meeting'
     if (stage === 'argumentation' || /论证/.test(title)) return 'front_argue'
     if (stage === 'demand_submit' || /提报/.test(title)) return 'front_submit'
     return 'front_research'
   }
   if (stage === 'bargain' || no.startsWith('OR-') || table.includes('bargain')) {
-    if (cat === 'suspend' || cat === 'resume' || FAIL.has(result) || /未通过|失败|办结|审核/.test(title)) {
-      return 'bargain_lock'
-    }
+    // 挂起/恢复：仍落在议价审核行，断点列点亮挂起（不再用混态域名）
+    if (cat === 'suspend' || cat === 'resume' || /挂起|恢复/.test(title)) return 'bargain_review'
+    if (FAIL.has(result) || /未通过|不通过|审核/.test(title)) return 'bargain_review'
+    if (/办结|锁定|lock/i.test(title) || result === 'completed' || result === 'closed') return 'bargain_close'
     return 'bargain_meet'
   }
-  if (stage === 'project') return 'pack_doc'
+  if (stage === 'project' || stage === 'pack' || no.startsWith('PKG-') || table === 'purchase_package') {
+    if (/重组|repack/i.test(title) || result === 'repacked') return 'pack_repack'
+    if (/锁|锁定/.test(title)) return 'pack_lock'
+    if (/自查/.test(title)) return 'pack_check'
+    return 'pack_doc'
+  }
   if (stage === 'bidding' || no.startsWith('BD-') || table.includes('bidding') || table === 'purchase_bid') {
-    if (FAIL.has(result) || /流标|废标|未通过|定标|中标/.test(String(n.resultLabel || title))) return 'method_award'
+    const blob = String(n.resultLabel || title) + result
+    if (FAIL.has(result) || /流标|废标|定标|中标|未通过/.test(blob)) return 'method_award'
     if (/开标/.test(title)) return 'method_open'
     if (/评标/.test(title)) return 'method_eval'
-    if (/发布|公告|澄清/.test(title)) return 'method_publish'
+    if (/澄清|答疑/.test(title)) return 'method_clarify'
+    if (/发布|公告/.test(title)) return 'method_publish'
+    if (/谈判/.test(title)) return 'method_negotiate'
+    if (/立案|标包/.test(title)) return /立案/.test(title) ? 'method_file' : 'method_head'
+    if (/情形/.test(title)) return 'method_case'
+    if (/公示/.test(title)) return 'method_notice'
+    if (/预审/.test(title)) return 'method_prequal'
+    if (/自查/.test(title)) return 'method_selfcheck'
+    if (cat === 'suspend' || /挂起/.test(title)) return 'method_bidding'
     return 'method_bidding'
   }
   if (stage === 'contract' || no.startsWith('CT-') || table === 'purchase_contract') {
-    if (/付款|payment/i.test(title) || stage === 'payment') return 'con_effect'
-    if (/签|章/.test(title)) return 'con_sign'
+    if (/付款|payment/i.test(title)) return 'con_pay'
+    if (/生效|生效日/.test(title)) return 'con_effect'
+    if (/盖章|用印/.test(title)) return 'con_seal'
+    if (/签/.test(title)) return 'con_sign'
+    if (/自查/.test(title)) return 'con_check'
     return 'con_draft'
   }
-  if (stage === 'payment' || no.startsWith('PAY-') || table === 'contract_payment') return 'con_effect'
+  if (stage === 'payment' || no.startsWith('PAY-') || table === 'contract_payment') return 'con_pay'
   if (stage === 'acceptance' || no.startsWith('AC-') || table === 'purchase_acceptance') {
-    if (/到货|ARRIVE|初验|开箱/.test(title + no)) return 'acc_arrive'
-    if (/安装|试运行/.test(title)) return 'acc_install'
+    if (/开箱/.test(title)) return 'acc_unpack'
+    if (/到货|ARRIVE|初验/.test(title + no)) return 'acc_arrive'
+    if (/培训/.test(title)) return 'acc_train'
+    if (/试运行|试车/.test(title)) return 'acc_trial'
+    if (/安装/.test(title)) return 'acc_install'
     return 'acc_close'
   }
   if (stage === 'pre_device' || no.startsWith('PD-') || table === 'purchase_pre_device') {
     if (/转正|convert/i.test(title)) return 'led_convert'
+    if (/卡片|资产卡/.test(title)) return 'led_card'
+    if (/转资|资本化/.test(title)) return 'led_capital'
     return 'led_pre'
   }
   if (stage === 'entry' || no.startsWith('EN-') || table === 'device_entry') return 'led_entry'
-  if (stage === 'issue' || no.startsWith('OB-') || table === 'device_outbound') return 'led_outbound'
   if (stage === 'apply_cs_pre' || /会签前/.test(title)) return 'apply_cs_pre'
   if (stage === 'apply_cs_ing' || stage === 'apply_countersign') return 'apply_cs_ing'
   if (stage === 'apply_cs_done' || stage === 'apply_final' || stage === 'apply_approval' || stage === 'apply_approve') {
-    if (/挂起|恢复/.test(title) || result === 'suspend' || result === 'resume') return 'apply_suspend'
+    if (/挂起|恢复/.test(title) || result === 'suspend' || result === 'resume') return 'apply_cs_ing'
     if (/会签前/.test(title)) return 'apply_cs_pre'
     if (/会签中/.test(title) || (/会签/.test(title) && !/完成|通过|不通过|审核|批复/.test(title))) {
       return 'apply_cs_ing'
     }
     return 'apply_cs_done'
   }
-  if (stage === 'apply_suspend') return 'apply_suspend'
+  if (stage === 'apply_suspend') return 'apply_cs_ing'
   if (/会签/.test(title) && !/审核|批复|完成|通过|不通过/.test(title)) return 'apply_cs_ing'
   if (/批复|审核完成|整单不通过|会签完成|会签通过/.test(title)) return 'apply_cs_done'
   if (stage === 'apply' || table === 'purchase_plan' || table === 'sys_doc_change_log') {
@@ -1701,7 +2022,7 @@ function resolveSubKey(n: FreezeEvent): string {
     if (/撤回/.test(title) || result === 'withdrawn') return 'apply_submit'
     if (/提交/.test(title) || result === 'submitted') return 'apply_submit'
     if (/草稿|创建/.test(title) || result === 'draft') return 'apply_draft'
-    if (/挂起|恢复/.test(title) || result === 'suspend' || result === 'resume') return 'apply_suspend'
+    if (/挂起|恢复/.test(title) || result === 'suspend' || result === 'resume') return 'apply_cs_ing'
     if (/会签前/.test(title)) return 'apply_cs_pre'
     if (/会签中/.test(title) || /会签/.test(title)) return 'apply_cs_ing'
     if (
@@ -1716,12 +2037,7 @@ function resolveSubKey(n: FreezeEvent): string {
     }
     return 'apply_confirm'
   }
-  if (stage === 'pack' || no.startsWith('PKG-') || table === 'purchase_package') {
-    return /锁|自查/.test(title) ? 'pack_lock' : 'pack_doc'
-  }
   if (no.startsWith('PP-')) return 'apply_confirm'
-  if (stage === 'budget') return 'budget_flow'
-  if (stage === 'warranty') return 'war_start'
   const fallback: Record<string, string> = {
     apply: 'apply_confirm',
     front: 'front_research',
@@ -1730,27 +2046,67 @@ function resolveSubKey(n: FreezeEvent): string {
     method: 'method_bidding',
     contract: 'con_draft',
     accept: 'acc_close',
-    ledger: 'led_pre'
+    ledger: 'led_pre',
+    budget: 'budget_source'
   }
   return fallback[stage] || 'apply_confirm'
+}
+
+function resolveHospitalSubKey(n: FreezeEvent): string {
+  const stage = String(n.stage || '')
+  const table = String(n.refTable || '')
+  const no = String(n.bizNo || '')
+  const title = String(n.title || '')
+  if (stage === 'entry' || no.startsWith('EN-') || table === 'device_entry') return 'led_entry'
+  if (stage === 'issue' || no.startsWith('OB-') || table === 'device_outbound') {
+    if (/领用|领取/.test(title)) return 'led_receive'
+    return 'led_outbound'
+  }
+  if (stage === 'warranty' || /质保/.test(title)) return 'war_start'
+  if (stage === 'repair' || table.includes('repair')) return 'use_repair'
+  if (stage === 'maintain' || table.includes('maintenance')) return 'use_maintain'
+  if (stage === 'inspect' || table.includes('inspect')) return 'use_inspect'
+  if (stage === 'pm') return 'use_pm'
+  if (stage === 'metrology' || table.includes('metrology')) return 'use_metrology'
+  if (stage === 'loan' || table.includes('loan')) return 'use_loan'
+  if (stage === 'inventory' || table.includes('inventory')) return 'use_inventory'
+  if (stage === 'adverse' || table.includes('adverse')) return 'use_adverse'
+  if (stage === 'scrap' || table.includes('scrap')) return 'use_scrap'
+  if (stage === 'in_use') return 'use_other'
+  return 'use_other'
 }
 
 function isMetaNoise(n: FreezeEvent) {
   const stage = String(n.stage || '')
   const table = String(n.refTable || '')
-  if (['repair', 'maintain', 'inspect', 'pm', 'metrology', 'loan', 'inventory', 'adverse', 'scrap', 'in_use'].includes(stage)) {
-    return true
-  }
+  const no = String(n.bizNo || '')
   // 链/关联元数据不是业务时间线节点
   if (stage === 'link' || table === 'purchase_biz_chain' || table === 'device_lifecycle_link') return true
   if (table === 'purchase_biz_attempt' && !n.title && !n.bizNo) return true
+
+  const hospitalOnly =
+    ['repair', 'maintain', 'inspect', 'pm', 'metrology', 'loan', 'inventory', 'adverse', 'scrap', 'in_use', 'issue', 'warranty'].includes(
+      stage
+    ) ||
+    table === 'device_outbound' ||
+    no.startsWith('OB-')
+
+  const isEntry = stage === 'entry' || table === 'device_entry' || no.startsWith('EN-')
+
+  if (props.domain === 'hospital') {
+    // 院内轴：仅入院后（含入库锚点）；采购过程节点剔除
+    if (isEntry || hospitalOnly) return false
+    return true
+  }
+  // 采购轴：剔除院内运维/出库/质保（入库完成保留为交接）
+  if (!isEntry && hospitalOnly) return true
   return false
 }
 
 function majorIndexOf(subKey: string) {
-  const def = SUB_BY_KEY[subKey]
+  const def = activeSubByKey()[subKey]
   if (!def) return 0
-  const i = MAJOR_ORDER.indexOf(def.major)
+  const i = activeMajorOrder().indexOf(def.major)
   return i < 0 ? 0 : i
 }
 
@@ -1860,11 +2216,13 @@ function rollbackPath(x1: number, y1: number, x2: number, y2: number) {
 }
 
 const enriched = computed(() => {
+  const defs = activeSubDefs()
+  const byKey = activeSubByKey()
   const list = (props.events || [])
     .filter((n) => !isMetaNoise(n) && Number.isFinite(ts(n.occurred_at)))
     .map((n) => {
       const subKey = resolveSubKey(n)
-      const def = SUB_BY_KEY[subKey] || SUB_DEFS[0]
+      const def = byKey[subKey] || defs[0]
       const cat = resolveCat(n)
       const failSide = !!def.pair && isPairFailSide(n, subKey)
       return {
@@ -1887,11 +2245,14 @@ const enriched = computed(() => {
 
 const layout = computed(() => {
   const evs = enriched.value
+  const defs = activeSubDefs()
   // 对齐 HTML：有节点时展示完整 SUB_STAGES，避免草稿/提交等空泳道被裁掉
   const rowsSrc =
     evs.length > 0
-      ? SUB_DEFS
-      : [{ key: 'apply_confirm', major: 'apply', majorLabel: '①申请域', label: '节点', bg: '#f5f8ff', fg: '#2f6fed', border: '#2f6fed' }]
+      ? defs
+      : props.domain === 'hospital'
+        ? [{ key: 'led_entry', major: 'handoff', majorLabel: '①入院交接', label: '入库完成', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' }]
+        : [{ key: 'apply_confirm', major: 'apply', majorLabel: '①申请域', label: '节点', bg: '#f5f8ff', fg: '#2f6fed', border: '#2f6fed' }]
 
   const rows: {
     key: string
@@ -2082,7 +2443,7 @@ const layout = computed(() => {
     const splitCenter = g.role === 'from' || g.role === 'to'
     g.evs.forEach((e, j) => {
       const sub = String(e._subKey)
-      const def = SUB_BY_KEY[sub]
+      const def = activeSubByKey()[sub]
       const failSide = e._pairFail === true
       let slotDx = 0
       if (splitCenter) {
@@ -2415,12 +2776,14 @@ watch(
   border-top: 2px dotted #64748b;
 }
 .ft-viewport {
-  --ft-label-w: 360px;
-  --ft-major-w: 72px;
-  --ft-sub-w: 108px;
-  --ft-res-w: 72px;
-  --ft-end-w: 44px;
-  --ft-void-w: 44px;
+  --ft-label-w: 460px;
+  --ft-major-w: 68px;
+  --ft-sub-w: 88px;
+  --ft-res-w: 84px;
+  --ft-suspend-w: 40px;
+  --ft-cont-w: 40px;
+  --ft-end-w: 40px;
+  --ft-void-w: 40px;
   --ft-top-h: 56px;
   --ft-hbar-h: 22px;
   display: flex;
@@ -2450,7 +2813,8 @@ watch(
   z-index: 6;
   display: grid;
   grid-template-columns:
-    var(--ft-major-w) var(--ft-sub-w) var(--ft-res-w) var(--ft-end-w) var(--ft-void-w);
+    var(--ft-major-w) var(--ft-sub-w) var(--ft-res-w) var(--ft-suspend-w) var(--ft-cont-w)
+    var(--ft-end-w) var(--ft-void-w);
   grid-template-rows: auto auto;
   gap: 0 2px;
   align-content: center;
@@ -2466,6 +2830,8 @@ watch(
 .ft-corner-major,
 .ft-corner-sub,
 .ft-corner-res,
+.ft-corner-suspend,
+.ft-corner-cont,
 .ft-corner-end,
 .ft-corner-void {
   line-height: 1.15;
@@ -2473,6 +2839,12 @@ watch(
 }
 .ft-corner-major {
   text-align: left;
+}
+.ft-corner-suspend {
+  color: #b86e00;
+}
+.ft-corner-cont {
+  color: #0f766e;
 }
 .ft-corner-end {
   color: #9a3412;
@@ -2611,7 +2983,8 @@ watch(
 .ft-row {
   display: grid;
   grid-template-columns:
-    var(--ft-major-w) var(--ft-sub-w) var(--ft-res-w) var(--ft-end-w) var(--ft-void-w);
+    var(--ft-major-w) var(--ft-sub-w) var(--ft-res-w) var(--ft-suspend-w) var(--ft-cont-w)
+    var(--ft-end-w) var(--ft-void-w);
   box-sizing: border-box;
   border-bottom: 1px solid #e2e8f0;
   position: relative;
@@ -2654,9 +3027,20 @@ watch(
   min-width: 0;
 }
 .ft-out-res {
-  flex-direction: column;
+  padding: 2px;
+}
+.ft-out-res-empty {
+  color: #cbd5e1;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.ft-out-res-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 2px;
   padding: 2px;
+  margin: 4px 2px;
+  background: #f8fafc;
 }
 .ft-out-chip {
   display: block;
@@ -2672,9 +3056,15 @@ watch(
   color: #1a7f4b;
   background: #eef8f2;
 }
-.ft-out-chip.suspend.on {
+.ft-out-suspend.on {
   color: #b86e00;
   background: #fff7ed;
+  border-color: #fdba74;
+}
+.ft-out-cont.on {
+  color: #0f766e;
+  background: #ecfeff;
+  border-color: #67e8f9;
 }
 .ft-out-end.on {
   color: #9a3412;
@@ -2734,7 +3124,7 @@ watch(
   opacity: 0.42;
   filter: grayscale(0.45);
 }
-.ft-row.is-aim .ft-sub-pair {
+.ft-row.is-aim .ft-out-res-pair {
   box-shadow: inset 0 0 0 2px #2f6fed;
 }
 .ft-scroll-viewport {

@@ -1286,6 +1286,15 @@ function Handle-PanelRequest {
         return
     }
 
+    if ($method -eq 'POST' -and $path -eq '/api/logs/clear') {
+        $scope = $req.QueryString['service']
+        if (-not $scope) { $scope = 'all' }
+        Add-MeisPanelEvent ("CLEAR logs scope=" + $scope)
+        $r = Clear-MeisPanelLogs -ServiceName $scope
+        Write-JsonResponse -Response $res -Data $r
+        return
+    }
+
     if ($method -eq 'POST') {
         if ($path -eq '/api/backend/stop-all') {
             Add-MeisPanelEvent 'STOP all backend (background)'

@@ -3189,7 +3189,8 @@ DELETE FROM sys_doc_change_log
     OR doc_no IN (
          'PP-DEMO-HIST-SUSP', 'PP-DEMO-HIST-VOID', 'PP-DEMO-HIST-SS',
          'PKG-DEMO-004', 'PKG-DEMO-004-OLD', 'PKG-DEMO-SS', 'PKG-DEMO-SUSP',
-         'BID-DEMO-004-OLD', 'BID-DEMO-004-A1', 'BID-DEMO-004-A2', 'BID-DEMO-SS'
+         'BID-DEMO-004-OLD', 'BID-DEMO-004-A1', 'BID-DEMO-004-A2', 'BID-DEMO-SS',
+         'CT-DEMO-004', 'AC-DEMO-004', 'AC-DEMO-004-ARRIVE'
        );
 
 DELETE FROM biz_manual_audit_process
@@ -3442,12 +3443,14 @@ LIMIT 1;
 
 UPDATE purchase_contract ct
 SET bid_id = b.id,
-    contract_effect_status = COALESCE(NULLIF(TRIM(ct.contract_effect_status), ''), 'effective'),
+    contract_effect_status = 'effective',
+    -- 草案日起点早于送签/盖章/生效，避免「草案日=付款日」观感跳步
+    created_at = LEAST(ct.created_at, '2025-05-20 09:00:00+08'::timestamptz),
+    sign_date = COALESCE(ct.sign_date, '2025-06-01'::date),
     updated_at = CURRENT_TIMESTAMP
 FROM purchase_bid b
 WHERE ct.contract_code = 'CT-DEMO-004' AND COALESCE(ct.is_deleted, 0) = 0
-  AND b.bid_no = 'BID-DEMO-004-A2' AND COALESCE(b.is_deleted, 0) = 0
-  AND (ct.bid_id IS NULL OR ct.bid_id IS DISTINCT FROM b.id);
+  AND b.bid_no = 'BID-DEMO-004-A2' AND COALESCE(b.is_deleted, 0) = 0;
 
 -- H3) 验收双形态：不合格到货单 + 终验办结单（multi_stage 串联）
 UPDATE purchase_acceptance ac SET
@@ -3584,6 +3587,62 @@ CROSS JOIN (VALUES
   ('a1000030-0000-4000-8000-00000000005c'::uuid, 'BID-DEMO-004-A2', 'phase_award', '2025-05-18 16:00:00+08'::timestamptz, '定标')
 ) AS v(id, bno, etype, at, remark)
 WHERE b.bid_no = v.bno AND COALESCE(b.is_deleted, 0) = 0;
+
+-- H4b) 合同 CT-DEMO-004 Doc：草案→自查→退回(回跳)→再自查→送签→盖章→生效
+-- 禁止无中间节点时投影单点「草案」直连付款
+INSERT INTO sys_doc_change_log (
+    id, module, doc_type, doc_id, doc_no, event_type, client, operator_name, remark, created_at,
+    entry_mode, confirm_status, occurred_at, occurred_by_name, recorded_at, recorded_by_name,
+    confirmed_at, confirmed_by_name
+)
+SELECT v.id, 'purchase', 'purchase_contract', ct.id, ct.contract_code, v.etype, 'web', v.opname, v.remark, v.at,
+       'realtime', 'confirmed', v.at, v.opname, v.at, v.opname, v.at, v.opname
+FROM purchase_contract ct
+CROSS JOIN (VALUES
+  ('a1000030-0000-4000-8000-0000000000e1'::uuid, 'created', '演示种子', '2025-05-20 09:00:00+08'::timestamptz, '合同草案'),
+  ('a1000030-0000-4000-8000-0000000000e2'::uuid, 'self_check_submit', '演示种子', '2025-05-22 10:00:00+08'::timestamptz, '合同自查提交'),
+  ('a1000030-0000-4000-8000-0000000000e3'::uuid, 'self_check_return', '演示装备审核人', '2025-05-22 16:00:00+08'::timestamptz, '合同自查退回：价款条款需补正'),
+  ('a1000030-0000-4000-8000-0000000000e4'::uuid, 'self_check_submit', '演示种子', '2025-05-26 10:00:00+08'::timestamptz, '合同自查再提交'),
+  ('a1000030-0000-4000-8000-0000000000e5'::uuid, 'self_check_pass', '演示装备审核人', '2025-05-26 15:00:00+08'::timestamptz, '合同自查通过'),
+  ('a1000030-0000-4000-8000-0000000000e6'::uuid, 'contract_sign', '演示种子', '2025-05-28 10:00:00+08'::timestamptz, '送签'),
+  ('a1000030-0000-4000-8000-0000000000e7'::uuid, 'contract_seal', '演示法务', '2025-05-30 15:00:00+08'::timestamptz, '盖章'),
+  ('a1000030-0000-4000-8000-0000000000e8'::uuid, 'contract_effect', '演示种子', '2025-06-01 10:00:00+08'::timestamptz, '合同生效')
+) AS v(id, etype, opname, at, remark)
+WHERE ct.contract_code = 'CT-DEMO-004' AND COALESCE(ct.is_deleted, 0) = 0;
+
+-- H4c) 到货不合格单 Doc（到货初验失败 · 回跳起点）
+INSERT INTO sys_doc_change_log (
+    id, module, doc_type, doc_id, doc_no, event_type, client, operator_name, remark, created_at,
+    entry_mode, confirm_status, occurred_at, occurred_by_name, recorded_at, recorded_by_name,
+    confirmed_at, confirmed_by_name
+)
+SELECT v.id, 'purchase', 'purchase_acceptance', ac.id, ac.acceptance_no, v.etype, 'web', v.opname, v.remark, v.at,
+       'realtime', 'confirmed', v.at, v.opname, v.at, v.opname, v.at, v.opname
+FROM purchase_acceptance ac
+CROSS JOIN (VALUES
+  ('a1000030-0000-4000-8000-0000000000e9'::uuid, 'arrive_fail', '演示验收组', '2025-07-01 10:00:00+08'::timestamptz, '到货初验不合格：外观破损')
+) AS v(id, etype, opname, at, remark)
+WHERE ac.acceptance_no = 'AC-DEMO-004-ARRIVE' AND COALESCE(ac.is_deleted, 0) = 0;
+
+-- H4d) 终验单 Doc：再验到货→开箱→安装→试运行失败(回跳)→再试运行→培训→终验
+INSERT INTO sys_doc_change_log (
+    id, module, doc_type, doc_id, doc_no, event_type, client, operator_name, remark, created_at,
+    entry_mode, confirm_status, occurred_at, occurred_by_name, recorded_at, recorded_by_name,
+    confirmed_at, confirmed_by_name
+)
+SELECT v.id, 'purchase', 'purchase_acceptance', ac.id, ac.acceptance_no, v.etype, 'web', v.opname, v.remark, v.at,
+       'realtime', 'confirmed', v.at, v.opname, v.at, v.opname, v.at, v.opname
+FROM purchase_acceptance ac
+CROSS JOIN (VALUES
+  ('a1000030-0000-4000-8000-0000000000ea'::uuid, 'arrive', '演示验收组', '2025-07-08 09:00:00+08'::timestamptz, '到货初验（整改后再验通过）'),
+  ('a1000030-0000-4000-8000-0000000000eb'::uuid, 'unpack', '演示验收组', '2025-07-08 14:00:00+08'::timestamptz, '开箱'),
+  ('a1000030-0000-4000-8000-0000000000ec'::uuid, 'install', '演示验收组', '2025-07-09 10:00:00+08'::timestamptz, '安装'),
+  ('a1000030-0000-4000-8000-0000000000ed'::uuid, 'trial_fail', '演示验收组', '2025-07-10 16:00:00+08'::timestamptz, '试运行不合格：气路报警异常'),
+  ('a1000030-0000-4000-8000-0000000000ee'::uuid, 'trial', '演示验收组', '2025-07-12 10:00:00+08'::timestamptz, '试运行（整改后再试通过）'),
+  ('a1000030-0000-4000-8000-0000000000ef'::uuid, 'train', '演示验收组', '2025-07-14 09:00:00+08'::timestamptz, '培训'),
+  ('a1000030-0000-4000-8000-0000000000f0'::uuid, 'final', '演示装备审核人', '2025-07-15 10:00:00+08'::timestamptz, '终验')
+) AS v(id, etype, opname, at, remark)
+WHERE ac.acceptance_no = 'AC-DEMO-004' AND COALESCE(ac.is_deleted, 0) = 0;
 
 -- H5) 挂起分支：申请受理后挂起 → 恢复 → 会签×3（途径 + Doc + 进程）
 INSERT INTO medical_device (
@@ -4062,9 +4121,27 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM sys_doc_change_log WHERE id = 'a1000030-0000-4000-8000-0000000000c1'::uuid AND entry_mode='backfill' AND confirm_status='draft') THEN
     missing := missing || ' backfill_draft';
   END IF;
+  IF NOT EXISTS (SELECT 1 FROM sys_doc_change_log WHERE id = 'a1000030-0000-4000-8000-0000000000e1'::uuid AND event_type='created' AND confirm_status='confirmed') THEN
+    missing := missing || ' ct_draft';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM sys_doc_change_log WHERE id = 'a1000030-0000-4000-8000-0000000000e3'::uuid AND event_type='self_check_return' AND confirm_status='confirmed') THEN
+    missing := missing || ' ct_self_check_return';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM sys_doc_change_log WHERE id = 'a1000030-0000-4000-8000-0000000000e8'::uuid AND event_type='contract_effect' AND confirm_status='confirmed') THEN
+    missing := missing || ' ct_effect';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM sys_doc_change_log WHERE id = 'a1000030-0000-4000-8000-0000000000e9'::uuid AND event_type='arrive_fail' AND confirm_status='confirmed') THEN
+    missing := missing || ' ac_arrive_fail';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM sys_doc_change_log WHERE id = 'a1000030-0000-4000-8000-0000000000ed'::uuid AND event_type='trial_fail' AND confirm_status='confirmed') THEN
+    missing := missing || ' ac_trial_fail';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM sys_doc_change_log WHERE id = 'a1000030-0000-4000-8000-0000000000f0'::uuid AND event_type='final' AND confirm_status='confirmed') THEN
+    missing := missing || ' ac_final';
+  END IF;
   SELECT COUNT(*) INTO doc_cnt FROM sys_doc_change_log
    WHERE id::text LIKE 'a1000030-%' AND COALESCE(confirm_status,'') = 'confirmed';
-  IF doc_cnt < 40 THEN
+  IF doc_cnt < 55 THEN
     missing := missing || ' doc_events<' || doc_cnt::text;
   END IF;
   SELECT COUNT(*) INTO proc_cnt FROM biz_manual_audit_process

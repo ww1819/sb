@@ -514,11 +514,8 @@ public class DeviceLifecycleService {
 
         List<Map<String, Object>> contracts = loadContractsForChain(chainNo, planId);
         for (Map<String, Object> c : contracts) {
-            nodes.add(node("contract", mapApproval(c.get("approval_status")),
-                    "合同 " + nz(c.get("contract_code"), ""),
-                    c.get("contract_code"), "purchase_contract", c.get("id"),
-                    firstNonNull(c.get("sign_date"), c.get("created_at")),
-                    null, linkType, chainNo));
+            // 合同：优先 Doc 展开草案→自查→送签→盖章→生效，禁止单点「草案」直跳付款
+            appendContractStageNodes(nodes, c, linkType, chainNo);
             // TRACE-LINK / Q-D1：付款期次进生命周期投影
             var pays = jdbc.queryForList("""
                     SELECT id, payment_no, payment_stage, payment_amount, status, approval_status,
@@ -540,15 +537,14 @@ public class DeviceLifecycleService {
                         null, linkType, chainNo));
             }
             var accs = jdbc.queryForList("""
-                    SELECT id, acceptance_no, acceptance_status, approval_status, created_at
+                    SELECT id, acceptance_no, acceptance_status, acceptance_result, approval_status,
+                           acceptance_date, created_at
                     FROM purchase_acceptance WHERE contract_id = ?::uuid
-                    """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_acceptance", null), c.get("id"));
+                    """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_acceptance", null) + """
+                    ORDER BY COALESCE(acceptance_date, created_at)
+                    """, c.get("id"));
             for (Map<String, Object> a : accs) {
-                nodes.add(node("acceptance", mapApproval(a.get("approval_status")),
-                        "验收 " + nz(a.get("acceptance_no"), ""),
-                        a.get("acceptance_no"), "purchase_acceptance", a.get("id"),
-                        a.get("created_at"),
-                        null, linkType, chainNo));
+                appendAcceptanceStageNodes(nodes, a, linkType, chainNo);
             }
             var entries = jdbc.queryForList("""
                     SELECT id, entry_no, status, created_at, entry_date
@@ -1047,6 +1043,108 @@ public class DeviceLifecycleService {
         return hit != null ? hit : ((Number) attempts.get(0).get("attempt_no")).intValue();
     }
 
+    /** 合同历程：Doc 展开；无 Doc 时按落实态给可读单点（仍避免无关键词的「草案」误判） */
+    private void appendContractStageNodes(
+            List<Map<String, Object>> nodes, Map<String, Object> c, String linkType, String chainNo) {
+        Object code = c.get("contract_code");
+        Object cid = c.get("id");
+        var docs = jdbc.queryForList("""
+                SELECT id, event_type, remark, occurred_at, created_at
+                FROM sys_doc_change_log
+                WHERE module = 'purchase' AND doc_type = 'purchase_contract' AND doc_id = ?::uuid
+                  AND confirm_status = 'confirmed'
+                ORDER BY COALESCE(occurred_at, created_at)
+                """, cid);
+        boolean any = false;
+        for (Map<String, Object> d : docs) {
+            MappedDoc m = mapContractDocEvent(String.valueOf(d.get("event_type") == null ? "" : d.get("event_type")));
+            if (m == null) continue;
+            any = true;
+            nodes.add(node(m.stage, m.result,
+                    nz(d.get("remark"), m.titleFallback) + " " + nz(code, ""),
+                    code, "sys_doc_change_log", d.get("id"),
+                    firstNonNull(d.get("occurred_at"), d.get("created_at")),
+                    null, linkType, chainNo));
+        }
+        if (any) return;
+        String effect = String.valueOf(c.get("contract_effect_status") == null ? "" : c.get("contract_effect_status"));
+        String title = "effective".equals(effect) || "sealed".equals(effect)
+                ? "合同生效 " + nz(code, "")
+                : ("sent".equals(effect) ? "送签 " + nz(code, "") : "合同草案 " + nz(code, ""));
+        nodes.add(node("contract", mapApproval(c.get("approval_status")), title,
+                code, "purchase_contract", cid,
+                firstNonNull(c.get("sign_date"), c.get("created_at")),
+                null, linkType, chainNo));
+    }
+
+    private MappedDoc mapContractDocEvent(String et) {
+        return switch (et) {
+            case "created", "draft", "phase_contracted" -> new MappedDoc("contract", "draft", "合同草案");
+            case "self_check_submit", "self_check_pass", "self_check_return" ->
+                    new MappedDoc("contract", "self_check_return".equals(et) ? "returned" : "passed", "合同自查");
+            case "contract_sign", "sign" -> new MappedDoc("contract", "passed", "送签");
+            case "contract_seal", "seal" -> new MappedDoc("contract", "passed", "盖章");
+            case "contract_effect", "effect" -> new MappedDoc("contract", "completed", "合同生效");
+            case "suspend" -> new MappedDoc("contract", "suspend", "合同挂起");
+            case "resume" -> new MappedDoc("contract", "resume", "合同恢复");
+            case "void" -> new MappedDoc("contract", "voided", "合同作废");
+            case "end", "ended" -> new MappedDoc("contract", "ended", "合同结束");
+            default -> null;
+        };
+    }
+
+    /** 验收历程：Doc 展开开箱/安装/试运行/培训/终验；无 Doc 时按单号区分到货初验/终验 */
+    private void appendAcceptanceStageNodes(
+            List<Map<String, Object>> nodes, Map<String, Object> a, String linkType, String chainNo) {
+        Object no = a.get("acceptance_no");
+        Object aid = a.get("id");
+        var docs = jdbc.queryForList("""
+                SELECT id, event_type, remark, occurred_at, created_at
+                FROM sys_doc_change_log
+                WHERE module = 'purchase' AND doc_type = 'purchase_acceptance' AND doc_id = ?::uuid
+                  AND confirm_status = 'confirmed'
+                ORDER BY COALESCE(occurred_at, created_at)
+                """, aid);
+        boolean any = false;
+        for (Map<String, Object> d : docs) {
+            MappedDoc m = mapAcceptanceDocEvent(String.valueOf(d.get("event_type") == null ? "" : d.get("event_type")));
+            if (m == null) continue;
+            any = true;
+            nodes.add(node(m.stage, m.result,
+                    nz(d.get("remark"), m.titleFallback) + " " + nz(no, ""),
+                    no, "sys_doc_change_log", d.get("id"),
+                    firstNonNull(d.get("occurred_at"), d.get("created_at")),
+                    null, linkType, chainNo));
+        }
+        if (any) return;
+        String nos = nz(no, "");
+        String resultRaw = String.valueOf(a.get("acceptance_result") == null ? "" : a.get("acceptance_result"));
+        boolean failed = "failed".equals(resultRaw) || "rejected".equals(mapApproval(a.get("approval_status")));
+        String title = (nos.contains("ARRIVE") || failed)
+                ? ("到货初验 " + nos)
+                : ("终验 " + nos);
+        String result = failed ? "rejected" : mapApproval(a.get("approval_status"));
+        nodes.add(node("acceptance", result, title, no, "purchase_acceptance", aid,
+                firstNonNull(a.get("acceptance_date"), a.get("created_at")),
+                null, linkType, chainNo));
+    }
+
+    private MappedDoc mapAcceptanceDocEvent(String et) {
+        return switch (et) {
+            case "arrive", "acceptance_arrive" -> new MappedDoc("acceptance", "passed", "到货初验");
+            case "arrive_fail", "acceptance_arrive_fail" -> new MappedDoc("acceptance", "rejected", "到货初验");
+            case "unpack", "acceptance_unpack" -> new MappedDoc("acceptance", "passed", "开箱");
+            case "install", "acceptance_install" -> new MappedDoc("acceptance", "passed", "安装");
+            case "trial", "acceptance_trial" -> new MappedDoc("acceptance", "passed", "试运行");
+            case "trial_fail" -> new MappedDoc("acceptance", "rejected", "试运行");
+            case "train", "acceptance_train" -> new MappedDoc("acceptance", "passed", "培训");
+            case "final", "acceptance_final", "close", "accept_pass" ->
+                    new MappedDoc("acceptance", "passed", "终验");
+            case "accept_fail" -> new MappedDoc("acceptance", "rejected", "终验");
+            default -> null;
+        };
+    }
+
     /**
      * 合同：优先 business_chain_no；链号缺失时按计划→项目→合同 FK 兜底（禁路径猜）。
      */
@@ -1054,7 +1152,7 @@ public class DeviceLifecycleService {
         LinkedHashMap<String, Map<String, Object>> byId = new LinkedHashMap<>();
         if (chainNo != null && !chainNo.isBlank() && !"null".equalsIgnoreCase(chainNo)) {
             for (Map<String, Object> c : jdbc.queryForList("""
-                    SELECT id, contract_code, approval_status, status, created_at, sign_date
+                    SELECT id, contract_code, approval_status, status, contract_effect_status, created_at, sign_date
                     FROM purchase_contract WHERE business_chain_no = ?
                     """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_contract", null) + """
                     ORDER BY created_at
@@ -1065,8 +1163,8 @@ public class DeviceLifecycleService {
         if (planId != null) {
             // 仅纳入链号为空或等于当前 chainNo 的合同，避免重组包后串入旧链合同
             for (Map<String, Object> c : jdbc.queryForList("""
-                    SELECT pc.id, pc.contract_code, pc.approval_status, pc.status, pc.created_at, pc.sign_date,
-                           pc.business_chain_no
+                    SELECT pc.id, pc.contract_code, pc.approval_status, pc.status, pc.contract_effect_status,
+                           pc.created_at, pc.sign_date, pc.business_chain_no
                     FROM purchase_contract pc
                     INNER JOIN purchase_project pj ON pj.id = pc.project_id
                     WHERE pj.plan_id = ?::uuid

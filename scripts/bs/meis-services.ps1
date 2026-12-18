@@ -1775,3 +1775,51 @@ function Get-MeisPanelLogServices {
     }
     return $list
 }
+
+<#
+.SYNOPSIS
+  清空 logs 目录下运行日志（不删目录）。大日志主要拖慢面板刷新与磁盘，一般不阻塞 JVM 启动。
+#>
+function Clear-MeisPanelLogs {
+    param(
+        [string]$ServiceName = 'all'
+    )
+    $logDir = Join-Path $script:MeisRoot 'logs'
+    if (-not (Test-Path $logDir)) {
+        return @{ ok = $true; cleared = 0; message = 'logs 目录不存在' }
+    }
+    $patterns = @(
+        '*.out.log', '*.err.log',
+        '*.debug.out.log', '*.debug.err.log',
+        '*.dev.out.log', '*.dev.err.log',
+        'dev-panel-events.log'
+    )
+    $files = @()
+    foreach ($pat in $patterns) {
+        $files += @(Get-ChildItem -Path $logDir -Filter $pat -File -ErrorAction SilentlyContinue)
+    }
+    $files = @($files | Sort-Object FullName -Unique)
+    if ($ServiceName -and $ServiceName -ne 'all') {
+        $prefix = $ServiceName
+        if ($ServiceName -eq 'panel') { $prefix = 'dev-panel' }
+        $files = @($files | Where-Object { $_.Name -like ($prefix + '*') })
+    }
+    $n = 0
+    $bytes = [long]0
+    foreach ($f in $files) {
+        try {
+            $bytes += [long]$f.Length
+            Set-Content -Path $f.FullName -Value '' -Encoding UTF8 -NoNewline
+            $n++
+        } catch {
+            # 文件被占用时跳过
+        }
+    }
+    $mb = [math]::Round($bytes / 1MB, 2)
+    return @{
+        ok      = $true
+        cleared = $n
+        freedMb = $mb
+        message = "已清空 $n 个日志文件（约 ${mb} MB）"
+    }
+}
