@@ -168,4 +168,87 @@ class DeviceLifecycleServiceProjectionTest {
         assertTrue(stages.contains("scrap"), "缺报废节点: " + stages);
         assertTrue(stages.contains("contract"), "缺合同节点: " + stages);
     }
+
+    @Test
+    void frontStage_projectsOccurredAtAfterApplyConfirm() {
+        UUID deviceId = UUID.fromString("a1000020-0000-4000-8000-000000000001");
+        UUID chainId = UUID.fromString("a1000020-0000-4000-8000-000000000030");
+        UUID planId = UUID.fromString("a1000020-0000-4000-8000-000000000010");
+        UUID fs1 = UUID.fromString("a1000020-0000-4000-8000-000000000040");
+        UUID fs2 = UUID.fromString("a1000020-0000-4000-8000-000000000041");
+
+        JdbcTemplate jdbc = LifecycleJdbcFixtures.mockJdbc(sql -> {
+            if (sql.contains("FROM medical_device")) {
+                return List.of(Map.of(
+                        "id", deviceId,
+                        "device_code", "DEMO-HIST-004",
+                        "device_name", "演示全链路设备（麻醉机）"
+                ));
+            }
+            if (sql.contains("FROM device_lifecycle_link")) {
+                return List.of(Map.of(
+                        "id", UUID.randomUUID(),
+                        "chain_id", chainId,
+                        "link_type", "formal",
+                        "chain_no", "CH-DEMO-004",
+                        "linked_at", "2025-07-20",
+                        "attempt_no", 2
+                ));
+            }
+            if (sql.contains("FROM purchase_biz_chain WHERE id")) {
+                return List.of(Map.of(
+                        "id", chainId,
+                        "chain_no", "CH-DEMO-004",
+                        "plan_id", planId,
+                        "status", "closed"
+                ));
+            }
+            if (sql.contains("FROM purchase_plan WHERE id")) {
+                return List.of(Map.of(
+                        "id", planId,
+                        "plan_code", "PP-DEMO-LC-004",
+                        "approval_status", "approved",
+                        "apply_confirm_status", "confirmed",
+                        "confirmed_at", "2025-03-20 16:30:00+08",
+                        "created_at", "2025-03-01"
+                ));
+            }
+            if (sql.contains("FROM purchase_front_stage")) {
+                Map<String, Object> a = new java.util.HashMap<>();
+                a.put("id", fs1);
+                a.put("stage_no", "FS-DEMO-004-1");
+                a.put("stage", "demand_research");
+                a.put("title", "需求调研");
+                a.put("result", "passed");
+                a.put("occurred_at", "2025-03-21 09:00:00+08");
+                a.put("created_at", "2025-03-21 09:00:00+08");
+                a.put("chain_id", chainId);
+                Map<String, Object> b = new java.util.HashMap<>();
+                b.put("id", fs2);
+                b.put("stage_no", "FS-DEMO-004-2");
+                b.put("stage", "engineer_review");
+                b.put("title", "工程师审核");
+                b.put("result", "passed");
+                b.put("occurred_at", "2025-03-22 10:00:00+08");
+                b.put("created_at", "2025-03-22 10:00:00+08");
+                b.put("chain_id", chainId);
+                return List.of(a, b);
+            }
+            return List.of();
+        });
+
+        DeviceLifecycleService svc = new DeviceLifecycleService(jdbc, Mockito.mock(EntityChangeLogService.class));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> nodes = (List<Map<String, Object>>) svc.lifecycle(deviceId).get("nodes");
+        List<Map<String, Object>> fronts = nodes.stream()
+                .filter(n -> "demand_research".equals(String.valueOf(n.get("stage")))
+                        || "engineer_review".equals(String.valueOf(n.get("stage"))))
+                .toList();
+        assertTrue(fronts.size() >= 2, "应投影前端阶段: " + fronts);
+        assertTrue(fronts.stream().allMatch(n ->
+                        String.valueOf(n.get("occurred_at")).compareTo("2025-03-20 16:30:00") > 0),
+                "前端阶段须晚于申请确认: " + fronts);
+        assertTrue(fronts.stream().anyMatch(n -> String.valueOf(n.get("bizNo")).equals("FS-DEMO-004-2")),
+                "缺工程师审核: " + fronts);
+    }
 }

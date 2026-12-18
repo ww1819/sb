@@ -1,5 +1,6 @@
 package com.meis.saas.purchase.controller;
 
+import com.meis.saas.common.audit.DocChangeLogService;
 import com.meis.saas.common.audit.OperationLog;
 import com.meis.saas.common.exception.BizException;
 import com.meis.saas.common.page.PageQuery;
@@ -31,6 +32,7 @@ public class PurchaseContractController {
     private final ApprovalInstanceService approvalService;
     private final PurchaseBizChainService bizChainService;
     private final PurchasePlanPhaseSupport planPhaseSupport;
+    private final DocChangeLogService docChangeLog;
 
     @GetMapping("/page")
     public Result<PageResult<Map<String, Object>>> page(PageQuery query,
@@ -745,7 +747,78 @@ public class PurchaseContractController {
         }
         SoftDeleteSupport.applyChannels(jdbc, "purchase_contract", id,
                 body != null ? body : Map.of("client", "web"), "update_channel");
+        Map<String, Object> out = get(id).getData();
+        String code = blankToNull(out != null ? out.get("contract_code") : null);
+        String client = OpsClientChannel.of(body);
+        // FILL-02：落实同事务写 Doc，供历程/挂起断点落行
+        String ev = switch (next) {
+            case "sent" -> "contract_sign";
+            case "sealed" -> "contract_seal";
+            case "effective" -> "contract_effect";
+            default -> null;
+        };
+        String remark = switch (next) {
+            case "sent" -> "送签";
+            case "sealed" -> "盖章";
+            case "effective" -> "合同生效";
+            default -> next;
+        };
+        if (ev != null) {
+            docChangeLog.event("purchase", "purchase_contract", id, code, ev, client, remark);
+        }
         return get(id);
+    }
+
+    /**
+     * FILL-02：合同挂起/恢复打点（轻量，无 suspend_status 门禁列；按落实态备注供投影落行）。
+     */
+    @PostMapping("/{id:[0-9a-fA-F\\-]{36}}/suspend")
+    @Transactional
+    @OperationLog(module = "purchase", description = "合同挂起打点")
+    public Result<Map<String, Object>> suspend(@PathVariable UUID id,
+                                               @RequestBody(required = false) Map<String, Object> body) {
+        return Result.ok(writeContractBreak(id, false, body));
+    }
+
+    @PostMapping("/{id:[0-9a-fA-F\\-]{36}}/resume")
+    @Transactional
+    @OperationLog(module = "purchase", description = "合同恢复打点")
+    public Result<Map<String, Object>> resume(@PathVariable UUID id,
+                                              @RequestBody(required = false) Map<String, Object> body) {
+        return Result.ok(writeContractBreak(id, true, body));
+    }
+
+    private Map<String, Object> writeContractBreak(UUID id, boolean resume, Map<String, Object> body) {
+        var rows = jdbc.queryForList(
+                "SELECT contract_code, contract_effect_status, status FROM purchase_contract WHERE id = ?::uuid"
+                        + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_contract", null), id);
+        if (rows.isEmpty()) throw new BizException(404, "合同不存在");
+        Map<String, Object> row = rows.get(0);
+        String bizStatus = String.valueOf(row.get("status"));
+        if ("completed".equals(bizStatus) || "terminated".equals(bizStatus)) {
+            throw new BizException(400, "合同已完结或终止，不可挂起/恢复");
+        }
+        String effect = blankToNull(row.get("contract_effect_status"));
+        if (effect == null) effect = "draft";
+        String anchor = switch (effect) {
+            case "effective" -> "生效";
+            case "sealed" -> "盖章";
+            case "sent" -> "送签";
+            default -> "合同草案";
+        };
+        String client = OpsClientChannel.of(body);
+        String code = blankToNull(row.get("contract_code"));
+        String remark;
+        if (body != null && body.get("remark") != null && !String.valueOf(body.get("remark")).isBlank()) {
+            remark = String.valueOf(body.get("remark")).trim();
+        } else {
+            remark = resume ? (anchor + "恢复") : (anchor + "挂起");
+        }
+        docChangeLog.event("purchase", "purchase_contract", id, code,
+                resume ? "resume" : "suspend", client, remark);
+        SoftDeleteSupport.applyChannels(jdbc, "purchase_contract", id,
+                body != null ? body : Map.of("client", "web"), "update_channel");
+        return get(id).getData();
     }
 
     /** 解析标包并带出组包/链号冗余（ORTHO §5.12 B）；plan 从组包明细回指 */

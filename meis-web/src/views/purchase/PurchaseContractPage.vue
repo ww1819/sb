@@ -58,6 +58,24 @@
           生效落实
         </el-button>
         <el-button
+          v-if="form.id && !isContractClosed(form)"
+          type="warning"
+          plain
+          :loading="breaking"
+          @click="recordContractBreak(form, false)"
+        >
+          记录挂起
+        </el-button>
+        <el-button
+          v-if="form.id && !isContractClosed(form)"
+          type="info"
+          plain
+          :loading="breaking"
+          @click="recordContractBreak(form, true)"
+        >
+          记录恢复
+        </el-button>
+        <el-button
           v-if="form.id && isContractApproved(form) && !isContractClosed(form)"
           type="success"
           plain
@@ -509,6 +527,7 @@ const fromDevicesTarget = ref<Record<string, unknown> | null>(null)
 const amending = ref(false)
 const savingPayments = ref(false)
 const effecting = ref(false)
+const breaking = ref(false)
 
 function openFromDevices(form: Record<string, unknown> | null) {
   if (!form?.id) {
@@ -885,6 +904,38 @@ async function advanceEffect(form: Record<string, unknown>, action: 'sent' | 'se
     ElMessage.error(err?.response?.data?.message || '落实失败')
   } finally {
     effecting.value = false
+  }
+}
+
+/** FILL-02：合同挂起/恢复打点（无状态列，仅写 Doc） */
+async function recordContractBreak(form: Record<string, unknown>, resume: boolean) {
+  if (!form.id || isContractClosed(form)) return
+  const label = resume ? '记录恢复' : '记录挂起'
+  try {
+    await ElMessageBox.confirm(`确认${label}？将写入历程断点，不拦截落实操作。`, '合同历程', {
+      type: 'warning'
+    })
+  } catch {
+    return
+  }
+  breaking.value = true
+  try {
+    const { data } = await http.post(
+      `/purchase/contract/${form.id}/${resume ? 'resume' : 'suspend'}`,
+      { client: 'web' }
+    )
+    if (data?.code != null && data.code !== 0 && data.code !== 200) {
+      ElMessage.error(data.message || `${label}失败`)
+      return
+    }
+    applyContractPayload(form, data?.data)
+    ElMessage.success(label + '成功')
+    crudRef.value?.load()
+  } catch (e: unknown) {
+    const err = e as { response?: { data?: { message?: string } } }
+    ElMessage.error(err?.response?.data?.message || `${label}失败`)
+  } finally {
+    breaking.value = false
   }
 }
 

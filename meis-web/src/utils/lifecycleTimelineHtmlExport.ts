@@ -176,7 +176,7 @@ th{background:#f8fafc;position:sticky;top:0}
 <p class="hint">在图表空白处按住拖拽平移；滚轮上下滚动；点击节点查看详情。本文件可离线用浏览器打开。</p>
 <div class="board" id="board">
   <div class="ft" id="ft">
-    <div class="corner"><span>大阶段</span><span>细分域</span><span>结果</span><span>挂起</span><span>继续</span><span>结束</span><span>作废</span></div>
+    <div class="corner"><span>${opts.domain === 'hospital' ? '事件' : '大阶段'}</span><span>${opts.domain === 'hospital' ? '阶段' : '细分域'}</span><span>结果</span><span>挂起</span><span>继续</span>${opts.domain === 'hospital' ? '' : '<span>结束</span><span>作废</span>'}</div>
     <div class="top"><div class="top-inner" id="topInner"></div></div>
     <div class="left"><div class="left-inner" id="leftInner"></div></div>
     <div class="chart" id="chart"><div class="chart-inner" id="chartInner"></div></div>

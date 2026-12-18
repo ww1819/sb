@@ -22,20 +22,85 @@
           <input type="checkbox" v-model="instantFallbackSplit" @change="persistInstantSplit" />
           瞬时回落分列
         </label>
+        <template v-if="domain === 'hospital'">
+          <el-radio-group v-model="hospitalViewMode" size="small" class="ft-hosp-mode" @change="persistHospitalView">
+            <el-radio-button value="timeline">时间轴</el-radio-button>
+            <el-radio-button value="diary">日记矩阵</el-radio-button>
+          </el-radio-group>
+          <label
+            v-if="hospitalViewMode === 'timeline'"
+            class="ft-split-tog"
+            title="关闭后隐藏无事件的运维/流转等子泳道（AST-LC-UX-CONCUR-01）"
+          >
+            <input type="checkbox" v-model="showEmptyHospitalLanes" @change="persistHospitalEmptyLanes" />
+            显示空泳道
+          </label>
+          <el-popover placement="bottom-start" :width="220" trigger="click">
+            <template #reference>
+              <el-button size="small" class="ft-event-pick">事件筛选</el-button>
+            </template>
+            <div class="ft-event-pick-body">
+              <div class="ft-event-pick-title">显示事件</div>
+              <el-checkbox-group v-model="enabledHospitalEvents" @change="persistHospitalEvents">
+                <el-checkbox v-for="ev in HOSPITAL_EVENT_OPTIONS" :key="ev.key" :label="ev.key">
+                  {{ ev.label }}
+                </el-checkbox>
+              </el-checkbox-group>
+              <div class="ft-event-pick-actions">
+                <el-button link type="primary" size="small" @click="enableAllHospitalEvents">全选</el-button>
+                <el-button link size="small" @click="resetHospitalEventsDefault">默认</el-button>
+              </div>
+            </div>
+          </el-popover>
+        </template>
         <span class="hint">悬停摘要卡可点「查看更多」· 点击节点才弹完整详情 · 底栏拖滑块</span>
       </div>
 
+      <!-- AST-LC-UX-CONCUR-01：院内日记矩阵（纵日 × 横类型） -->
+      <div v-if="isHospitalDiary" class="ft-diary">
+        <el-empty v-if="!diaryDays.length" description="暂无可按日展示的院内事件" :image-size="56" />
+        <div v-else class="ft-diary-scroll">
+          <table class="ft-diary-table">
+            <thead>
+              <tr>
+                <th class="ft-diary-day">日期</th>
+                <th v-for="col in diaryCols" :key="col.key" :style="{ color: col.fg }">{{ col.label }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="day in diaryDays" :key="day.day">
+                <th class="ft-diary-day">{{ day.day }}</th>
+                <td v-for="col in diaryCols" :key="day.day + col.key">
+                  <button
+                    v-for="ev in day.byKey[col.key] || []"
+                    :key="String(ev.id || ev.nodeKey || ev.bizNo)"
+                    type="button"
+                    class="ft-diary-chip"
+                    :style="{ borderColor: col.border, color: col.fg, background: col.bg }"
+                    :title="String(ev.title || ev.bizNo || '')"
+                    @click="onDiaryPick(ev)"
+                  >
+                    {{ diaryChipLabel(ev) }}
+                  </button>
+                  <span v-if="!(day.byKey[col.key] || []).length" class="ft-diary-blank">—</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
       <!-- 四象限冻结；自绘横条挂图表视口底（非页面底）；空白处可拖拽 -->
-      <div class="ft-viewport">
+      <div v-else class="ft-viewport" :class="{ 'is-hosp': domain === 'hospital' }">
         <div class="ft-main">
           <div class="ft-freeze-corner">
-            <div class="ft-corner-major">大阶段</div>
-            <div class="ft-corner-sub">细分域</div>
+            <div class="ft-corner-major">{{ domain === 'hospital' ? '事件' : '大阶段' }}</div>
+            <div class="ft-corner-sub">{{ domain === 'hospital' ? '阶段' : '细分域' }}</div>
             <div class="ft-corner-res">结果</div>
             <div class="ft-corner-suspend">挂起</div>
             <div class="ft-corner-cont" title="推进中，非断点">继续</div>
-            <div class="ft-corner-end">结束</div>
-            <div class="ft-corner-void">作废</div>
+            <div v-if="domain !== 'hospital'" class="ft-corner-end">结束</div>
+            <div v-if="domain !== 'hospital'" class="ft-corner-void">作废</div>
             <small>图表底横拖 · 已冻结</small>
           </div>
 
@@ -95,7 +160,12 @@
                   {{ row.subLabel }}
                 </div>
                 <div
-                  v-if="row.pair"
+                  v-if="domain === 'hospital' && !hospitalRowSupportsResult(row.key)"
+                  class="ft-out ft-out-res blank"
+                  title="本阶段无结果语义"
+                />
+                <div
+                  v-else-if="row.pair"
                   class="ft-out ft-out-res ft-out-res-pair"
                   title="阶段结果（左异常 / 右正向结局）"
                 >
@@ -125,31 +195,45 @@
                 </div>
                 <div
                   class="ft-out ft-out-suspend"
-                  :class="{ on: rowOutcomeLit(row.key, 'suspend') }"
-                  title="挂起（可恢复）"
+                  :class="{
+                    on: rowOutcomeLit(row.key, 'suspend'),
+                    blank: !canSuspendOnRow(row.key)
+                  }"
+                  :title="!canSuspendOnRow(row.key) ? '本阶段无挂起语义' : '挂起（可恢复）'"
                 >
-                  挂起
+                  <template v-if="canSuspendOnRow(row.key)">挂起</template>
                 </div>
                 <div
                   class="ft-out ft-out-cont"
-                  :class="{ on: rowOutcomeLit(row.key, 'continue') }"
-                  title="继续（推进，非断点）"
+                  :class="{
+                    on: rowOutcomeLit(row.key, 'continue'),
+                    blank: !canContinueOnRow(row.key)
+                  }"
+                  :title="!canContinueOnRow(row.key) ? '本阶段无继续语义' : '继续（推进，非断点）'"
                 >
-                  继续
+                  <template v-if="canContinueOnRow(row.key)">继续</template>
                 </div>
                 <div
+                  v-if="domain !== 'hospital'"
                   class="ft-out ft-out-end"
-                  :class="{ on: rowOutcomeLit(row.key, 'ended') }"
-                  title="结束（上级命令/不可抗力）"
+                  :class="{
+                    on: rowOutcomeLit(row.key, 'ended'),
+                    blank: !canEndOnRow(row.key)
+                  }"
+                  :title="!canEndOnRow(row.key) ? '本阶段无结束语义' : '结束（上级命令/不可抗力）'"
                 >
-                  结束
+                  <template v-if="canEndOnRow(row.key)">结束</template>
                 </div>
                 <div
+                  v-if="domain !== 'hospital'"
                   class="ft-out ft-out-void"
-                  :class="{ on: rowOutcomeLit(row.key, 'voided') }"
-                  title="作废（录入异常/人为）"
+                  :class="{
+                    on: rowOutcomeLit(row.key, 'voided'),
+                    blank: !canVoidOnRow(row.key)
+                  }"
+                  :title="!canVoidOnRow(row.key) ? '本阶段无作废语义' : '作废（录入异常/人为）'"
                 >
-                  作废
+                  <template v-if="canVoidOnRow(row.key)">作废</template>
                 </div>
               </div>
             </div>
@@ -216,6 +300,20 @@
                   :x2="x"
                   :y2="layout.canvasH"
                   stroke="#e2e8f0"
+                  stroke-width="1"
+                />
+                <!-- AST-LC-UX-GRAN-01：院内维修/借调持续条 -->
+                <rect
+                  v-for="(sp, i) in layout.spans"
+                  :key="'sp-' + i"
+                  :x="sp.x"
+                  :y="sp.y"
+                  :width="sp.w"
+                  :height="sp.h"
+                  :rx="sp.rx"
+                  :fill="sp.fill"
+                  :fill-opacity="sp.opacity"
+                  :stroke="sp.stroke"
                   stroke-width="1"
                 />
                   <path
@@ -486,6 +584,8 @@ const props = withDefaults(
     highlightId?: string
     /** AST-LC-TIMELINE-02：采购轴 / 院内轴 */
     domain?: 'purchase' | 'hospital'
+    /** AST-LC-UX-HOSP-FLOW-01：院内流转链 flow:{deviceId} */
+    deviceId?: string
   }>(),
   {
     events: () => [],
@@ -493,7 +593,8 @@ const props = withDefaults(
     loading: false,
     emptyText: '暂无采购历程时间点',
     highlightId: '',
-    domain: 'purchase'
+    domain: 'purchase',
+    deviceId: ''
   }
 )
 
@@ -516,6 +617,89 @@ const INSTANT_SPLIT_KEY = 'meis.ft.instantFallbackSplit'
 const instantFallbackSplit = ref(
   typeof localStorage !== 'undefined' && localStorage.getItem(INSTANT_SPLIT_KEY) === '1'
 )
+
+/** AST-LC-UX-HOSP-VIEW-01：院内事件选择器（须早于 localStorage 读取） */
+const HOSPITAL_EVENT_OPTIONS = [
+  { key: 'flow', label: '流转' },
+  { key: 'repair', label: '维修' },
+  { key: 'ops', label: '运维' },
+  { key: 'deploy', label: '调配' },
+  { key: 'qc', label: '质控' },
+  { key: 'dispose', label: '处置' },
+  { key: 'warranty', label: '质保' }
+] as const
+const HOSPITAL_EVENT_KEYS = HOSPITAL_EVENT_OPTIONS.map((e) => e.key)
+
+/** AST-LC-UX-CONCUR-01：院内 时间轴 | 日记矩阵；默认折叠空泳道 */
+const HOSP_VIEW_KEY = 'meis.ft.hospitalViewMode'
+const HOSP_EMPTY_KEY = 'meis.ft.showEmptyHospitalLanes'
+const HOSP_EVENTS_KEY = 'meis.ft.hospitalEvents'
+function loadHospitalEvents(): string[] {
+  if (typeof localStorage === 'undefined') return [...HOSPITAL_EVENT_KEYS]
+  try {
+    const raw = localStorage.getItem(HOSP_EVENTS_KEY)
+    if (!raw) return [...HOSPITAL_EVENT_KEYS]
+    const parsed = JSON.parse(raw)
+    if (!Array.isArray(parsed) || !parsed.length) return [...HOSPITAL_EVENT_KEYS]
+    const ok = parsed.filter((k: string) => (HOSPITAL_EVENT_KEYS as string[]).includes(k))
+    return ok.length ? ok : [...HOSPITAL_EVENT_KEYS]
+  } catch {
+    return [...HOSPITAL_EVENT_KEYS]
+  }
+}
+const enabledHospitalEvents = ref<string[]>(loadHospitalEvents())
+function persistHospitalEvents() {
+  if (typeof localStorage === 'undefined') return
+  localStorage.setItem(HOSP_EVENTS_KEY, JSON.stringify(enabledHospitalEvents.value))
+}
+function enableAllHospitalEvents() {
+  enabledHospitalEvents.value = [...HOSPITAL_EVENT_KEYS]
+  persistHospitalEvents()
+}
+function resetHospitalEventsDefault() {
+  enableAllHospitalEvents()
+}
+/** AST-LC-UX-HOSP-VIEW-01：仅维修行有挂起/继续语义 */
+function hospitalRowSupportsBreakpoint(rowKey: string) {
+  return String(rowKey || '').startsWith('rep_')
+}
+/** AST-LC-UX-HOSP-RES-01：院内结果列仅这些行有语义 */
+const HOSPITAL_RESULT_ROW_KEYS = new Set([
+  'use_maintain',
+  'use_inspect',
+  'use_pm',
+  'use_metrology',
+  'rep_verified',
+  'use_scrap'
+])
+function hospitalRowSupportsResult(rowKey: string) {
+  return HOSPITAL_RESULT_ROW_KEYS.has(String(rowKey || ''))
+}
+const hospitalViewMode = ref<'timeline' | 'diary'>(
+  typeof localStorage !== 'undefined' && localStorage.getItem(HOSP_VIEW_KEY) === 'diary'
+    ? 'diary'
+    : 'timeline'
+)
+const showEmptyHospitalLanes = ref(
+  typeof localStorage !== 'undefined' && localStorage.getItem(HOSP_EMPTY_KEY) === '1'
+)
+const isHospitalDiary = computed(
+  () => props.domain === 'hospital' && hospitalViewMode.value === 'diary'
+)
+function persistHospitalView() {
+  try {
+    localStorage.setItem(HOSP_VIEW_KEY, hospitalViewMode.value)
+  } catch {
+    /* ignore */
+  }
+}
+function persistHospitalEmptyLanes() {
+  try {
+    localStorage.setItem(HOSP_EMPTY_KEY, showEmptyHospitalLanes.value ? '1' : '0')
+  } catch {
+    /* ignore */
+  }
+}
 function persistInstantSplit() {
   try {
     localStorage.setItem(INSTANT_SPLIT_KEY, instantFallbackSplit.value ? '1' : '0')
@@ -1274,8 +1458,8 @@ function getExportSnapshot() {
           out[k] = String(v)
         }
         put('发生时间', String(raw.occurred_at || '').replace('T', ' ').slice(0, 19))
-        put('大阶段', raw._majorLabel)
-        put('细分域', raw._subLabel || raw.stageLabel)
+        put(props.domain === 'hospital' ? '事件' : '大阶段', raw._majorLabel)
+        put(props.domain === 'hospital' ? '阶段' : '细分域', raw._subLabel || raw.stageLabel)
         put('结果', raw.resultLabel || raw.result)
         put('摘要', raw.title)
         put('单号', raw.bizNo)
@@ -1359,7 +1543,17 @@ const colWDay = 108
 const colWTime = 128
 
 /** 业务失败（流标/驳回/未通过等） */
-const FAIL = new Set(['failed_bid', 'rejected', 'repacked', 'returned', 'withdrawn', 'fail'])
+const FAIL = new Set([
+  'failed_bid',
+  'rejected',
+  'repacked',
+  'returned',
+  'withdrawn',
+  'fail',
+  'failed',
+  'unqualified',
+  'ng'
+])
 /** 中断/强制结束/作废（与失败分开展示） */
 const ABORT = new Set([
   'cancelled',
@@ -1388,7 +1582,11 @@ const OK = new Set([
   'converted',
   'awarded',
   'continue',
-  'continued'
+  'continued',
+  'qualified',
+  'pass',
+  'ok',
+  'success'
 ])
 
 /** 对齐 HTML SUB_STAGES：有采购节点时展示完整细分泳道 */
@@ -1464,7 +1662,9 @@ const SUB_DEFS: SubDef[] = [
   { key: 'method_selfcheck', major: 'method', majorLabel: '④采购方式', label: '自查', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' },
   { key: 'method_publish', major: 'method', majorLabel: '④采购方式', label: '发布', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' },
   { key: 'method_clarify', major: 'method', majorLabel: '④采购方式', label: '澄清答疑', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' },
+  { key: 'method_bid_pre', major: 'method', majorLabel: '④采购方式', label: '招标前', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' },
   { key: 'method_bidding', major: 'method', majorLabel: '④采购方式', label: '招标中', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' },
+  { key: 'method_bid_done', major: 'method', majorLabel: '④采购方式', label: '招标完成', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' },
   { key: 'method_negotiate', major: 'method', majorLabel: '④采购方式', label: '谈判', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' },
   { key: 'method_open', major: 'method', majorLabel: '④采购方式', label: '开标', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' },
   { key: 'method_eval', major: 'method', majorLabel: '④采购方式', label: '评标', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' },
@@ -1485,11 +1685,17 @@ const SUB_DEFS: SubDef[] = [
   { key: 'con_seal', major: 'contract', majorLabel: '⑤合同', label: '盖章', bg: '#f2faf5', fg: '#1a7f4b', border: '#1a7f4b' },
   { key: 'con_effect', major: 'contract', majorLabel: '⑤合同', label: '生效', bg: '#f2faf5', fg: '#1a7f4b', border: '#1a7f4b' },
   { key: 'con_pay', major: 'contract', majorLabel: '⑤合同', label: '付款', bg: '#f2faf5', fg: '#1a7f4b', border: '#1a7f4b' },
-  /* ⑥验收 */
-  { key: 'acc_arrive', major: 'accept', majorLabel: '⑥验收', label: '到货初验', bg: '#f3f7fb', fg: '#3a6ea5', border: '#3a6ea5' },
+  /* ⑥验收：到货/安装/试运行为持续态三行（AST-LC-DURATION-01） */
+  { key: 'acc_arrive_pre', major: 'accept', majorLabel: '⑥验收', label: '到货初验前', bg: '#f3f7fb', fg: '#3a6ea5', border: '#3a6ea5' },
+  { key: 'acc_arrive_ing', major: 'accept', majorLabel: '⑥验收', label: '到货初验中', bg: '#f3f7fb', fg: '#3a6ea5', border: '#3a6ea5' },
+  { key: 'acc_arrive_done', major: 'accept', majorLabel: '⑥验收', label: '到货初验完成', bg: '#f3f7fb', fg: '#3a6ea5', border: '#3a6ea5' },
   { key: 'acc_unpack', major: 'accept', majorLabel: '⑥验收', label: '开箱', bg: '#f3f7fb', fg: '#3a6ea5', border: '#3a6ea5' },
-  { key: 'acc_install', major: 'accept', majorLabel: '⑥验收', label: '安装', bg: '#f3f7fb', fg: '#3a6ea5', border: '#3a6ea5' },
-  { key: 'acc_trial', major: 'accept', majorLabel: '⑥验收', label: '试运行', bg: '#f3f7fb', fg: '#3a6ea5', border: '#3a6ea5' },
+  { key: 'acc_install_pre', major: 'accept', majorLabel: '⑥验收', label: '安装前', bg: '#f3f7fb', fg: '#3a6ea5', border: '#3a6ea5' },
+  { key: 'acc_install_ing', major: 'accept', majorLabel: '⑥验收', label: '安装中', bg: '#f3f7fb', fg: '#3a6ea5', border: '#3a6ea5' },
+  { key: 'acc_install_done', major: 'accept', majorLabel: '⑥验收', label: '安装完成', bg: '#f3f7fb', fg: '#3a6ea5', border: '#3a6ea5' },
+  { key: 'acc_trial_pre', major: 'accept', majorLabel: '⑥验收', label: '试运行前', bg: '#f3f7fb', fg: '#3a6ea5', border: '#3a6ea5' },
+  { key: 'acc_trial_ing', major: 'accept', majorLabel: '⑥验收', label: '试运行中', bg: '#f3f7fb', fg: '#3a6ea5', border: '#3a6ea5' },
+  { key: 'acc_trial_done', major: 'accept', majorLabel: '⑥验收', label: '试运行完成', bg: '#f3f7fb', fg: '#3a6ea5', border: '#3a6ea5' },
   { key: 'acc_train', major: 'accept', majorLabel: '⑥验收', label: '培训', bg: '#f3f7fb', fg: '#3a6ea5', border: '#3a6ea5' },
   { key: 'acc_close', major: 'accept', majorLabel: '⑥验收', label: '终验', bg: '#f3f7fb', fg: '#3a6ea5', border: '#3a6ea5' },
   /* ⑦预台账 */
@@ -1509,23 +1715,112 @@ const SUB_DEFS: SubDef[] = [
   { key: 'led_entry', major: 'ledger', majorLabel: '⑦预台账', label: '入库完成', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' }
 ]
 
-/** 院内生命周期时间轴（入院后；入库完成为交接锚点） */
+/** AST-LC-UX-HOSP-FLOW-01：院内事件/阶段（无序号；维修独立；流转五类） */
 const HOSPITAL_SUB_DEFS: SubDef[] = [
-  { key: 'led_entry', major: 'handoff', majorLabel: '①入院交接', label: '入库完成', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' },
-  { key: 'led_outbound', major: 'handoff', majorLabel: '①入院交接', label: '出库', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' },
-  { key: 'led_receive', major: 'handoff', majorLabel: '①入院交接', label: '领用', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' },
-  { key: 'war_start', major: 'warranty', majorLabel: '②质保', label: '质保启动', bg: '#ecfeff', fg: '#0e7490', border: '#0e7490' },
-  { key: 'use_repair', major: 'ops', majorLabel: '③运维', label: '维修', bg: '#fff7ed', fg: '#c2410c', border: '#c2410c' },
-  { key: 'use_maintain', major: 'ops', majorLabel: '③运维', label: '保养', bg: '#fff7ed', fg: '#c2410c', border: '#c2410c' },
-  { key: 'use_inspect', major: 'ops', majorLabel: '③运维', label: '巡检', bg: '#fff7ed', fg: '#c2410c', border: '#c2410c' },
-  { key: 'use_pm', major: 'ops', majorLabel: '③运维', label: 'PM', bg: '#fff7ed', fg: '#c2410c', border: '#c2410c' },
-  { key: 'use_metrology', major: 'ops', majorLabel: '③运维', label: '计量', bg: '#fff7ed', fg: '#c2410c', border: '#c2410c' },
-  { key: 'use_other', major: 'ops', majorLabel: '③运维', label: '其他使用期', bg: '#fff7ed', fg: '#c2410c', border: '#c2410c' },
-  { key: 'use_loan', major: 'flow', majorLabel: '④流转', label: '借调', bg: '#f0fdf4', fg: '#15803d', border: '#15803d' },
-  { key: 'use_inventory', major: 'flow', majorLabel: '④流转', label: '盘点', bg: '#f0fdf4', fg: '#15803d', border: '#15803d' },
-  { key: 'use_adverse', major: 'qc', majorLabel: '⑤质控', label: '不良事件', bg: '#fef2f2', fg: '#b91c1c', border: '#b91c1c' },
-  { key: 'use_scrap', major: 'end', majorLabel: '⑥处置', label: '报废', bg: '#fafafa', fg: '#525252', border: '#525252' }
+  { key: 'flow_inbound', major: 'flow', majorLabel: '流转', label: '入库', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' },
+  { key: 'flow_outbound', major: 'flow', majorLabel: '流转', label: '出库', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' },
+  { key: 'flow_transfer', major: 'flow', majorLabel: '流转', label: '调拨', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' },
+  { key: 'flow_return', major: 'flow', majorLabel: '流转', label: '退库', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' },
+  { key: 'flow_goods_return', major: 'flow', majorLabel: '流转', label: '退货', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' },
+  { key: 'rep_reported', major: 'repair', majorLabel: '维修', label: '报修中', bg: '#fff7ed', fg: '#c2410c', border: '#c2410c' },
+  { key: 'rep_dispatch', major: 'repair', majorLabel: '维修', label: '待派单', bg: '#fff7ed', fg: '#c2410c', border: '#c2410c' },
+  { key: 'rep_accept', major: 'repair', majorLabel: '维修', label: '待接单', bg: '#fff7ed', fg: '#c2410c', border: '#c2410c' },
+  { key: 'rep_pending', major: 'repair', majorLabel: '维修', label: '待处理', bg: '#fff7ed', fg: '#c2410c', border: '#c2410c' },
+  { key: 'rep_repairing', major: 'repair', majorLabel: '维修', label: '维修中', bg: '#fff7ed', fg: '#c2410c', border: '#c2410c' },
+  { key: 'rep_verify_wait', major: 'repair', majorLabel: '维修', label: '维修完成待验收', bg: '#fff7ed', fg: '#c2410c', border: '#c2410c' },
+  {
+    key: 'rep_verified',
+    major: 'repair',
+    majorLabel: '维修',
+    label: '维修验收',
+    bg: '#fff7ed',
+    fg: '#c2410c',
+    border: '#c2410c',
+    pair: { okLabel: '通过', failLabel: '不通过' }
+  },
+  {
+    key: 'use_maintain',
+    major: 'ops',
+    majorLabel: '运维',
+    label: '保养',
+    bg: '#fff7ed',
+    fg: '#c2410c',
+    border: '#c2410c',
+    pair: { okLabel: '合格', failLabel: '不合格' }
+  },
+  {
+    key: 'use_inspect',
+    major: 'ops',
+    majorLabel: '运维',
+    label: '巡检',
+    bg: '#fff7ed',
+    fg: '#c2410c',
+    border: '#c2410c',
+    pair: { okLabel: '合格', failLabel: '不合格' }
+  },
+  {
+    key: 'use_pm',
+    major: 'ops',
+    majorLabel: '运维',
+    label: 'PM',
+    bg: '#fff7ed',
+    fg: '#c2410c',
+    border: '#c2410c',
+    pair: { okLabel: '合格', failLabel: '不合格' }
+  },
+  {
+    key: 'use_metrology',
+    major: 'ops',
+    majorLabel: '运维',
+    label: '计量',
+    bg: '#fff7ed',
+    fg: '#c2410c',
+    border: '#c2410c',
+    pair: { okLabel: '合格', failLabel: '不合格' }
+  },
+  { key: 'use_other', major: 'ops', majorLabel: '运维', label: '其他使用期', bg: '#fff7ed', fg: '#c2410c', border: '#c2410c' },
+  { key: 'use_loan', major: 'deploy', majorLabel: '调配', label: '借调', bg: '#f0fdf4', fg: '#15803d', border: '#15803d' },
+  { key: 'use_inventory', major: 'deploy', majorLabel: '调配', label: '盘点', bg: '#f0fdf4', fg: '#15803d', border: '#15803d' },
+  { key: 'use_ownership', major: 'deploy', majorLabel: '调配', label: '归属变更', bg: '#f0fdf4', fg: '#15803d', border: '#15803d' },
+  { key: 'use_adverse', major: 'qc', majorLabel: '质控', label: '不良事件', bg: '#fef2f2', fg: '#b91c1c', border: '#b91c1c' },
+  {
+    key: 'use_scrap',
+    major: 'dispose',
+    majorLabel: '处置',
+    label: '报废',
+    bg: '#fafafa',
+    fg: '#525252',
+    border: '#525252',
+    pair: { okLabel: '通过', failLabel: '驳回' }
+  },
+  { key: 'war_start', major: 'warranty', majorLabel: '质保', label: '质保启动', bg: '#ecfeff', fg: '#0e7490', border: '#0e7490' }
 ]
+
+const HOSPITAL_FLOW_SUB_KEYS = new Set([
+  'flow_inbound',
+  'flow_outbound',
+  'flow_transfer',
+  'flow_return',
+  'flow_goods_return',
+  'led_entry',
+  'led_outbound',
+  'led_receive'
+])
+
+/** wo_status / laneKey → 院内维修泳道 */
+const REPAIR_STATUS_LANE: Record<string, string> = {
+  reported: 'rep_reported',
+  dispatching: 'rep_dispatch',
+  pending_accept: 'rep_accept',
+  accepted: 'rep_pending',
+  repairing: 'rep_repairing',
+  pending_verify: 'rep_verify_wait',
+  verify_rejected: 'rep_verify_wait',
+  verified: 'rep_verified',
+  closed: 'rep_verified',
+  completed: 'rep_verified',
+  suspended: 'rep_repairing'
+}
 
 const PURCHASE_SUB_DEFS = SUB_DEFS
 
@@ -1592,10 +1887,12 @@ const detailRows = computed(() => {
   const r = selected.value
   if (!r) return [] as { k: string; v: string; mono?: boolean }[]
   const cat = CAT_CONFIG[resolveCat(r)]
+  const majorK = props.domain === 'hospital' ? '事件' : '大阶段'
+  const subK = props.domain === 'hospital' ? '阶段' : '细分域'
   const rows: { k: string; v: string; mono?: boolean }[] = [
     { k: '发生时间', v: formatTime(r.occurred_at) },
-    { k: '大阶段', v: strField(r, '_majorLabel') || '—' },
-    { k: '细分域', v: strField(r, '_subLabel', 'stageLabel') || '—' },
+    { k: majorK, v: strField(r, '_majorLabel') || '—' },
+    { k: subK, v: strField(r, '_subLabel', 'stageLabel') || '—' },
     { k: '摘要', v: strField(r, 'title') || '—' },
     { k: '结果', v: `${strField(r, 'resultLabel', 'result') || '—'} · ${cat.label}` },
     { k: '业务单号', v: strField(r, 'bizNo') || '—', mono: true },
@@ -1626,7 +1923,7 @@ const detailRows = computed(() => {
     { k: '单据表', v: strField(r, 'refTable', 'ref_table') || '—', mono: true },
     { k: '单据ID', v: strField(r, 'refId', 'ref_id') || '—', mono: true }
   ]
-  const always = new Set(['发生时间', '大阶段', '细分域', '摘要', '结果'])
+  const always = new Set(['发生时间', majorK, subK, '摘要', '结果'])
   return rows.filter((x) => always.has(x.k) || (x.v && x.v !== '—'))
 })
 
@@ -1688,7 +1985,25 @@ function resolveCat(n: FreezeEvent): CatKey {
   return 'ok'
 }
 
+const SUB_PHASE_LABEL: Record<string, string> = {
+  internal: '院内',
+  external: '院外',
+  waiting_parts: '等配件',
+  high_apply: '高额',
+  loan: '在借',
+  loan_submit: '提交',
+  loan_approve: '审过',
+  loan_lend: '借出',
+  loan_return_submit: '还申',
+  loan_return_approve: '还过'
+}
+
 function shortName(n: FreezeEvent): string {
+  const phase = String(n.phase || '')
+  const sub = String(n.subPhase || '')
+  if (phase === 'related' || sub === 'high_apply') return '高额'
+  if (phase === 'segment' && SUB_PHASE_LABEL[sub]) return SUB_PHASE_LABEL[sub]
+  if (phase === 'milestone' && SUB_PHASE_LABEL[sub]) return SUB_PHASE_LABEL[sub]
   const t = String(n.title || n.stageLabel || n._subLabel || '节点')
   return t.length > 8 ? t.slice(0, 7) + '…' : t
 }
@@ -1706,7 +2021,11 @@ const SUB_ROW_ALIAS: Record<string, string> = {
   budget_flow: 'budget_source',
   bargain_lock: 'bargain_close',
   method_prep: 'method_case',
-  con_pay_legacy: 'con_pay'
+  con_pay_legacy: 'con_pay',
+  /* 持续态旧单行 → 完成行 */
+  acc_arrive: 'acc_arrive_done',
+  acc_install: 'acc_install_done',
+  acc_trial: 'acc_trial_done'
 }
 
 function isPairFailSide(n: FreezeEvent, rowKey: string) {
@@ -1761,6 +2080,18 @@ function isPairFailSide(n: FreezeEvent, rowKey: string) {
     if (result === 'returned' || /退回|驳回|不通过/.test(title)) return true
     return false
   }
+  // AST-LC-UX-HOSP-RES-01：运维合格/不合格；维修验收；报废审批
+  if (
+    rowKey === 'use_maintain' ||
+    rowKey === 'use_inspect' ||
+    rowKey === 'use_pm' ||
+    rowKey === 'use_metrology' ||
+    rowKey === 'rep_verified' ||
+    rowKey === 'use_scrap'
+  ) {
+    if (FAIL.has(result) || /不合格|不通过|驳回|失败|未通过/.test(title)) return true
+    return false
+  }
   return false
 }
 
@@ -1788,37 +2119,80 @@ function isProgressOnlyRow(rowKey: string) {
     rowKey === 'apply_cs_pre' ||
     rowKey === 'apply_cs_ing' ||
     rowKey === 'bargain_meet' ||
+    rowKey === 'method_bid_pre' ||
     rowKey === 'method_bidding' ||
     rowKey === 'method_negotiate' ||
     rowKey === 'method_publish' ||
     rowKey === 'method_clarify' ||
     rowKey === 'con_sign' ||
-    rowKey === 'con_seal'
+    rowKey === 'con_seal' ||
+    rowKey === 'acc_arrive_pre' ||
+    rowKey === 'acc_arrive_ing' ||
+    rowKey === 'acc_install_pre' ||
+    rowKey === 'acc_install_ing' ||
+    rowKey === 'acc_trial_pre' ||
+    rowKey === 'acc_trial_ing'
   )
 }
 
-/** 挂起：申请域仅会签进度；其他大阶段进度行可亮（挂起不进细分域名） */
+/** AST-LC-UX-PUR-BP-01：采购挂起可亮（含事件实际落点） */
+const PURCHASE_SUSPEND_ROWS = new Set([
+  'apply_cs_pre',
+  'apply_cs_ing',
+  'apply_cs_done',
+  'bargain_meet',
+  'bargain_review',
+  'pack_lock',
+  'method_bid_pre',
+  'method_bidding',
+  'method_negotiate',
+  'method_publish',
+  'method_clarify',
+  'con_draft',
+  'con_check',
+  'con_sign',
+  'con_seal',
+  'con_effect',
+  'acc_arrive_pre',
+  'acc_arrive_ing',
+  'acc_install_pre',
+  'acc_install_ing',
+  'acc_trial_pre',
+  'acc_trial_ing'
+])
+const PURCHASE_END_ROWS = new Set(['apply_cs_pre', 'apply_cs_ing', 'apply_cs_done'])
+const PURCHASE_VOID_ROWS = new Set([
+  'apply_cs_pre',
+  'apply_cs_ing',
+  'apply_cs_done',
+  'pack_doc',
+  'con_draft'
+])
+
+/** 挂起：申请域仅会签进度；其他大阶段按可挂起落点 */
 function canSuspendOnRow(rowKey: string) {
-  if (
-    rowKey === 'apply_draft' ||
-    rowKey === 'apply_submit' ||
-    rowKey === 'apply_accept' ||
-    rowKey === 'apply_confirm' ||
-    rowKey === 'led_entry'
-  ) {
-    return false
-  }
-  if (rowKey.startsWith('apply_')) {
-    return rowKey === 'apply_cs_pre' || rowKey === 'apply_cs_ing' || rowKey === 'apply_cs_done'
-  }
-  return true
+  // AST-LC-UX-HOSP-VIEW-01：院内仅维修行可亮挂起
+  if (props.domain === 'hospital') return hospitalRowSupportsBreakpoint(rowKey)
+  return PURCHASE_SUSPEND_ROWS.has(rowKey)
 }
 
-/** 继续：申请会签前/中 + 其他大阶段进行中行 */
+/** 继续：仅持续态前/中（推进，非断点） */
 function canContinueOnRow(rowKey: string) {
-  if (rowKey === 'apply_cs_pre' || rowKey === 'apply_cs_ing') return true
-  if (rowKey.startsWith('apply_')) return false
-  return isProgressOnlyRow(rowKey) || rowKey.startsWith('method_') || rowKey.startsWith('bargain_')
+  // AST-LC-UX-HOSP-VIEW-01：院内仅维修行可亮继续
+  if (props.domain === 'hospital') return hospitalRowSupportsBreakpoint(rowKey)
+  return isProgressOnlyRow(rowKey)
+}
+
+/** 结束：申请域落在会签进度行 */
+function canEndOnRow(rowKey: string) {
+  if (props.domain === 'hospital') return false
+  return PURCHASE_END_ROWS.has(rowKey)
+}
+
+/** 作废：会签进度 + 组包单 + 合同草案（作废实际落点） */
+function canVoidOnRow(rowKey: string) {
+  if (props.domain === 'hospital') return false
+  return PURCHASE_VOID_ROWS.has(rowKey)
 }
 
 function resultChipLabel(rowKey: string) {
@@ -1875,8 +2249,8 @@ function rowOutcomeLit(
     )
   })
   // 互斥优先：作废 > 结束 > 挂起 > 继续 > 通过
-  if (kind === 'voided') return hasVoid
-  if (kind === 'ended') return hasEnd && !hasVoid
+  if (kind === 'voided') return canVoidOnRow(rowKey) && hasVoid
+  if (kind === 'ended') return canEndOnRow(rowKey) && hasEnd && !hasVoid
   if (kind === 'suspend') {
     return canSuspendOnRow(rowKey) && hasSuspend && !hasVoid && !hasEnd
   }
@@ -1931,7 +2305,14 @@ function resolveSubKey(n: FreezeEvent): string {
 
   if (activeSubByKey()[stage]) return stage
 
-  if (stage === 'budget' || /预算|核验|占用|来源/.test(title)) {
+  if (
+    stage === 'budget' ||
+    stage === 'budget_source' ||
+    stage === 'budget_verify' ||
+    stage === 'budget_occupy' ||
+    /预算|核验|占用|来源/.test(title)
+  ) {
+    if (stage === 'budget_source' || stage === 'budget_verify' || stage === 'budget_occupy') return stage
     if (/核验|校验/.test(title)) return 'budget_verify'
     if (/占用|冻结/.test(title)) return 'budget_occupy'
     return 'budget_source'
@@ -1962,7 +2343,19 @@ function resolveSubKey(n: FreezeEvent): string {
     if (/自查/.test(title)) return 'pack_check'
     return 'pack_doc'
   }
-  if (stage === 'bidding' || no.startsWith('BD-') || table.includes('bidding') || table === 'purchase_bid') {
+  if (
+    stage === 'method_bid_pre' ||
+    stage === 'method_bid_done' ||
+    stage === 'method_bidding' ||
+    stage === 'bidding' ||
+    no.startsWith('BD-') ||
+    no.startsWith('BID-') ||
+    table.includes('bidding') ||
+    table === 'purchase_bid'
+  ) {
+    if (stage === 'method_bid_pre') return 'method_bid_pre'
+    if (stage === 'method_bid_done') return 'method_bid_done'
+    if (stage === 'method_bidding') return 'method_bidding'
     const blob = String(n.resultLabel || title) + result
     if (FAIL.has(result) || /流标|废标|定标|中标|未通过/.test(blob)) return 'method_award'
     if (/开标/.test(title)) return 'method_open'
@@ -1975,11 +2368,22 @@ function resolveSubKey(n: FreezeEvent): string {
     if (/公示/.test(title)) return 'method_notice'
     if (/预审/.test(title)) return 'method_prequal'
     if (/自查/.test(title)) return 'method_selfcheck'
-    if (cat === 'suspend' || /挂起/.test(title)) return 'method_bidding'
+    if (/招标前|bid_pre|进入招标/.test(title + result)) return 'method_bid_pre'
+    if (/招标完成|bid_done|招标收口/.test(title + result)) return 'method_bid_done'
+    if (cat === 'suspend' || /挂起|恢复/.test(title)) return 'method_bidding'
+    if (/招标中|bidding|投标/.test(title)) return 'method_bidding'
     return 'method_bidding'
   }
   if (stage === 'contract' || no.startsWith('CT-') || table === 'purchase_contract') {
     if (/付款|payment/i.test(title)) return 'con_pay'
+    // FILL-02：挂起/恢复按备注锚点落到当前落实行（断点列点亮，不进独立域名）
+    if (cat === 'suspend' || cat === 'resume' || /挂起|恢复/.test(title)) {
+      if (/生效/.test(title)) return 'con_effect'
+      if (/盖章|用印/.test(title)) return 'con_seal'
+      if (/送签/.test(title)) return 'con_sign'
+      if (/自查/.test(title)) return 'con_check'
+      return 'con_draft'
+    }
     if (/生效|生效日/.test(title)) return 'con_effect'
     if (/盖章|用印/.test(title)) return 'con_seal'
     if (/签/.test(title)) return 'con_sign'
@@ -1987,12 +2391,43 @@ function resolveSubKey(n: FreezeEvent): string {
     return 'con_draft'
   }
   if (stage === 'payment' || no.startsWith('PAY-') || table === 'contract_payment') return 'con_pay'
-  if (stage === 'acceptance' || no.startsWith('AC-') || table === 'purchase_acceptance') {
+  if (
+    stage.startsWith('acc_') ||
+    stage === 'acceptance' ||
+    no.startsWith('AC-') ||
+    table === 'purchase_acceptance'
+  ) {
+    if (stage === 'acc_arrive_pre' || stage === 'acc_arrive_ing' || stage === 'acc_arrive_done') return stage
+    if (stage === 'acc_install_pre' || stage === 'acc_install_ing' || stage === 'acc_install_done') return stage
+    if (stage === 'acc_trial_pre' || stage === 'acc_trial_ing' || stage === 'acc_trial_done') return stage
     if (/开箱/.test(title)) return 'acc_unpack'
-    if (/到货|ARRIVE|初验/.test(title + no)) return 'acc_arrive'
     if (/培训/.test(title)) return 'acc_train'
-    if (/试运行|试车/.test(title)) return 'acc_trial'
-    if (/安装/.test(title)) return 'acc_install'
+    // 持续态：前 → 中 → 完成（须先于笼统「到货/安装/试运行」）
+    if (/到货|ARRIVE|初验/.test(title + no)) {
+      if (/初验前|到货前|arrive_pre/.test(title + result)) return 'acc_arrive_pre'
+      if (/初验中|到货中|arrive_ing|进行中/.test(title + result) && !/完成|合格|不合格|失败/.test(title)) {
+        return 'acc_arrive_ing'
+      }
+      return 'acc_arrive_done'
+    }
+    if (/试运行|试车/.test(title)) {
+      if (/试运行前|trial_pre/.test(title + result)) return 'acc_trial_pre'
+      if (/试运行中|trial_ing/.test(title + result) && !/完成|合格|不合格|失败/.test(title)) {
+        return 'acc_trial_ing'
+      }
+      return 'acc_trial_done'
+    }
+    if (/安装/.test(title)) {
+      if (/安装前|install_pre/.test(title + result)) return 'acc_install_pre'
+      if (/安装中|install_ing/.test(title + result) && !/完成|合格|不合格|失败/.test(title)) {
+        return 'acc_install_ing'
+      }
+      return 'acc_install_done'
+    }
+    // 兼容旧 key
+    if (stage === 'acc_arrive' || stage === 'acc_install' || stage === 'acc_trial') {
+      return stage === 'acc_arrive' ? 'acc_arrive_done' : stage === 'acc_install' ? 'acc_install_done' : 'acc_trial_done'
+    }
     return 'acc_close'
   }
   if (stage === 'pre_device' || no.startsWith('PD-') || table === 'purchase_pre_device') {
@@ -2057,18 +2492,35 @@ function resolveHospitalSubKey(n: FreezeEvent): string {
   const table = String(n.refTable || '')
   const no = String(n.bizNo || '')
   const title = String(n.title || '')
-  if (stage === 'entry' || no.startsWith('EN-') || table === 'device_entry') return 'led_entry'
-  if (stage === 'issue' || no.startsWith('OB-') || table === 'device_outbound') {
-    if (/领用|领取/.test(title)) return 'led_receive'
-    return 'led_outbound'
+  if (stage === 'entry' || no.startsWith('EN-') || table === 'device_entry') return 'flow_inbound'
+  // 领用并入出库（AST-LC-UX-HOSP-FLOW-01）
+  if (stage === 'issue' || no.startsWith('OB-') || table === 'device_outbound') return 'flow_outbound'
+  if (stage === 'transfer' || table === 'asset_transfer' || /调拨/.test(title)) return 'flow_transfer'
+  if (stage === 'stock_return' || table === 'device_return' || (/退库/.test(title) && !/退货/.test(title))) {
+    return 'flow_return'
+  }
+  if (stage === 'goods_return' || table === 'device_goods_return' || /退货/.test(title)) {
+    return 'flow_goods_return'
+  }
+  if (stage === 'ownership' || table === 'device_ownership_period' || /归属/.test(title)) {
+    return 'use_ownership'
   }
   if (stage === 'warranty' || /质保/.test(title)) return 'war_start'
-  if (stage === 'repair' || table.includes('repair')) return 'use_repair'
+  if (stage === 'repair' || table.includes('repair')) {
+    const lane = String(n.laneKey || n.lane_key || '')
+    if (lane.startsWith('rep_')) return lane
+    const phase = String(n.phase || '')
+    if (phase === 'segment' || phase === 'related' || String(n.subPhase || '') === 'high_apply') {
+      return 'rep_repairing'
+    }
+    const st = String(n.woStatus || n.wo_status || n.result || '')
+    return REPAIR_STATUS_LANE[st] || 'rep_repairing'
+  }
   if (stage === 'maintain' || table.includes('maintenance')) return 'use_maintain'
   if (stage === 'inspect' || table.includes('inspect')) return 'use_inspect'
   if (stage === 'pm') return 'use_pm'
   if (stage === 'metrology' || table.includes('metrology')) return 'use_metrology'
-  if (stage === 'loan' || table.includes('loan')) return 'use_loan'
+  if (stage === 'loan' || table.includes('loan') || table.includes('shared_device_return')) return 'use_loan'
   if (stage === 'inventory' || table.includes('inventory')) return 'use_inventory'
   if (stage === 'adverse' || table.includes('adverse')) return 'use_adverse'
   if (stage === 'scrap' || table.includes('scrap')) return 'use_scrap'
@@ -2085,10 +2537,29 @@ function isMetaNoise(n: FreezeEvent) {
   if (table === 'purchase_biz_attempt' && !n.title && !n.bizNo) return true
 
   const hospitalOnly =
-    ['repair', 'maintain', 'inspect', 'pm', 'metrology', 'loan', 'inventory', 'adverse', 'scrap', 'in_use', 'issue', 'warranty'].includes(
-      stage
-    ) ||
+    [
+      'repair',
+      'maintain',
+      'inspect',
+      'pm',
+      'metrology',
+      'loan',
+      'inventory',
+      'adverse',
+      'scrap',
+      'in_use',
+      'issue',
+      'warranty',
+      'transfer',
+      'stock_return',
+      'goods_return',
+      'ownership'
+    ].includes(stage) ||
     table === 'device_outbound' ||
+    table === 'asset_transfer' ||
+    table === 'device_return' ||
+    table === 'device_goods_return' ||
+    table === 'device_ownership_period' ||
     no.startsWith('OB-')
 
   const isEntry = stage === 'entry' || table === 'device_entry' || no.startsWith('EN-')
@@ -2225,6 +2696,11 @@ const enriched = computed(() => {
       const def = byKey[subKey] || defs[0]
       const cat = resolveCat(n)
       const failSide = !!def.pair && isPairFailSide(n, subKey)
+      let chain = String(n.chainNo || n.chain_no || '') || '_orphan'
+      // 院内流转：入库（采购链号）与出库/调拨/退库/退货统一 flow:{deviceId} 连线
+      if (props.domain === 'hospital' && HOSPITAL_FLOW_SUB_KEYS.has(subKey) && props.deviceId) {
+        chain = 'flow:' + props.deviceId
+      }
       return {
         ...n,
         _subKey: subKey,
@@ -2233,8 +2709,14 @@ const enriched = computed(() => {
         _subLabel: pairPartLabel(subKey, n),
         _pairFail: failSide,
         _cat: cat,
-        _chain: String(n.chainNo || n.chain_no || '') || '_orphan'
+        _chain: chain
       } as FreezeEvent
+    })
+    .filter((e) => {
+      if (props.domain !== 'hospital') return true
+      const enabled = enabledHospitalEvents.value
+      if (!enabled.length) return false
+      return enabled.includes(String(e._major || ''))
     })
   return [...list].sort((a, b) => {
     const dt = ts(a.occurred_at) - ts(b.occurred_at)
@@ -2243,16 +2725,94 @@ const enriched = computed(() => {
   })
 })
 
+/** 日记矩阵：有事件的日期行 × 出现过的类型列 */
+const diaryCols = computed(() => {
+  const used = new Set(enriched.value.map((e) => String(e._subKey || '')))
+  const enabled = new Set(enabledHospitalEvents.value)
+  const defs = HOSPITAL_SUB_DEFS.filter((d) => used.has(d.key) && enabled.has(d.major))
+  return defs.length ? defs : HOSPITAL_SUB_DEFS.filter((d) => enabled.has(d.major)).slice(0, 1)
+})
+const diaryDays = computed(() => {
+  const map = new Map<string, FreezeEvent[]>()
+  for (const ev of enriched.value) {
+    const day = String(ev.occurred_at || '').slice(0, 10)
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) continue
+    if (!map.has(day)) map.set(day, [])
+    map.get(day)!.push(ev)
+  }
+  const days = [...map.keys()].sort((a, b) => b.localeCompare(a))
+  return days.map((day) => {
+    const list = map.get(day) || []
+    const byKey: Record<string, FreezeEvent[]> = {}
+    for (const ev of list) {
+      const k = String(ev._subKey || 'use_other')
+      if (!byKey[k]) byKey[k] = []
+      byKey[k].push(ev)
+    }
+    return { day, byKey }
+  })
+})
+function diaryChipLabel(ev: FreezeEvent) {
+  const sub = String(ev.subPhase || '')
+  const tag = SUB_PHASE_LABEL[sub] || ''
+  const no = String(ev.bizNo || '').trim()
+  const base = no
+    ? no.length > 10
+      ? no.slice(0, 8) + '…'
+      : no
+    : String(ev.title || ev._subLabel || '事件').slice(0, 8)
+  if (tag) return `${tag}·${base}`
+  return base.length > 12 ? base.slice(0, 10) + '…' : base
+}
+function onDiaryPick(ev: FreezeEvent) {
+  selected.value = ev
+  emit('select', ev)
+}
+
 const layout = computed(() => {
   const evs = enriched.value
   const defs = activeSubDefs()
-  // 对齐 HTML：有节点时展示完整 SUB_STAGES，避免草稿/提交等空泳道被裁掉
-  const rowsSrc =
+  // 采购域：有节点时展示完整 SUB_STAGES（避免草稿/提交空泳道被裁）
+  // 院内域：默认折叠无事件子泳道（AST-LC-UX-CONCUR-01）；可勾选「显示空泳道」
+  let rowsSrc: SubDef[] =
     evs.length > 0
       ? defs
       : props.domain === 'hospital'
-        ? [{ key: 'led_entry', major: 'handoff', majorLabel: '①入院交接', label: '入库完成', bg: '#f8f5fc', fg: '#6b5b95', border: '#6b5b95' }]
-        : [{ key: 'apply_confirm', major: 'apply', majorLabel: '①申请域', label: '节点', bg: '#f5f8ff', fg: '#2f6fed', border: '#2f6fed' }]
+        ? [
+            {
+              key: 'flow_inbound',
+              major: 'flow',
+              majorLabel: '流转',
+              label: '入库',
+              bg: '#f8f5fc',
+              fg: '#6b5b95',
+              border: '#6b5b95'
+            }
+          ]
+        : [
+            {
+              key: 'apply_confirm',
+              major: 'apply',
+              majorLabel: '①申请域',
+              label: '节点',
+              bg: '#f5f8ff',
+              fg: '#2f6fed',
+              border: '#2f6fed'
+            }
+          ]
+  if (props.domain === 'hospital') {
+    const enabled = new Set(enabledHospitalEvents.value)
+    rowsSrc = rowsSrc.filter((d) => enabled.has(d.major))
+    if (!rowsSrc.length) {
+      rowsSrc = defs.filter((d) => enabled.has(d.major)).slice(0, 1)
+      if (!rowsSrc.length) rowsSrc = defs.slice(0, 1)
+    }
+  }
+  if (props.domain === 'hospital' && evs.length > 0 && !showEmptyHospitalLanes.value) {
+    const used = new Set(evs.map((e) => String(e._subKey || '')))
+    const filtered = rowsSrc.filter((d) => used.has(d.key))
+    rowsSrc = filtered.length ? filtered : rowsSrc.slice(0, 1)
+  }
 
   const rows: {
     key: string
@@ -2345,6 +2905,16 @@ const layout = computed(() => {
     _instantPair: boolean
     _instantRole: 'pair' | 'from' | 'to' | null
   }
+  type SpanBar = {
+    x: number
+    y: number
+    w: number
+    h: number
+    rx: number
+    fill: string
+    stroke: string
+    opacity: number
+  }
   if (!evs.length || !rows.length) {
     return {
       rows,
@@ -2359,6 +2929,7 @@ const layout = computed(() => {
         rollback: boolean
         wide: boolean
       }[],
+      spans: [] as SpanBar[],
       colEdges: [] as number[],
       canvasW: 480,
       canvasH: Math.max(rowH, rows.length * rowH),
@@ -2457,7 +3028,10 @@ const layout = computed(() => {
       }
       const cat = (e._cat as CatKey) || 'ok'
       const cfg = CAT_CONFIG[cat]
-      const id = String(e.refId || e.bizNo || `${sub}-${colIdx}-${j}`)
+      const id = String(
+        e.nodeKey ||
+          `${e.refId || e.bizNo || 'n'}-${e.laneKey || sub}-${e.phase || 'p'}-${colIdx}-${j}`
+      )
       const att = e.attemptNo != null ? `A${e.attemptNo}` : ''
       points.push({
         id,
@@ -2487,6 +3061,81 @@ const layout = computed(() => {
   const canvasW = Math.ceil(cursorX + padR)
   const canvasH = rows.length * rowH
   const colW = baseColW
+
+  // AST-LC-UX-GRAN-01：按时间插值画持续条（duration / segment）
+  const SPAN_FILL: Record<string, { fill: string; stroke: string }> = {
+    duration_repair: { fill: '#fdba74', stroke: '#c2410c' },
+    duration_loan: { fill: '#86efac', stroke: '#15803d' },
+    segment_internal: { fill: '#fb923c', stroke: '#ea580c' },
+    segment_external: { fill: '#c4b5fd', stroke: '#7c3aed' },
+    segment_waiting_parts: { fill: '#fde047', stroke: '#ca8a04' }
+  }
+  const timeXs: { t: number; x: number }[] = []
+  {
+    let cx = padL
+    colGroups.forEach((g) => {
+      const w = g.wide ? INSTANT_COL_W : baseColW
+      const at = g.tickAt || String(g.evs[0]?.occurred_at || '')
+      const t = ts(at)
+      if (Number.isFinite(t)) timeXs.push({ t, x: cx + w / 2 })
+      cx += w
+    })
+  }
+  function xAtTime(t: number, openEnd: boolean): number {
+    if (!timeXs.length) return padL
+    if (t <= timeXs[0].t) return timeXs[0].x
+    const last = timeXs[timeXs.length - 1]
+    if (t >= last.t) return openEnd ? Math.max(last.x + 24, canvasW - padR) : last.x
+    for (let i = 0; i < timeXs.length - 1; i++) {
+      const a = timeXs[i]
+      const b = timeXs[i + 1]
+      if (t >= a.t && t <= b.t) {
+        const r = b.t === a.t ? 0 : (t - a.t) / (b.t - a.t)
+        return a.x + (b.x - a.x) * r
+      }
+    }
+    return last.x
+  }
+  const spans: SpanBar[] = []
+  if (props.domain === 'hospital') {
+    for (const p of points) {
+      const phase = String(p.raw.phase || '')
+      if (phase !== 'duration' && phase !== 'segment') continue
+      const startT = p._t
+      if (!Number.isFinite(startT)) continue
+      const endRaw = p.raw.ended_at
+      const open = p.raw.openEnded === true || p.raw.openEnded === 'true'
+      const endT = endRaw != null && String(endRaw) !== '' ? ts(endRaw) : NaN
+      const x0 = p.x
+      const x1 = Number.isFinite(endT)
+        ? Math.max(x0 + 8, xAtTime(endT, false))
+        : open
+          ? Math.max(x0 + 36, canvasW - padR)
+          : x0 + 8
+      if (x1 <= x0 + 4) continue
+      const sub = String(p.raw.subPhase || '')
+      const stage = String(p.raw.stage || '')
+      const key =
+        phase === 'segment'
+          ? `segment_${sub}`
+          : stage === 'loan'
+            ? 'duration_loan'
+            : 'duration_repair'
+      const style = SPAN_FILL[key] || SPAN_FILL.duration_repair
+      const h = phase === 'segment' ? 10 : 14
+      const y = p.y - h / 2
+      spans.push({
+        x: x0,
+        y,
+        w: x1 - x0,
+        h,
+        rx: 4,
+        fill: style.fill,
+        stroke: style.stroke,
+        opacity: phase === 'segment' ? 0.55 : 0.35
+      })
+    }
+  }
 
   const lines: {
     d: string
@@ -2623,7 +3272,7 @@ const layout = computed(() => {
     row.border = st.border
   }
 
-  return { rows, majors, ticks, points, lines, colEdges, canvasW, canvasH, colW }
+  return { rows, majors, ticks, points, lines, spans, colEdges, canvasW, canvasH, colW }
 })
 
 watch(
@@ -2704,6 +3353,107 @@ watch(
   margin: 0;
   cursor: pointer;
 }
+.ft-hosp-mode {
+  margin-left: 6px;
+  vertical-align: middle;
+}
+.ft-event-pick {
+  margin-left: 6px;
+  vertical-align: middle;
+}
+.ft-event-pick-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ft-event-pick-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: #334155;
+}
+.ft-event-pick-body :deep(.el-checkbox-group) {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ft-event-pick-actions {
+  display: flex;
+  gap: 8px;
+  border-top: 1px solid #e2e8f0;
+  padding-top: 6px;
+}
+.ft-out.blank {
+  color: transparent;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  pointer-events: none;
+}
+.ft-diary {
+  margin-top: 8px;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  background: #fff;
+  overflow: hidden;
+}
+.ft-diary-scroll {
+  overflow: auto;
+  max-height: min(70vh, 720px);
+}
+.ft-diary-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  table-layout: auto;
+}
+.ft-diary-table th,
+.ft-diary-table td {
+  border: 1px solid #e2e8f0;
+  padding: 8px 10px;
+  vertical-align: top;
+  text-align: left;
+}
+.ft-diary-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #f8fafc;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ft-diary-day {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: #f1f5f9;
+  font-weight: 600;
+  white-space: nowrap;
+  min-width: 96px;
+}
+.ft-diary-table thead .ft-diary-day {
+  z-index: 3;
+}
+.ft-diary-chip {
+  display: inline-block;
+  margin: 0 4px 4px 0;
+  padding: 2px 8px;
+  border: 1px solid;
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 1.4;
+  cursor: pointer;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ft-diary-chip:hover {
+  filter: brightness(0.97);
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.08);
+}
+.ft-diary-blank {
+  color: #cbd5e1;
+}
 .ln.dash.instant {
   width: 18px;
   height: 0;
@@ -2776,7 +3526,7 @@ watch(
   border-top: 2px dotted #64748b;
 }
 .ft-viewport {
-  --ft-label-w: 460px;
+  --ft-label-w: 400px;
   --ft-major-w: 68px;
   --ft-sub-w: 88px;
   --ft-res-w: 84px;
@@ -2798,6 +3548,18 @@ watch(
   background: #fff;
   user-select: none;
 }
+/* AST-LC-UX-HOSP-LANE-01：院内隐藏结束/作废列，细分域略加宽以容纳维修阶段名 */
+.ft-viewport.is-hosp {
+  --ft-end-w: 0px;
+  --ft-void-w: 0px;
+  --ft-sub-w: 108px;
+  --ft-label-w: 340px;
+}
+.ft-viewport.is-hosp .ft-freeze-corner,
+.ft-viewport.is-hosp .ft-row {
+  grid-template-columns:
+    var(--ft-major-w) var(--ft-sub-w) var(--ft-res-w) var(--ft-suspend-w) var(--ft-cont-w);
+}
 .ft-main {
   position: relative;
   flex: 1 1 auto;
@@ -2816,12 +3578,12 @@ watch(
     var(--ft-major-w) var(--ft-sub-w) var(--ft-res-w) var(--ft-suspend-w) var(--ft-cont-w)
     var(--ft-end-w) var(--ft-void-w);
   grid-template-rows: auto auto;
-  gap: 0 2px;
+  gap: 0;
   align-content: center;
   background: #eef2f7;
   border-right: 2px solid #cbd5e1;
   border-bottom: 2px solid #cbd5e1;
-  padding: 4px 6px;
+  padding: 0;
   font-size: 10px;
   font-weight: 600;
   box-sizing: border-box;
@@ -2836,6 +3598,8 @@ watch(
 .ft-corner-void {
   line-height: 1.15;
   text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
 }
 .ft-corner-major {
   text-align: left;
@@ -2856,6 +3620,7 @@ watch(
   grid-column: 1 / -1;
   font-weight: 400;
   color: var(--el-text-color-secondary);
+  padding: 2px 4px 0;
 }
 .ft-freeze-top {
   position: absolute;
@@ -2976,9 +3741,10 @@ watch(
   text-align: center;
   line-height: 1.35;
   padding: 4px;
-  max-width: 72px;
+  max-width: calc(var(--ft-major-w) - 8px);
   white-space: pre-line;
   word-break: keep-all;
+  overflow: hidden;
 }
 .ft-row {
   display: grid;
@@ -3011,6 +3777,9 @@ watch(
   border-color: color-mix(in srgb, currentColor 35%, #e2e8f0);
   box-sizing: border-box;
   min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .ft-out {
   display: flex;
@@ -3025,6 +3794,8 @@ watch(
   border-radius: 3px;
   box-sizing: border-box;
   min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
 }
 .ft-out-res {
   padding: 2px;
@@ -3092,11 +3863,14 @@ watch(
   justify-content: center;
   min-height: 22px;
   border-radius: 3px;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 700;
   border: 1px solid transparent;
   line-height: 1.2;
-  padding: 0 2px;
+  padding: 0 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  min-width: 0;
 }
 .ft-pair-cell.ok {
   color: #94a3b8;

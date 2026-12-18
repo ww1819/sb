@@ -10,6 +10,7 @@ import com.meis.saas.common.workflow.ApprovalInstanceService;
 import com.meis.saas.common.ops.OpsClientChannel;
 import com.meis.saas.common.rbac.PermissionSupport;
 import com.meis.saas.purchase.support.AcceptanceChecklistService;
+import com.meis.saas.purchase.support.PurchaseAcceptanceDurationSupport;
 import com.meis.saas.purchase.support.PurchaseBizChainService;
 import com.meis.saas.purchase.support.PurchaseChainService;
 import com.meis.saas.purchase.support.PurchaseComplianceSupport;
@@ -32,6 +33,7 @@ public class PurchaseAcceptanceController {
     private final ApprovalInstanceService approvalService;
     private final PurchaseBizChainService bizChainService;
     private final PurchasePlanPhaseSupport planPhaseSupport;
+    private final PurchaseAcceptanceDurationSupport durationSupport;
 
     @GetMapping("/page")
     public Result<PageResult<Map<String, Object>>> page(PageQuery query,
@@ -476,7 +478,26 @@ public class PurchaseAcceptanceController {
                 next, id);
         SoftDeleteSupport.applyChannels(jdbc, "purchase_acceptance", id,
                 body != null ? body : Map.of(), "update_channel");
+        // AST-LC-DURATION-FILL：粗推进同步写持续态 Doc，避免图表跳步
+        durationSupport.writeCoarseAdvanceDocs(id, cur, next, body);
         return get(id);
+    }
+
+    /**
+     * AST-LC-DURATION-FILL：持续态细事件（到货/开箱/安装/试运行/培训前中完成）。
+     */
+    @PostMapping("/{id}/duration/{event}")
+    @Transactional
+    @OperationLog(module = "purchase", description = "验收持续态事件")
+    public Result<Map<String, Object>> durationEvent(@PathVariable UUID id,
+                                                     @PathVariable String event,
+                                                     @RequestBody(required = false) Map<String, Object> body) {
+        return Result.ok(durationSupport.writeDuration(id, event, body));
+    }
+
+    @GetMapping("/{id}/duration/next")
+    public Result<List<String>> durationNext(@PathVariable UUID id) {
+        return Result.ok(durationSupport.nextEvents(id));
     }
 
     @DeleteMapping("/{id}")

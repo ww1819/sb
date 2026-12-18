@@ -82,6 +82,16 @@ public class PurchaseBidController {
         return Result.ok(service.advanceExec(id, target, body));
     }
 
+    /** FILL-02：公示/预审/谈判历程打点（event=notice|prequal|negotiate） */
+    @PostMapping("/{id:" + UUID_PATH + "}/milestone/{event}")
+    @Transactional
+    @OperationLog(module = "purchase", description = "标包历程打点")
+    public Result<Map<String, Object>> milestone(@PathVariable UUID id,
+                                                 @PathVariable String event,
+                                                 @RequestBody(required = false) Map<String, Object> body) {
+        return Result.ok(service.milestone(id, event, body));
+    }
+
     @PostMapping("/{id:" + UUID_PATH + "}/suspend")
     @Transactional
     @OperationLog(module = "purchase", description = "标包挂起")

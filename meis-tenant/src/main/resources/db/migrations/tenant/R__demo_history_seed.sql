@@ -1017,7 +1017,7 @@ SELECT 'a1000020-0000-4000-8000-000000000001'::uuid,
        '多功能麻醉工作站',
        'SN-DEMO-004',
        680000.00, 620000.00,
-       '2025-08-01'::date, '2025-05-01'::date,
+       '2025-07-25'::date, '2025-06-20'::date,
        true, true, true, true
 WHERE NOT EXISTS (SELECT 1 FROM medical_device WHERE id = 'a1000020-0000-4000-8000-000000000001'::uuid)
   AND NOT EXISTS (SELECT 1 FROM medical_device WHERE device_code = 'DEMO-HIST-004' AND COALESCE(is_deleted, 0) = 0);
@@ -1175,13 +1175,27 @@ FROM purchase_plan p
 JOIN purchase_biz_chain c ON c.chain_no = 'CH-DEMO-004' AND COALESCE(c.is_deleted, 0) = 0
 LEFT JOIN department dept ON dept.id = p.dept_id
 CROSS JOIN (VALUES
-  ('a1000020-0000-4000-8000-000000000040'::uuid, 'FS-DEMO-004-1', 'demand_research', '需求调研', '手术室麻醉机需求调研完成', '2025-03-05 10:00:00+08'::timestamptz),
-  ('a1000020-0000-4000-8000-000000000041'::uuid, 'FS-DEMO-004-2', 'engineer_review', '工程师审核', '技术参数审核通过', '2025-03-08 14:00:00+08'::timestamptz),
-  ('a1000020-0000-4000-8000-000000000042'::uuid, 'FS-DEMO-004-3', 'argumentation', '论证', '院内论证会通过', '2025-03-12 09:30:00+08'::timestamptz),
-  ('a1000020-0000-4000-8000-000000000043'::uuid, 'FS-DEMO-004-4', 'demand_submit', '需求提报', '正式提报采购', '2025-03-18 11:00:00+08'::timestamptz)
+  ('a1000020-0000-4000-8000-000000000040'::uuid, 'FS-DEMO-004-1', 'demand_research', '需求调研', '手术室麻醉机需求调研完成', '2025-03-21 09:00:00+08'::timestamptz),
+  ('a1000020-0000-4000-8000-000000000041'::uuid, 'FS-DEMO-004-2', 'engineer_review', '工程师审核', '技术参数审核通过', '2025-03-22 10:00:00+08'::timestamptz),
+  ('a1000020-0000-4000-8000-000000000042'::uuid, 'FS-DEMO-004-3', 'argumentation', '论证', '院内论证会通过', '2025-03-24 09:30:00+08'::timestamptz),
+  ('a1000020-0000-4000-8000-000000000043'::uuid, 'FS-DEMO-004-4', 'demand_submit', '需求提报', '正式提报采购', '2025-03-26 11:00:00+08'::timestamptz)
 ) AS v(id, sno, stg, title, summary, at)
 WHERE p.plan_code = 'PP-DEMO-LC-004' AND COALESCE(p.is_deleted, 0) = 0
   AND NOT EXISTS (SELECT 1 FROM purchase_front_stage WHERE id = v.id);
+
+-- AST-LC-UX-PUR-BP-01：已存在行强制覆盖时序（确认 03-20 之后、旧组包 04-01 之前）
+UPDATE purchase_front_stage f
+SET occurred_at = v.at,
+    updated_at = CURRENT_TIMESTAMP
+FROM (VALUES
+  ('a1000020-0000-4000-8000-000000000040'::uuid, '2025-03-21 09:00:00+08'::timestamptz),
+  ('a1000020-0000-4000-8000-000000000041'::uuid, '2025-03-22 10:00:00+08'::timestamptz),
+  ('a1000020-0000-4000-8000-000000000042'::uuid, '2025-03-24 09:30:00+08'::timestamptz),
+  ('a1000020-0000-4000-8000-000000000043'::uuid, '2025-03-26 11:00:00+08'::timestamptz)
+) AS v(id, at)
+WHERE f.id = v.id
+  AND COALESCE(f.is_deleted, 0) = 0
+  AND f.occurred_at IS DISTINCT FROM v.at;
 
 -- G6) 合同 / 验收 / 入库
 INSERT INTO purchase_contract (
@@ -2002,6 +2016,31 @@ WHERE d.device_code = 'DEMO-HIST-004' AND COALESCE(d.is_deleted, 0) = 0
   AND NOT EXISTS (SELECT 1 FROM shared_device_loan WHERE id = 'a1000021-0000-4000-8000-000000000150'::uuid)
   AND NOT EXISTS (SELECT 1 FROM shared_device_loan WHERE loan_no = 'LN-DEMO-004' AND COALESCE(is_deleted, 0) = 0);
 
+-- H16b) AST-LC-UX-GRAN-01：借调审过/计费起止与归还审核（持续条口径）
+UPDATE shared_device_loan
+SET approved_at = COALESCE(approved_at, '2025-09-01 16:00:00+08'::timestamptz),
+    billing_start_at = COALESCE(billing_start_at, '2025-09-01 16:00:00+08'::timestamptz),
+    billing_end_at = COALESCE(billing_end_at, '2025-09-05 17:30:00+08'::timestamptz),
+    loan_time = COALESCE(loan_time, '2025-09-02 09:00:00+08'::timestamptz),
+    return_time = COALESCE(return_time, '2025-09-05 17:00:00+08'::timestamptz),
+    status = 'returned',
+    approval_status = COALESCE(NULLIF(TRIM(approval_status), ''), 'approved'),
+    updated_at = CURRENT_TIMESTAMP
+WHERE loan_no = 'LN-DEMO-004' AND COALESCE(is_deleted, 0) = 0;
+
+INSERT INTO shared_device_return (
+    id, return_no, loan_id, device_id, return_date, condition_desc,
+    status, approval_status, approved_at, create_channel, created_at
+)
+SELECT 'a1000021-0000-4000-8000-000000000152'::uuid,
+       'RT-DEMO-004', l.id, l.device_id, '2025-09-05'::date, '完好',
+       'approved', 'approved', '2025-09-05 17:30:00+08'::timestamptz,
+       'web', '2025-09-05 10:00:00+08'::timestamptz
+FROM shared_device_loan l
+WHERE l.loan_no = 'LN-DEMO-004' AND COALESCE(l.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM shared_device_return WHERE id = 'a1000021-0000-4000-8000-000000000152'::uuid)
+  AND NOT EXISTS (SELECT 1 FROM shared_device_return WHERE return_no = 'RT-DEMO-004');
+
 INSERT INTO shared_device_fee (
     id, fee_no, loan_id, loan_no, device_id, device_code, device_name,
     fee_amount, fee_date, paid_status, remark,
@@ -2223,11 +2262,13 @@ SET device_name = '多功能麻醉工作站（手术室）',
     rated_workload = COALESCE(NULLIF(TRIM(d.rated_workload), ''), '日均台次 6～10 例全麻'),
     risk_assessment = COALESCE(NULLIF(TRIM(d.risk_assessment), ''), '生命支持类·高风险'),
     has_network_function = COALESCE(d.has_network_function, true),
-    first_acceptance_date = COALESCE(d.first_acceptance_date, '2025-07-18'::date),
-    second_acceptance_date = COALESCE(d.second_acceptance_date, '2025-07-20'::date),
+    -- PUR-HIST-ALIGN-01：强制贴合历程 Doc（勿 COALESCE 残留错日）
+    first_acceptance_date = '2025-07-08'::date,
+    second_acceptance_date = '2025-07-15'::date,
     contract_price = COALESCE(d.contract_price, 680000.00),
-    contract_sign_date = COALESCE(d.contract_sign_date, '2025-06-15'::date),
-    bid_win_date = COALESCE(d.bid_win_date, '2025-06-01'::date),
+    contract_sign_date = '2025-05-28'::date,
+    bid_win_date = '2025-05-18'::date,
+    purchase_date = '2025-06-01'::date,
     estimated_useful_life_months = COALESCE(d.estimated_useful_life_months, 96),
     depreciation_start_date = COALESCE(d.depreciation_start_date, '2025-08-01'::date),
     use_dept_head = COALESCE(NULLIF(TRIM(d.use_dept_head), ''), '演示麻醉科主任'),
@@ -2235,20 +2276,101 @@ SET device_name = '多功能麻醉工作站（手术室）',
     updated_at = CURRENT_TIMESTAMP
 WHERE d.device_code = 'DEMO-HIST-004' AND COALESCE(d.is_deleted, 0) = 0;
 
--- J1) 既有运维表述贴合麻醉机临床实况
+-- J1) AST-LC-UX-HOSP-SEED-01：WO-DEMO-004 七阶段跨日强制对齐（可分辨泳道）
+-- 报修 09-01 → 派单 09-02 → 待接 09-03 → 待处理 09-04 → 维修中 09-05～08 → 待验收 09-09 → 验收 09-10
 UPDATE repair_workorder
 SET fault_description = '蒸发器 Sevo 浓度显示偶发跳变（设定 2.0% 时实测抖动至 1.6%～2.4%），术中血氧稳定、潮气量正常',
     solution_description = '拆检蒸发器座、清洁触点并重新校准浓度传感器；开机自检与低流量泄漏测试通过后交还手术室',
-    repair_start_time = COALESCE(repair_start_time, '2025-09-10 09:00:00+08'::timestamptz),
-    repair_end_time = COALESCE(repair_end_time, '2025-09-10 11:20:00+08'::timestamptz),
-    arrival_time = COALESCE(arrival_time, '2025-09-10 08:50:00+08'::timestamptz),
-    response_time = COALESCE(response_time, '2025-09-10 08:40:00+08'::timestamptz),
-    downtime_hours = COALESCE(downtime_hours, 2.8),
-    repair_duration_hours = COALESCE(repair_duration_hours, 2.3),
-    verify_result = COALESCE(NULLIF(TRIM(verify_result), ''), 'passed'),
-    verify_comment = COALESCE(NULLIF(TRIM(verify_comment), ''), '科室确认浓度稳定，可继续排台'),
+    report_time = '2025-09-01 08:30:00+08'::timestamptz,
+    response_time = '2025-09-02 09:00:00+08'::timestamptz,
+    dispatch_started_at = '2025-09-02 09:00:00+08'::timestamptz,
+    arrival_time = '2025-09-03 10:00:00+08'::timestamptz,
+    accepted_at = '2025-09-04 09:30:00+08'::timestamptz,
+    repair_start_time = '2025-09-05 09:00:00+08'::timestamptz,
+    repair_end_time = '2025-09-09 16:00:00+08'::timestamptz,
+    verify_time = '2025-09-10 11:30:00+08'::timestamptz,
+    downtime_hours = 9.5,
+    repair_duration_hours = 4.0,
+    verify_result = 'passed',
+    verify_comment = '科室确认浓度稳定，可继续排台',
+    status = 'verified',
+    repair_sub_status = 'internal',
+    created_at = '2025-09-01 08:30:00+08'::timestamptz,
     updated_at = CURRENT_TIMESTAMP
 WHERE wo_no = 'WO-DEMO-004' AND COALESCE(is_deleted, 0) = 0;
+
+-- J1a) 进程表：首次进入各主状态（HOSP-LANE 投影优先读此）
+DELETE FROM repair_workorder_process p
+USING repair_workorder w
+WHERE p.workorder_id = w.id AND w.wo_no = 'WO-DEMO-004'
+  AND p.id IN (
+    'a1000020-0000-4000-8000-0000000000a1'::uuid,
+    'a1000020-0000-4000-8000-0000000000a2'::uuid,
+    'a1000020-0000-4000-8000-0000000000a3'::uuid,
+    'a1000020-0000-4000-8000-0000000000a4'::uuid,
+    'a1000020-0000-4000-8000-0000000000a5'::uuid,
+    'a1000020-0000-4000-8000-0000000000a6'::uuid,
+    'a1000020-0000-4000-8000-0000000000a7'::uuid
+  );
+
+INSERT INTO repair_workorder_process (
+    id, workorder_id, action_type, from_status, to_status,
+    device_id, device_code, device_name, wo_no,
+    remark, is_deleted, created_by_name, created_at
+)
+SELECT v.id, w.id, v.action_type, v.from_status, v.to_status,
+       w.device_id, w.device_code, w.device_name, w.wo_no,
+       v.remark, 0, '演示种子', v.at
+FROM repair_workorder w
+CROSS JOIN (VALUES
+    ('a1000020-0000-4000-8000-0000000000a1'::uuid, 'report', NULL, 'reported',
+     '2025-09-01 08:30:00+08'::timestamptz, '报修'),
+    ('a1000020-0000-4000-8000-0000000000a2'::uuid, 'dispatch', 'reported', 'dispatching',
+     '2025-09-02 09:00:00+08'::timestamptz, '开始派单'),
+    ('a1000020-0000-4000-8000-0000000000a3'::uuid, 'dispatch', 'dispatching', 'pending_accept',
+     '2025-09-03 10:00:00+08'::timestamptz, '待工程师接单'),
+    ('a1000020-0000-4000-8000-0000000000a4'::uuid, 'accept', 'pending_accept', 'accepted',
+     '2025-09-04 09:30:00+08'::timestamptz, '已接单待处理'),
+    ('a1000020-0000-4000-8000-0000000000a5'::uuid, 'start_repair', 'accepted', 'repairing',
+     '2025-09-05 09:00:00+08'::timestamptz, '开始维修'),
+    ('a1000020-0000-4000-8000-0000000000a6'::uuid, 'complete', 'repairing', 'pending_verify',
+     '2025-09-09 16:00:00+08'::timestamptz, '维修完成待验收'),
+    ('a1000020-0000-4000-8000-0000000000a7'::uuid, 'verify_pass', 'pending_verify', 'verified',
+     '2025-09-10 11:30:00+08'::timestamptz, '验收通过')
+) AS v(id, action_type, from_status, to_status, at, remark)
+WHERE w.wo_no = 'WO-DEMO-004' AND COALESCE(w.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM repair_workorder_process x WHERE x.id = v.id);
+
+-- J1b) 进程段：维修中日内院内→等配件（跨日可辨）
+DELETE FROM repair_workorder_segment
+WHERE id IN (
+  'a1000020-0000-4000-8000-000000000082'::uuid,
+  'a1000020-0000-4000-8000-000000000083'::uuid
+);
+
+INSERT INTO repair_workorder_segment (
+    id, workorder_id, process_type_id, started_at, ended_at, remark, auto_created,
+    device_id, device_code, device_name, is_deleted, created_at
+)
+SELECT 'a1000020-0000-4000-8000-000000000082'::uuid, w.id, t.id,
+       '2025-09-05 09:00:00+08'::timestamptz, '2025-09-06 17:00:00+08'::timestamptz,
+       '院内诊断', true, w.device_id, w.device_code, w.device_name, 0,
+       '2025-09-05 09:00:00+08'::timestamptz
+FROM repair_workorder w
+JOIN repair_process_type t ON t.type_code = 'internal'
+WHERE w.wo_no = 'WO-DEMO-004' AND COALESCE(w.is_deleted, 0) = 0;
+
+INSERT INTO repair_workorder_segment (
+    id, workorder_id, process_type_id, started_at, ended_at, remark, auto_created,
+    device_id, device_code, device_name, is_deleted, created_at
+)
+SELECT 'a1000020-0000-4000-8000-000000000083'::uuid, w.id, t.id,
+       '2025-09-06 17:00:00+08'::timestamptz, '2025-09-08 12:00:00+08'::timestamptz,
+       '等待密封圈到货', true, w.device_id, w.device_code, w.device_name, 0,
+       '2025-09-06 17:00:00+08'::timestamptz
+FROM repair_workorder w
+JOIN repair_process_type t ON t.type_code = 'waiting_parts'
+WHERE w.wo_no = 'WO-DEMO-004' AND COALESCE(w.is_deleted, 0) = 0;
 
 UPDATE maintenance_execution_item
 SET issues_found = COALESCE(NULLIF(TRIM(issues_found), ''), '更换钠石灰罐；清洁风箱膜与呼吸阀；检查气源接头无泄漏'),
@@ -3246,6 +3368,28 @@ DELETE FROM purchase_biz_chain
  WHERE id::text LIKE 'a1000030-%'
     OR chain_no IN ('CH-DEMO-SUSP', 'CH-DEMO-SS');
 
+-- 先清设备子表，避免 DELETE medical_device 撞 FK（归属/位置/生命周期关联等）
+DELETE FROM device_ownership_period
+ WHERE device_id = 'a1000030-0000-4000-8000-000000000060'::uuid
+    OR device_id IN (
+         SELECT id FROM medical_device
+          WHERE device_code = 'DEMO-HIST-005' AND id::text LIKE 'a1000030-%'
+       );
+
+DELETE FROM device_location_period
+ WHERE device_id = 'a1000030-0000-4000-8000-000000000060'::uuid
+    OR device_id IN (
+         SELECT id FROM medical_device
+          WHERE device_code = 'DEMO-HIST-005' AND id::text LIKE 'a1000030-%'
+       );
+
+DELETE FROM device_lifecycle_link
+ WHERE device_id = 'a1000030-0000-4000-8000-000000000060'::uuid
+    OR device_id IN (
+         SELECT id FROM medical_device
+          WHERE device_code = 'DEMO-HIST-005' AND id::text LIKE 'a1000030-%'
+       );
+
 DELETE FROM medical_device
  WHERE id = 'a1000030-0000-4000-8000-000000000060'::uuid
     OR (device_code = 'DEMO-HIST-005' AND id::text LIKE 'a1000030-%');
@@ -3581,7 +3725,10 @@ CROSS JOIN (VALUES
   ('a1000030-0000-4000-8000-000000000056'::uuid, 'BID-DEMO-004-A1', 'bid_eval', '2025-05-10 14:00:00+08'::timestamptz, 'A1 评标'),
   ('a1000030-0000-4000-8000-000000000057'::uuid, 'BID-DEMO-004-A1', 'void', '2025-05-12 18:00:00+08'::timestamptz, '流标后作废标包'),
   ('a1000030-0000-4000-8000-000000000058'::uuid, 'BID-DEMO-004-A2', 'self_check_pass', '2025-05-15 16:00:00+08'::timestamptz, 'A2 办内自查通过'),
+  ('a1000030-0000-4000-8000-0000000000f1'::uuid, 'BID-DEMO-004-A2', 'bid_pre', '2025-05-15 17:00:00+08'::timestamptz, '招标前（待发布）'),
   ('a1000030-0000-4000-8000-000000000059'::uuid, 'BID-DEMO-004-A2', 'bid_publish', '2025-05-16 09:00:00+08'::timestamptz, '再招发布'),
+  ('a1000030-0000-4000-8000-0000000000f2'::uuid, 'BID-DEMO-004-A2', 'bid_ing', '2025-05-16 10:00:00+08'::timestamptz, '招标中'),
+  ('a1000030-0000-4000-8000-0000000000f3'::uuid, 'BID-DEMO-004-A2', 'bid_done', '2025-05-17 08:00:00+08'::timestamptz, '招标完成（进入开标）'),
   ('a1000030-0000-4000-8000-00000000005a'::uuid, 'BID-DEMO-004-A2', 'bid_open', '2025-05-17 09:00:00+08'::timestamptz, '开标'),
   ('a1000030-0000-4000-8000-00000000005b'::uuid, 'BID-DEMO-004-A2', 'bid_eval', '2025-05-17 14:00:00+08'::timestamptz, '评标'),
   ('a1000030-0000-4000-8000-00000000005c'::uuid, 'BID-DEMO-004-A2', 'phase_award', '2025-05-18 16:00:00+08'::timestamptz, '定标')
@@ -3610,7 +3757,7 @@ CROSS JOIN (VALUES
 ) AS v(id, etype, opname, at, remark)
 WHERE ct.contract_code = 'CT-DEMO-004' AND COALESCE(ct.is_deleted, 0) = 0;
 
--- H4c) 到货不合格单 Doc（到货初验失败 · 回跳起点）
+-- H4c) 到货不合格单 Doc：前→中→完成(失败)（AST-LC-DURATION-01）
 INSERT INTO sys_doc_change_log (
     id, module, doc_type, doc_id, doc_no, event_type, client, operator_name, remark, created_at,
     entry_mode, confirm_status, occurred_at, occurred_by_name, recorded_at, recorded_by_name,
@@ -3620,11 +3767,13 @@ SELECT v.id, 'purchase', 'purchase_acceptance', ac.id, ac.acceptance_no, v.etype
        'realtime', 'confirmed', v.at, v.opname, v.at, v.opname, v.at, v.opname
 FROM purchase_acceptance ac
 CROSS JOIN (VALUES
-  ('a1000030-0000-4000-8000-0000000000e9'::uuid, 'arrive_fail', '演示验收组', '2025-07-01 10:00:00+08'::timestamptz, '到货初验不合格：外观破损')
+  ('a1000030-0000-4000-8000-0000000000f4'::uuid, 'arrive_pre', '演示验收组', '2025-06-30 16:00:00+08'::timestamptz, '到货初验前'),
+  ('a1000030-0000-4000-8000-0000000000f5'::uuid, 'arrive_ing', '演示验收组', '2025-07-01 08:00:00+08'::timestamptz, '到货初验中'),
+  ('a1000030-0000-4000-8000-0000000000e9'::uuid, 'arrive_fail', '演示验收组', '2025-07-01 10:00:00+08'::timestamptz, '到货初验完成：外观破损不合格')
 ) AS v(id, etype, opname, at, remark)
 WHERE ac.acceptance_no = 'AC-DEMO-004-ARRIVE' AND COALESCE(ac.is_deleted, 0) = 0;
 
--- H4d) 终验单 Doc：再验到货→开箱→安装→试运行失败(回跳)→再试运行→培训→终验
+-- H4d) 终验单 Doc：持续态前/中/完成 + 试运行失败回跳后再试（AST-LC-DURATION-01）
 INSERT INTO sys_doc_change_log (
     id, module, doc_type, doc_id, doc_no, event_type, client, operator_name, remark, created_at,
     entry_mode, confirm_status, occurred_at, occurred_by_name, recorded_at, recorded_by_name,
@@ -3634,11 +3783,19 @@ SELECT v.id, 'purchase', 'purchase_acceptance', ac.id, ac.acceptance_no, v.etype
        'realtime', 'confirmed', v.at, v.opname, v.at, v.opname, v.at, v.opname
 FROM purchase_acceptance ac
 CROSS JOIN (VALUES
-  ('a1000030-0000-4000-8000-0000000000ea'::uuid, 'arrive', '演示验收组', '2025-07-08 09:00:00+08'::timestamptz, '到货初验（整改后再验通过）'),
+  ('a1000030-0000-4000-8000-0000000000f6'::uuid, 'arrive_pre', '演示验收组', '2025-07-07 16:00:00+08'::timestamptz, '到货初验前（整改后再验）'),
+  ('a1000030-0000-4000-8000-0000000000f7'::uuid, 'arrive_ing', '演示验收组', '2025-07-08 08:00:00+08'::timestamptz, '到货初验中'),
+  ('a1000030-0000-4000-8000-0000000000ea'::uuid, 'arrive', '演示验收组', '2025-07-08 09:00:00+08'::timestamptz, '到货初验完成'),
   ('a1000030-0000-4000-8000-0000000000eb'::uuid, 'unpack', '演示验收组', '2025-07-08 14:00:00+08'::timestamptz, '开箱'),
-  ('a1000030-0000-4000-8000-0000000000ec'::uuid, 'install', '演示验收组', '2025-07-09 10:00:00+08'::timestamptz, '安装'),
-  ('a1000030-0000-4000-8000-0000000000ed'::uuid, 'trial_fail', '演示验收组', '2025-07-10 16:00:00+08'::timestamptz, '试运行不合格：气路报警异常'),
-  ('a1000030-0000-4000-8000-0000000000ee'::uuid, 'trial', '演示验收组', '2025-07-12 10:00:00+08'::timestamptz, '试运行（整改后再试通过）'),
+  ('a1000030-0000-4000-8000-0000000000f8'::uuid, 'install_pre', '演示验收组', '2025-07-08 16:00:00+08'::timestamptz, '安装前'),
+  ('a1000030-0000-4000-8000-0000000000f9'::uuid, 'install_ing', '演示验收组', '2025-07-09 08:00:00+08'::timestamptz, '安装中'),
+  ('a1000030-0000-4000-8000-0000000000ec'::uuid, 'install', '演示验收组', '2025-07-09 10:00:00+08'::timestamptz, '安装完成'),
+  ('a1000030-0000-4000-8000-0000000000fa'::uuid, 'trial_pre', '演示验收组', '2025-07-09 14:00:00+08'::timestamptz, '试运行前'),
+  ('a1000030-0000-4000-8000-0000000000fb'::uuid, 'trial_ing', '演示验收组', '2025-07-10 09:00:00+08'::timestamptz, '试运行中'),
+  ('a1000030-0000-4000-8000-0000000000ed'::uuid, 'trial_fail', '演示验收组', '2025-07-10 16:00:00+08'::timestamptz, '试运行完成：气路报警异常不合格'),
+  ('a1000030-0000-4000-8000-0000000000fc'::uuid, 'trial_pre', '演示验收组', '2025-07-11 09:00:00+08'::timestamptz, '试运行前（整改后再试）'),
+  ('a1000030-0000-4000-8000-0000000000fd'::uuid, 'trial_ing', '演示验收组', '2025-07-12 08:00:00+08'::timestamptz, '试运行中'),
+  ('a1000030-0000-4000-8000-0000000000ee'::uuid, 'trial', '演示验收组', '2025-07-12 10:00:00+08'::timestamptz, '试运行完成'),
   ('a1000030-0000-4000-8000-0000000000ef'::uuid, 'train', '演示验收组', '2025-07-14 09:00:00+08'::timestamptz, '培训'),
   ('a1000030-0000-4000-8000-0000000000f0'::uuid, 'final', '演示装备审核人', '2025-07-15 10:00:00+08'::timestamptz, '终验')
 ) AS v(id, etype, opname, at, remark)
@@ -4139,9 +4296,18 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM sys_doc_change_log WHERE id = 'a1000030-0000-4000-8000-0000000000f0'::uuid AND event_type='final' AND confirm_status='confirmed') THEN
     missing := missing || ' ac_final';
   END IF;
+  IF NOT EXISTS (SELECT 1 FROM sys_doc_change_log WHERE id = 'a1000030-0000-4000-8000-0000000000f1'::uuid AND event_type='bid_pre' AND confirm_status='confirmed') THEN
+    missing := missing || ' bid_pre';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM sys_doc_change_log WHERE id = 'a1000030-0000-4000-8000-0000000000fb'::uuid AND event_type='trial_ing' AND confirm_status='confirmed') THEN
+    missing := missing || ' trial_ing';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM sys_doc_change_log WHERE id = 'a1000030-0000-4000-8000-0000000000f5'::uuid AND event_type='arrive_ing' AND confirm_status='confirmed') THEN
+    missing := missing || ' arrive_ing';
+  END IF;
   SELECT COUNT(*) INTO doc_cnt FROM sys_doc_change_log
    WHERE id::text LIKE 'a1000030-%' AND COALESCE(confirm_status,'') = 'confirmed';
-  IF doc_cnt < 55 THEN
+  IF doc_cnt < 65 THEN
     missing := missing || ' doc_events<' || doc_cnt::text;
   END IF;
   SELECT COUNT(*) INTO proc_cnt FROM biz_manual_audit_process
@@ -4158,22 +4324,23 @@ END $$;
 
 
 -- =====================================================================
--- AST-LC-DEMO-05：跨段回跳可见性 + 台账时间对齐（幂等）
+-- AST-LC-DEMO-05 / PUR-HIST-ALIGN-01：跨段回跳 + 台账时间强制对齐历程 Doc
 -- 历程流向：申请(03)→前端(03)→旧组包/流标(04)→新组包再招(05)→合同(06)→验收(07)→启用(07-25)
 -- =====================================================================
 
--- U1) 台账日期对齐采购闭环（禁止启用早于验收/入库）
+-- U1) 台账日期无条件覆盖（历程 Doc 为真相；禁止启用早于终验/入库）
 UPDATE medical_device d SET
-  enable_date = '2025-07-25'::date,
+  bid_win_date = '2025-05-18'::date,
+  contract_sign_date = '2025-05-28'::date,
+  purchase_date = '2025-06-01'::date,
   production_date = '2025-06-20'::date,
-  acceptance_date = COALESCE(d.acceptance_date, '2025-07-15'::date),
+  first_acceptance_date = '2025-07-08'::date,
+  acceptance_date = '2025-07-15'::date,
+  second_acceptance_date = '2025-07-15'::date,
+  enable_date = '2025-07-25'::date,
   updated_at = NOW(),
   updated_by_name = COALESCE(d.updated_by_name, '演示种子')
-WHERE d.device_code = 'DEMO-HIST-004' AND COALESCE(d.is_deleted, 0) = 0
-  AND (
-    d.enable_date IS DISTINCT FROM '2025-07-25'::date
-    OR d.production_date IS DISTINCT FROM '2025-06-20'::date
-  );
+WHERE d.device_code = 'DEMO-HIST-004' AND COALESCE(d.is_deleted, 0) = 0;
 
 -- U2) 归属/位置区间对齐启用日（与历程流向一致）
 UPDATE device_ownership_period h SET

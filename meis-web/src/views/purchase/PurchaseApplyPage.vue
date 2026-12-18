@@ -206,6 +206,29 @@
         </template>
       </el-table-column>
       <el-table-column
+        label="预算"
+        width="72"
+        align="center"
+        header-align="center"
+        fixed="right"
+        class-name="col-op-fn"
+        label-class-name="col-op-fn"
+      >
+        <template #default="{ row }">
+          <el-dropdown v-if="canBudgetMilestone(row)" trigger="click" @command="(c: string) => actBudget(row, c)">
+            <el-button link type="primary" @click.stop>预算</el-button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="budget_source">记录来源</el-dropdown-item>
+                <el-dropdown-item command="budget_verify">记录核验</el-dropdown-item>
+                <el-dropdown-item command="budget_occupy">记录占用</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+          <span v-else class="op-dash">—</span>
+        </template>
+      </el-table-column>
+      <el-table-column
         label="历程"
         width="120"
         align="center"
@@ -782,6 +805,38 @@ function canConfirmApply(row: Record<string, unknown>) {
 
 function isSuspended(row: Record<string, unknown>) {
   return String(row.suspend_status ?? 'none') === 'suspended'
+}
+
+/** FILL-03：已保存且未作废即可记预算历程（可重复） */
+function canBudgetMilestone(row: Record<string, unknown>) {
+  return !!row?.id && !isVoided(row)
+}
+
+async function actBudget(row: Record<string, unknown>, event: string) {
+  if (!canBudgetMilestone(row)) return
+  const labels: Record<string, string> = {
+    budget_source: '预算来源',
+    budget_verify: '预算核验',
+    budget_occupy: '预算占用'
+  }
+  const label = labels[event] || event
+  try {
+    await ElMessageBox.confirm(
+      `确认记录「${label}」？仅写入历程快照，不改金额、不建预算池。`,
+      '预算历程'
+    )
+    const { data } = await http.post(`/purchase/plan/${row.id}/budget/${event}`, { client: 'web' })
+    if (data?.code != null && data.code !== 0 && data.code !== 200) {
+      ElMessage.error(data.message || '记录失败')
+      return
+    }
+    ElMessage.success(`已记录${label}`)
+    pageRef.value?.reloadList?.()
+  } catch (e: unknown) {
+    if (e === 'cancel' || e === 'close') return
+    const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message
+    ElMessage.error(msg || '记录失败')
+  }
 }
 
 /** 已提交（审批中）且未受理：受理与打回同门禁 */

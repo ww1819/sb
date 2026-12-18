@@ -19,6 +19,7 @@ import com.meis.saas.purchase.support.PurchaseDocItemDeviceService;
 import com.meis.saas.purchase.support.PurchasePageQueries;
 import com.meis.saas.purchase.support.PurchasePlanAcceptSupport;
 import com.meis.saas.purchase.support.PurchasePlanBackfillService;
+import com.meis.saas.purchase.support.PurchasePlanBudgetSupport;
 import com.meis.saas.purchase.support.PurchasePlanSuspendSupport;
 import com.meis.saas.purchase.support.PurchasePlanTimelineSupport;
 import com.meis.saas.purchase.support.PurchaseValidators;
@@ -47,6 +48,7 @@ public class PurchasePlanController {
     private final PurchasePlanSuspendSupport suspendSupport;
     private final PurchasePlanTimelineSupport timelineSupport;
     private final PurchasePlanBackfillService backfillService;
+    private final PurchasePlanBudgetSupport budgetSupport;
 
     @GetMapping("/page")
     public Result<PageResult<Map<String, Object>>> page(PageQuery query,
@@ -554,6 +556,16 @@ public class PurchasePlanController {
                                               @RequestBody(required = false) Map<String, Object> body) {
         suspendSupport.resume(id, body != null ? body : Map.of());
         return get(id);
+    }
+
+    /** FILL-03：预算来源/核验/占用历程打点（event=budget_source|budget_verify|budget_occupy） */
+    @PostMapping("/{id:[0-9a-fA-F\\-]{36}}/budget/{event}")
+    @Transactional
+    @OperationLog(module = "purchase", description = "采购申请预算历程")
+    public Result<Map<String, Object>> budgetMilestone(@PathVariable UUID id,
+                                                       @PathVariable String event,
+                                                       @RequestBody(required = false) Map<String, Object> body) {
+        return Result.ok(budgetSupport.write(id, event, body));
     }
 
     /** PUR-APPLY-ACCEPT-01：受理/打回填报快照列表 */

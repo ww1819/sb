@@ -33,9 +33,12 @@ public final class LifecycleJdbcFixtures {
                 String sql = String.valueOf(args[0]);
                 if (sql.contains("information_schema.columns")) {
                     if (args.length >= 2 && args[1] instanceof Class) {
-                        return List.of("is_deleted");
+                        // overall_result：运维执行明细投影（AST-LC-UX-HOSP-RES-01）
+                        return List.of("is_deleted", "overall_result");
                     }
-                    return List.of(Map.of("column_name", "is_deleted"));
+                    return List.of(
+                            Map.of("column_name", "is_deleted"),
+                            Map.of("column_name", "overall_result"));
                 }
                 List<Map<String, Object>> rows = bySql.apply(sql);
                 return rows == null ? List.of() : rows;
@@ -49,7 +52,7 @@ public final class LifecycleJdbcFixtures {
                 contains("information_schema.columns"),
                 eq(String.class),
                 anyString()
-        )).thenReturn(List.of("is_deleted"));
+        )).thenReturn(List.of("is_deleted", "overall_result"));
         when(jdbc.queryForObject(eq("SELECT current_schema()"), eq(String.class))).thenReturn("public");
         return jdbc;
     }

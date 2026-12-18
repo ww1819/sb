@@ -104,6 +104,11 @@
                   @click="actExec(row, t)"
                 >推进：{{ resolveCodedLabel({ dictType: 'bid_exec_status', value: t }) }}</el-dropdown-item>
                 <el-dropdown-item
+                  v-for="m in milestoneTargets(row)"
+                  :key="`ms-${m}`"
+                  @click="actMilestone(row, m)"
+                >记录：{{ milestoneLabel(m) }}</el-dropdown-item>
+                <el-dropdown-item
                   v-if="row.suspend_status !== 'suspended'"
                   @click="actSuspend(row, false)"
                 >挂起</el-dropdown-item>
@@ -439,6 +444,36 @@ async function actExec(row: Record<string, unknown>, target: string) {
     if (e === 'cancel') return
     const err = e as { response?: { data?: { message?: string } } }
     ElMessage.error(err?.response?.data?.message || '推进失败')
+  }
+}
+
+const SHORT_BID_METHODS = new Set(['single_source', 'competitive_negotiation', 'inquiry'])
+
+function milestoneLabel(ev: string) {
+  return ({ notice: '公示', prequal: '预审', negotiate: '谈判' } as Record<string, string>)[ev] || ev
+}
+
+/** FILL-02：已发布标包可记公示/预审；谈判仅短链方式 */
+function milestoneTargets(row: Record<string, unknown>): string[] {
+  if (row.bid_publish_status !== 'published') return []
+  if (row.void_status === 'voided' || row.suspend_status === 'suspended') return []
+  if (!hasButton('pur_bid_exec')) return []
+  const method = String(row.purchase_method || 'public_bidding')
+  const list = ['notice', 'prequal']
+  if (SHORT_BID_METHODS.has(method)) list.push('negotiate')
+  return list
+}
+
+async function actMilestone(row: Record<string, unknown>, event: string) {
+  try {
+    await ElMessageBox.confirm(`确认记录「${milestoneLabel(event)}」？`, '历程打点')
+    await http.post(`/purchase/bid/${row.id}/milestone/${event}`, { client: 'web' })
+    ElMessage.success('已记录')
+    await load()
+  } catch (e: unknown) {
+    if (e === 'cancel') return
+    const err = e as { response?: { data?: { message?: string } } }
+    ElMessage.error(err?.response?.data?.message || '记录失败')
   }
 }
 

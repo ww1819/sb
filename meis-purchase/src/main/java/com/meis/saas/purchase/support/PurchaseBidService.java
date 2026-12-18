@@ -323,8 +323,12 @@ public class PurchaseBidService {
         SoftDeleteSupport.applyChannels(jdbc, TABLE, id, body != null ? body : Map.of(),
                 "update_channel", "publish_channel");
         Map<String, Object> published = get(id);
-        docChangeLog.event("purchase", "purchase_bid", id, str(published.get("bid_no")),
-                "bid_publish", OpsClientChannel.of(body), "标包发布");
+        String bidNo = str(published.get("bid_no"));
+        String client = OpsClientChannel.of(body);
+        // AST-LC-DURATION：发布前点亮「招标前」，发布后进入「招标中」
+        docChangeLog.event("purchase", "purchase_bid", id, bidNo, "bid_pre", client, "招标前");
+        docChangeLog.event("purchase", "purchase_bid", id, bidNo, "bid_publish", client, "标包发布");
+        docChangeLog.event("purchase", "purchase_bid", id, bidNo, "bid_ing", client, "招标中");
         return published;
     }
 
@@ -354,16 +358,27 @@ public class PurchaseBidService {
         }
         touch(id, "bid_exec_status", next, body);
         Map<String, Object> advanced = get(id);
-        String ev = switch (next) {
-            case "clarifying" -> "clarify";
-            case "bidding" -> "phase_bidding";
-            case "opened" -> "bid_open";
-            case "evaluating" -> "bid_eval";
-            case "awarded" -> "phase_award";
-            default -> "bid_exec";
-        };
-        docChangeLog.event("purchase", "purchase_bid", id, str(advanced.get("bid_no")),
-                ev, OpsClientChannel.of(body), "执行推进 → " + next);
+        String bidNo = str(advanced.get("bid_no"));
+        String client = OpsClientChannel.of(body);
+        // AST-LC-DURATION：clarifying/bidding→招标中；开标前写招标完成
+        switch (next) {
+            case "clarifying" -> {
+                docChangeLog.event("purchase", "purchase_bid", id, bidNo, "clarify", client, "澄清答疑");
+                docChangeLog.event("purchase", "purchase_bid", id, bidNo, "bid_ing", client, "招标中");
+            }
+            case "bidding" ->
+                    docChangeLog.event("purchase", "purchase_bid", id, bidNo, "bid_ing", client, "招标中");
+            case "opened" -> {
+                docChangeLog.event("purchase", "purchase_bid", id, bidNo, "bid_done", client, "招标完成");
+                docChangeLog.event("purchase", "purchase_bid", id, bidNo, "bid_open", client, "开标");
+            }
+            case "evaluating" ->
+                    docChangeLog.event("purchase", "purchase_bid", id, bidNo, "bid_eval", client, "评标");
+            case "awarded" ->
+                    docChangeLog.event("purchase", "purchase_bid", id, bidNo, "phase_award", client, "定标");
+            default ->
+                    docChangeLog.event("purchase", "purchase_bid", id, bidNo, "bid_exec", client, "执行推进 → " + next);
+        }
         return advanced;
     }
 
@@ -388,6 +403,43 @@ public class PurchaseBidService {
         };
     }
 
+    /**
+     * AST-LC-DURATION-FILL-02：公示/预审/谈判打点（不改 exec 轴；谈判仅短链方式）。
+     */
+    @Transactional
+    public Map<String, Object> milestone(UUID id, String eventType, Map<String, Object> body) {
+        PermissionSupport.requireButton("pur_bid_exec");
+        String et = eventType == null ? "" : eventType.trim();
+        if (!Set.of("notice", "prequal", "negotiate").contains(et)) {
+            throw new BizException(400, "不支持的标包历程事件：" + et);
+        }
+        Map<String, Object> row = load(id);
+        assertNotVoidSuspended(row);
+        if (!"published".equals(str(row.get("bid_publish_status")))) {
+            throw new BizException(400, "须先发布后再记录历程点");
+        }
+        String method = firstNonBlank(str(row.get("purchase_method")), "public_bidding");
+        if ("negotiate".equals(et) && OPEN_BID_METHODS.contains(method)) {
+            throw new BizException(400, "公开/邀请招标请用澄清与执行推进，勿记谈判点");
+        }
+        String client = OpsClientChannel.of(body);
+        String remark = null;
+        if (body != null && body.get("remark") != null && !String.valueOf(body.get("remark")).isBlank()) {
+            remark = String.valueOf(body.get("remark")).trim();
+        }
+        if (remark == null) {
+            remark = switch (et) {
+                case "notice" -> "公示";
+                case "prequal" -> "预审";
+                case "negotiate" -> "谈判";
+                default -> et;
+            };
+        }
+        docChangeLog.event("purchase", TABLE, id, str(row.get("bid_no")), et, client, remark);
+        SoftDeleteSupport.applyChannels(jdbc, TABLE, id, body != null ? body : Map.of(), "update_channel");
+        return get(id);
+    }
+
     @Transactional
     public Map<String, Object> suspend(UUID id, boolean resume, Map<String, Object> body) {
         Map<String, Object> row = load(id);
@@ -399,7 +451,11 @@ public class PurchaseBidService {
             throw new BizException(400, "未挂起无需恢复");
         }
         touch(id, "suspend_status", resume ? "none" : "suspended", body);
-        return get(id);
+        Map<String, Object> out = get(id);
+        docChangeLog.event("purchase", "purchase_bid", id, str(out.get("bid_no")),
+                resume ? "resume" : "suspend", OpsClientChannel.of(body),
+                resume ? "招标恢复" : "招标挂起");
+        return out;
     }
 
     @Transactional

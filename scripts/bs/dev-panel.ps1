@@ -905,6 +905,15 @@ function Start-PanelServiceBackgroundJob {
         param($ActionName, $Name, $ScriptsDir, $Root, $BuildMode, $DoEnableJdwp)
         Set-Location $Root
         . (Join-Path $ScriptsDir 'meis-services.ps1')
+        # Start-Job 会把 bool 序列化成字符串；-EnableJdwp:$str 会炸 SwitchParameter
+        $jdwpOn = $false
+        if ($DoEnableJdwp -is [bool]) {
+            $jdwpOn = $DoEnableJdwp
+        } elseif ($DoEnableJdwp -is [int] -or $DoEnableJdwp -is [long]) {
+            $jdwpOn = [bool]$DoEnableJdwp
+        } else {
+            $jdwpOn = ("$DoEnableJdwp".Trim().ToLowerInvariant() -in @('1', 'true', 'yes', 'on'))
+        }
         try {
             switch ($ActionName) {
                 'start' {
@@ -916,7 +925,11 @@ function Start-PanelServiceBackgroundJob {
                 'restart' {
                     Stop-MeisServiceByName $Name | Out-Null
                     Start-Sleep -Seconds 1
-                    Start-MeisServiceByName -ServiceName $Name -Profile 'dev' -EnableJdwp:$DoEnableJdwp | Out-Null
+                    if ($jdwpOn) {
+                        Start-MeisServiceByName -ServiceName $Name -Profile 'dev' -EnableJdwp | Out-Null
+                    } else {
+                        Start-MeisServiceByName -ServiceName $Name -Profile 'dev' | Out-Null
+                    }
                 }
                 'build' {
                     switch ($BuildMode) {

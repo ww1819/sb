@@ -11,6 +11,7 @@
       @saved="onSaved"
     >
       <template #form-header-actions="{ form, mode }">
+        <span class="dur-sync" aria-hidden="true">{{ ensureDurationLoaded(form, mode) }}</span>
         <el-button
           v-if="form.id"
           type="primary"
@@ -46,6 +47,15 @@
           @click="advanceAcceptStage(form, t)"
         >
           推进：{{ resolveCodedLabel({ dictType: 'accept_stage', value: t }) }}
+        </el-button>
+        <el-button
+          v-for="ev in nextDurationEvents"
+          :key="`dur-${ev}`"
+          type="success"
+          plain
+          @click="writeDurationEvent(form, ev)"
+        >
+          {{ durationEventLabel(ev) }}
         </el-button>
         <el-button v-if="form.entry_id" type="primary" plain @click="goEntry">查看入库单</el-button>
         <el-button v-if="form.id" plain @click="printDoc(form)">打印验收单</el-button>
@@ -418,10 +428,79 @@ async function advanceAcceptStage(form: Record<string, unknown>, target: string)
     const { data } = await http.post(`/purchase/acceptance/${form.id}/stage/${target}`, { client: 'web' })
     Object.assign(form, data.data ?? {})
     ElMessage.success('阶段已推进')
+    await refreshDurationNext(String(form.id))
   } catch (e: unknown) {
     if (e === 'cancel') return
     const err = e as { response?: { data?: { message?: string } } }
     ElMessage.error(err?.response?.data?.message || '推进失败')
+  }
+}
+
+const DURATION_LABELS: Record<string, string> = {
+  arrive_pre: '到货初验前',
+  arrive_ing: '到货初验中',
+  arrive: '到货初验完成',
+  arrive_fail: '到货初验不合格',
+  unpack: '开箱',
+  install_pre: '安装前',
+  install_ing: '安装中',
+  install: '安装完成',
+  install_fail: '安装不合格',
+  trial_pre: '试运行前',
+  trial_ing: '试运行中',
+  trial: '试运行完成',
+  trial_fail: '试运行不合格',
+  train: '培训',
+  final: '终验',
+  accept_fail: '终验不合格',
+  suspend: '挂起',
+  resume: '恢复'
+}
+
+const nextDurationEvents = ref<string[]>([])
+let lastDurationFormId = ''
+
+function durationEventLabel(ev: string) {
+  return DURATION_LABELS[ev] || ev
+}
+
+/** 抽屉打开时按表单 id 拉取下一步持续态按钮 */
+function ensureDurationLoaded(form: Record<string, unknown>, mode: string) {
+  const id = form?.id ? String(form.id) : ''
+  if (mode === 'view' || !id) {
+    if (nextDurationEvents.value.length) nextDurationEvents.value = []
+    lastDurationFormId = ''
+    return ''
+  }
+  if (id !== lastDurationFormId) {
+    lastDurationFormId = id
+    void refreshDurationNext(id)
+  }
+  return ''
+}
+
+async function refreshDurationNext(id: string | undefined) {
+  nextDurationEvents.value = []
+  if (!id || !hasButton('pur_acceptance_stage')) return
+  try {
+    const { data } = await http.get(`/purchase/acceptance/${id}/duration/next`)
+    nextDurationEvents.value = Array.isArray(data.data) ? data.data : []
+  } catch {
+    nextDurationEvents.value = []
+  }
+}
+
+async function writeDurationEvent(form: Record<string, unknown>, event: string) {
+  try {
+    await ElMessageBox.confirm(`确认记录「${durationEventLabel(event)}」？`, '验收持续态')
+    const { data } = await http.post(`/purchase/acceptance/${form.id}/duration/${event}`, { client: 'web' })
+    Object.assign(form, data.data ?? {})
+    ElMessage.success('已记录')
+    await refreshDurationNext(String(form.id))
+  } catch (e: unknown) {
+    if (e === 'cancel') return
+    const err = e as { response?: { data?: { message?: string } } }
+    ElMessage.error(err?.response?.data?.message || '记录失败')
   }
 }
 

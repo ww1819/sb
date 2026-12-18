@@ -373,52 +373,119 @@
                 <tr>
                   <th>供应商补录</th>
                   <td colspan="3">
-                    <p class="bargain-sup-hint">院方录入（一期不开放供应商账号）；建议不少于 1 家、最多 5 家。</p>
-                    <el-table :data="bargainSuppliers" size="small" border>
-                      <el-table-column label="供应商" min-width="120">
-                        <template #default="{ row }">
-                          <el-input v-model="row.supplier_name" placeholder="名称" />
-                        </template>
-                      </el-table-column>
-                      <el-table-column label="品牌型号" min-width="110">
-                        <template #default="{ row }">
-                          <el-input v-model="row.brand_model" />
-                        </template>
-                      </el-table-column>
-                      <el-table-column label="报价" width="110">
-                        <template #default="{ row }">
-                          <el-input v-model="row.quoted_price" placeholder="元" />
-                        </template>
-                      </el-table-column>
-                      <el-table-column label="联系人" width="90">
-                        <template #default="{ row }">
-                          <el-input v-model="row.contact_name" />
-                        </template>
-                      </el-table-column>
-                      <el-table-column label="电话" width="110">
-                        <template #default="{ row }">
-                          <el-input v-model="row.contact_phone" />
-                        </template>
-                      </el-table-column>
-                      <el-table-column label="备注" min-width="100">
-                        <template #default="{ row }">
-                          <el-input v-model="row.remark" />
-                        </template>
-                      </el-table-column>
-                      <el-table-column label="操作" width="60" fixed="right">
-                        <template #default="{ $index }">
-                          <el-button link type="danger" @click="bargainSuppliers.splice($index, 1)">删</el-button>
-                        </template>
-                      </el-table-column>
-                    </el-table>
-                    <el-button
-                      class="bargain-sup-add"
-                      size="small"
-                      :disabled="bargainSuppliers.length >= 5"
-                      @click="addBargainSupplier"
-                    >
-                      添加供应商
-                    </el-button>
+                    <div class="bargain-sup-toolbar">
+                      <p class="bargain-sup-hint">院方录入（一期不开放供应商账号）；建议不少于 1 家、最多 5 家。</p>
+                      <el-radio-group v-model="bargainSupView" size="small">
+                        <el-radio-button value="edit">录入</el-radio-button>
+                        <el-radio-button value="compare">比价</el-radio-button>
+                      </el-radio-group>
+                    </div>
+                    <template v-if="bargainSupView === 'edit'">
+                      <el-table :data="bargainSuppliers" size="small" border>
+                        <el-table-column label="供应商" min-width="120">
+                          <template #default="{ row }">
+                            <el-input v-model="row.supplier_name" placeholder="名称" />
+                          </template>
+                        </el-table-column>
+                        <el-table-column label="品牌型号" min-width="110">
+                          <template #default="{ row }">
+                            <el-input v-model="row.brand_model" />
+                          </template>
+                        </el-table-column>
+                        <el-table-column label="报价" width="110">
+                          <template #default="{ row }">
+                            <el-input v-model="row.quoted_price" placeholder="元" />
+                          </template>
+                        </el-table-column>
+                        <el-table-column label="联系人" width="90">
+                          <template #default="{ row }">
+                            <el-input v-model="row.contact_name" />
+                          </template>
+                        </el-table-column>
+                        <el-table-column label="电话" width="110">
+                          <template #default="{ row }">
+                            <el-input v-model="row.contact_phone" />
+                          </template>
+                        </el-table-column>
+                        <el-table-column label="备注" min-width="100">
+                          <template #default="{ row }">
+                            <el-input v-model="row.remark" />
+                          </template>
+                        </el-table-column>
+                        <el-table-column label="操作" width="60" fixed="right">
+                          <template #default="{ $index }">
+                            <el-button link type="danger" @click="bargainSuppliers.splice($index, 1)">删</el-button>
+                          </template>
+                        </el-table-column>
+                      </el-table>
+                      <el-button
+                        class="bargain-sup-add"
+                        size="small"
+                        :disabled="bargainSuppliers.length >= 5"
+                        @click="addBargainSupplier"
+                      >
+                        添加供应商
+                      </el-button>
+                    </template>
+                    <div v-else class="bargain-compare">
+                      <p v-if="!bargainCompareCols.length" class="bargain-sup-hint">请先在「录入」中填写至少一家供应商。</p>
+                      <table v-else class="bargain-compare-table">
+                        <thead>
+                          <tr>
+                            <th class="sticky-metric">对比项</th>
+                            <th
+                              v-for="(col, i) in bargainCompareCols"
+                              :key="`h-${i}`"
+                              :class="{ 'is-best': col.isBest }"
+                            >
+                              {{ col.supplier_name || `供应商${i + 1}` }}
+                              <span v-if="col.isBest" class="best-tag">最低</span>
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <tr>
+                            <th class="sticky-metric">品牌型号</th>
+                            <td v-for="(col, i) in bargainCompareCols" :key="`bm-${i}`">{{ col.brand_model || '—' }}</td>
+                          </tr>
+                          <tr>
+                            <th class="sticky-metric">报价(元)</th>
+                            <td
+                              v-for="(col, i) in bargainCompareCols"
+                              :key="`qp-${i}`"
+                              :class="{ 'is-best': col.isBest }"
+                            >
+                              {{ formatMoney(col.priceNum) }}
+                            </td>
+                          </tr>
+                          <tr>
+                            <th class="sticky-metric">相对预计单价</th>
+                            <td
+                              v-for="(col, i) in bargainCompareCols"
+                              :key="`df-${i}`"
+                              :class="deltaClass(col.delta)"
+                            >
+                              {{ formatDelta(col.delta) }}
+                            </td>
+                          </tr>
+                          <tr>
+                            <th class="sticky-metric">联系人</th>
+                            <td v-for="(col, i) in bargainCompareCols" :key="`cn-${i}`">{{ col.contact_name || '—' }}</td>
+                          </tr>
+                          <tr>
+                            <th class="sticky-metric">电话</th>
+                            <td v-for="(col, i) in bargainCompareCols" :key="`cp-${i}`">{{ col.contact_phone || '—' }}</td>
+                          </tr>
+                          <tr>
+                            <th class="sticky-metric">备注</th>
+                            <td v-for="(col, i) in bargainCompareCols" :key="`rm-${i}`">{{ col.remark || '—' }}</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                      <p v-if="bargainEstimatePrice != null" class="bargain-sup-hint">
+                        预计单价参考：{{ formatMoney(bargainEstimatePrice) }} 元
+                      </p>
+                    </div>
                   </td>
                 </tr>
               </tbody>
@@ -528,6 +595,60 @@ const bargainForm = reactive({
   bargain_meeting_conclusion: ''
 })
 const bargainSuppliers = ref<BargainSupplierRow[]>([])
+/** PUR-OSS-LEARN-01：录入 | 比价 */
+const bargainSupView = ref<'edit' | 'compare'>('edit')
+const bargainEstimatePrice = ref<number | null>(null)
+
+type BargainCompareCol = BargainSupplierRow & {
+  priceNum: number | null
+  delta: number | null
+  isBest: boolean
+}
+
+const bargainCompareCols = computed((): BargainCompareCol[] => {
+  const named = bargainSuppliers.value.filter((s) => s.supplier_name.trim())
+  const prices = named.map((s) => parseMoney(s.quoted_price))
+  const valid = prices.filter((p): p is number => p != null && !Number.isNaN(p))
+  const min = valid.length ? Math.min(...valid) : null
+  return named.map((s, i) => {
+    const priceNum = prices[i]
+    const delta =
+      priceNum != null && bargainEstimatePrice.value != null
+        ? priceNum - bargainEstimatePrice.value
+        : null
+    return {
+      ...s,
+      priceNum,
+      delta,
+      isBest: min != null && priceNum != null && priceNum === min
+    }
+  })
+})
+
+function parseMoney(v: unknown): number | null {
+  if (v == null || v === '') return null
+  const n = Number(String(v).replace(/,/g, '').trim())
+  return Number.isFinite(n) ? n : null
+}
+
+function formatMoney(v: number | null): string {
+  if (v == null) return '—'
+  return v.toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })
+}
+
+function formatDelta(d: number | null): string {
+  if (d == null) return '—'
+  if (d === 0) return '持平'
+  const abs = formatMoney(Math.abs(d))
+  return d > 0 ? `+${abs}` : `−${abs}`
+}
+
+function deltaClass(d: number | null): string {
+  if (d == null) return ''
+  if (d < 0) return 'delta-down'
+  if (d > 0) return 'delta-up'
+  return 'delta-flat'
+}
 
 const bargainReviewVisible = ref(false)
 const bargainReviewSubmitting = ref(false)
@@ -875,6 +996,8 @@ function fillBargainForm(row: Record<string, unknown>) {
   )
   bargainForm.bargain_meeting_conclusion = String(row.bargain_meeting_conclusion || '')
   bargainSuppliers.value = mapSuppliers(row.suppliers)
+  bargainEstimatePrice.value = parseMoney(row.estimated_price)
+  bargainSupView.value = 'edit'
   nextTick(() => {
     bargainTableRef.value?.setCurrentRow(row)
   })
@@ -1280,6 +1403,63 @@ onMounted(async () => {
 }
 .bargain-table :deep(.el-textarea__inner) {
   padding: 0;
+}
+.bargain-sup-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+  flex-wrap: wrap;
+}
+.bargain-compare {
+  overflow-x: auto;
+  max-width: 100%;
+}
+.bargain-compare-table {
+  width: 100%;
+  min-width: 420px;
+  border-collapse: collapse;
+  table-layout: auto;
+  font-size: 13px;
+}
+.bargain-compare-table th,
+.bargain-compare-table td {
+  border: 1px solid #d0d5dd;
+  padding: 8px 10px;
+  text-align: center;
+  vertical-align: middle;
+}
+.bargain-compare-table .sticky-metric {
+  text-align: left;
+  background: #f7f8fa;
+  font-weight: 600;
+  white-space: nowrap;
+  min-width: 96px;
+}
+.bargain-compare-table .is-best {
+  background: #ecf9f0;
+  color: #06723a;
+  font-weight: 600;
+}
+.bargain-compare-table .best-tag {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #06723a;
+  background: #d8f3e2;
+  border-radius: 2px;
+}
+.bargain-compare-table .delta-down {
+  color: #06723a;
+}
+.bargain-compare-table .delta-up {
+  color: #b42318;
+}
+.bargain-compare-table .delta-flat {
+  color: #667085;
 }
 .bargain-sup-hint {
   margin: 0 0 8px;

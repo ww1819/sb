@@ -2115,7 +2115,19 @@ INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) 
 ('doc_event_type', 'bid_open', '开标', 'bid_open', 56),
 ('doc_event_type', 'bid_eval', '评标', 'bid_eval', 57),
 ('doc_event_type', 'phase_award', '定标', 'phase_award', 58),
-('doc_event_type', 'phase_bidding', '招标中', 'phase_bidding', 59)
+('doc_event_type', 'phase_bidding', '招标中', 'phase_bidding', 59),
+('doc_event_type', 'notice', '公示', 'notice', 60),
+('doc_event_type', 'prequal', '预审', 'prequal', 61),
+('doc_event_type', 'negotiate', '谈判', 'negotiate', 62),
+('doc_event_type', 'bid_pre', '招标前', 'bid_pre', 63),
+('doc_event_type', 'bid_ing', '招标中', 'bid_ing', 64),
+('doc_event_type', 'bid_done', '招标完成', 'bid_done', 65),
+('doc_event_type', 'contract_sign', '送签', 'contract_sign', 66),
+('doc_event_type', 'contract_seal', '盖章', 'contract_seal', 67),
+('doc_event_type', 'contract_effect', '合同生效', 'contract_effect', 68),
+('doc_event_type', 'budget_source', '预算来源', 'budget_source', 69),
+('doc_event_type', 'budget_verify', '预算核验', 'budget_verify', 70),
+('doc_event_type', 'budget_occupy', '预算占用', 'budget_occupy', 71)
 ON CONFLICT (dict_type, dict_code) DO UPDATE SET dict_label = EXCLUDED.dict_label, dict_value = EXCLUDED.dict_value, sort_order = EXCLUDED.sort_order;
 INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
 ('button_perm', 'pur_package_lock', '组包锁定', 'pur_package_lock', 100),

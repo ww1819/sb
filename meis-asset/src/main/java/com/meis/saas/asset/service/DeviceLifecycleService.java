@@ -3,11 +3,13 @@ package com.meis.saas.asset.service;
 import com.meis.saas.common.audit.EntityChangeLogService;
 import com.meis.saas.common.exception.BizException;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
+import com.meis.saas.common.persistence.TableColumnCache;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 import java.util.*;
+import java.util.stream.Collectors;
 
 /**
  * AST-LC-01：设备生命周期只读投影 + formal/backfill 关联。
@@ -35,6 +37,9 @@ public class DeviceLifecycleService {
             Map.entry("apply_suspend", "挂起/恢复"),
             Map.entry("apply_confirm", "申请确认"),
             Map.entry("apply_approve", "会签完成"),
+            Map.entry("budget_source", "预算来源"),
+            Map.entry("budget_verify", "预算核验"),
+            Map.entry("budget_occupy", "预算占用"),
             Map.entry("meeting", "上会"),
             Map.entry("demand_research", "需求调研"),
             Map.entry("engineer_review", "工程师审核"),
@@ -46,16 +51,36 @@ public class DeviceLifecycleService {
             Map.entry("pack_lock", "自查/锁定"),
             Map.entry("project", "采购项目"),
             Map.entry("bidding", "招标"),
-            Map.entry("method_publish", "发布/澄清"),
+            Map.entry("method_publish", "发布"),
+            Map.entry("method_clarify", "澄清答疑"),
+            Map.entry("method_notice", "公示"),
+            Map.entry("method_prequal", "预审"),
+            Map.entry("method_negotiate", "谈判"),
+            Map.entry("method_bid_pre", "招标前"),
+            Map.entry("method_bidding", "招标中"),
+            Map.entry("method_bid_done", "招标完成"),
             Map.entry("method_open", "开标"),
             Map.entry("method_eval", "评标"),
             Map.entry("method_award", "定标/流标"),
             Map.entry("contract", "合同"),
             Map.entry("payment", "付款"),
             Map.entry("acceptance", "验收"),
+            Map.entry("acc_arrive_pre", "到货初验前"),
+            Map.entry("acc_arrive_ing", "到货初验中"),
+            Map.entry("acc_arrive_done", "到货初验完成"),
+            Map.entry("acc_install_pre", "安装前"),
+            Map.entry("acc_install_ing", "安装中"),
+            Map.entry("acc_install_done", "安装完成"),
+            Map.entry("acc_trial_pre", "试运行前"),
+            Map.entry("acc_trial_ing", "试运行中"),
+            Map.entry("acc_trial_done", "试运行完成"),
             Map.entry("pre_device", "预台账"),
             Map.entry("entry", "入库"),
             Map.entry("issue", "出库"),
+            Map.entry("transfer", "调拨"),
+            Map.entry("stock_return", "退库"),
+            Map.entry("goods_return", "退货"),
+            Map.entry("ownership", "归属变更"),
             Map.entry("in_use", "使用期事件"),
             Map.entry("repair", "维修"),
             Map.entry("maintain", "保养"),
@@ -98,7 +123,25 @@ public class DeviceLifecycleService {
             Map.entry("voided", "已作废"),
             Map.entry("ended", "已结束"),
             Map.entry("continue", "继续"),
-            Map.entry("planning", "计划中")
+            Map.entry("planning", "计划中"),
+            // AST-LC-UX-GRAN-01
+            Map.entry("internal", "院内维修"),
+            Map.entry("external", "院外维修"),
+            Map.entry("waiting_parts", "等待配件"),
+            Map.entry("waiting_approval", "待审批"),
+            Map.entry("high_apply", "高额维修申请"),
+            Map.entry("loan_submit", "借调提交"),
+            Map.entry("loan_approve", "借调审核通过"),
+            Map.entry("loan_lend", "确认借出"),
+            Map.entry("loan_return_submit", "归还申请"),
+            Map.entry("loan_return_approve", "归还审核通过"),
+            Map.entry("confirmed", "已确认"),
+            // AST-LC-UX-HOSP-RES-01：运维/计量明细结果
+            Map.entry("qualified", "合格"),
+            Map.entry("unqualified", "不合格"),
+            Map.entry("pass", "合格"),
+            Map.entry("fail", "不合格"),
+            Map.entry("na", "不适用")
     );
 
     private final JdbcTemplate jdbc;
@@ -609,6 +652,8 @@ public class DeviceLifecycleService {
 
     private List<Map<String, Object>> projectUsageNodes(UUID deviceId) {
         List<Map<String, Object>> nodes = new ArrayList<>();
+        // AST-LC-UX-HOSP-FLOW-01：同设备流转统一 chainNo=flow:{deviceId}
+        String flowChain = "flow:" + deviceId;
         var outs = jdbc.queryForList("""
                 SELECT o.id, o.outbound_no, o.approval_status, o.created_at, o.outbound_date
                 FROM device_outbound o
@@ -623,21 +668,13 @@ public class DeviceLifecycleService {
                     "出库 " + nz(o.get("outbound_no"), ""),
                     o.get("outbound_no"), "device_outbound", o.get("id"),
                     firstNonNull(o.get("outbound_date"), o.get("created_at")),
-                    null, null, null));
+                    null, null, flowChain));
         }
-        var wos = jdbc.queryForList("""
-                SELECT id, wo_no, status, report_time, created_at, fault_description
-                FROM repair_workorder WHERE device_id = ?::uuid
-                """ + SoftDeleteSupport.notDeletedClause(jdbc, "repair_workorder", null) + """
-                ORDER BY COALESCE(report_time, created_at)
-                """, deviceId);
-        for (Map<String, Object> w : wos) {
-            nodes.add(node("repair", String.valueOf(w.get("status")),
-                    "维修 " + nz(w.get("wo_no"), ""),
-                    w.get("wo_no"), "repair_workorder", w.get("id"),
-                    firstNonNull(w.get("report_time"), w.get("created_at")),
-                    null, null, null));
-        }
+        appendFlowTransferNodes(nodes, deviceId, flowChain);
+        appendFlowStockReturnNodes(nodes, deviceId, flowChain);
+        appendFlowGoodsReturnNodes(nodes, deviceId, flowChain);
+        // AST-LC-UX-GRAN-01：维修持续条 + 子态/段 + 高额挂点（批量，禁止行级 N+1）
+        appendRepairGranularityNodes(nodes, deviceId);
         var scraps = jdbc.queryForList("""
                 SELECT DISTINCT s.id, s.scrap_no, s.status, s.approval_status, s.created_at, s.scrap_date
                 FROM device_scrap s
@@ -658,19 +695,10 @@ public class DeviceLifecycleService {
         appendExecNodes(nodes, deviceId, "inspection_execution", "inspection_execution_item", "inspect", "巡检");
         appendExecNodes(nodes, deviceId, "pm_execution", "pm_execution_item", "pm", "PM");
         appendExecNodes(nodes, deviceId, "metrology_execution", "metrology_execution_item", "metrology", "计量");
-        var loans = jdbc.queryForList("""
-                SELECT id, loan_no, status, created_at, loan_start
-                FROM shared_device_loan WHERE device_id = ?::uuid
-                """ + SoftDeleteSupport.notDeletedClause(jdbc, "shared_device_loan", null) + """
-                ORDER BY created_at
-                """, deviceId);
-        for (Map<String, Object> l : loans) {
-            nodes.add(node("loan", String.valueOf(l.get("status")),
-                    "借调 " + nz(l.get("loan_no"), ""),
-                    l.get("loan_no"), "shared_device_loan", l.get("id"),
-                    firstNonNull(l.get("loan_start"), l.get("created_at")),
-                    null, null, null));
-        }
+        // AST-LC-UX-GRAN-01：借调持续条（审过↔归还审过）+ 里程碑打点
+        appendLoanGranularityNodes(nodes, deviceId);
+        // AST-LC-UX-HOSP-VIEW-01：已确认归属段 → 调配/归属变更
+        appendOwnershipPeriodNodes(nodes, deviceId);
         var inv = jdbc.queryForList("""
                 SELECT c.id, c.check_no, c.status, i.check_date, c.created_at
                 FROM inventory_check_item i
@@ -703,28 +731,171 @@ public class DeviceLifecycleService {
         return nodes;
     }
 
+    /** AST-LC-UX-HOSP-FLOW-01：调拨 → 流转/调拨 */
+    private void appendFlowTransferNodes(List<Map<String, Object>> nodes, UUID deviceId, String flowChain) {
+        if (!TableColumnCache.hasTable(jdbc, "asset_transfer")) return;
+        var rows = jdbc.queryForList("""
+                SELECT id, transfer_no, status, approval_status, transfer_date, created_at, approved_at
+                FROM asset_transfer WHERE device_id = ?::uuid
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "asset_transfer", null) + """
+                ORDER BY COALESCE(transfer_date, created_at)
+                """, deviceId);
+        for (Map<String, Object> t : rows) {
+            nodes.add(node("transfer", mapApproval(firstNonNull(t.get("approval_status"), t.get("status"))),
+                    "调拨 " + nz(t.get("transfer_no"), ""),
+                    t.get("transfer_no"), "asset_transfer", t.get("id"),
+                    firstNonNull(t.get("transfer_date"),
+                            firstNonNull(t.get("approved_at"), t.get("created_at"))),
+                    null, null, flowChain));
+        }
+    }
+
+    /** AST-LC-UX-HOSP-FLOW-01：退库单 → 流转/退库 */
+    private void appendFlowStockReturnNodes(List<Map<String, Object>> nodes, UUID deviceId, String flowChain) {
+        if (!TableColumnCache.hasTable(jdbc, "device_return")
+                || !TableColumnCache.hasTable(jdbc, "device_return_item")) return;
+        var rows = jdbc.queryForList("""
+                SELECT r.id, r.return_no, r.status, r.approval_status, r.return_date, r.created_at
+                FROM device_return r
+                INNER JOIN device_return_item i ON i.return_id = r.id
+                WHERE i.device_id = ?::uuid
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "device_return", "r")
+                + SoftDeleteSupport.notDeletedClause(jdbc, "device_return_item", "i") + """
+                GROUP BY r.id, r.return_no, r.status, r.approval_status, r.return_date, r.created_at
+                ORDER BY COALESCE(r.return_date, r.created_at)
+                """, deviceId);
+        for (Map<String, Object> r : rows) {
+            nodes.add(node("stock_return", mapApproval(firstNonNull(r.get("approval_status"), r.get("status"))),
+                    "退库 " + nz(r.get("return_no"), ""),
+                    r.get("return_no"), "device_return", r.get("id"),
+                    firstNonNull(r.get("return_date"), r.get("created_at")),
+                    null, null, flowChain));
+        }
+    }
+
+    /** AST-LC-UX-HOSP-FLOW-01：退货单 → 流转/退货 */
+    private void appendFlowGoodsReturnNodes(List<Map<String, Object>> nodes, UUID deviceId, String flowChain) {
+        if (!TableColumnCache.hasTable(jdbc, "device_goods_return")
+                || !TableColumnCache.hasTable(jdbc, "device_goods_return_item")) return;
+        var rows = jdbc.queryForList("""
+                SELECT r.id, r.return_no, r.status, r.approval_status, r.return_date, r.created_at
+                FROM device_goods_return r
+                INNER JOIN device_goods_return_item i ON i.return_id = r.id
+                WHERE i.device_id = ?::uuid
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "device_goods_return", "r")
+                + SoftDeleteSupport.notDeletedClause(jdbc, "device_goods_return_item", "i") + """
+                GROUP BY r.id, r.return_no, r.status, r.approval_status, r.return_date, r.created_at
+                ORDER BY COALESCE(r.return_date, r.created_at)
+                """, deviceId);
+        for (Map<String, Object> r : rows) {
+            nodes.add(node("goods_return", mapApproval(firstNonNull(r.get("approval_status"), r.get("status"))),
+                    "退货 " + nz(r.get("return_no"), ""),
+                    r.get("return_no"), "device_goods_return", r.get("id"),
+                    firstNonNull(r.get("return_date"), r.get("created_at")),
+                    null, null, flowChain));
+        }
+    }
+
+    /**
+     * AST-LC-UX-HOSP-VIEW-01：已确认归属段 → 调配/归属变更。
+     * 纠错不新开段故自然不上轴；draft/pending 排除；同设备 chainNo=own:{deviceId}。
+     */
+    private void appendOwnershipPeriodNodes(List<Map<String, Object>> nodes, UUID deviceId) {
+        if (!TableColumnCache.hasTable(jdbc, "device_ownership_period")) return;
+        var rows = jdbc.queryForList("""
+                SELECT id, owner_type, dept_name, warehouse_name, effective_from, created_at,
+                       source_biz_type, source_biz_no, change_reason, confirm_status
+                FROM device_ownership_period
+                WHERE device_id = ?::uuid AND confirm_status = 'confirmed'
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "device_ownership_period", null) + """
+                ORDER BY effective_from ASC NULLS LAST, created_at ASC NULLS LAST
+                """, deviceId);
+        if (rows.isEmpty()) return;
+        String ownChain = "own:" + deviceId;
+        String prevLabel = null;
+        for (Map<String, Object> r : rows) {
+            String curLabel = ownershipPeriodLabel(r);
+            String title;
+            if (prevLabel != null && !prevLabel.equals(curLabel)) {
+                title = "归属 " + prevLabel + "→" + curLabel;
+            } else {
+                title = "归属 " + curLabel;
+            }
+            String bizNo = nz(r.get("source_biz_no"), "");
+            if (!bizNo.isBlank()) {
+                title = title + " " + bizNo;
+            }
+            Map<String, Object> n = node("ownership", "passed", title,
+                    bizNo.isBlank() ? null : bizNo,
+                    "device_ownership_period", r.get("id"),
+                    firstNonNull(r.get("effective_from"), r.get("created_at")),
+                    null, null, ownChain);
+            if (r.get("source_biz_type") != null) {
+                n.put("sourceBizType", r.get("source_biz_type"));
+            }
+            nodes.add(n);
+            prevLabel = curLabel;
+        }
+    }
+
+    private static String ownershipPeriodLabel(Map<String, Object> r) {
+        String type = nz(r.get("owner_type"), "");
+        if ("warehouse".equals(type)) {
+            String wh = nz(r.get("warehouse_name"), "");
+            return wh.isBlank() ? "库房" : wh;
+        }
+        String dept = nz(r.get("dept_name"), "");
+        if (!dept.isBlank()) return dept;
+        String wh = nz(r.get("warehouse_name"), "");
+        return wh.isBlank() ? "—" : wh;
+    }
+
     private void appendExecNodes(List<Map<String, Object>> nodes, UUID deviceId,
                                  String headTable, String itemTable, String stage, String label) {
-        // 运维/计量执行单时间为 execute_start_time；AST-LC-UX-01：禁 DISTINCT+ORDER BY 表达式（PG 非法）
+        // 运维/计量：时间用 execute_start_time；AST-LC-UX-HOSP-RES-01 带明细 overall_result
+        boolean hasOverall = TableColumnCache.columns(jdbc, itemTable).contains("overall_result");
+        String overallSelect = hasOverall
+                ? ", MAX(i.overall_result) AS overall_result"
+                : ", CAST(NULL AS VARCHAR) AS overall_result";
         var rows = jdbc.queryForList("""
                 SELECT h.id, h.execution_no, h.status, h.created_at,
                        h.execute_start_time AS started_at
+                %s
                 FROM %s h
                 INNER JOIN %s i ON i.execution_id = h.id
                 WHERE i.device_id = ?::uuid
-                """.formatted(headTable, itemTable)
+                """.formatted(overallSelect, headTable, itemTable)
                 + SoftDeleteSupport.notDeletedClause(jdbc, headTable, "h")
                 + SoftDeleteSupport.notDeletedClause(jdbc, itemTable, "i") + """
                 GROUP BY h.id, h.execution_no, h.status, h.created_at, h.execute_start_time
                 ORDER BY COALESCE(h.execute_start_time, h.created_at)
                 """, deviceId);
         for (Map<String, Object> r : rows) {
-            nodes.add(node(stage, String.valueOf(r.get("status")),
+            String resultCode = mapOpsOverallResult(r.get("overall_result"), r.get("status"));
+            nodes.add(node(stage, resultCode,
                     label + " " + nz(r.get("execution_no"), ""),
                     r.get("execution_no"), headTable, r.get("id"),
                     firstNonNull(r.get("started_at"), r.get("created_at")),
                     null, null, null));
         }
+    }
+
+    /** AST-LC-UX-HOSP-RES-01：明细 overall_result 优先；归一到可点亮结果码 */
+    private static String mapOpsOverallResult(Object overall, Object status) {
+        String o = overall == null ? "" : String.valueOf(overall).trim().toLowerCase();
+        if (!o.isBlank() && !"null".equals(o)) {
+            return switch (o) {
+                case "pass", "passed", "qualified", "ok", "success" -> "qualified";
+                case "fail", "failed", "unqualified", "rejected", "ng" -> "unqualified";
+                case "pending", "draft", "na", "n/a" -> o.equals("na") || o.equals("n/a") ? "na" : "pending";
+                default -> o;
+            };
+        }
+        String s = status == null ? "" : String.valueOf(status).trim().toLowerCase();
+        if ("completed".equals(s) || "approved".equals(s) || "closed".equals(s)) return "qualified";
+        if ("rejected".equals(s) || "failed".equals(s)) return "unqualified";
+        if (s.isBlank()) return "pending";
+        return s;
     }
 
     /** Doc 事件 → 申请/组包/标包细分节点（仅 confirmed） */
@@ -968,6 +1139,9 @@ public class DeviceLifecycleService {
             case "manual_audit_abort" -> null;
             case "audit_complete", "approve" -> new MappedDoc("apply_cs_done", "passed", "会签通过");
             case "confirm" -> new MappedDoc("apply_confirm", "passed", "申请确认");
+            case "budget_source" -> new MappedDoc("budget_source", "passed", "预算来源");
+            case "budget_verify" -> new MappedDoc("budget_verify", "passed", "预算核验");
+            case "budget_occupy" -> new MappedDoc("budget_occupy", "passed", "预算占用");
             case "suspend" -> new MappedDoc(resolveCsProgressStage(planId, at), "suspend", "申请挂起");
             case "resume" -> new MappedDoc(resolveCsProgressStage(planId, at), "resume", "申请恢复");
             case "void" -> new MappedDoc(resolveCsProgressStage(planId, at), "voided", "申请作废");
@@ -998,7 +1172,14 @@ public class DeviceLifecycleService {
 
     private static MappedDoc mapBidDocEvent(String et) {
         return switch (et) {
-            case "bid_publish", "clarify" -> new MappedDoc("method_publish", "passed", "发布/澄清");
+            case "bid_pre", "enter_bidding" -> new MappedDoc("method_bid_pre", "continue", "招标前");
+            case "bid_ing", "bidding", "phase_bidding" -> new MappedDoc("method_bidding", "continue", "招标中");
+            case "bid_done", "bidding_done" -> new MappedDoc("method_bid_done", "passed", "招标完成");
+            case "bid_publish" -> new MappedDoc("method_publish", "passed", "发布");
+            case "clarify" -> new MappedDoc("method_clarify", "passed", "澄清答疑");
+            case "notice" -> new MappedDoc("method_notice", "passed", "公示");
+            case "prequal" -> new MappedDoc("method_prequal", "passed", "预审");
+            case "negotiate" -> new MappedDoc("method_negotiate", "passed", "谈判");
             case "bid_open" -> new MappedDoc("method_open", "passed", "开标");
             case "bid_eval" -> new MappedDoc("method_eval", "passed", "评标");
             case "phase_award", "award_public" -> new MappedDoc("method_award", "passed", "定标");
@@ -1057,9 +1238,11 @@ public class DeviceLifecycleService {
                 """, cid);
         boolean any = false;
         for (Map<String, Object> d : docs) {
-            MappedDoc m = mapContractDocEvent(String.valueOf(d.get("event_type") == null ? "" : d.get("event_type")));
+            String et = String.valueOf(d.get("event_type") == null ? "" : d.get("event_type"));
+            MappedDoc m = mapContractDocEvent(et);
             if (m == null) continue;
             any = true;
+            // FILL-02：挂起/恢复备注已含落实锚点（送签/盖章/生效/草案），供 freeze resolveSubKey 落行
             nodes.add(node(m.stage, m.result,
                     nz(d.get("remark"), m.titleFallback) + " " + nz(code, ""),
                     code, "sys_doc_change_log", d.get("id"),
@@ -1131,16 +1314,29 @@ public class DeviceLifecycleService {
 
     private MappedDoc mapAcceptanceDocEvent(String et) {
         return switch (et) {
-            case "arrive", "acceptance_arrive" -> new MappedDoc("acceptance", "passed", "到货初验");
-            case "arrive_fail", "acceptance_arrive_fail" -> new MappedDoc("acceptance", "rejected", "到货初验");
+            case "arrive_pre" -> new MappedDoc("acc_arrive_pre", "continue", "到货初验前");
+            case "arrive_ing" -> new MappedDoc("acc_arrive_ing", "continue", "到货初验中");
+            case "arrive", "acceptance_arrive", "arrive_done" ->
+                    new MappedDoc("acc_arrive_done", "passed", "到货初验完成");
+            case "arrive_fail", "acceptance_arrive_fail" ->
+                    new MappedDoc("acc_arrive_done", "rejected", "到货初验完成");
             case "unpack", "acceptance_unpack" -> new MappedDoc("acceptance", "passed", "开箱");
-            case "install", "acceptance_install" -> new MappedDoc("acceptance", "passed", "安装");
-            case "trial", "acceptance_trial" -> new MappedDoc("acceptance", "passed", "试运行");
-            case "trial_fail" -> new MappedDoc("acceptance", "rejected", "试运行");
+            case "install_pre" -> new MappedDoc("acc_install_pre", "continue", "安装前");
+            case "install_ing" -> new MappedDoc("acc_install_ing", "continue", "安装中");
+            case "install", "acceptance_install", "install_done" ->
+                    new MappedDoc("acc_install_done", "passed", "安装完成");
+            case "install_fail" -> new MappedDoc("acc_install_done", "rejected", "安装完成");
+            case "trial_pre" -> new MappedDoc("acc_trial_pre", "continue", "试运行前");
+            case "trial_ing" -> new MappedDoc("acc_trial_ing", "continue", "试运行中");
+            case "trial", "acceptance_trial", "trial_done" ->
+                    new MappedDoc("acc_trial_done", "passed", "试运行完成");
+            case "trial_fail" -> new MappedDoc("acc_trial_done", "rejected", "试运行完成");
             case "train", "acceptance_train" -> new MappedDoc("acceptance", "passed", "培训");
             case "final", "acceptance_final", "close", "accept_pass" ->
                     new MappedDoc("acceptance", "passed", "终验");
             case "accept_fail" -> new MappedDoc("acceptance", "rejected", "终验");
+            case "suspend" -> new MappedDoc("acc_trial_ing", "suspend", "验收挂起");
+            case "resume" -> new MappedDoc("acc_trial_ing", "resume", "验收恢复");
             default -> null;
         };
     }
@@ -1322,6 +1518,487 @@ public class DeviceLifecycleService {
         if ("rejected".equals(s)) return "rejected";
         if ("cancelled".equals(s)) return "cancelled";
         return "in_progress";
+    }
+
+    /** AST-LC-UX-HOSP-LANE-01：wo_status → 院内维修泳道 key */
+    private static final Map<String, String> REPAIR_LANE = Map.ofEntries(
+            Map.entry("reported", "rep_reported"),
+            Map.entry("dispatching", "rep_dispatch"),
+            Map.entry("pending_accept", "rep_accept"),
+            Map.entry("accepted", "rep_pending"),
+            Map.entry("repairing", "rep_repairing"),
+            Map.entry("pending_verify", "rep_verify_wait"),
+            Map.entry("verify_rejected", "rep_verify_wait"),
+            Map.entry("verified", "rep_verified"),
+            Map.entry("closed", "rep_verified"),
+            Map.entry("completed", "rep_verified"),
+            Map.entry("suspended", "rep_repairing")
+    );
+
+    private static final Map<String, String> REPAIR_LANE_LABEL = Map.of(
+            "rep_reported", "报修中",
+            "rep_dispatch", "待派单",
+            "rep_accept", "待接单",
+            "rep_pending", "待处理",
+            "rep_repairing", "维修中",
+            "rep_verify_wait", "维修完成待验收",
+            "rep_verified", "维修验收"
+    );
+
+    /**
+     * AST-LC-UX-GRAN-01 + HOSP-LANE-01：维修按主状态跨行打点 + 维修中挂段/高额。
+     * draft/cancelled 不投影；同单 chainNo=repair:{woId}。
+     */
+    private void appendRepairGranularityNodes(List<Map<String, Object>> nodes, UUID deviceId) {
+        if (!TableColumnCache.hasTable(jdbc, "repair_workorder")) return;
+        var wos = jdbc.queryForList("""
+                SELECT id, wo_no, status, repair_sub_status, report_time, created_at,
+                       dispatch_started_at, accepted_at,
+                       repair_start_time, repair_end_time, verify_time, verify_result, closed_at,
+                       fault_description
+                FROM repair_workorder WHERE device_id = ?::uuid
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "repair_workorder", null) + """
+                ORDER BY COALESCE(report_time, created_at)
+                """, deviceId);
+        if (wos.isEmpty()) return;
+
+        List<UUID> woIds = new ArrayList<>(wos.size());
+        for (Map<String, Object> w : wos) {
+            woIds.add(UUID.fromString(String.valueOf(w.get("id"))));
+        }
+
+        Map<String, List<Map<String, Object>>> segsByWo = loadRepairSegmentsByWo(woIds);
+        Map<String, List<Map<String, Object>>> highByWo = loadRepairHighByWo(deviceId, woIds);
+        Map<String, Map<String, Object>> firstToStatusAt = loadRepairFirstStatusAt(woIds);
+
+        for (Map<String, Object> w : wos) {
+            String status = String.valueOf(w.get("status") == null ? "" : w.get("status"));
+            if ("draft".equals(status) || "cancelled".equals(status)) continue;
+
+            String woId = String.valueOf(w.get("id"));
+            String woNo = nz(w.get("wo_no"), "");
+            String chain = "repair:" + woId;
+            Object reportAt = firstNonNull(w.get("report_time"), w.get("created_at"));
+            Map<String, Object> procAt = firstToStatusAt.getOrDefault(woId, Map.of());
+
+            // 主状态里程碑（跨行递进）；时间优先进程表首次进入，否则字段回落
+            addRepairLaneMilestone(nodes, w, chain, woId, "reported", "rep_reported",
+                    firstNonNull(procAt.get("reported"), reportAt), "continue");
+            addRepairLaneMilestone(nodes, w, chain, woId, "dispatching", "rep_dispatch",
+                    firstNonNull(procAt.get("dispatching"), w.get("dispatch_started_at")), "continue");
+            addRepairLaneMilestone(nodes, w, chain, woId, "pending_accept", "rep_accept",
+                    procAt.get("pending_accept"), "continue");
+            addRepairLaneMilestone(nodes, w, chain, woId, "accepted", "rep_pending",
+                    firstNonNull(procAt.get("accepted"), w.get("accepted_at")), "continue");
+            Object repairingAt = firstNonNull(procAt.get("repairing"), w.get("repair_start_time"));
+            addRepairLaneMilestone(nodes, w, chain, woId, "repairing", "rep_repairing",
+                    repairingAt, "continue");
+            Object verifyWaitAt = firstNonNull(procAt.get("pending_verify"), w.get("repair_end_time"));
+            addRepairLaneMilestone(nodes, w, chain, woId, "pending_verify", "rep_verify_wait",
+                    verifyWaitAt, "continue");
+            Object rejectedAt = procAt.get("verify_rejected");
+            if (rejectedAt != null || "verify_rejected".equals(status)
+                    || "rejected".equalsIgnoreCase(nz(w.get("verify_result"), ""))) {
+                addRepairLaneMilestone(nodes, w, chain, woId, "verify_rejected", "rep_verify_wait",
+                        firstNonNull(rejectedAt, firstNonNull(w.get("verify_time"), verifyWaitAt)),
+                        "rejected");
+            }
+            Object verifiedAt = firstNonNull(procAt.get("verified"),
+                    firstNonNull(w.get("verify_time"), w.get("closed_at")));
+            if (verifiedAt != null || Set.of("verified", "closed", "completed").contains(status)) {
+                addRepairLaneMilestone(nodes, w, chain, woId, "verified", "rep_verified",
+                        firstNonNull(verifiedAt, reportAt), "passed");
+            }
+            if ("suspended".equals(status) || procAt.containsKey("suspended")) {
+                Object susAt = firstNonNull(procAt.get("suspended"), reportAt);
+                Map<String, Object> sn = node("repair", "suspend",
+                        "维修挂起 " + woNo, w.get("wo_no"), "repair_workorder", w.get("id"),
+                        susAt, null, null, chain);
+                sn.put("phase", "milestone");
+                sn.put("laneKey", "rep_repairing");
+                sn.put("woStatus", "suspended");
+                sn.put("parentRefId", woId);
+                nodes.add(sn);
+            }
+
+            // 当前态兜底：若进程/字段均未打出当前泳道，至少落一点
+            String curLane = REPAIR_LANE.get(status);
+            if (curLane != null) {
+                boolean hasLane = nodes.stream().anyMatch(n ->
+                        chain.equals(String.valueOf(n.get("chainNo")))
+                                && curLane.equals(String.valueOf(n.get("laneKey"))));
+                if (!hasLane) {
+                    addRepairLaneMilestone(nodes, w, chain, woId, status, curLane, reportAt,
+                            "suspend".equals(status) ? "suspend" : "continue");
+                }
+            }
+
+            String sub = nz(w.get("repair_sub_status"), "");
+            List<Map<String, Object>> segs = segsByWo.getOrDefault(woId, List.of());
+            boolean anyGranSeg = false;
+            for (Map<String, Object> seg : segs) {
+                String code = nz(seg.get("type_code"), "");
+                if (!Set.of("internal", "external", "waiting_parts").contains(code)) continue;
+                anyGranSeg = true;
+                Object segStart = firstNonNull(seg.get("started_at"), firstNonNull(repairingAt, reportAt));
+                Object segEnd = seg.get("ended_at");
+                Map<String, Object> sn = node("repair", code,
+                        RESULT_LABEL.getOrDefault(code, code) + " " + woNo,
+                        w.get("wo_no"), "repair_workorder", w.get("id"),
+                        segStart, null, null, chain);
+                sn.put("phase", "segment");
+                sn.put("subPhase", code);
+                sn.put("ended_at", segEnd);
+                sn.put("openEnded", segEnd == null);
+                sn.put("laneKey", "rep_repairing");
+                sn.put("woStatus", "repairing");
+                sn.put("parentRefId", woId);
+                sn.put("segmentId", seg.get("id"));
+                nodes.add(sn);
+            }
+            if (!anyGranSeg && !sub.isBlank() && Set.of("internal", "external", "waiting_parts").contains(sub)) {
+                Object markAt = firstNonNull(w.get("repair_start_time"), reportAt);
+                Map<String, Object> sn = node("repair", sub,
+                        RESULT_LABEL.getOrDefault(sub, sub) + " " + woNo,
+                        w.get("wo_no"), "repair_workorder", w.get("id"),
+                        markAt, null, null, chain);
+                sn.put("phase", "segment");
+                sn.put("subPhase", sub);
+                sn.put("laneKey", "rep_repairing");
+                sn.put("woStatus", "repairing");
+                sn.put("parentRefId", woId);
+                nodes.add(sn);
+            }
+
+            for (Map<String, Object> ha : highByWo.getOrDefault(woId, List.of())) {
+                String method = nz(ha.get("purchase_method"), "");
+                String haTitle = "高额维修申请 " + nz(ha.get("apply_no"), "");
+                if (!method.isBlank()) haTitle = haTitle + "·" + method;
+                Object haAt = firstNonNull(ha.get("confirmed_at"), ha.get("created_at"));
+                Map<String, Object> hn = node("repair", "high_apply",
+                        haTitle, ha.get("apply_no"), "repair_high_apply", ha.get("id"),
+                        haAt, null, null, chain);
+                hn.put("phase", "related");
+                hn.put("subPhase", "high_apply");
+                hn.put("laneKey", "rep_repairing");
+                hn.put("parentRefId", woId);
+                hn.put("relatedBizNo", woNo);
+                nodes.add(hn);
+            }
+        }
+        for (Map<String, Object> ha : highByWo.getOrDefault("_device", List.of())) {
+            String haTitle = "高额维修申请 " + nz(ha.get("apply_no"), "");
+            Object haAt = firstNonNull(ha.get("confirmed_at"), ha.get("created_at"));
+            Map<String, Object> hn = node("repair", "high_apply",
+                    haTitle, ha.get("apply_no"), "repair_high_apply", ha.get("id"),
+                    haAt, null, null, "repair:high:" + ha.get("id"));
+            hn.put("phase", "related");
+            hn.put("subPhase", "high_apply");
+            hn.put("laneKey", "rep_repairing");
+            nodes.add(hn);
+        }
+    }
+
+    private void addRepairLaneMilestone(List<Map<String, Object>> nodes, Map<String, Object> w,
+                                        String chain, String woId, String woStatus, String laneKey,
+                                        Object at, String result) {
+        if (at == null) return;
+        if (laneKey == null || laneKey.isBlank()) return;
+        String woNo = nz(w.get("wo_no"), "");
+        String label = REPAIR_LANE_LABEL.getOrDefault(laneKey, laneKey);
+        Map<String, Object> n = node("repair", result,
+                label + " " + woNo, w.get("wo_no"), "repair_workorder", w.get("id"),
+                at, null, null, chain);
+        n.put("phase", "milestone");
+        n.put("laneKey", laneKey);
+        n.put("woStatus", woStatus);
+        n.put("parentRefId", woId);
+        nodes.add(n);
+    }
+
+    /** 各工单首次进入某 to_status 的时刻（批量，禁 N+1） */
+    private Map<String, Map<String, Object>> loadRepairFirstStatusAt(List<UUID> woIds) {
+        Map<String, Map<String, Object>> out = new HashMap<>();
+        if (woIds.isEmpty()) return out;
+        if (!TableColumnCache.hasTable(jdbc, "repair_workorder_process")) return out;
+        String placeholders = String.join(",", Collections.nCopies(woIds.size(), "?::uuid"));
+        String clause = SoftDeleteSupport.notDeletedClause(jdbc, "repair_workorder_process", null);
+        var rows = jdbc.queryForList(
+                "SELECT workorder_id, to_status, MIN(created_at) AS first_at"
+                        + " FROM repair_workorder_process"
+                        + " WHERE workorder_id IN (" + placeholders + ")" + clause
+                        + " AND to_status IS NOT NULL"
+                        + " GROUP BY workorder_id, to_status",
+                woIds.toArray());
+        for (Map<String, Object> r : rows) {
+            String wid = String.valueOf(r.get("workorder_id"));
+            String to = nz(r.get("to_status"), "");
+            if (to.isBlank()) continue;
+            out.computeIfAbsent(wid, k -> new HashMap<>()).put(to, r.get("first_at"));
+        }
+        return out;
+    }
+
+    private Map<String, List<Map<String, Object>>> loadRepairSegmentsByWo(List<UUID> woIds) {
+        Map<String, List<Map<String, Object>>> out = new HashMap<>();
+        if (woIds.isEmpty() || !TableColumnCache.hasTable(jdbc, "repair_workorder_segment")) return out;
+        if (!TableColumnCache.hasTable(jdbc, "repair_process_type")) return out;
+        String placeholders = String.join(",", Collections.nCopies(woIds.size(), "?::uuid"));
+        String segClause = SoftDeleteSupport.notDeletedClause(jdbc, "repair_workorder_segment", "s");
+        String typeClause = SoftDeleteSupport.notDeletedClause(jdbc, "repair_process_type", "t");
+        Object[] args = woIds.toArray();
+        var rows = jdbc.queryForList(
+                "SELECT s.id, s.workorder_id, s.started_at, s.ended_at, t.type_code, t.type_name"
+                        + " FROM repair_workorder_segment s"
+                        + " JOIN repair_process_type t ON t.id = s.process_type_id" + typeClause
+                        + " WHERE s.workorder_id IN (" + placeholders + ")" + segClause
+                        + " ORDER BY s.started_at ASC, s.id ASC",
+                args);
+        for (Map<String, Object> r : rows) {
+            String wid = String.valueOf(r.get("workorder_id"));
+            out.computeIfAbsent(wid, k -> new ArrayList<>()).add(r);
+        }
+        return out;
+    }
+
+    private Map<String, List<Map<String, Object>>> loadRepairHighByWo(UUID deviceId, List<UUID> woIds) {
+        Map<String, List<Map<String, Object>>> out = new HashMap<>();
+        if (!TableColumnCache.hasTable(jdbc, "repair_high_apply")) return out;
+        String clause = SoftDeleteSupport.notDeletedClause(jdbc, "repair_high_apply", null);
+        List<Map<String, Object>> rows;
+        if (woIds.isEmpty()) {
+            rows = jdbc.queryForList("""
+                    SELECT id, apply_no, workorder_id, wo_no, status, purchase_method, confirmed_at, created_at
+                    FROM repair_high_apply WHERE device_id = ?::uuid
+                    """ + clause + """
+                    ORDER BY COALESCE(confirmed_at, created_at)
+                    """, deviceId);
+        } else {
+            String placeholders = String.join(",", Collections.nCopies(woIds.size(), "?::uuid"));
+            List<Object> args = new ArrayList<>();
+            args.add(deviceId);
+            args.addAll(woIds);
+            rows = jdbc.queryForList(
+                    "SELECT id, apply_no, workorder_id, wo_no, status, purchase_method, confirmed_at, created_at"
+                            + " FROM repair_high_apply WHERE (device_id = ?::uuid OR workorder_id IN ("
+                            + placeholders + "))" + clause
+                            + " ORDER BY COALESCE(confirmed_at, created_at)",
+                    args.toArray());
+        }
+        for (Map<String, Object> r : rows) {
+            Object wid = r.get("workorder_id");
+            if (wid == null || String.valueOf(wid).isBlank()) {
+                out.computeIfAbsent("_device", k -> new ArrayList<>()).add(r);
+            } else {
+                out.computeIfAbsent(String.valueOf(wid), k -> new ArrayList<>()).add(r);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * AST-LC-UX-GRAN-01：借调投影——持续条起=审过、止=归还审过；Doc/字段里程碑打点。
+     */
+    private void appendLoanGranularityNodes(List<Map<String, Object>> nodes, UUID deviceId) {
+        if (!TableColumnCache.hasTable(jdbc, "shared_device_loan")) return;
+        var loans = jdbc.queryForList("""
+                SELECT id, loan_no, status, created_at, loan_start, loan_time, return_time,
+                       approved_at, billing_start_at, billing_end_at
+                FROM shared_device_loan WHERE device_id = ?::uuid
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "shared_device_loan", null) + """
+                ORDER BY created_at
+                """, deviceId);
+        if (loans.isEmpty()) return;
+
+        List<UUID> loanIds = loans.stream()
+                .map(l -> UUID.fromString(String.valueOf(l.get("id"))))
+                .collect(Collectors.toList());
+        Map<String, Map<String, Object>> returnByLoan = loadLatestReturnByLoan(loanIds);
+        Map<String, List<Map<String, Object>>> docsByLoan = loadSharedLoanDocs(loanIds);
+
+        Set<String> activeLoan = Set.of("approved", "on_loan");
+        for (Map<String, Object> l : loans) {
+            String loanId = String.valueOf(l.get("id"));
+            String loanNo = nz(l.get("loan_no"), "");
+            String chain = "loan:" + loanId;
+            String status = String.valueOf(l.get("status") == null ? "" : l.get("status"));
+            Map<String, Object> ret = returnByLoan.get(loanId);
+
+            Object spanStart = firstNonNull(l.get("billing_start_at"), l.get("approved_at"));
+            Object spanEnd = firstNonNull(l.get("billing_end_at"),
+                    ret == null ? null : firstNonNull(ret.get("approved_at"), null));
+            if (spanEnd == null && "returned".equals(status)) {
+                spanEnd = firstNonNull(l.get("return_time"), l.get("billing_end_at"));
+            }
+            boolean open = spanStart != null && spanEnd == null && activeLoan.contains(status);
+
+            if (spanStart != null) {
+                Map<String, Object> span = node("loan",
+                        spanEnd == null ? (status.isBlank() ? "on_loan" : status) : "completed",
+                        "借调 " + loanNo, l.get("loan_no"), "shared_device_loan", l.get("id"),
+                        spanStart, null, null, chain);
+                span.put("phase", "duration");
+                span.put("subPhase", "loan");
+                span.put("ended_at", spanEnd);
+                span.put("openEnded", open);
+                span.put("parentRefId", loanId);
+                nodes.add(span);
+            } else {
+                // 尚未审核通过：降级单点
+                Map<String, Object> pt = node("loan", status.isBlank() ? "pending" : status,
+                        "借调 " + loanNo, l.get("loan_no"), "shared_device_loan", l.get("id"),
+                        firstNonNull(l.get("loan_start"), l.get("created_at")),
+                        null, null, chain);
+                pt.put("phase", "milestone");
+                pt.put("parentRefId", loanId);
+                nodes.add(pt);
+            }
+
+            List<Map<String, Object>> docs = docsByLoan.getOrDefault(loanId, List.of());
+            boolean anyDoc = false;
+            for (Map<String, Object> d : docs) {
+                String et = nz(d.get("event_type"), "");
+                MappedDoc m = mapLoanDocEvent(et);
+                if (m == null) continue;
+                anyDoc = true;
+                Map<String, Object> mn = node("loan", m.result,
+                        m.titleFallback + " " + loanNo,
+                        l.get("loan_no"), "sys_doc_change_log", d.get("id"),
+                        firstNonNull(d.get("occurred_at"), d.get("created_at")),
+                        null, null, chain);
+                mn.put("phase", "milestone");
+                mn.put("subPhase", m.stage);
+                mn.put("parentRefId", loanId);
+                nodes.add(mn);
+            }
+            if (!anyDoc) {
+                // 字段回落打点
+                if (l.get("created_at") != null && spanStart != null) {
+                    addLoanMilestone(nodes, l, chain, loanId, "loan_submit", "借调提交",
+                            l.get("created_at"));
+                }
+                if (l.get("approved_at") != null) {
+                    addLoanMilestone(nodes, l, chain, loanId, "loan_approve", "借调审核通过",
+                            l.get("approved_at"));
+                }
+                if (l.get("loan_time") != null) {
+                    addLoanMilestone(nodes, l, chain, loanId, "loan_lend", "确认借出",
+                            l.get("loan_time"));
+                }
+                if (ret != null && ret.get("created_at") != null) {
+                    Map<String, Object> mn = node("loan", "loan_return_submit",
+                            "归还申请 " + loanNo, l.get("loan_no"),
+                            "shared_device_return", ret.get("id"),
+                            ret.get("created_at"), null, null, chain);
+                    mn.put("phase", "milestone");
+                    mn.put("subPhase", "loan_return_submit");
+                    mn.put("parentRefId", loanId);
+                    nodes.add(mn);
+                }
+                if (spanEnd != null) {
+                    Object refId = ret != null ? ret.get("id") : l.get("id");
+                    String refTable = ret != null ? "shared_device_return" : "shared_device_loan";
+                    Map<String, Object> mn = node("loan", "loan_return_approve",
+                            "归还审核通过 " + loanNo, l.get("loan_no"),
+                            refTable, refId, spanEnd, null, null, chain);
+                    mn.put("phase", "milestone");
+                    mn.put("subPhase", "loan_return_approve");
+                    mn.put("parentRefId", loanId);
+                    nodes.add(mn);
+                }
+            } else if (ret != null) {
+                // Doc 主要在 loan；归还 Doc 可能挂 return id，补查已在 loadSharedLoanDocs 合入
+            }
+        }
+    }
+
+    private void addLoanMilestone(List<Map<String, Object>> nodes, Map<String, Object> loan,
+                                  String chain, String loanId, String result, String title, Object at) {
+        Map<String, Object> mn = node("loan", result, title + " " + nz(loan.get("loan_no"), ""),
+                loan.get("loan_no"), "shared_device_loan", loan.get("id"),
+                at, null, null, chain);
+        mn.put("phase", "milestone");
+        mn.put("subPhase", result);
+        mn.put("parentRefId", loanId);
+        nodes.add(mn);
+    }
+
+    private Map<String, Map<String, Object>> loadLatestReturnByLoan(List<UUID> loanIds) {
+        Map<String, Map<String, Object>> out = new HashMap<>();
+        if (loanIds.isEmpty() || !TableColumnCache.hasTable(jdbc, "shared_device_return")) return out;
+        String placeholders = String.join(",", Collections.nCopies(loanIds.size(), "?::uuid"));
+        String clause = SoftDeleteSupport.notDeletedClause(jdbc, "shared_device_return", null);
+        var rows = jdbc.queryForList(
+                "SELECT id, loan_id, return_no, status, created_at, approved_at, return_date"
+                        + " FROM shared_device_return WHERE loan_id IN (" + placeholders + ")" + clause
+                        + " ORDER BY COALESCE(approved_at, created_at)",
+                loanIds.toArray());
+        for (Map<String, Object> r : rows) {
+            // 后者覆盖前者 → 取时间序上较晚的一条
+            out.put(String.valueOf(r.get("loan_id")), r);
+        }
+        return out;
+    }
+
+    private Map<String, List<Map<String, Object>>> loadSharedLoanDocs(List<UUID> loanIds) {
+        Map<String, List<Map<String, Object>>> out = new HashMap<>();
+        if (loanIds.isEmpty() || !TableColumnCache.hasTable(jdbc, "sys_doc_change_log")) return out;
+        String placeholders = String.join(",", Collections.nCopies(loanIds.size(), "?::uuid"));
+        var loanDocs = jdbc.queryForList(
+                "SELECT id, doc_id, event_type, remark, occurred_at, created_at"
+                        + " FROM sys_doc_change_log"
+                        + " WHERE module = 'shared' AND doc_type = 'loan' AND doc_id IN (" + placeholders + ")"
+                        + " AND confirm_status = 'confirmed'"
+                        + " ORDER BY COALESCE(occurred_at, created_at)",
+                loanIds.toArray());
+        for (Map<String, Object> d : loanDocs) {
+            out.computeIfAbsent(String.valueOf(d.get("doc_id")), k -> new ArrayList<>()).add(d);
+        }
+        // 归还 Doc：按 return.loan_id 回挂
+        if (!TableColumnCache.hasTable(jdbc, "shared_device_return")) return out;
+        var returns = jdbc.queryForList(
+                "SELECT id, loan_id FROM shared_device_return WHERE loan_id IN (" + placeholders + ")"
+                        + SoftDeleteSupport.notDeletedClause(jdbc, "shared_device_return", null),
+                loanIds.toArray());
+        if (returns.isEmpty()) return out;
+        Map<String, String> returnToLoan = new HashMap<>();
+        List<UUID> returnIds = new ArrayList<>();
+        for (Map<String, Object> r : returns) {
+            UUID rid = UUID.fromString(String.valueOf(r.get("id")));
+            returnIds.add(rid);
+            returnToLoan.put(rid.toString(), String.valueOf(r.get("loan_id")));
+        }
+        String rph = String.join(",", Collections.nCopies(returnIds.size(), "?::uuid"));
+        var returnDocs = jdbc.queryForList(
+                "SELECT id, doc_id, event_type, remark, occurred_at, created_at"
+                        + " FROM sys_doc_change_log"
+                        + " WHERE module = 'shared' AND doc_type = 'return' AND doc_id IN (" + rph + ")"
+                        + " AND confirm_status = 'confirmed'"
+                        + " ORDER BY COALESCE(occurred_at, created_at)",
+                returnIds.toArray());
+        for (Map<String, Object> d : returnDocs) {
+            String loanId = returnToLoan.get(String.valueOf(d.get("doc_id")));
+            if (loanId == null) continue;
+            // 归还事件映射到 loan_return_* 供前端识别
+            String et = nz(d.get("event_type"), "");
+            if ("submit".equals(et)) d.put("event_type", "return_submit");
+            else if ("approve".equals(et)) d.put("event_type", "return_approve");
+            out.computeIfAbsent(loanId, k -> new ArrayList<>()).add(d);
+        }
+        return out;
+    }
+
+    private MappedDoc mapLoanDocEvent(String eventType) {
+        if (eventType == null || eventType.isBlank()) return null;
+        return switch (eventType) {
+            case "submit" -> new MappedDoc("loan_submit", "loan_submit", "借调提交");
+            case "approve" -> new MappedDoc("loan_approve", "loan_approve", "借调审核通过");
+            case "lend" -> new MappedDoc("loan_lend", "loan_lend", "确认借出");
+            case "reject" -> new MappedDoc("loan_submit", "rejected", "借调驳回");
+            case "return_submit" -> new MappedDoc("loan_return_submit", "loan_return_submit", "归还申请");
+            case "return_approve" -> new MappedDoc("loan_return_approve", "loan_return_approve", "归还审核通过");
+            default -> null;
+        };
     }
 
     private static Object firstNonNull(Object a, Object b) {

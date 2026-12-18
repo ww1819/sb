@@ -14,6 +14,10 @@ const HOSPITAL_STAGES = new Set([
   'scrap',
   'in_use',
   'issue',
+  'transfer',
+  'stock_return',
+  'goods_return',
+  'ownership',
   'warranty'
 ])
 
@@ -40,8 +44,11 @@ export function isHospitalDomainNode(n: Record<string, unknown>): boolean {
   const no = String(n.bizNo || '')
   if (HOSPITAL_STAGES.has(stage)) return true
   if (table === 'device_outbound' || no.startsWith('OB-')) return true
+  if (table === 'asset_transfer' || table === 'device_return' || table === 'device_goods_return') return true
+  if (table === 'device_ownership_period') return true
   if (table.startsWith('device_scrap') || table.includes('maintenance') || table.includes('inspect')) return true
   if (table.includes('repair') || table.includes('metrology') || table.includes('loan')) return true
+  if (table.includes('shared_device_return')) return true
   if (table.includes('inventory') || table.includes('adverse')) return true
   return false
 }

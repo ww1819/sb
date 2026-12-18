@@ -90,7 +90,7 @@
           :closable="false"
           show-icon
           class="swim-hint"
-          title="院内域（入库完成之后）：含入库交接锚点；维修/保养/巡检/计量/借调/盘点/报废等"
+          title="院内域：事件筛选；归属变更在调配；挂起/继续仅维修行有语义；流转连线；无结束/作废列（HOSP-VIEW/FLOW）"
         />
         <div class="swim-toolbar">
           <el-button size="small" :loading="loading" @click="load">刷新</el-button>
@@ -111,6 +111,7 @@
         <PurchaseHistoryFreezeTimeline
           ref="hospitalTimelineRef"
           domain="hospital"
+          :device-id="deviceId"
           :events="hospitalNodes"
           :edges="hospitalEdges"
           :loading="loading"
@@ -517,6 +518,7 @@ const DRILL_BY_TABLE: Record<string, DrillConfig> = {
     fields: [
       { prop: 'wo_no', label: '工单号' },
       { prop: 'status', label: '状态', dictType: 'wo_status' },
+      { prop: 'repair_sub_status', label: '子状态', dictType: 'repair_sub_status' },
       { prop: 'urgency_level', label: '紧急度', dictType: 'urgency_level' },
       { prop: 'fault_description', label: '故障描述' },
       { prop: 'solution_description', label: '处理措施' },
@@ -527,6 +529,19 @@ const DRILL_BY_TABLE: Record<string, DrillConfig> = {
       { prop: 'verify_comment', label: '验收意见' },
       { prop: 'report_time', label: '报修时间' },
       { prop: 'repair_end_time', label: '完工时间' }
+    ]
+  },
+  repair_high_apply: {
+    title: '高额维修申请',
+    url: '/repair/high-apply/{id}',
+    fields: [
+      { prop: 'apply_no', label: '申请单号' },
+      { prop: 'status', label: '状态' },
+      { prop: 'estimated_amount', label: '预估金额' },
+      { prop: 'purchase_method', label: '拟采购方式' },
+      { prop: 'economy_assess', label: '经济性评估' },
+      { prop: 'wo_no', label: '关联工单' },
+      { prop: 'confirmed_at', label: '确认时间' }
     ]
   },
   maintenance_execution: {
@@ -645,8 +660,23 @@ const DRILL_BY_TABLE: Record<string, DrillConfig> = {
       { prop: 'status', label: '状态', dictType: 'loan_status' },
       { prop: 'from_dept_name', label: '借出科室' },
       { prop: 'to_dept_name', label: '借入科室' },
-      { prop: 'loan_start', label: '开始' },
-      { prop: 'loan_end', label: '结束' }
+      { prop: 'approved_at', label: '审核通过' },
+      { prop: 'billing_start_at', label: '计费起' },
+      { prop: 'billing_end_at', label: '计费止' },
+      { prop: 'loan_time', label: '借出时间' },
+      { prop: 'loan_start', label: '计划开始' },
+      { prop: 'loan_end', label: '计划结束' }
+    ]
+  },
+  shared_device_return: {
+    title: '归还单',
+    url: '/shared/return/{id}',
+    fields: [
+      { prop: 'return_no', label: '归还单号' },
+      { prop: 'status', label: '状态', dictType: 'return_status' },
+      { prop: 'return_date', label: '归还日' },
+      { prop: 'approved_at', label: '审核通过' },
+      { prop: 'condition_desc', label: '状况说明' }
     ]
   },
   adverse_event: {
@@ -672,6 +702,54 @@ const DRILL_BY_TABLE: Record<string, DrillConfig> = {
       { prop: 'approval_status', label: '审核', dictType: 'approval_status' },
       { prop: 'scrap_date', label: '报废日期' },
       { prop: 'remark', label: '备注' }
+    ]
+  },
+  asset_transfer: {
+    title: '调拨单',
+    url: '/asset/transfer/{id}',
+    fields: [
+      { prop: 'transfer_no', label: '调拨单号' },
+      { prop: 'transfer_type', label: '类型', dictType: 'transfer_type' },
+      { prop: 'status', label: '状态', dictType: 'transfer_status' },
+      { prop: 'approval_status', label: '审核', dictType: 'approval_status' },
+      { prop: 'transfer_date', label: '调拨日期' },
+      { prop: 'reason', label: '原因' }
+    ]
+  },
+  device_ownership_period: {
+    title: '归属变更',
+    fields: [
+      { prop: 'owner_type', label: '归属类型', dictType: 'owner_type' },
+      { prop: 'dept_name', label: '科室' },
+      { prop: 'warehouse_name', label: '库房' },
+      { prop: 'effective_from', label: '生效起' },
+      { prop: 'effective_to', label: '生效止' },
+      { prop: 'source_biz_no', label: '来源单号' },
+      { prop: 'source_biz_type', label: '来源类型' },
+      { prop: 'change_reason', label: '变更原因' },
+      { prop: 'confirm_status', label: '确认状态', dictType: 'confirm_status' }
+    ]
+  },
+  device_return: {
+    title: '退库单',
+    url: '/asset/return/{id}',
+    fields: [
+      { prop: 'return_no', label: '退库单号' },
+      { prop: 'status', label: '状态', dictType: 'return_status' },
+      { prop: 'approval_status', label: '审核', dictType: 'approval_status' },
+      { prop: 'return_date', label: '退库日期' },
+      { prop: 'reason', label: '原因' }
+    ]
+  },
+  device_goods_return: {
+    title: '退货单',
+    url: '/asset/goods-return/{id}',
+    fields: [
+      { prop: 'return_no', label: '退货单号' },
+      { prop: 'status', label: '状态', dictType: 'goods_return_status' },
+      { prop: 'approval_status', label: '审核', dictType: 'approval_status' },
+      { prop: 'return_date', label: '退货日期' },
+      { prop: 'reason', label: '原因' }
     ]
   },
   purchase_biz_chain: {
