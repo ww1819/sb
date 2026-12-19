@@ -102,6 +102,7 @@ public class PurchasePackageService {
                 FROM purchase_package p
                 """ + where + " ORDER BY p.created_at DESC NULLS LAST LIMIT ? OFFSET ?",
                 pageArgs.toArray());
+        com.meis.saas.common.persistence.ListAuditSupport.enrichAll(rows);
         return PageResult.of(rows, total != null ? total : 0, query.getPage(), query.getSize());
     }
 
@@ -193,6 +194,7 @@ public class PurchasePackageService {
                     id, packageNo, title, deptId, deptName, remark,
                     audit.get("created_by"), audit.get("created_by_name"));
             SoftDeleteSupport.applyChannels(jdbc, TABLE, id, body, "create_channel");
+            com.meis.saas.common.persistence.RecordModeSupport.stamp(jdbc, TABLE, id, body);
             replaceItems(id, packageNo, items, client);
             bindChainFromItems(id, items, deptId, title != null && !title.isBlank() ? title : packageNo, client);
             advancePlansPackaged(items);

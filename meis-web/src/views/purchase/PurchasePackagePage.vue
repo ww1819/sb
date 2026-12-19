@@ -30,12 +30,12 @@
           <el-button type="success" @click="openCreate">新增组包</el-button>
         </el-form-item>
       </el-form>
-      <p class="hint">ORTHO：独立组包单；明细须已确认申请行；锁定后方可建标包。办内自查可选；锁定需业务权限码。</p>
+      <p class="hint">组包单独办理；明细须来自已确认的申请。锁定后方可建标包。办内自查可选。</p>
     </el-card>
 
     <el-table v-loading="loading" :data="rows" size="small" stripe>
       <el-table-column prop="package_no" label="组包单号" min-width="140" />
-      <el-table-column prop="chain_no" label="业务链号" min-width="120" show-overflow-tooltip />
+      <el-table-column prop="chain_no" label="采购过程编号" min-width="130" show-overflow-tooltip />
       <el-table-column prop="title" label="标题" min-width="140" show-overflow-tooltip />
       <el-table-column prop="item_count" label="明细数" width="80" />
       <el-table-column label="自查" width="100">
@@ -54,6 +54,25 @@
         </template>
       </el-table-column>
       <el-table-column prop="dept_name" label="科室" min-width="100" />
+      <el-table-column label="发生方式" width="80">
+        <template #default="{ row }">
+          {{ resolveCodedLabel({ dictType: 'record_mode', value: row.record_mode || 'realtime' }) }}
+        </template>
+      </el-table-column>
+      <el-table-column label="操作人" width="90" show-overflow-tooltip>
+        <template #default="{ row }">{{ row.operate_by_name || row.updated_by_name || row.created_by_name || '—' }}</template>
+      </el-table-column>
+      <el-table-column label="操作时间" min-width="150">
+        <template #default="{ row }">{{ formatDisplayDateTime(row.operate_at || row.updated_at || row.created_at) }}</template>
+      </el-table-column>
+      <el-table-column label="操作途径" width="90">
+        <template #default="{ row }">
+          {{ resolveCodedLabel({ dictType: 'execution_channel', value: row.operate_channel || row.update_channel || row.create_channel }) }}
+        </template>
+      </el-table-column>
+      <el-table-column label="制单人" width="90" show-overflow-tooltip>
+        <template #default="{ row }">{{ row.created_by_name || '—' }}</template>
+      </el-table-column>
       <el-table-column label="操作" width="280" fixed="right">
         <template #default="{ row }">
           <el-button link type="primary" @click="openView(row)">查看</el-button>
@@ -166,7 +185,7 @@
     <AppModal v-model="viewVisible" title="组包详情" size="lg">
       <el-descriptions v-if="viewRow" :column="2" border size="small">
         <el-descriptions-item label="单号">{{ viewRow.package_no }}</el-descriptions-item>
-        <el-descriptions-item label="业务链号">{{ viewRow.chain_no || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="采购过程编号">{{ viewRow.chain_no || '-' }}</el-descriptions-item>
         <el-descriptions-item label="锁定">
           {{ resolveCodedLabel({ dictType: 'package_lock_status', value: viewRow.package_lock_status }) }}
         </el-descriptions-item>
@@ -222,12 +241,17 @@
 
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import http from '@/api/http'
 import AppModal from '@/components/AppModal.vue'
 import { resolveCodedLabel } from '@/i18n/resolveCodedLabel'
 import { openPurchaseHistory } from '@/utils/purchaseHistory'
+import { applyHistoryRecordMode } from '@/utils/recordMode'
+import { formatDisplayDateTime } from '@/utils/datetime'
 import { usePermission } from '@/composables/usePermission'
+
+const route = useRoute()
 
 const { hasButton } = usePermission()
 
@@ -363,7 +387,7 @@ async function saveForm() {
   }
   saving.value = true
   try {
-    const { data } = await http.post('/purchase/package', {
+    const { data } = await http.post('/purchase/package', applyHistoryRecordMode({
       id: formId.value || undefined,
       title: form.title || undefined,
       remark: form.remark || undefined,
@@ -374,7 +398,7 @@ async function saveForm() {
         remark: i.remark
       })),
       client: 'web'
-    })
+    }, route))
     const warnings = data.data?.link_warnings as string[] | undefined
     if (warnings?.length) {
       ElMessage.warning(warnings[0])

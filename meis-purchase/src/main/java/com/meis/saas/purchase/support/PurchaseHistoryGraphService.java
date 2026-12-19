@@ -27,10 +27,11 @@ public class PurchaseHistoryGraphService {
     private final JdbcTemplate jdbc;
     private final PurchaseBizChainService bizChainService;
     private final PurchasePlanTimelineSupport planTimelineSupport;
+    private final PurchaseUnitSlotService unitSlotService;
 
     public Map<String, Object> resolve(String docType, UUID docId) {
         if (docType == null || docType.isBlank() || docId == null) {
-            throw new BizException(400, "请指定 docType 与 docId");
+            throw new BizException(400, "请指定单据类型与单据");
         }
         String type = docType.trim();
         Map<String, Object> out = new LinkedHashMap<>();
@@ -149,7 +150,7 @@ public class PurchaseHistoryGraphService {
                 highlightNodeId = "doc_item:purchase_acceptance_device:" + docId;
                 out.put("doc_no", rows.get(0).get("device_name"));
             }
-            default -> throw new BizException(400, "不支持的 docType: " + type);
+            default -> throw new BizException(400, "暂不支持从该单据打开历程");
         }
         if (chainId == null && chainNo != null) {
             chainId = findChainIdByNo(chainNo);
@@ -161,9 +162,15 @@ public class PurchaseHistoryGraphService {
         return out;
     }
 
-    /** 历程链：接续脊 + Attempt + 当前阶段 + 缺口 */
+    /** 历程链：接续脊 + Attempt + 当前阶段 + 缺口。默认完整图，兼容旧调用。 */
     public Map<String, Object> chainView(UUID chainId, String highlightNodeId) {
-        if (chainId == null) throw new BizException(400, "请指定 chainId");
+        return chainView(chainId, highlightNodeId, "full");
+    }
+
+    /** PUR-HIST-PERF-01：skeleton 不含明细/事件/参与方。 */
+    public Map<String, Object> chainView(UUID chainId, String highlightNodeId, String detail) {
+        if (chainId == null) throw new BizException(400, "请指定采购过程");
+        boolean skeleton = PurchaseHistoryMatrixRules.skeletonDetail(detail);
         Map<String, Object> dag = bizChainService.dag(chainId);
         Map<String, Object> chain = castMap(dag.get("chain"));
         String chainNo = blank(chain.get("chain_no"));
@@ -196,8 +203,11 @@ public class PurchaseHistoryGraphService {
         }
 
         attachDevices(nodes, edges, chainId);
-        attachItems(nodes, edges, chainId, chainNo);
-        attachApplyEventsAndParties(nodes, edges, chainId, chainNo);
+        attachSlots(nodes, edges, chainId);
+        if (!skeleton) {
+            attachItems(nodes, edges, chainId, chainNo);
+            attachApplyEventsAndParties(nodes, edges, chainId, chainNo);
+        }
 
         List<Map<String, Object>> gaps = computeGaps(spine);
         Map<String, Object> analysis = analyzeGraph(nodes, edges);
@@ -219,7 +229,186 @@ public class PurchaseHistoryGraphService {
         out.put("child_chains", dag.get("child_chains"));
         out.put("device_link_count", dag.get("device_link_count"));
         out.put("has_interrupt", dag.get("has_interrupt"));
+        out.put("slots", listSlots(chainId));
+        out.put("detail", skeleton ? "skeleton" : "full");
         return out;
+    }
+
+    /** 检索只定位：命中台份或采购过程，不组装全图。 */
+    public Map<String, Object> locateKeyword(String keyword) {
+        if (keyword == null || keyword.isBlank()) {
+            throw new BizException(400, "请输入采购过程编号、台份编号、序列号或资产编码");
+        }
+        String kw = keyword.trim();
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("keyword", kw);
+        try {
+            Map<String, Object> hit = unitSlotService.resolve(kw);
+            @SuppressWarnings("unchecked")
+            Map<String, Object> slot = hit.get("slot") instanceof Map<?, ?> m
+                    ? (Map<String, Object>) m : Map.of();
+            out.put("hit_type", "slot");
+            out.put("chain_id", hit.get("chain_id"));
+            out.put("chain_no", hit.get("chain_no"));
+            out.put("slot", slot);
+            out.put("matches", hit.get("matches"));
+            boolean needChoose = Boolean.TRUE.equals(hit.get("need_choose"));
+            out.put("need_choose", needChoose);
+            if (!needChoose && PurchaseHistoryMatrixRules.autoExpandSlot(kw, slot)) {
+                out.put("auto_expand_slot_id", slot.get("id"));
+            }
+            return out;
+        } catch (BizException ignored) {
+            // 未命中台份时再按采购过程编号、申请单号定位
+        }
+        var chains = jdbc.queryForList("""
+                SELECT id, chain_no, title, plan_id, status
+                FROM purchase_biz_chain
+                WHERE (chain_no = ? OR chain_no ILIKE ? OR title ILIKE ?)
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_biz_chain", null) + """
+                ORDER BY CASE WHEN chain_no = ? THEN 0 ELSE 1 END, created_at DESC NULLS LAST
+                LIMIT 5
+                """, kw, "%" + kw + "%", "%" + kw + "%", kw);
+        if (chains.isEmpty()) {
+            chains = jdbc.queryForList("""
+                    SELECT c.id, c.chain_no, c.title, c.plan_id, c.status
+                    FROM purchase_biz_chain c
+                    JOIN purchase_plan p ON p.id = c.plan_id
+                    WHERE (p.plan_code = ? OR p.business_chain_no = ? OR p.plan_code ILIKE ?)
+                    """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", "p")
+                    + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_biz_chain", "c") + """
+                    ORDER BY CASE WHEN p.plan_code = ? THEN 0 ELSE 1 END, c.created_at DESC NULLS LAST
+                    LIMIT 5
+                    """, kw, kw, "%" + kw + "%", kw);
+        }
+        if (chains.isEmpty()) throw new BizException(404, "未找到采购过程或台份");
+        Map<String, Object> chain = chains.get(0);
+        out.put("hit_type", "chain");
+        out.put("chain_id", chain.get("id"));
+        out.put("chain_no", chain.get("chain_no"));
+        out.put("chain", chain);
+        out.put("matches", chains);
+        return out;
+    }
+
+    /** 台份矩阵：行=台份，列=阶段。 */
+    public Map<String, Object> slotMatrix(UUID chainId) {
+        if (chainId == null) throw new BizException(400, "请指定采购过程");
+        Map<String, Object> chain = bizChainService.get(chainId);
+        String chainNo = blank(chain.get("chain_no"));
+        List<Map<String, Object>> slots = listSlots(chainId);
+        Map<String, List<Map<String, Object>>> docsByStage = new LinkedHashMap<>();
+        List<Map<String, Object>> columns = new ArrayList<>();
+        for (StageDef stage : SPINE) {
+            List<Map<String, Object>> docs = loadStageDocs(stage, chainId, chainNo);
+            docsByStage.put(stage.code(), docs);
+            Map<String, Object> col = new LinkedHashMap<>();
+            col.put("stage", stage.code());
+            col.put("stage_label", stage.label());
+            columns.add(col);
+        }
+        List<Map<String, Object>> rows = new ArrayList<>();
+        int limit = Math.min(slots.size(), 100);
+        for (int i = 0; i < limit; i++) {
+            Map<String, Object> slot = slots.get(i);
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("slot_id", slot.get("id"));
+            row.put("slot_no", slot.get("slot_no"));
+            row.put("unit_seq", slot.get("unit_seq"));
+            row.put("intended_name", slot.get("intended_name"));
+            row.put("status", slot.get("status"));
+            row.put("status_label", slot.get("status_label"));
+            Map<String, Object> cells = new LinkedHashMap<>();
+            for (StageDef stage : SPINE) {
+                cells.put(stage.code(), PurchaseHistoryMatrixRules.stageCell(
+                        stage.code(), slot, docsByStage.get(stage.code())));
+            }
+            row.put("cells", cells);
+            rows.add(row);
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("chain_id", chainId);
+        out.put("chain_no", chainNo);
+        out.put("columns", columns);
+        out.put("rows", rows);
+        out.put("truncated", slots.size() > limit);
+        out.put("slot_count", slots.size());
+        return out;
+    }
+
+    /** 点台展开：该台绑定与各阶段落点。 */
+    public Map<String, Object> slotExpand(UUID slotId) {
+        if (slotId == null) throw new BizException(400, "请指定台份");
+        Map<String, Object> slot = unitSlotService.get(slotId);
+        UUID chainId = uuid(slot.get("chain_id"));
+        Map<String, Object> matrix = slotMatrix(chainId);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> rows = (List<Map<String, Object>>) matrix.getOrDefault("rows", List.of());
+        Map<String, Object> hit = rows.stream()
+                .filter(r -> slotId.equals(uuid(r.get("slot_id"))))
+                .findFirst()
+                .orElse(Map.of());
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("slot", slot);
+        out.put("chain_id", chainId);
+        out.put("chain_no", slot.get("chain_no"));
+        out.put("cells", hit.get("cells"));
+        out.put("columns", matrix.get("columns"));
+        if (slot.get("origin_slot_id") != null) {
+            try {
+                out.put("origin_slot", unitSlotService.get(uuid(slot.get("origin_slot_id"))));
+            } catch (BizException ignored) {
+                // 来源台份已删则跳过
+            }
+        }
+        if (slot.get("superseded_by_slot_id") != null) {
+            try {
+                out.put("superseded_by_slot", unitSlotService.get(uuid(slot.get("superseded_by_slot_id"))));
+            } catch (BizException ignored) {
+                // 取代台份已删则跳过
+            }
+        }
+        return out;
+    }
+
+    private List<Map<String, Object>> listSlots(UUID chainId) {
+        try {
+            var rows = jdbc.queryForList("""
+                    SELECT * FROM purchase_unit_slot
+                    WHERE chain_id = ?::uuid
+                    """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_unit_slot", null) + """
+                    ORDER BY unit_seq
+                    """, chainId);
+            for (Map<String, Object> row : rows) {
+                row.put("status_label", PurchaseUnitSlotRules.statusLabel(
+                        row.get("status") == null ? null : String.valueOf(row.get("status"))));
+            }
+            return rows;
+        } catch (Exception e) {
+            return List.of();
+        }
+    }
+
+    private void attachSlots(List<Map<String, Object>> nodes, List<Map<String, Object>> edges, UUID chainId) {
+        for (Map<String, Object> slot : listSlots(chainId)) {
+            UUID id = uuid(slot.get("id"));
+            if (id == null) continue;
+            String nid = "slot:" + id;
+            Map<String, Object> n = new LinkedHashMap<>();
+            n.put("id", nid);
+            n.put("node_id", nid);
+            n.put("node_type", "slot");
+            n.put("slot_id", id);
+            n.put("slot_no", slot.get("slot_no"));
+            n.put("label", Objects.toString(slot.get("slot_no"), "") + " "
+                    + Objects.toString(slot.get("status_label"), ""));
+            nodes.add(n);
+            edges.add(edge("chain:" + chainId, nid, "unit_slot"));
+            UUID deviceId = uuid(slot.get("device_id"));
+            if (deviceId != null) {
+                edges.add(edge(nid, "device:" + deviceId, "slot_device"));
+            }
+        }
     }
 
     /**
@@ -269,7 +458,7 @@ public class PurchaseHistoryGraphService {
         }
 
         if (chainIds.isEmpty()) {
-            Map<String, Object> empty = emptyNetwork("该对象未关联任何业务链");
+            Map<String, Object> empty = emptyNetwork("该对象尚未关联采购过程");
             empty.put("view", "focus");
             empty.put("focus", Map.of("node_id", highlight, "node_type", anchor.nodeType()));
             empty.put("related_chains", List.of());
@@ -356,6 +545,11 @@ public class PurchaseHistoryGraphService {
     /** 历程网：按 chain / device / doc 锚点扩展邻域 */
     public Map<String, Object> networkView(UUID chainId, UUID deviceId, String docType, UUID docId,
                                          String projection) {
+        return networkView(chainId, deviceId, docType, docId, projection, "full");
+    }
+
+    public Map<String, Object> networkView(UUID chainId, UUID deviceId, String docType, UUID docId,
+                                         String projection, String detail) {
         UUID resolvedChain = chainId;
         String highlight = null;
         if (resolvedChain == null && (docType != null && docId != null)) {
@@ -363,7 +557,7 @@ public class PurchaseHistoryGraphService {
             resolvedChain = uuid(r.get("chain_id"));
             highlight = blank(r.get("highlight_node_id"));
             if (resolvedChain == null && deviceId == null) {
-                return emptyNetwork("未挂业务链，无法组装历程网");
+                return emptyNetwork("尚未关联采购过程，无法打开历程网");
             }
         }
         if (resolvedChain == null && deviceId != null) {
@@ -372,10 +566,10 @@ public class PurchaseHistoryGraphService {
             highlight = "device:" + deviceId;
         }
         if (resolvedChain == null) {
-            throw new BizException(400, "请指定 chainId 或 deviceId 或 docType+docId");
+            throw new BizException(400, "请填写采购过程编号或设备");
         }
 
-        Map<String, Object> chainPart = chainView(resolvedChain, highlight);
+        Map<String, Object> chainPart = chainView(resolvedChain, highlight, detail);
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> nodes = new ArrayList<>((List<Map<String, Object>>) chainPart.get("nodes"));
         @SuppressWarnings("unchecked")
@@ -402,6 +596,7 @@ public class PurchaseHistoryGraphService {
         out.put("current_stage_label", chainPart.get("current_stage_label"));
         out.put("chain", chainPart.get("chain"));
         out.put("swimlanes", chainPart.get("swimlanes"));
+        out.put("detail", chainPart.get("detail"));
         return out;
     }
 
@@ -657,11 +852,13 @@ public class PurchaseHistoryGraphService {
         }
         // 预台账行（拆分行）
         var pres = jdbc.queryForList("""
-                SELECT id, pre_no, device_name, status, convert_status, device_id
-                FROM purchase_pre_device
-                WHERE chain_no = ?
-                """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_pre_device", null) + """
-                ORDER BY created_at NULLS LAST LIMIT 80
+                SELECT p.id, p.pre_no, p.device_name, p.status, p.convert_status, p.device_id,
+                       d.device_code, d.device_name AS ledger_name
+                FROM purchase_pre_device p
+                LEFT JOIN medical_device d ON d.id = p.device_id
+                WHERE p.chain_no = ?
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_pre_device", "p") + """
+                ORDER BY p.created_at NULLS LAST LIMIT 80
                 """, chainNo);
         for (Map<String, Object> r : pres) {
             UUID id = uuid(r.get("id"));
@@ -690,7 +887,11 @@ public class PurchaseHistoryGraphService {
                     dn.put("id", did);
                     dn.put("node_type", "device");
                     dn.put("device_id", deviceId);
-                    dn.put("label", "台账 " + deviceId);
+                    String ledgerCode = Objects.toString(r.get("device_code"), "").trim();
+                    String ledgerName = Objects.toString(r.get("ledger_name"), "").trim();
+                    if (ledgerName.isEmpty()) ledgerName = Objects.toString(r.get("device_name"), "").trim();
+                    String ledgerLabel = (ledgerCode + " " + ledgerName).trim();
+                    dn.put("label", ledgerLabel.isEmpty() ? "台账" : ledgerLabel);
                     nodes.add(dn);
                 }
                 edges.add(edge(sid, did, "convert"));
@@ -790,6 +991,7 @@ public class PurchaseHistoryGraphService {
             lane.put("lane_label", Objects.toString(meta.get("chain_no"), "") + " "
                     + Objects.toString(meta.get("title"), ""));
             lane.put("chain_id", meta.get("chain_id"));
+            lane.put("chain_no", meta.get("chain_no"));
             List<Map<String, Object>> columns = new ArrayList<>();
             @SuppressWarnings("unchecked")
             List<Map<String, Object>> spine = (List<Map<String, Object>>) meta.getOrDefault("spine", List.of());
@@ -897,7 +1099,7 @@ public class PurchaseHistoryGraphService {
             }
             return new ParsedNode("doc", nt, id, "doc:" + nt + ":" + id);
         }
-        throw new BizException(400, "请指定 nodeType+nodeId 或复合 nodeId");
+        throw new BizException(400, "请选择要查看的对象");
     }
 
     private UUID findChainIdByAttempt(UUID attemptId) {
@@ -1358,7 +1560,7 @@ public class PurchaseHistoryGraphService {
         a.put("components", components);
         a.put("device_count", deviceCount);
         a.put("doc_count", docCount);
-        a.put("orphan_hint", components > 1 ? "存在多个连通分量，可能有断链或旁支" : null);
+        a.put("orphan_hint", components > 1 ? "有互相独立的过程块，可能有未接上的单据" : null);
         return a;
     }
 

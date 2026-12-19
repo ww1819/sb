@@ -95,6 +95,7 @@ public final class PageableJdbc {
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT " + selectList + " FROM " + table + where + " ORDER BY " + orderBy + " LIMIT ? OFFSET ?",
                 pageArgs.toArray());
+        com.meis.saas.common.persistence.ListAuditSupport.enrichAll(rows);
         return PageResult.of(rows, total != null ? total : 0, q.getPage(), q.getSize());
     }
 

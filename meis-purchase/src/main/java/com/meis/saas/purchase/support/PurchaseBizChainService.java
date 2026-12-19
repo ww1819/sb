@@ -56,8 +56,20 @@ public class PurchaseBizChainService {
         where.append(SoftDeleteSupport.notDeletedClause(jdbc, CHAIN, "c"));
         List<Object> args = new ArrayList<>();
         if (query.getKeyword() != null && !query.getKeyword().isBlank()) {
-            where.append(" AND (c.chain_no ILIKE ? OR c.title ILIKE ?) ");
+            where.append("""
+                     AND (c.chain_no ILIKE ? OR c.title ILIKE ?
+                       OR EXISTS (
+                         SELECT 1 FROM purchase_unit_slot s
+                         WHERE s.chain_id = c.id AND COALESCE(s.is_deleted, 0) = 0
+                           AND (s.slot_no ILIKE ? OR s.serial_number ILIKE ?
+                                OR s.device_code ILIKE ? OR s.pre_no ILIKE ?)
+                       ))
+                    """);
             String kw = "%" + query.getKeyword().trim() + "%";
+            args.add(kw);
+            args.add(kw);
+            args.add(kw);
+            args.add(kw);
             args.add(kw);
             args.add(kw);
         }
@@ -111,7 +123,7 @@ public class PurchaseBizChainService {
                 LEFT JOIN department d ON d.id = c.dept_id
                 WHERE c.id = ?::uuid
                 """ + SoftDeleteSupport.notDeletedClause(jdbc, CHAIN, "c"), id);
-        if (rows.isEmpty()) throw new BizException(404, "业务链不存在");
+        if (rows.isEmpty()) throw new BizException(404, "采购过程不存在");
         Map<String, Object> chain = new LinkedHashMap<>(rows.get(0));
         enrichChainLabels(chain);
         List<Map<String, Object>> attempts = listAttempts(id);
@@ -159,7 +171,7 @@ public class PurchaseBizChainService {
     /** 按 chain_no 确保链与第 1 次 Attempt 存在，返回链行。 */
     public Map<String, Object> ensureByChainNo(String chainNo, UUID planId, UUID deptId, String title, String client) {
         if (chainNo == null || chainNo.isBlank()) {
-            throw new BizException(400, "业务链编号不能为空");
+            throw new BizException(400, "采购过程编号不能为空");
         }
         String no = chainNo.trim();
         var existing = jdbc.queryForList("""

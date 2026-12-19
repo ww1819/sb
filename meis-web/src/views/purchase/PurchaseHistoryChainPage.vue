@@ -2,8 +2,8 @@
   <div class="hist-chain page-view--scroll">
     <el-card shadow="never">
       <el-form inline @submit.prevent="loadByKeyword">
-        <el-form-item label="链号 / 关键词">
-          <el-input v-model="keyword" clearable placeholder="chain_no 或检索后选链" style="width: 280px" />
+        <el-form-item label="采购过程编号">
+          <el-input v-model="keyword" clearable placeholder="过程编号、台份编号、序列号或资产编码" style="width: 320px" />
         </el-form-item>
         <el-form-item>
           <el-button type="primary" :loading="loading" @click="loadByKeyword">打开历程链</el-button>
@@ -13,7 +13,7 @@
       </el-form>
     </el-card>
 
-    <el-empty v-if="!loading && !view" description="请输入链号或从业务单据「历程」进入" />
+    <el-empty v-if="!loading && !view" description="请输入采购过程编号，或从业务单据「历程」进入" />
 
     <template v-if="view">
       <el-alert
@@ -26,7 +26,7 @@
 
       <el-card shadow="never" class="mb">
         <template #header>
-          <span>接续脊 · {{ chainNo }}</span>
+          <span>采购过程进度 · {{ chainNo }}</span>
           <el-tag v-if="view.has_interrupt" size="small" type="danger" style="margin-left: 8px">含中断</el-tag>
         </template>
         <div class="spine">
@@ -47,7 +47,7 @@
                 >
                   {{ d.doc_no || d.label }}
                 </el-button>
-                <el-tag size="small" effect="plain">{{ d.status_code || '—' }}</el-tag>
+                <el-tag size="small" effect="plain">{{ historyStatusLabel(slot.stage, d.status_code, d.status_label) }}</el-tag>
               </div>
             </template>
             <div v-else class="muted">缺失</div>
@@ -56,7 +56,7 @@
       </el-card>
 
       <el-card v-if="gaps.length" shadow="never" class="mb">
-        <template #header>可补下游（H2）</template>
+        <template #header>还可补录的后续环节</template>
         <el-table :data="gaps" size="small">
           <el-table-column prop="stage_label" label="阶段" width="120" />
           <el-table-column prop="hint" label="说明" min-width="200" show-overflow-tooltip />
@@ -71,7 +71,56 @@
       </el-card>
 
       <el-card shadow="never" class="mb">
-        <template #header>平面泳道投影</template>
+        <template #header>台份矩阵</template>
+        <el-table
+          :data="matrixRows"
+          size="small"
+          border
+          highlight-current-row
+          empty-text="尚未生成台份"
+          @row-click="onMatrixRow"
+        >
+          <el-table-column prop="slot_no" label="台份编号" min-width="140" />
+          <el-table-column prop="intended_name" label="意向设备" min-width="110" show-overflow-tooltip />
+          <el-table-column label="状态" width="88">
+            <template #default="{ row }">{{ row.status_label || '—' }}</template>
+          </el-table-column>
+          <el-table-column
+            v-for="col in matrixColumns"
+            :key="String(col.stage)"
+            :label="String(col.stage_label || col.stage)"
+            min-width="120"
+            show-overflow-tooltip
+          >
+            <template #default="{ row }">{{ cellText(row, String(col.stage)) }}</template>
+          </el-table-column>
+        </el-table>
+        <p v-if="matrixTruncated" class="muted mt">台份较多，仅展示前 100 台。请用台份编号检索单台。</p>
+      </el-card>
+
+      <el-card v-if="expand" shadow="never" class="mb">
+        <template #header>本台历程 · {{ expandSlotNo }}</template>
+        <el-descriptions :column="2" size="small" border>
+          <el-descriptions-item label="状态">{{ expandSlot.status_label || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="绑定设备">{{ expandBind }}</el-descriptions-item>
+          <el-descriptions-item label="序列号">{{ expandSlot.serial_number || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="预台账">{{ expandSlot.pre_no || '—' }}</el-descriptions-item>
+          <el-descriptions-item v-if="expandOriginNo" label="来源台份">{{ expandOriginNo }}</el-descriptions-item>
+          <el-descriptions-item v-if="expandSupersededNo" label="折返后新台份">{{ expandSupersededNo }}</el-descriptions-item>
+        </el-descriptions>
+        <el-table :data="expandStages" size="small" border class="mt">
+          <el-table-column prop="stage_label" label="阶段" width="120" />
+          <el-table-column prop="cell" label="落点" min-width="200" show-overflow-tooltip />
+        </el-table>
+      </el-card>
+
+      <el-card shadow="never" class="mb">
+        <template #header>台份</template>
+        <PurchaseUnitSlotPanel :chain-id="chainId" :plan-id="planId" readonly />
+      </el-card>
+
+      <el-card shadow="never" class="mb">
+        <template #header>过程对照</template>
         <PurchaseHistorySwimlane
           :swimlanes="swimlanes"
           :highlight-node-id="highlight"
@@ -81,19 +130,19 @@
       </el-card>
 
       <el-card shadow="never" class="mb">
-        <template #header>Attempt / DAG</template>
+        <template #header>招标轮次</template>
         <PurchaseChainDagPanel v-if="chainId" :chain-id="chainId" @open-chain="onOpenChain" />
       </el-card>
 
       <el-card v-if="analysis" shadow="never">
-        <template #header>图分析</template>
+        <template #header>关联情况</template>
         <el-descriptions :column="4" size="small" border>
-          <el-descriptions-item label="节点">{{ analysis.node_count }}</el-descriptions-item>
-          <el-descriptions-item label="边">{{ analysis.edge_count }}</el-descriptions-item>
-          <el-descriptions-item label="连通分量">{{ analysis.components }}</el-descriptions-item>
+          <el-descriptions-item label="对象">{{ analysis.node_count }}</el-descriptions-item>
+          <el-descriptions-item label="关联">{{ analysis.edge_count }}</el-descriptions-item>
+          <el-descriptions-item label="独立块">{{ analysis.components }}</el-descriptions-item>
           <el-descriptions-item label="设备">{{ analysis.device_count }}</el-descriptions-item>
         </el-descriptions>
-        <div v-if="analysis.orphan_hint" class="muted mt">{{ analysis.orphan_hint }}</div>
+        <div v-if="analysis?.orphan_hint" class="muted mt">{{ historyOrphanHint(analysis.orphan_hint) }}</div>
       </el-card>
     </template>
   </div>
@@ -106,7 +155,9 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import http from '@/api/http'
 import PurchaseChainDagPanel from '@/components/purchase/PurchaseChainDagPanel.vue'
 import PurchaseHistorySwimlane from '@/components/purchase/PurchaseHistorySwimlane.vue'
+import PurchaseUnitSlotPanel from '@/components/purchase/PurchaseUnitSlotPanel.vue'
 import type { SwimLane } from '@/components/purchase/PurchaseHistorySwimlane.vue'
+import { historyOrphanHint, historyStatusLabel, locatePurchaseHistory } from '@/utils/purchaseHistory'
 
 const route = useRoute()
 const router = useRouter()
@@ -115,6 +166,39 @@ const loading = ref(false)
 const chainId = ref('')
 const view = ref<Record<string, unknown> | null>(null)
 const highlight = ref('')
+const pendingExpandSlotId = ref('')
+const matrixRows = ref<Record<string, unknown>[]>([])
+const matrixColumns = ref<Record<string, unknown>[]>([])
+const matrixTruncated = ref(false)
+const expand = ref<Record<string, unknown> | null>(null)
+const expandSlot = computed(() => (expand.value?.slot as Record<string, unknown>) || {})
+const expandSlotNo = computed(() => String(expandSlot.value.slot_no || '—'))
+const expandBind = computed(() => {
+  const code = String(expandSlot.value.device_code || '').trim()
+  const name = String(expandSlot.value.device_name || '').trim()
+  const lab = `${code} ${name}`.trim()
+  return lab || '—'
+})
+const expandStages = computed(() => {
+  const cells = (expand.value?.cells as Record<string, unknown>) || {}
+  return matrixColumns.value.map((col) => ({
+    stage_label: col.stage_label || col.stage,
+    cell: cells[String(col.stage)] || '—'
+  }))
+})
+const expandOriginNo = computed(() => {
+  const origin = (expand.value?.origin_slot as Record<string, unknown>) || null
+  return origin?.slot_no ? String(origin.slot_no) : ''
+})
+const expandSupersededNo = computed(() => {
+  const next = (expand.value?.superseded_by_slot as Record<string, unknown>) || null
+  return next?.slot_no ? String(next.slot_no) : ''
+})
+
+function cellText(row: Record<string, unknown>, stage: string) {
+  const cells = (row.cells as Record<string, unknown>) || {}
+  return cells[stage] == null ? '—' : String(cells[stage])
+}
 
 type SpineSlot = {
   stage?: string
@@ -128,7 +212,11 @@ const analysis = computed(() => (view.value?.analysis as Record<string, unknown>
 const swimlanes = computed(() => (view.value?.swimlanes as SwimLane[]) || [])
 const chainNo = computed(() => {
   const c = view.value?.chain as Record<string, unknown> | undefined
-  return String(c?.chain_no || chainId.value || '')
+  return String(c?.chain_no || keyword.value || '—')
+})
+const planId = computed(() => {
+  const c = view.value?.chain as Record<string, unknown> | undefined
+  return c?.plan_id ? String(c.plan_id) : ''
 })
 
 function isHighlight(id: unknown) {
@@ -140,12 +228,20 @@ async function loadChain(id: string) {
   loading.value = true
   try {
     const { data } = await http.get(`/purchase/history/chain/${id}`, {
-      params: { highlightNodeId: highlight.value || undefined }
+      params: { highlightNodeId: highlight.value || undefined, detail: 'skeleton' }
     })
     view.value = (data?.data ?? data) as Record<string, unknown>
     chainId.value = id
+    await loadMatrix(id)
+    if (pendingExpandSlotId.value) {
+      const sid = pendingExpandSlotId.value
+      pendingExpandSlotId.value = ''
+      await onMatrixRow({ slot_id: sid })
+    }
   } catch (e: unknown) {
     view.value = null
+    matrixRows.value = []
+    expand.value = null
     const err = e as { response?: { data?: { message?: string } } }
     ElMessage.error(err?.response?.data?.message || '加载历程链失败')
   } finally {
@@ -153,29 +249,49 @@ async function loadChain(id: string) {
   }
 }
 
+async function loadMatrix(id: string) {
+  try {
+    const { data } = await http.get(`/purchase/history/chain/${id}/matrix`)
+    const body = (data?.data ?? data) as Record<string, unknown>
+    matrixRows.value = (body.rows as Record<string, unknown>[]) || []
+    matrixColumns.value = (body.columns as Record<string, unknown>[]) || []
+    matrixTruncated.value = Boolean(body.truncated)
+    expand.value = null
+  } catch {
+    matrixRows.value = []
+    matrixColumns.value = []
+    matrixTruncated.value = false
+  }
+}
+
+async function onMatrixRow(row: Record<string, unknown>) {
+  const slotId = row.slot_id ? String(row.slot_id) : ''
+  if (!slotId) return
+  try {
+    const { data } = await http.get(`/purchase/history/slot/${slotId}`)
+    expand.value = (data?.data ?? data) as Record<string, unknown>
+  } catch (e: unknown) {
+    const err = e as { response?: { data?: { message?: string } } }
+    ElMessage.error(err?.response?.data?.message || '加载本台历程失败')
+  }
+}
+
 async function loadByKeyword() {
   const kw = keyword.value.trim()
   if (!kw) {
-    ElMessage.warning('请输入链号')
-    return
-  }
-  // 若像 UUID 直接当 chainId
-  if (/^[0-9a-fA-F-]{36}$/.test(kw)) {
-    await loadChain(kw)
+    ElMessage.warning('请输入采购过程编号')
     return
   }
   try {
-    const { data } = await http.get('/purchase/biz-chain/page', {
-      params: { page: 1, size: 5, keyword: kw }
-    })
-    const records = (data?.data?.records ?? data?.data ?? []) as Record<string, unknown>[]
-    if (!records.length) {
-      ElMessage.warning('未找到业务链')
+    const hit = await locatePurchaseHistory(kw)
+    if (!hit?.chainId) {
+      ElMessage.warning('未找到采购过程')
       return
     }
-    await loadChain(String(records[0].id))
+    pendingExpandSlotId.value = hit.autoExpandSlotId
+    await loadChain(hit.chainId)
   } catch {
-    ElMessage.error('检索业务链失败')
+    ElMessage.error('检索采购过程失败')
   }
 }
 
@@ -229,8 +345,8 @@ async function onGapAction(row: Record<string, unknown>) {
   const path = routes[action] || '/purchase/history/network'
   try {
     await ElMessageBox.confirm(
-      `${row.action_label || '补录'}：将跳转到对应功能。补录确认锁定见 PUR-BACKFILL-01（H2）。是否继续？`,
-      '补下游',
+      `${row.action_label || '补录'}：将跳转到对应功能。补录确认后不可改删。是否继续？`,
+      '补录后续环节',
       { type: 'info' }
     )
   } catch {
@@ -246,9 +362,15 @@ watch(
   () => route.query,
   (q) => {
     if (q.chainId) {
-      chainId.value = String(q.chainId)
       highlight.value = q.highlight ? String(q.highlight) : ''
-      void loadChain(chainId.value)
+      const raw = String(q.chainId)
+      if (/^[0-9a-fA-F-]{36}$/.test(raw)) {
+        chainId.value = raw
+        void loadChain(raw)
+      } else {
+        keyword.value = raw
+        void loadByKeyword()
+      }
     }
   },
   { immediate: true }

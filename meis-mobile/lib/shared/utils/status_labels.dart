@@ -19,6 +19,7 @@ const Map<String, Map<String, String>> _zhCatalog = {
     'inventory_loss': '盘亏核销',
     'scrap': '报废处置',
     'transfer_out': '调出/转让',
+    'revalue': '资产重估',
     'other': '其他财务处置',
   },
   'disposition_source': {
@@ -118,6 +119,8 @@ const Map<String, Map<String, String>> _zhCatalog = {
     'metrology': '计量证书',
     'special': '特种许可',
     'inspection': '强检证书',
+    'installation': '安装验收合格证',
+    'radiation': '放射许可',
     'other': '其他',
   },
   'device_archive_type': {
@@ -212,6 +215,10 @@ const Map<String, Map<String, String>> _zhCatalog = {
     'web': 'Web',
     'app': 'App',
     'mp': '小程序',
+  },
+  'record_mode': {
+    'realtime': '实时',
+    'backfill': '补录',
   },
   'lifecycle_stage': {
     'apply': '申请',

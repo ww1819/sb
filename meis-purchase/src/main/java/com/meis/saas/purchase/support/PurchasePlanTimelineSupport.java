@@ -17,7 +17,9 @@ import java.util.UUID;
 public class PurchasePlanTimelineSupport {
     private static final Map<String, String> EVENT_LABELS = Map.ofEntries(
             Map.entry("created", "创建"),
+            Map.entry("draft", "草稿"),
             Map.entry("submit", "提交"),
+            Map.entry("resubmit", "重新提交"),
             Map.entry("withdraw", "撤回"),
             Map.entry("accept", "受理"),
             Map.entry("return", "打回"),

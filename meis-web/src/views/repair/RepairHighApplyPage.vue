@@ -463,7 +463,7 @@ async function createPurchasePlan(row: Row) {
     await router.push('/purchase/apply')
     return
   }
-  await ElMessageBox.confirm('将生成采购计划草稿并挂接业务链，是否继续？', '转采购计划', {
+  await ElMessageBox.confirm('将生成采购计划草稿并关联采购过程，是否继续？', '转采购计划', {
     type: 'warning'
   })
   const { data } = await http.post(`/purchase/plan/from-repair-high/${row.id}`, {})

@@ -19,6 +19,8 @@ function Test-HttpHealth {
             return @{ Ok = $false; Detail = "HTTP $($resp.StatusCode)" }
         }
         $body = $resp.Content
+        if ($body -is [byte[]]) { $body = [Text.Encoding]::UTF8.GetString($body) }
+        elseif ($null -ne $body -and $body -isnot [string]) { $body = [string]$body }
         if ($body -match '"status"\s*:\s*"UP"' -or $body -match '"code"\s*:\s*0' -or $body -match 'UP|ok|OK') {
             return @{ Ok = $true; Detail = 'OK' }
         }

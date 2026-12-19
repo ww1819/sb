@@ -269,6 +269,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { CircleClose, Close, Plus, RefreshLeft, Select, Upload } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FieldSchema } from '@/config/pageSchemas'
@@ -285,6 +286,7 @@ import WarehouseStockDeviceSelect from './form/WarehouseStockDeviceSelect.vue'
 import ApprovalProgressDrawer from './ApprovalProgressDrawer.vue'
 import type { PageConfig } from '@/config/pageRegistry'
 import { getDetailFields, getSchema } from '@/config/pageSchemas'
+import { applyHistoryRecordMode } from '@/utils/recordMode'
 
 const props = withDefaults(
   defineProps<{
@@ -323,6 +325,7 @@ const props = withDefaults(
 )
 
 const auth = useAuthStore()
+const route = useRoute()
 const crudRef = ref<InstanceType<typeof CrudPage> | null>(null)
 const detailVisible = ref(false)
 const editorMode = ref<'edit' | 'view'>('edit')
@@ -1025,10 +1028,10 @@ async function saveMaster() {
   }
   for (const row of payloadItems) recalcLineAmount(row)
   syncTotalBudget()
-  const payload: Record<string, unknown> = {
+  const payload: Record<string, unknown> = applyHistoryRecordMode({
     ...master.value,
     items: payloadItems
-  }
+  }, route)
   // 计划年度仅采购计划需要；勿套用到入库/出库等其它主从单据
   if (props.config.table === 'purchase_plan') {
     const planYear = master.value.plan_year

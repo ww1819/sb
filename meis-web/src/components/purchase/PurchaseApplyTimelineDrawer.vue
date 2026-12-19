@@ -25,9 +25,56 @@
         <div class="backfill-toolbar">
           <span class="backfill-title">补录历史节点</span>
           <el-button type="primary" link @click="openCreate">新增补录</el-button>
-          <el-button link @click="loadBackfill">刷新</el-button>
+          <el-button link @click="() => { void loadBackfill(); void loadSlots() }">刷新</el-button>
         </div>
-        <p class="backfill-hint">保存为待确认；确认后进历程主轴且不可改删（PUR-BACKFILL-01）。</p>
+        <p class="backfill-hint">保存为待确认。确认后进入历程，且不可改删。节点全部确认后，须再确认补录生效并声明台数。</p>
+        <div v-if="canConfirmEffective" class="effective-box">
+          <el-input-number v-model="effectiveQty" :min="1" :max="500" size="small" />
+          <el-select
+            v-model="effectiveDeviceIds"
+            multiple
+            filterable
+            remote
+            clearable
+            collapse-tags
+            placeholder="可选：勾选正式台账"
+            :remote-method="searchDevices"
+            :loading="deviceLoading"
+            size="small"
+            style="min-width: 200px"
+          >
+            <el-option
+              v-for="d in deviceOptions"
+              :key="String(d.id)"
+              :label="`${d.device_code || ''} ${d.device_name || ''}`"
+              :value="String(d.id)"
+            />
+          </el-select>
+          <el-select
+            v-model="effectivePreIds"
+            multiple
+            filterable
+            remote
+            clearable
+            collapse-tags
+            placeholder="可选：勾选预台账"
+            :remote-method="searchPres"
+            :loading="preLoading"
+            size="small"
+            style="min-width: 200px"
+          >
+            <el-option
+              v-for="d in preOptions"
+              :key="String(d.id)"
+              :label="`${d.pre_no || ''} ${d.device_name || ''}`"
+              :value="String(d.id)"
+            />
+          </el-select>
+          <el-button type="success" size="small" :loading="effectiveSaving" @click="confirmEffective">
+            确认补录生效
+          </el-button>
+        </div>
+        <p v-else-if="hasActiveSlots" class="backfill-hint">台份已生成，可在列表「台份」中查看与绑定。</p>
         <el-table v-loading="bfLoading" :data="backfillRows" size="small" border>
           <el-table-column label="事件" min-width="100">
             <template #default="{ row }">
@@ -68,7 +115,7 @@
         >
           <div class="node-card">
             <div class="node-title">
-              <span class="name">{{ e.event_type_label || e.event_type }}</span>
+              <span class="name">{{ historyEventLabel(e.event_type, e.event_type_label) }}</span>
               <el-tag v-if="e.synthesized" size="small" type="info">回补</el-tag>
               <el-tag v-if="e.backfill" size="small" type="warning">补录</el-tag>
             </div>
@@ -123,6 +170,7 @@ import AppModal from '@/components/AppModal.vue'
 import RefSelect from '@/components/form/RefSelect.vue'
 import { formatDisplayDateTime } from '@/utils/datetime'
 import { resolveCodedLabel } from '@/i18n/resolveCodedLabel'
+import { historyEventLabel } from '@/utils/purchaseHistory'
 
 const props = withDefaults(
   defineProps<{
@@ -145,6 +193,22 @@ const saving = ref(false)
 const summary = ref<Record<string, unknown> | null>(null)
 const events = ref<Record<string, unknown>[]>([])
 const backfillRows = ref<Record<string, unknown>[]>([])
+const effectiveQty = ref(1)
+const effectiveDeviceIds = ref<string[]>([])
+const effectivePreIds = ref<string[]>([])
+const effectiveSaving = ref(false)
+const deviceLoading = ref(false)
+const preLoading = ref(false)
+const deviceOptions = ref<Record<string, unknown>[]>([])
+const preOptions = ref<Record<string, unknown>[]>([])
+const hasActiveSlots = ref(false)
+const canConfirmEffective = computed(() => {
+  if (hasActiveSlots.value) return false
+  const rows = backfillRows.value
+  if (!rows.length) return false
+  if (rows.some((r) => r.confirm_status === 'draft')) return false
+  return rows.some((r) => r.confirm_status === 'confirmed')
+})
 const formVisible = ref(false)
 const form = reactive({
   id: '',
@@ -182,11 +246,15 @@ watch(
     if (open && id) {
       void load(id)
       void loadBackfill()
+      void loadSlots()
     }
     if (!open) {
       summary.value = null
       events.value = []
       backfillRows.value = []
+      hasActiveSlots.value = false
+      effectiveDeviceIds.value = []
+      effectivePreIds.value = []
     }
   }
 )
@@ -216,6 +284,17 @@ async function loadBackfill() {
     backfillRows.value = []
   } finally {
     bfLoading.value = false
+  }
+}
+
+async function loadSlots() {
+  if (!props.planId) return
+  try {
+    const { data } = await http.get(`/purchase/unit-slot/by-plan/${props.planId}`)
+    const rows = (data.data as Record<string, unknown>[]) ?? []
+    hasActiveSlots.value = rows.some((r) => r.status === 'unbound' || r.status === 'bound')
+  } catch {
+    hasActiveSlots.value = false
   }
 }
 
@@ -269,13 +348,63 @@ async function saveForm() {
   }
 }
 
+async function searchDevices(kw: string) {
+  deviceLoading.value = true
+  try {
+    const { data } = await http.get('/asset/device/page', { params: { page: 1, size: 20, keyword: kw } })
+    deviceOptions.value = ((data?.data?.records ?? data?.data ?? []) as Record<string, unknown>[])
+  } finally {
+    deviceLoading.value = false
+  }
+}
+
+async function searchPres(kw: string) {
+  preLoading.value = true
+  try {
+    const { data } = await http.get('/purchase/pre-device/page', { params: { page: 1, size: 20, keyword: kw } })
+    preOptions.value = ((data?.data?.records ?? data?.data ?? []) as Record<string, unknown>[])
+  } finally {
+    preLoading.value = false
+  }
+}
+
+async function confirmEffective() {
+  if (!props.planId) return
+  const qty = Number(effectiveQty.value || 0)
+  const picked = effectiveDeviceIds.value.length + effectivePreIds.value.length
+  if (qty <= 0 && picked <= 0) {
+    ElMessage.warning('请填写台数，或勾选已有设备')
+    return
+  }
+  if (qty > 0 && picked > 0 && qty !== picked) {
+    ElMessage.warning('填写的台数须与勾选设备台数一致')
+    return
+  }
+  effectiveSaving.value = true
+  try {
+    await http.post(`/purchase/plan/${props.planId}/backfill-effective`, {
+      quantity: qty > 0 ? qty : undefined,
+      device_ids: effectiveDeviceIds.value,
+      pre_device_ids: effectivePreIds.value,
+      client: 'web'
+    })
+    ElMessage.success('补录已生效，台份已生成')
+    await Promise.all([loadBackfill(), loadSlots(), load(props.planId)])
+  } catch (e: unknown) {
+    const err = e as { response?: { data?: { message?: string } } }
+    ElMessage.error(err?.response?.data?.message || '确认生效失败')
+  } finally {
+    effectiveSaving.value = false
+  }
+}
+
 async function onConfirm(row: Record<string, unknown>) {
   if (!props.planId) return
   try {
     await ElMessageBox.confirm('确认后进入历程且不可改删，是否继续？', '确认补录')
     await http.post(`/purchase/plan/${props.planId}/backfill-events/${row.id}/confirm`, { client: 'web' })
     ElMessage.success('已确认')
-    await Promise.all([loadBackfill(), load(props.planId)])
+    await Promise.all([loadBackfill(), loadSlots(), load(props.planId)])
   } catch (e: unknown) {
     if (e === 'cancel') return
     const err = e as { response?: { data?: { message?: string } } }
@@ -353,6 +482,13 @@ function itemType(eventType: unknown): '' | 'primary' | 'success' | 'warning' | 
   margin: 0 0 8px;
   font-size: 12px;
   color: var(--el-text-color-secondary);
+}
+.effective-box {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 10px;
 }
 .locked {
   color: var(--el-text-color-secondary);

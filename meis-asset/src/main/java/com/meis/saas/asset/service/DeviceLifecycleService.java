@@ -91,7 +91,7 @@ public class DeviceLifecycleService {
             Map.entry("inventory", "盘点"),
             Map.entry("adverse", "不良事件"),
             Map.entry("scrap", "报废"),
-            Map.entry("link", "关联采购链")
+            Map.entry("link", "关联采购过程")
     );
     private static final Map<String, String> RESULT_LABEL = Map.ofEntries(
             Map.entry("in_progress", "进行中"),
@@ -101,9 +101,9 @@ public class DeviceLifecycleService {
             Map.entry("cancelled", "已取消"),
             Map.entry("completed", "已完成"),
             Map.entry("repacked", "已重新组包"),
-            Map.entry("formal", "入库正式关联"),
+            Map.entry("formal", "入库时已关联"),
             Map.entry("backfill", "事后补关联"),
-            Map.entry("discovered", "可投影未正式关联"),
+            Map.entry("discovered", "已发现尚未确认关联"),
             Map.entry("draft", "草稿"),
             Map.entry("pending", "待处理"),
             Map.entry("approved", "已审批"),
@@ -162,7 +162,7 @@ public class DeviceLifecycleService {
             nodes.add(node(
                     "link",
                     String.valueOf(link.get("link_type")),
-                    "关联采购链 " + nz(link.get("chain_no"), ""),
+                    "已关联采购过程 " + nz(link.get("chain_no"), ""),
                     null,
                     LINK,
                     link.get("id"),
@@ -188,7 +188,7 @@ public class DeviceLifecycleService {
             nodes.add(node(
                     "link",
                     "discovered",
-                    "合同链号可投影但未正式关联 " + nz(discoveredChainNo, ""),
+                    "已发现尚未确认关联 " + nz(discoveredChainNo, ""),
                     discoveredChainNo,
                     CHAIN,
                     discoveredChainId,
@@ -343,7 +343,7 @@ public class DeviceLifecycleService {
                 """ + SoftDeleteSupport.notDeletedClause(jdbc, LINK, null) + " LIMIT 1",
                 deviceId, chainId);
         if (!exists.isEmpty()) {
-            throw new BizException(400, "该设备已关联此业务链");
+            throw new BizException(400, "该设备已关联此采购过程");
         }
         return insertLink(device, chainId, attemptId, "backfill", remark, client);
     }
@@ -371,7 +371,7 @@ public class DeviceLifecycleService {
                 """ + SoftDeleteSupport.notDeletedClause(jdbc, LINK, null), linkId, deviceId);
         if (rows.isEmpty()) throw new BizException(404, "关联不存在");
         if (!"backfill".equals(String.valueOf(rows.get(0).get("link_type")))) {
-            throw new BizException(400, "入库正式关联不可解除");
+            throw new BizException(400, "入库时已关联的采购过程不可解除");
         }
         Map<String, Object> before = changeLog.loadRow(LINK, linkId);
         SoftDeleteSupport.softDelete(jdbc, LINK, linkId.toString(), client);
@@ -1559,7 +1559,7 @@ public class DeviceLifecycleService {
         var rows = jdbc.queryForList("""
                 SELECT 1 FROM purchase_biz_chain WHERE id = ?::uuid
                 """ + SoftDeleteSupport.notDeletedClause(jdbc, CHAIN, null), chainId);
-        if (rows.isEmpty()) throw new BizException(404, "业务链不存在");
+        if (rows.isEmpty()) throw new BizException(404, "采购过程不存在");
     }
 
     private Map<String, Object> loadLink(UUID id) {

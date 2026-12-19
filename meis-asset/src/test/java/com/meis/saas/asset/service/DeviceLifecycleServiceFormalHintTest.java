@@ -95,6 +95,8 @@ class DeviceLifecycleServiceFormalHintTest {
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> nodes = (List<Map<String, Object>>) out.get("nodes");
         assertTrue(nodes.stream().anyMatch(n -> "discovered".equals(String.valueOf(n.get("result")))));
+        assertTrue(nodes.stream().anyMatch(n -> "已发现尚未确认关联".equals(String.valueOf(n.get("resultLabel")))));
+        assertTrue(nodes.stream().anyMatch(n -> String.valueOf(n.get("title")).startsWith("已发现尚未确认关联")));
         assertFalse(wrote.get(), "查看态不得 INSERT/UPDATE device_lifecycle_link");
     }
 }

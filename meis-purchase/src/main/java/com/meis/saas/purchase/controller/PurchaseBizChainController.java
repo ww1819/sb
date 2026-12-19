@@ -21,6 +21,7 @@ public class PurchaseBizChainController {
             "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
 
     private final PurchaseBizChainService chainService;
+    private final com.meis.saas.purchase.support.PurchaseUnitSlotService unitSlotService;
 
     @GetMapping("/page")
     public Result<PageResult<Map<String, Object>>> page(
@@ -40,7 +41,7 @@ public class PurchaseBizChainController {
 
     @PostMapping("/ensure-from-plan/{planId:" + UUID_PATH + "}")
     @Transactional
-    @OperationLog(module = "purchase", description = "确保采购业务链")
+    @OperationLog(module = "purchase", description = "确保采购过程")
     public Result<Map<String, Object>> ensureFromPlan(@PathVariable UUID planId,
                                                       @RequestBody(required = false) Map<String, Object> body) {
         return Result.ok(chainService.ensureFromPlan(planId, OpsClientChannel.of(body)));
@@ -48,7 +49,7 @@ public class PurchaseBizChainController {
 
     @PostMapping("/{id:" + UUID_PATH + "}/attempts")
     @Transactional
-    @OperationLog(module = "purchase", description = "业务链新尝试（流标/未通过再招）")
+    @OperationLog(module = "purchase", description = "同一采购过程再开一轮招标")
     public Result<Map<String, Object>> fork(@PathVariable UUID id, @RequestBody Map<String, Object> body) {
         String forkReason = body.get("fork_reason") != null ? body.get("fork_reason").toString() : "rebidding";
         String closeResult = body.get("close_result") != null ? body.get("close_result").toString() : "failed_bid";
@@ -65,11 +66,18 @@ public class PurchaseBizChainController {
     /** 重新组包 = 新 Chain（挂 origin_chain_id） */
     @PostMapping("/{id:" + UUID_PATH + "}/repack")
     @Transactional
-    @OperationLog(module = "purchase", description = "采购业务链重新组包")
+    @OperationLog(module = "purchase", description = "采购过程重新组包")
     public Result<Map<String, Object>> repack(@PathVariable UUID id, @RequestBody(required = false) Map<String, Object> body) {
         body = body != null ? body : Map.of();
         String title = body.get("title") != null ? body.get("title").toString() : null;
         String remark = body.get("remark") != null ? body.get("remark").toString() : null;
-        return Result.ok(chainService.repack(id, title, remark, OpsClientChannel.of(body)));
+        Map<String, Object> created = chainService.repack(id, title, remark, OpsClientChannel.of(body));
+        Object newId = created.get("id");
+        if (newId != null) {
+            unitSlotService.onRepack(id, UUID.fromString(newId.toString()),
+                    created.get("chain_no") != null ? created.get("chain_no").toString() : null,
+                    OpsClientChannel.of(body));
+        }
+        return Result.ok(created);
     }
 }

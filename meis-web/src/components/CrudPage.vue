@@ -353,6 +353,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onActivated, onMounted, provide, reactive, ref, useSlots, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Download, MagicStick, Plus, RefreshLeft, Search } from '@element-plus/icons-vue'
 import http from '@/api/http'
@@ -369,6 +370,7 @@ import TableColumnSortHeader from './table/TableColumnSortHeader.vue'
 import PageEmpty from './table/PageEmpty.vue'
 import type { PageConfig } from '@/config/pageRegistry'
 import { getListFields, getSchema, collectLinkTables } from '@/config/pageSchemas'
+import { withPinnedListAuditFields } from '@/config/businessSchemas'
 import GroupedFormFields from './form/GroupedFormFields.vue'
 import ImportDialog from './ImportDialog.vue'
 import EntityChangeHistoryDrawer from './EntityChangeHistoryDrawer.vue'
@@ -377,6 +379,7 @@ import { useSystemTableHeight } from '@/composables/useSystemTableHeight'
 import { useDict } from '@/composables/useDict'
 import { useCrossPageSelection } from '@/composables/useCrossPageSelection'
 import { promptListActionScope, assertScopeSelection } from '@/composables/useListActionScope'
+import { applyHistoryRecordMode } from '@/utils/recordMode'
 import { executePinyinGenerate, promptPinyinScope } from '@/composables/usePinyinGenerate'
 import { preloadRefLabelMaps } from '@/composables/useRefLabelMap'
 
@@ -410,6 +413,7 @@ const emit = defineEmits<{
   'selection-change': [count: number]
 }>()
 const slots = useSlots()
+const route = useRoute()
 const { loadDict, preloadDictTypes } = useDict()
 
 /** 子表单保存前钩子（如 AST-UI-11 分类自动匹配） */
@@ -667,6 +671,7 @@ const listFields = computed(() => {
     const map = new Map(getSchema(props.config.table).map((f) => [f.prop, f]))
     s = cols.map((p) => map.get(p)).filter((f): f is NonNullable<typeof f> => !!f)
   }
+  s = withPinnedListAuditFields(props.config.table, s)
   if (s.length) return s
   const first = rows.value[0]
   if (!first) return [{ prop: 'id', label: 'id' }]
@@ -867,7 +872,7 @@ async function save() {
     return
   }
   try {
-    const payload = normalizeSaveBody(form.value)
+    const payload = applyHistoryRecordMode(normalizeSaveBody(form.value), route)
     if (props.beforeSave) {
       const ok = await props.beforeSave(payload)
       if (ok === false) return

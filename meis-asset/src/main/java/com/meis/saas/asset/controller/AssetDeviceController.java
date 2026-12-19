@@ -174,6 +174,7 @@ public class AssetDeviceController {
         // AST-PERF-01：本页批量装展示列（电流标签/安装位置/在保），去掉行级子查询与 LATERAL
         enrichDevicePageDisplay(rows);
         MedicalDeviceDeleteGuard.enrichCanDelete(jdbc, rows);
+        com.meis.saas.common.persistence.ListAuditSupport.enrichAll(rows);
         Map<String, Object> sum = jdbc.queryForMap(
                 "SELECT COALESCE(SUM(d.original_value), 0) AS sum_original_value, "
                         + "COALESCE(SUM(d.net_value), 0) AS sum_net_value "
@@ -371,6 +372,7 @@ public class AssetDeviceController {
         aggregates.put("sum_original_value", sum.get("sum_original_value"));
         aggregates.put("sum_net_value", sum.get("sum_net_value"));
 
+        com.meis.saas.common.persistence.ListAuditSupport.enrichAll(rows);
         return Result.ok(PageResult.of(rows, total != null ? total : 0, query.getPage(), query.getSize())
                 .withAggregates(aggregates));
     }
@@ -487,6 +489,7 @@ public class AssetDeviceController {
             throw new BizException(400, "没有可更新的字段");
         }
         SoftDeleteSupport.appendUpdateAuditSets(jdbc, cols, sets, baseArgs);
+        SoftDeleteSupport.appendUpdateChannelFromBody(jdbc, "medical_device", sets, baseArgs, body);
         int updated = 0;
         for (String idStr : ids) {
             Map<String, Object> before = changeLog.loadRow("medical_device", idStr);

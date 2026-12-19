@@ -40,13 +40,13 @@
           <el-button type="success" @click="openCreate">新建标包</el-button>
         </el-form-item>
       </el-form>
-      <p class="hint">ORTHO：一个入口 + 采购方式筛选（④a～④e）。发布前须办内自查通过；已发布后按方式推进执行（开评标 / 谈判成交）。</p>
+      <p class="hint">在同一入口按采购方式筛选。发布前须办内自查通过；发布后按方式推进开评标或谈判成交。</p>
     </el-card>
 
     <el-table v-loading="loading" :data="rows" size="small" stripe>
       <el-table-column prop="bid_no" label="标包号" min-width="140" />
       <el-table-column prop="package_no" label="组包号" min-width="130" />
-      <el-table-column prop="chain_no" label="业务链号" min-width="120" show-overflow-tooltip />
+      <el-table-column prop="chain_no" label="采购过程编号" min-width="130" show-overflow-tooltip />
       <el-table-column label="采购方式" width="120">
         <template #default="{ row }">
           {{ resolveCodedLabel({ dictType: 'purchase_method', value: row.purchase_method }) }}
@@ -68,6 +68,25 @@
         </template>
       </el-table-column>
       <el-table-column prop="attempt_no" label="轮次" width="70" />
+      <el-table-column label="发生方式" width="80">
+        <template #default="{ row }">
+          {{ resolveCodedLabel({ dictType: 'record_mode', value: row.record_mode || 'realtime' }) }}
+        </template>
+      </el-table-column>
+      <el-table-column label="操作人" width="90" show-overflow-tooltip>
+        <template #default="{ row }">{{ row.operate_by_name || row.updated_by_name || row.created_by_name || '—' }}</template>
+      </el-table-column>
+      <el-table-column label="操作时间" min-width="150">
+        <template #default="{ row }">{{ formatDisplayDateTime(row.operate_at || row.updated_at || row.created_at) }}</template>
+      </el-table-column>
+      <el-table-column label="操作途径" width="90">
+        <template #default="{ row }">
+          {{ resolveCodedLabel({ dictType: 'execution_channel', value: row.operate_channel || row.update_channel || row.create_channel }) }}
+        </template>
+      </el-table-column>
+      <el-table-column label="制单人" width="90" show-overflow-tooltip>
+        <template #default="{ row }">{{ row.created_by_name || '—' }}</template>
+      </el-table-column>
       <el-table-column label="操作" width="280" fixed="right">
         <template #default="{ row }">
           <el-button link type="primary" @click="openView(row)">查看</el-button>
@@ -193,7 +212,7 @@
       <el-descriptions v-if="viewRow" :column="2" border size="small">
         <el-descriptions-item label="标包号">{{ viewRow.bid_no }}</el-descriptions-item>
         <el-descriptions-item label="组包号">{{ viewRow.package_no }}</el-descriptions-item>
-        <el-descriptions-item label="业务链号">{{ viewRow.chain_no || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="采购过程编号">{{ viewRow.chain_no || '-' }}</el-descriptions-item>
         <el-descriptions-item label="采购方式">
           {{ resolveCodedLabel({ dictType: 'purchase_method', value: viewRow.purchase_method }) }}
         </el-descriptions-item>
@@ -218,12 +237,17 @@
 
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import http from '@/api/http'
 import AppModal from '@/components/AppModal.vue'
 import { resolveCodedLabel } from '@/i18n/resolveCodedLabel'
 import { openPurchaseHistory } from '@/utils/purchaseHistory'
+import { applyHistoryRecordMode } from '@/utils/recordMode'
+import { formatDisplayDateTime } from '@/utils/datetime'
 import { usePermission } from '@/composables/usePermission'
+
+const route = useRoute()
 
 const { hasButton } = usePermission()
 const OPEN_BID_METHODS = new Set(['public_bidding', 'invite_bid'])
@@ -345,14 +369,14 @@ async function saveForm() {
   }
   saving.value = true
   try {
-    await http.post('/purchase/bid', {
+    await http.post('/purchase/bid', applyHistoryRecordMode({
       id: formId.value || undefined,
       package_id: form.package_id,
       purchase_method: form.purchase_method,
       title: form.title || undefined,
       remark: form.remark || undefined,
       client: 'web'
-    })
+    }, route))
     ElMessage.success('已保存')
     formVisible.value = false
     await load()

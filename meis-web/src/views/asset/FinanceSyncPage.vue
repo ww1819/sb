@@ -2,16 +2,15 @@
   <div class="finance-sync-page">
     <el-card shadow="never" class="toolbar-card">
       <div class="hdr">
-        <span>财务同步建档（软件壳）</span>
+        <span>财务同步建档</span>
         <el-tag type="info" size="small">冲突策略默认：已有编码跳过</el-tag>
       </div>
       <p class="hint">
-        真院方接口未接前可用 Mock 拉取联调；关闭入口见系统配置
-        <code>feature.fin_sync.enabled</code>。
+        院方财务接口尚未接通时，可用演示数据预览和拉取。如需关闭本入口，请到系统配置中调整。
       </p>
       <div class="actions">
-        <el-button :loading="acting === 'preview'" @click="run(true)">Mock 预览</el-button>
-        <el-button type="primary" :loading="acting === 'pull'" @click="run(false)">Mock 拉取执行</el-button>
+        <el-button :loading="acting === 'preview'" @click="run(true)">演示预览</el-button>
+        <el-button type="primary" :loading="acting === 'pull'" @click="run(false)">演示拉取</el-button>
         <el-button :loading="loading" @click="load">刷新批次</el-button>
       </div>
     </el-card>
@@ -90,8 +89,8 @@ async function load() {
 async function run(dryRun: boolean) {
   try {
     await ElMessageBox.confirm(
-      dryRun ? '仅预览动作，不新建台账。继续？' : '将按 skip_existing 新建不存在的设备台账。继续？',
-      dryRun ? 'Mock 预览' : 'Mock 执行',
+      dryRun ? '仅预览，不新建台账。继续？' : '将新建尚不存在的设备台账，已有编码会跳过。继续？',
+      dryRun ? '演示预览' : '演示拉取',
       { type: dryRun ? 'info' : 'warning' }
     )
   } catch {

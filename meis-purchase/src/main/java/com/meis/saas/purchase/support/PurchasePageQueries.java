@@ -113,6 +113,7 @@ public final class PurchasePageQueries {
             enrichFlowStageLabel(row);
         }
         enrichManualAuditFlags(jdbc, result.getRecords());
+        com.meis.saas.common.persistence.ListAuditSupport.enrichAll(result.getRecords());
         return result;
     }
 
@@ -674,6 +675,7 @@ public final class PurchasePageQueries {
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT " + selectCols + " " + from + where + " ORDER BY " + orderBy + " LIMIT ? OFFSET ?",
                 pageArgs.toArray());
+        com.meis.saas.common.persistence.ListAuditSupport.enrichAll(rows);
         return PageResult.of(rows, total != null ? total : 0, q.getPage(), q.getSize());
     }
 }

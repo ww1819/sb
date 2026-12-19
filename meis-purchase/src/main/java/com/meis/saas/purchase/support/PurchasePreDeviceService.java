@@ -28,6 +28,7 @@ public class PurchasePreDeviceService {
     private final PurchaseDocItemDeviceService itemDeviceService;
     private final DeviceCodeGenerator codeGenerator;
     private final EntityChangeLogService changeLog;
+    private final PurchaseUnitSlotService unitSlotService;
 
     public PageResult<Map<String, Object>> page(PageQuery query, String status, String acceptanceId) {
         StringBuilder where = new StringBuilder(" WHERE 1=1 ");
@@ -55,6 +56,7 @@ public class PurchasePreDeviceService {
                 SELECT p.* FROM purchase_pre_device p
                 """ + where + " ORDER BY p.created_at DESC NULLS LAST LIMIT ? OFFSET ?",
                 pageArgs.toArray());
+        com.meis.saas.common.persistence.ListAuditSupport.enrichAll(rows);
         return PageResult.of(rows, total != null ? total : 0, query.getPage(), query.getSize());
     }
 
@@ -135,6 +137,12 @@ public class PurchasePreDeviceService {
             if (!s.isEmpty()) supplierName = str(s.get(0).get("supplier_name"));
         }
         List<Map<String, Object>> created = new ArrayList<>();
+        Object serial = body != null ? com.meis.saas.common.asset.SerialNumberSupport.normalize(body.get("serial_number")) : null;
+        if (qty == 1) {
+            com.meis.saas.common.asset.SerialNumberSupport.assertPreUnique(jdbc, serial, null);
+        } else if (!com.meis.saas.common.asset.SerialNumberSupport.isPlaceholder(serial)) {
+            throw new com.meis.saas.common.exception.BizException(400, "一次生成多台预台账时不能填写同一序列号");
+        }
         for (int i = 0; i < qty; i++) {
             UUID id = UUID.randomUUID();
             Map<String, Object> audit = new LinkedHashMap<>();
@@ -157,12 +165,13 @@ public class PurchasePreDeviceService {
                     accDev.get("device_name"), accDev.get("specification"), accDev.get("brand"),
                     accDev.get("specification"),
                     accDev.get("unit_price"),
-                    body != null ? blankToNull(body.get("serial_number")) : null,
+                    body != null ? com.meis.saas.common.asset.SerialNumberSupport.normalize(body.get("serial_number")) : null,
                     body != null ? blankToNull(body.get("udi_code")) : null,
                     body != null ? blankToNull(body.get("registration_no")) : null,
                     supplierId, supplierName,
                     body != null ? blankToNull(body.get("remark")) : null,
                     audit.get("created_by"), audit.get("created_by_name"), client);
+            com.meis.saas.common.persistence.RecordModeSupport.stamp(jdbc, TABLE, id, body);
             Map<String, Object> row = get(id);
             changeLog.recordCreate(TABLE, id, row, client);
             created.add(row);
@@ -236,6 +245,7 @@ public class PurchasePreDeviceService {
                     codeCtx.countryCode, codeCtx.categoryCode);
         }
         String pinyin = PinyinCodeUtil.toShortCode(deviceName);
+        com.meis.saas.common.asset.SerialNumberSupport.assertLedgerUnique(jdbc, pre.get("serial_number"), null);
         UUID deviceId = UUID.randomUUID();
         UUID userId = currentUserUuid();
         String userName = SoftDeleteSupport.resolveUserDisplayName(jdbc, userId);
@@ -244,12 +254,14 @@ public class PurchasePreDeviceService {
                   id, device_code, device_name, pinyin_code, brand, model, specification, serial_number,
                   dept_id, category_id, campus_id,
                   supplier_id, udi_di, registration_no, original_value, contract_price, contract_id,
-                  device_status, remark, created_at, updated_at, created_by, updated_by
+                  device_status, remark, created_at, updated_at, created_by, created_by_name, updated_by,
+                  create_channel, record_mode
                 ) VALUES (
                   ?::uuid, ?, ?, ?, ?, ?, ?, ?,
                   ?::uuid, ?::uuid, ?::uuid,
                   ?::uuid, ?, ?, ?, ?, ?::uuid,
-                  'normal', ?, NOW(), NOW(), ?::uuid, ?::uuid
+                  'normal', ?, NOW(), NOW(), ?::uuid, ?, ?::uuid,
+                  ?, ?
                 )
                 """,
                 deviceId, code, deviceName, pinyin,
@@ -258,7 +270,8 @@ public class PurchasePreDeviceService {
                 codeCtx.deptId, codeCtx.categoryId, codeCtx.campusId,
                 pre.get("supplier_id"), pre.get("udi_code"), pre.get("registration_no"),
                 pre.get("unit_price"), pre.get("unit_price"), contractId,
-                pre.get("remark"), userId, userId);
+                pre.get("remark"), userId, userName, userId,
+                client, com.meis.saas.common.persistence.RecordModeSupport.resolve(body));
         Map<String, Object> device = jdbc.queryForList(
                 "SELECT * FROM medical_device WHERE id = ?::uuid", deviceId).get(0);
         changeLog.recordCreate("medical_device", deviceId, device, client);
@@ -281,6 +294,7 @@ public class PurchasePreDeviceService {
         if (chainNo != null && !chainNo.isBlank()) {
             backfillLifecycle(deviceId, code, deviceName, chainNo, client, userId, userName);
         }
+        unitSlotService.autoBindConverted(id, deviceId, chainNo, client);
         return get(id);
     }
 

@@ -33,10 +33,10 @@ public class DeviceLifecycleController {
 
     @PostMapping("/{id:" + UUID_PATH + "}/lifecycle/link")
     @Transactional
-    @OperationLog(module = "asset", description = "补关联采购业务链")
+    @OperationLog(module = "asset", description = "补关联采购过程")
     public Result<Map<String, Object>> link(@PathVariable UUID id, @RequestBody Map<String, Object> body) {
         if (body.get("chain_id") == null) {
-            throw new com.meis.saas.common.exception.BizException(400, "请选择业务链");
+            throw new com.meis.saas.common.exception.BizException(400, "请选择采购过程");
         }
         UUID chainId = UUID.fromString(body.get("chain_id").toString());
         UUID attemptId = body.get("attempt_id") != null && !body.get("attempt_id").toString().isBlank()

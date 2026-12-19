@@ -6,7 +6,7 @@
       show-icon
       class="hint"
       title="采购历程补录（修改态）"
-      description="补录节点须三时戳确认锁定（PUR-BACKFILL-01）。查看态「生命周期」仅只读，不含本页写入口。"
+      description="补录须填写发生时间，保存后确认。确认后不可改删。查看态「生命周期」仅只读，不含本页写入口。"
     />
     <div class="toolbar">
       <el-button size="small" :loading="loading" @click="load">刷新</el-button>
@@ -19,15 +19,15 @@
       :closable="false"
       show-icon
       class="formal-hint"
-      title="合同链号可投影但未正式关联"
+      title="已发现对应采购过程，尚未确认关联"
       :description="
         discoveredChainNo
-          ? `发现链号 ${discoveredChainNo}；请入库完成或手工「关联采购过程」。`
+          ? `发现采购过程编号 ${discoveredChainNo}；请入库完成或手工「关联采购过程」。`
           : '请入库完成或手工关联采购过程。'
       "
     />
     <div v-if="links.length" class="links">
-      <div class="links-title">已关联业务链</div>
+      <div class="links-title">已关联采购过程</div>
       <div v-for="l in links" :key="String(l.id)" class="link-row">
         <span>{{ l.chain_no }} · {{ l.chain_title || '' }}</span>
         <el-tag size="small" class="ml">{{ linkTypeLabel(l.link_type) }}</el-tag>
@@ -42,17 +42,17 @@
         </el-button>
       </div>
     </div>
-    <PageEmpty v-else description="暂无关联业务链" :image-size="56" />
+    <PageEmpty v-else description="暂无关联采购过程" :image-size="56" />
 
-    <AppModal v-model="linkVisible" title="关联采购业务链" size="sm">
-      <el-form label-width="96px">
-        <el-form-item label="业务链" required>
+    <AppModal v-model="linkVisible" title="关联采购过程" size="sm">
+      <el-form label-width="112px">
+        <el-form-item label="采购过程" required>
           <el-select
             v-model="linkForm.chain_id"
             filterable
             remote
             clearable
-            placeholder="搜索链编号/标题"
+            placeholder="搜索采购过程编号或标题"
             :remote-method="searchChains"
             :loading="chainLoading"
             style="width: 100%"
@@ -140,7 +140,7 @@ function openLink() {
 
 async function submitLink() {
   if (!linkForm.chain_id) {
-    ElMessage.warning('请选择业务链')
+    ElMessage.warning('请选择采购过程')
     return
   }
   linking.value = true
@@ -179,7 +179,7 @@ async function unlink(row: Record<string, unknown>) {
 function openHistBackfill() {
   if (!props.deviceId) return
   void ElMessageBox.confirm(
-    '将打开历程网并定位本设备；补录节点须三时戳确认锁定（PUR-BACKFILL-01 / HIST-NET H2）。是否继续？',
+    '将打开历程网并定位本设备。补录须填写发生时间，确认后不可改删。是否继续？',
     '补采购历程',
     { type: 'info' }
   )

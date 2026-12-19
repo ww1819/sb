@@ -2,17 +2,16 @@
   <div class="focus-panel" v-loading="loading">
     <div class="focus-head">
       <div>
-        <div class="title">关联接续链 · 聚焦</div>
+        <div class="title">关联过程</div>
         <div v-if="focusMeta" class="muted">
           {{ typeLabel(focusMeta.node_type) }}
-          <template v-if="focusMeta.table"> · {{ focusMeta.table }}</template>
-          <template v-if="highlightId"> · {{ shortId(highlightId) }}</template>
+          <template v-if="focusMeta.label"> · {{ focusMeta.label }}</template>
         </div>
       </div>
       <el-button v-if="highlightId" size="small" @click="emit('clear')">清除聚焦</el-button>
     </div>
 
-    <el-empty v-if="!loading && !hasData" description="点击图中任意对象查看全关联链与泳道" />
+    <el-empty v-if="!loading && !hasData" description="点击图中任意对象查看关联过程和过程对照" />
 
     <template v-if="hasData">
       <div v-if="relatedChains.length" class="section">
@@ -25,14 +24,14 @@
             effect="plain"
             @click="emit('open-chain', String(c.chain_id))"
           >
-            {{ c.chain_no || shortId(String(c.chain_id)) }}
+            {{ c.chain_no || '未编号采购过程' }}
             <span class="muted"> · {{ c.current_stage_label || c.current_stage || '—' }}</span>
           </el-tag>
         </div>
       </div>
 
       <el-tabs v-model="tab" class="tabs">
-        <el-tab-pane label="泳道投影" name="swim">
+        <el-tab-pane label="过程对照" name="swim">
           <PurchaseHistorySwimlane
             :swimlanes="swimlanes"
             :highlight-node-id="highlightId"
@@ -45,7 +44,7 @@
           <el-descriptions v-if="analysis" :column="2" size="small" border class="mt">
             <el-descriptions-item label="节点">{{ analysis.node_count }}</el-descriptions-item>
             <el-descriptions-item label="边">{{ analysis.edge_count }}</el-descriptions-item>
-            <el-descriptions-item label="连通分量">{{ analysis.components }}</el-descriptions-item>
+            <el-descriptions-item label="独立块">{{ analysis.components }}</el-descriptions-item>
             <el-descriptions-item label="设备">{{ analysis.device_count }}</el-descriptions-item>
           </el-descriptions>
         </el-tab-pane>
@@ -153,23 +152,15 @@ function typeLabel(t: unknown) {
     doc_item: '明细',
     split_line: '拆分行',
     device: '台账',
-    chain: '业务链',
-    attempt: 'Attempt',
+    slot: '台份',
+    chain: '采购过程',
+    attempt: '招标轮次',
     event: '事件',
     party_person: '人员',
     party_supplier: '供应商',
     party_manufacturer: '厂家'
   }
   return m[String(t || '')] || String(t || '对象')
-}
-
-function shortId(id: string) {
-  if (id.length <= 24) return id
-  const parts = id.split(':')
-  const last = parts[parts.length - 1] || id
-  return parts.length > 1
-    ? `${parts.slice(0, -1).join(':')}:${last.slice(0, 8)}…`
-    : `${id.slice(0, 12)}…`
 }
 
 defineExpose({ reload: () => loadFocus(props.nodeType, props.nodeId), payload })

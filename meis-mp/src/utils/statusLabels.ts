@@ -32,6 +32,7 @@ const ZH: Record<string, Record<string, string>> = {
     inventory_loss: '盘亏核销',
     scrap: '报废处置',
     transfer_out: '调出/转让',
+    revalue: '资产重估',
     other: '其他财务处置'
   },
   disposition_source: {
@@ -56,6 +57,33 @@ const ZH: Record<string, Record<string, string>> = {
   apply_confirm_status: {
     draft: '未确认',
     confirmed: '已确认'
+  },
+  doc_event_type: {
+    created: '创建',
+    draft: '草稿',
+    submit: '提交',
+    resubmit: '重新提交',
+    withdraw: '撤回',
+    accept: '受理',
+    return: '打回',
+    reject: '整单不通过',
+    audit_complete: '审核完成',
+    suspend: '挂起',
+    resume: '恢复挂起',
+    confirm: '单据确认',
+    void: '作废',
+    manual_audit: '会签进程',
+    manual_audit_confirm: '会签确认',
+    manual_audit_abort: '会签中止',
+    manual_audit_supersede: '会签取代',
+    phase_bargaining: '进入议价',
+    phase_packaged: '已组包',
+    phase_bidding: '进入招标',
+    phase_awarded: '已定标',
+    phase_contracted: '已签合同',
+    phase_accepting: '验收中',
+    phase_closed: '采购闭环',
+    phase_aborted: '采购中止'
   },
   self_check_status: {
     draft: '自查草稿',
@@ -225,6 +253,8 @@ const ZH: Record<string, Record<string, string>> = {
     metrology: '计量证书',
     special: '特种许可',
     inspection: '强检证书',
+    installation: '安装验收合格证',
+    radiation: '放射许可',
     other: '其他'
   },
   device_archive_type: {
@@ -246,6 +276,12 @@ const ZH: Record<string, Record<string, string>> = {
   purchase_chain_status: {
     open: '进行中',
     closed: '已关闭',
+    cancelled: '已取消'
+  },
+  purchase_unit_slot_status: {
+    unbound: '待绑定',
+    bound: '已绑定',
+    superseded: '已折返',
     cancelled: '已取消'
   },
   purchase_attempt_status: {
@@ -346,6 +382,10 @@ const ZH: Record<string, Record<string, string>> = {
     app: 'App',
     mp: '小程序'
   },
+  record_mode: {
+    realtime: '实时',
+    backfill: '补录'
+  },
   ops_execution_status: {
     draft: '草稿',
     pending: '待执行',
@@ -407,7 +447,7 @@ const ZH: Record<string, Record<string, string>> = {
     issue: '出库',
     in_use: '使用期事件',
     scrap: '报废',
-    link: '关联采购链'
+    link: '关联采购过程'
   },
   lifecycle_result: {
     draft: '草稿',
@@ -427,12 +467,14 @@ const ZH: Record<string, Record<string, string>> = {
     voided: '已作废',
     ended: '已结束',
     continue: '继续',
-    discovered: '可投影未正式关联'
+    discovered: '已发现尚未确认关联',
+    formal: '入库时已关联',
+    backfill: '事后补关联'
   },
   lifecycle_link_type: {
-    formal: '入库正式关联',
+    formal: '入库时已关联',
     backfill: '事后补关联',
-    discovered: '可投影未正式关联'
+    discovered: '已发现尚未确认关联'
   },
   bargain_review_result: {
     passed: '议价通过',
@@ -501,6 +543,33 @@ const ZH: Record<string, Record<string, string>> = {
   apply_confirm_status: {
     draft: '未确认',
     confirmed: '已确认'
+  },
+  doc_event_type: {
+    created: '创建',
+    draft: '草稿',
+    submit: '提交',
+    resubmit: '重新提交',
+    withdraw: '撤回',
+    accept: '受理',
+    return: '打回',
+    reject: '整单不通过',
+    audit_complete: '审核完成',
+    suspend: '挂起',
+    resume: '恢复挂起',
+    confirm: '单据确认',
+    void: '作废',
+    manual_audit: '会签进程',
+    manual_audit_confirm: '会签确认',
+    manual_audit_abort: '会签中止',
+    manual_audit_supersede: '会签取代',
+    phase_bargaining: '进入议价',
+    phase_packaged: '已组包',
+    phase_bidding: '进入招标',
+    phase_awarded: '已定标',
+    phase_contracted: '已签合同',
+    phase_accepting: '验收中',
+    phase_closed: '采购闭环',
+    phase_aborted: '采购中止'
   },
   self_check_status: {
     draft: '自查草稿',

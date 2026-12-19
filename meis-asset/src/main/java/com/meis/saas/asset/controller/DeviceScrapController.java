@@ -48,6 +48,7 @@ public class DeviceScrapController {
                 "SELECT * FROM device_scrap" + fw.where + " ORDER BY created_at DESC NULLS LAST LIMIT ? OFFSET ?",
                 pageArgs.toArray());
         enrichScrapListRows(rows);
+        com.meis.saas.common.persistence.ListAuditSupport.enrichAll(rows);
         return Result.ok(PageResult.of(rows, total != null ? total : 0, query.getPage(), query.getSize()));
     }
 

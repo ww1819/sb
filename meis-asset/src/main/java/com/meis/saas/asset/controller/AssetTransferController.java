@@ -71,6 +71,7 @@ public class AssetTransferController {
         var rows = jdbc.queryForList(
                 "SELECT * FROM asset_transfer" + where + " ORDER BY created_at DESC NULLS LAST LIMIT ? OFFSET ?",
                 pageArgs.toArray());
+        com.meis.saas.common.persistence.ListAuditSupport.enrichAll(rows);
         return Result.ok(PageResult.of(rows, total != null ? total : 0, query.getPage(), query.getSize()));
     }
 

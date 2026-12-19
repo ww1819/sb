@@ -60,7 +60,7 @@
     <el-card shadow="never" class="section">
       <template #header>全流程追溯（计划→项目→合同→验收→入库）</template>
       <el-table :data="pipeline" size="small" max-height="360" stripe>
-        <el-table-column prop="business_chain_no" label="业务链" min-width="100" />
+        <el-table-column prop="business_chain_no" label="采购过程编号" min-width="130" />
         <el-table-column prop="plan_code" label="计划" min-width="90" />
         <el-table-column prop="project_code" label="项目" min-width="90" />
         <el-table-column prop="contract_code" label="合同" min-width="90" />

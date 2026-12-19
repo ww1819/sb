@@ -33,6 +33,7 @@ public class PurchasePlanBackfillService {
 
     private final JdbcTemplate jdbc;
     private final DocChangeLogService docChangeLog;
+    private final PurchaseUnitSlotService unitSlotService;
 
     public List<Map<String, Object>> listDrafts(UUID planId) {
         assertPlan(planId);
@@ -119,6 +120,8 @@ public class PurchasePlanBackfillService {
                   AND COALESCE(confirm_status, '') = 'draft'
                 """,
                 userId, userName, logId, planId);
+        unitSlotService.ensureChainOnBackfillConfirm(planId, OpsClientChannel.of(body));
+        com.meis.saas.common.persistence.RecordModeSupport.markPlanHasBackfill(jdbc, planId);
         return load(logId, planId);
     }
 

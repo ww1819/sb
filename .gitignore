@@ -2,6 +2,10 @@
 logs/
 *.log
 
+# Read-only scan reports and crawler deps
+reports/
+scripts/bs/scan/node_modules/
+
 # Java / Maven compile output
 target/
 **/target/

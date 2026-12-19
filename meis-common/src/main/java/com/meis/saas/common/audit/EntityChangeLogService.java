@@ -25,7 +25,7 @@ public class EntityChangeLogService {
             "device_accessory", "external_asset_disposition", "device_shared_period",
             "device_lifecycle_link", "purchase_biz_chain", "purchase_biz_attempt",
             "device_lock_pair", "device_lock_bind_period",
-            "purchase_pre_device", "purchase_front_stage",
+            "purchase_pre_device", "purchase_front_stage", "purchase_unit_slot",
             "benefit_mapping"
     );
 
@@ -165,6 +165,11 @@ public class EntityChangeLogService {
                     "device_name", "specification", "brand", "model", "quantity", "unit_price",
                     "serial_number", "udi_code", "registration_no", "supplier_id", "supplier_name",
                     "status", "device_id", "remark")),
+            Map.entry("purchase_unit_slot", List.of(
+                    "slot_no", "chain_id", "chain_no", "plan_id", "plan_code", "plan_item_id",
+                    "unit_seq", "intended_name", "status", "pre_device_id", "pre_no",
+                    "device_id", "device_code", "device_name", "serial_number",
+                    "origin_slot_id", "superseded_by_slot_id", "remark")),
             Map.entry("purchase_front_stage", List.of(
                     "stage_no", "stage", "chain_id", "chain_no", "plan_id", "plan_code",
                     "title", "summary", "result", "occurred_at", "estimated_amount",

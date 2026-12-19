@@ -230,7 +230,7 @@
       </el-table-column>
       <el-table-column
         label="历程"
-        width="120"
+        width="168"
         align="center"
         header-align="center"
         fixed="right"
@@ -241,6 +241,7 @@
           <template v-if="row?.id">
             <el-button link type="primary" @click.stop="openTimeline(row)">申请</el-button>
             <el-button link type="primary" @click.stop="openChainHistory(row)">链</el-button>
+            <el-button link type="primary" @click.stop="openSlots(row)">台份</el-button>
           </template>
           <span v-else class="op-dash">—</span>
         </template>
@@ -399,6 +400,17 @@
   <PurchaseApplyTimelineDrawer v-model="timelineVisible" :plan-id="timelinePlanId" />
 
   <el-drawer
+    v-model="slotVisible"
+    title="台份"
+    direction="rtl"
+    size="720px"
+    append-to-body
+    destroy-on-close
+  >
+    <PurchaseUnitSlotPanel :plan-id="slotPlanId" :readonly="slotReadonly" />
+  </el-drawer>
+
+  <el-drawer
     v-if="!isHandle"
     v-model="snapshotListVisible"
     :title="snapshotListTitle"
@@ -537,6 +549,7 @@ import BizDocFilesPanel from '@/components/biz/BizDocFilesPanel.vue'
 import BizManualAuditPanel from '@/components/biz/BizManualAuditPanel.vue'
 import PurchaseItemDeviceLink from '@/components/purchase/PurchaseItemDeviceLink.vue'
 import PurchaseApplyTimelineDrawer from '@/components/purchase/PurchaseApplyTimelineDrawer.vue'
+import PurchaseUnitSlotPanel from '@/components/purchase/PurchaseUnitSlotPanel.vue'
 import AssetDevicePicker from '@/components/form/AssetDevicePicker.vue'
 import { collectLinkedDeviceIds } from '@/utils/collectLinkedDeviceIds'
 import { getPageConfig } from '@/config/pageRegistry'
@@ -768,6 +781,16 @@ function openTimeline(row: Record<string, unknown>) {
   if (!row?.id) return
   timelinePlanId.value = String(row.id)
   timelineVisible.value = true
+}
+
+const slotVisible = ref(false)
+const slotPlanId = ref<string | null>(null)
+const slotReadonly = ref(true)
+function openSlots(row: Record<string, unknown>) {
+  if (!row?.id) return
+  slotPlanId.value = String(row.id)
+  slotReadonly.value = isVoided(row)
+  slotVisible.value = true
 }
 
 async function openChainHistory(row: Record<string, unknown>) {

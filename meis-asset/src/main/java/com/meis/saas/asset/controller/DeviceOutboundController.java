@@ -99,6 +99,7 @@ public class DeviceOutboundController {
             SELECT o.*, d.dept_name, w.warehouse_name,
                    COALESCE(amt.total_amount, 0) AS total_amount
             """ + from + where + " ORDER BY o.created_at DESC LIMIT ? OFFSET ?", pageArgs.toArray());
+        com.meis.saas.common.persistence.ListAuditSupport.enrichAll(rows);
         return Result.ok(PageResult.of(rows, total != null ? total : 0, query.getPage(), query.getSize()));
     }
 

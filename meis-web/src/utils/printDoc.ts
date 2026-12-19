@@ -94,7 +94,7 @@ export function printPlanDoc(plan: Record<string, unknown>) {
     docNo: String(plan.plan_code ?? ''),
     subtitle: `${plan.plan_year ?? ''} 年度采购计划`,
     fields: [
-      ['业务链编号', String(plan.business_chain_no ?? '')],
+      ['采购过程编号', String(plan.business_chain_no ?? '')],
       ['计划年度', String(plan.plan_year ?? '')],
       ['计划类型', String(plan.plan_type ?? '')],
       ['资金来源', String(plan.fund_source ?? '')],

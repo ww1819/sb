@@ -24,7 +24,7 @@
           <el-button type="success" @click="openForm()">新建</el-button>
         </el-form-item>
       </el-form>
-      <p class="hint">招标前阶段挂采购计划与业务链，投影至台账生命周期；不强制阶段顺序。</p>
+      <p class="hint">招标前各环节挂到采购计划和采购过程，并显示在台账生命周期中；不强制先后顺序。</p>
     </el-card>
 
     <el-table v-loading="loading" :data="rows" size="small" stripe>
@@ -43,11 +43,32 @@
         </template>
       </el-table-column>
       <el-table-column prop="applicant_name" label="责任人" width="90" />
-      <el-table-column prop="occurred_at" label="发生时间" min-width="150" />
+      <el-table-column label="发生时间" min-width="150">
+        <template #default="{ row }">{{ formatDisplayDateTime(row.occurred_at) }}</template>
+      </el-table-column>
       <el-table-column label="制单途径" width="90">
         <template #default="{ row }">
           {{ resolveCodedLabel({ dictType: 'execution_channel', value: row.create_channel }) }}
         </template>
+      </el-table-column>
+      <el-table-column label="发生方式" width="80">
+        <template #default="{ row }">
+          {{ resolveCodedLabel({ dictType: 'record_mode', value: row.record_mode || 'realtime' }) }}
+        </template>
+      </el-table-column>
+      <el-table-column label="操作人" width="90" show-overflow-tooltip>
+        <template #default="{ row }">{{ row.operate_by_name || row.updated_by_name || row.created_by_name || '—' }}</template>
+      </el-table-column>
+      <el-table-column label="操作时间" min-width="150">
+        <template #default="{ row }">{{ formatDisplayDateTime(row.operate_at || row.updated_at || row.created_at) }}</template>
+      </el-table-column>
+      <el-table-column label="操作途径" width="90">
+        <template #default="{ row }">
+          {{ resolveCodedLabel({ dictType: 'execution_channel', value: row.operate_channel || row.update_channel || row.create_channel }) }}
+        </template>
+      </el-table-column>
+      <el-table-column label="制单人" width="90" show-overflow-tooltip>
+        <template #default="{ row }">{{ row.created_by_name || '—' }}</template>
       </el-table-column>
       <el-table-column label="操作" width="220" fixed="right">
         <template #default="{ row }">
@@ -246,15 +267,19 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import http from '@/api/http'
 import AppModal from '@/components/AppModal.vue'
+import { applyHistoryRecordMode } from '@/utils/recordMode'
 import EntityChangeHistoryDrawer from '@/components/EntityChangeHistoryDrawer.vue'
 import BizDocFilesPanel from '@/components/biz/BizDocFilesPanel.vue'
 import FileUploadField from '@/components/form/FileUploadField.vue'
 import PurchasePlanPicker from '@/components/purchase/PurchasePlanPicker.vue'
 import { resolveCodedLabel } from '@/i18n/resolveCodedLabel'
+import { formatDisplayDateTime } from '@/utils/datetime'
 
+const route = useRoute()
 const stages = ['demand_research', 'engineer_review', 'argumentation', 'demand_submit', 'meeting'] as const
 const demoLevels = ['routine', 'class_b', 'class_a'] as const
 const expertRecommends = ['agree', 'disagree', 'conditional'] as const
@@ -462,7 +487,7 @@ async function save() {
   }
   saving.value = true
   try {
-    const { data } = await http.post('/purchase/front-stage', {
+    const { data } = await http.post('/purchase/front-stage', applyHistoryRecordMode({
       id: form.id || undefined,
       stage: form.stage,
       plan_id: form.plan_id.trim(),
@@ -501,7 +526,7 @@ async function save() {
               }))
           : undefined,
       client: 'web'
-    })
+    }, route))
     const warnings: string[] = Array.isArray(data?.warnings)
       ? data.warnings
       : Array.isArray(data?.data?.warnings)

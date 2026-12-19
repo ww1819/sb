@@ -3,7 +3,7 @@
     <el-empty v-if="!lanes.length" :description="emptyText" />
     <div v-else class="swim-scroll">
       <div class="swim-head" :style="gridStyle">
-        <div class="lane-label-col">业务链</div>
+        <div class="lane-label-col">采购过程</div>
         <div
           v-for="st in stageHeaders"
           :key="st.code"
@@ -48,8 +48,8 @@
             @click="emit('select-node', String(card.node_id), String(card.node_type || 'doc'))"
           >
             <span class="card-type">{{ typeLabel(card.node_type) }}</span>
-            <span class="card-main">{{ card.doc_no || card.label || '—' }}</span>
-            <span v-if="card.status_code" class="card-status">{{ card.status_code }}</span>
+            <span class="card-main">{{ cardMain(card) }}</span>
+            <span v-if="showCardStatus(card)" class="card-status">{{ cardStatus(card, col.stage) }}</span>
           </button>
           <div v-if="col.empty" class="gap-empty">暂无</div>
         </div>
@@ -60,6 +60,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { historyEventLabel, historyStatusLabel } from '@/utils/purchaseHistory'
 
 export type SwimCard = {
   node_id?: string
@@ -93,7 +94,7 @@ const props = withDefaults(
     swimlanes: () => [],
     highlightNodeId: '',
     loading: false,
-    emptyText: '暂无泳道投影'
+    emptyText: '暂无过程对照'
   }
 )
 
@@ -142,21 +143,44 @@ function isHighlight(id: unknown) {
   return !!props.highlightNodeId && String(id) === props.highlightNodeId
 }
 
+function cardMain(card: SwimCard) {
+  if (card.doc_no) return String(card.doc_no)
+  if (String(card.node_type || '') === 'event') {
+    return historyEventLabel(card.status_code, card.label)
+  }
+  const lab = String(card.label || '').trim()
+  return lab || '—'
+}
+
+function cardStatus(card: SwimCard, stage: unknown) {
+  if (String(card.node_type || '') === 'event') {
+    return historyEventLabel(card.status_code, card.label)
+  }
+  return historyStatusLabel(stage, card.status_code)
+}
+
+function showCardStatus(card: SwimCard) {
+  if (!card.status_code) return false
+  if (String(card.node_type || '') === 'event') return false
+  return true
+}
+
 function typeLabel(t: unknown) {
   const m: Record<string, string> = {
     doc: '单据',
     doc_item: '明细',
     split_line: '拆分行',
     device: '台账',
+    slot: '台份',
     pre_device: '预台账',
-    chain: '链',
-    attempt: 'Attempt',
+    chain: '采购过程',
+    attempt: '招标轮次',
     event: '事件',
     party_person: '人员',
     party_supplier: '供应商',
     party_manufacturer: '厂家'
   }
-  return m[String(t || '')] || String(t || '对象')
+  return m[String(t || '')] || '对象'
 }
 </script>
 

@@ -295,7 +295,7 @@
           />
         </el-form-item>
         <el-form-item v-if="biddingReviewResult === 'failed_bid' || biddingReviewResult === 'rejected'" label="再招">
-          <el-checkbox v-model="openNewAttempt">同链开启新 Attempt（流标/未通过后再招）</el-checkbox>
+          <el-checkbox v-model="openNewAttempt">同一采购过程再开一轮招标（流标或未通过后）</el-checkbox>
         </el-form-item>
       </el-form>
       <template #footer>

@@ -307,6 +307,8 @@ public abstract class GenericTableController {
         if ("medical_device".equals(table)) {
             MedicalDeviceFieldHelper.applyDerivedFields(body, null);
             fillMedicalDeviceUserNames(body);
+            com.meis.saas.common.asset.SerialNumberSupport.applyNormalized(body);
+            com.meis.saas.common.asset.SerialNumberSupport.assertLedgerUnique(jdbc(), body.get("serial_number"), null);
         }
         prepareInsertDefaults(table, body);
         applyOpsSystemDocNosOnCreate(table, body);
@@ -362,6 +364,11 @@ public abstract class GenericTableController {
             fillMedicalDeviceUserNames(body);
             // 附录 P：设备编码创建后禁止修改
             body.remove("device_code");
+            if (body.containsKey("serial_number")) {
+                com.meis.saas.common.asset.SerialNumberSupport.applyNormalized(body);
+                com.meis.saas.common.asset.SerialNumberSupport.assertLedgerUnique(
+                        jdbc(), body.get("serial_number"), UUID.fromString(id));
+            }
         }
         normalizeUuidFields(body);
         normalizeTemporalFields(body);
@@ -376,6 +383,13 @@ public abstract class GenericTableController {
             changeLogService.recordUpdate(table, id, before, after, client);
         }
         afterUpdate(table, id, before, after, body);
+        if ("medical_device".equals(table) && before != null && after != null
+                && !java.util.Objects.equals(
+                        com.meis.saas.common.asset.SerialNumberSupport.normalize(before.get("serial_number")),
+                        com.meis.saas.common.asset.SerialNumberSupport.normalize(after.get("serial_number")))) {
+            com.meis.saas.common.asset.SerialNumberSupport.syncBoundSlots(
+                    jdbc(), UUID.fromString(id), after.get("serial_number"));
+        }
         return Result.ok();
     }
 

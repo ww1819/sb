@@ -290,3 +290,13 @@ COMMENT ON INDEX uk_outbound_item_device_alive IS '唯一：出库明细未删�
 COMMENT ON INDEX uk_return_item_device_alive IS '唯一：退库明细未删行(return_id,device_id)';
 COMMENT ON INDEX uk_goods_return_item_device_alive IS '唯一：退货明细未删行(return_id,device_id)';
 COMMENT ON INDEX uk_inventory_item_device_alive IS '唯一：盘点明细未删行(check_id,device_id)';
+
+-- PUR-TRACE-SLOT-01
+CREATE UNIQUE INDEX IF NOT EXISTS uk_purchase_unit_slot_no ON purchase_unit_slot(slot_no) WHERE is_deleted = 0;
+CREATE UNIQUE INDEX IF NOT EXISTS uk_purchase_unit_slot_chain_seq ON purchase_unit_slot(chain_id, unit_seq) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_purchase_unit_slot_chain ON purchase_unit_slot(chain_id) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_purchase_unit_slot_plan ON purchase_unit_slot(plan_id) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_purchase_unit_slot_device ON purchase_unit_slot(device_id) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_purchase_unit_slot_pre ON purchase_unit_slot(pre_device_id) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_purchase_unit_slot_serial ON purchase_unit_slot(serial_number) WHERE is_deleted = 0;
+

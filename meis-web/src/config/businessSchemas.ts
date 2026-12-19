@@ -5,7 +5,7 @@ import { deviceLedgerDetailFields } from './deviceLedgerFields'
 export const businessSchemas: Record<string, FieldSchema[]> = {
   purchase_plan: [
     { prop: 'plan_code', label: '计划编号', list: true, group: 'basic', required: true, readonly: true, form: true, width: 180, controlWidth: 150 },
-    { prop: 'business_chain_no', label: '业务链编号', group: 'basic', readonly: true, form: false },
+    { prop: 'business_chain_no', label: '采购过程编号', group: 'basic', readonly: true, form: false },
     { prop: 'campus_id', label: '院区', linkTable: 'campus', linkHideCode: true, group: 'basic', required: true, controlWidth: 150 },
     { prop: 'campus_name', label: '院区', list: true, group: 'basic', readonly: true, form: false, width: 110 },
     { prop: 'dept_id', label: '科室名称', linkTable: 'department', linkHideCode: true, group: 'basic', required: true, controlWidth: 150 },
@@ -155,6 +155,7 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'approved_by', label: '审核完成操作人', linkTable: 'sys_user', group: 'approval', readonly: true, form: false },
     { prop: 'approved_by_name', label: '审核人', list: true, group: 'approval', readonly: true, form: false, width: 100 },
     { prop: 'approved_at', label: '审核完成时间', type: 'datetime', list: true, group: 'approval', readonly: true, width: 170 },
+    { prop: 'confirmed_by_name', label: '确认人', list: true, group: 'approval', readonly: true, form: false, width: 100 },
     { prop: 'rejected_by_name', label: '不通过操作人', list: false, group: 'approval', readonly: true, form: false, width: 100 },
     { prop: 'rejected_at', label: '不通过时间', type: 'datetime', list: false, group: 'approval', readonly: true, form: false, width: 170 },
     { prop: 'create_channel', label: '制单途径', dictType: 'execution_channel', list: true, readonly: true, form: true, group: 'approval', width: 90 },
@@ -336,7 +337,7 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
   ],
   purchase_project: [
     { prop: 'project_code', label: '项目编号', list: true, group: 'basic', required: true },
-    { prop: 'business_chain_no', label: '业务链编号', list: true, group: 'basic', readonly: true },
+    { prop: 'business_chain_no', label: '采购过程编号', list: true, group: 'basic', readonly: true },
     { prop: 'project_name', label: '项目名称', list: true, group: 'basic', required: true },
     { prop: 'plan_id', label: '关联计划', linkTable: 'purchase_plan', group: 'basic' },
     { prop: 'plan_code', label: '计划编号', list: true, group: 'basic', readonly: true },
@@ -445,7 +446,7 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
   ],
   purchase_acceptance: [
     { prop: 'acceptance_no', label: '验收单号', list: true, group: 'basic', readonly: true, width: 160 },
-    { prop: 'business_chain_no', label: '业务链编号', group: 'basic', readonly: true, form: false },
+    { prop: 'business_chain_no', label: '采购过程编号', group: 'basic', readonly: true, form: false },
     { prop: 'contract_id', label: '采购合同', linkTable: 'purchase_contract', group: 'basic' },
     { prop: 'contract_code', label: '合同编号', list: true, group: 'basic', readonly: true, form: false, width: 150 },
     { prop: 'supplier_id', label: '供应商', linkTable: 'supplier', group: 'basic' },
@@ -534,7 +535,7 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'udi_code', label: 'UDI', group: 'basic', width: 120 },
     { prop: 'registration_no', label: '注册证号', group: 'basic', width: 130 },
     { prop: 'supplier_name', label: '供应商', list: true, group: 'basic', readonly: true, width: 140 },
-    { prop: 'chain_no', label: '业务链编号', list: true, group: 'basic', readonly: true, width: 140 },
+    { prop: 'chain_no', label: '采购过程编号', list: true, group: 'basic', readonly: true, width: 140 },
     { prop: 'status', label: '状态', dictType: 'pre_device_status', list: true, group: 'basic', width: 100 },
     { prop: 'device_id', label: '正式台账', linkTable: 'medical_device', group: 'basic', readonly: true },
     { prop: 'remark', label: '备注', group: 'basic' }
@@ -878,7 +879,7 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'approved_by_name', label: '审核人', list: true, group: 'basic', readonly: true, form: false, width: 100 },
     { prop: 'approved_at', label: '审核日期', type: 'date', list: true, group: 'basic', readonly: true, form: false, width: 120 },
     { prop: 'trace_no', label: '业务追溯号', group: 'basic', readonly: true, form: false },
-    { prop: 'business_chain_no', label: '业务链编号', group: 'basic', readonly: true, form: false },
+    { prop: 'business_chain_no', label: '采购过程编号', group: 'basic', readonly: true, form: false },
     { prop: 'quality_check_passed', label: '质量验收', type: 'boolean', group: 'basic', form: false },
     { prop: 'quality_checker_id', label: '验收人', linkTable: 'sys_user', group: 'basic', form: false },
     { prop: 'quality_check_date', label: '验收日期', type: 'date', group: 'basic', form: false },
@@ -2666,4 +2667,113 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'peak_current', label: '峰值电流', type: 'number', list: true, readonly: true },
     { prop: 'energy_kwh', label: '用电量(kWh)', type: 'number', list: true, readonly: true }
   ]
+}
+
+const LIST_AUDIT_TABLES = new Set([
+  'purchase_plan',
+  'purchase_project',
+  'purchase_contract',
+  'purchase_acceptance',
+  'purchase_pre_device',
+  'contract_payment',
+  'medical_device',
+  'device_entry',
+  'device_outbound',
+  'asset_transfer',
+  'inventory_check',
+  'device_return',
+  'device_goods_return',
+  'device_scrap'
+])
+
+function appendListAuditFields(table: string, fields: FieldSchema[]) {
+  if (!LIST_AUDIT_TABLES.has(table)) return
+  const has = (prop: string) => fields.some((f) => f.prop === prop)
+  const add = (field: FieldSchema) => {
+    const existing = fields.find((f) => f.prop === field.prop)
+    if (existing) {
+      existing.list = true
+      if (!existing.dictType && field.dictType) existing.dictType = field.dictType
+      return
+    }
+    fields.push(field)
+  }
+  add({
+    prop: 'record_mode',
+    label: '发生方式',
+    dictType: 'record_mode',
+    list: true,
+    readonly: true,
+    form: false,
+    width: 80
+  })
+  if (table === 'purchase_plan') {
+    add({
+      prop: 'has_backfill',
+      label: '含补录',
+      dictType: 'yes_no',
+      list: true,
+      readonly: true,
+      form: false,
+      width: 72
+    })
+  }
+  add({ prop: 'operate_by_name', label: '操作人', list: true, readonly: true, form: false, width: 90 })
+  add({
+    prop: 'operate_at',
+    label: '操作时间',
+    type: 'datetime',
+    list: true,
+    readonly: true,
+    form: false,
+    width: 160
+  })
+  add({
+    prop: 'operate_channel',
+    label: '操作途径',
+    dictType: 'execution_channel',
+    list: true,
+    readonly: true,
+    form: false,
+    width: 90
+  })
+  if (!has('created_by_name')) {
+    add({ prop: 'created_by_name', label: '制单人', list: true, readonly: true, form: false, width: 90 })
+  } else {
+    const maker = fields.find((f) => f.prop === 'created_by_name')
+    if (maker) maker.list = true
+  }
+  const auditor = fields.find((f) => f.prop === 'approved_by_name' || f.prop === 'approver_name')
+  if (auditor) auditor.list = true
+  const confirmer = fields.find((f) => f.prop === 'confirmed_by_name')
+  if (confirmer) confirmer.list = true
+}
+
+for (const [table, fields] of Object.entries(businessSchemas)) {
+  appendListAuditFields(table, fields)
+}
+
+/** 页面钉死 columns 白名单时，仍把审计列补到列表末尾。 */
+export function withPinnedListAuditFields(table: string, fields: FieldSchema[]): FieldSchema[] {
+  if (!LIST_AUDIT_TABLES.has(table)) return fields
+  const schema = businessSchemas[table] ?? []
+  const extras = [
+    'record_mode',
+    ...(table === 'purchase_plan' ? ['has_backfill'] : []),
+    'operate_by_name',
+    'operate_at',
+    'operate_channel',
+    'created_by_name',
+    'approved_by_name',
+    'approver_name',
+    'confirmed_by_name'
+  ]
+  const have = new Set(fields.map((f) => f.prop))
+  const out = [...fields]
+  for (const prop of extras) {
+    if (have.has(prop)) continue
+    const field = schema.find((f) => f.prop === prop)
+    if (field) out.push(field)
+  }
+  return out
 }

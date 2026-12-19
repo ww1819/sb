@@ -49,6 +49,7 @@ public class PurchasePlanController {
     private final PurchasePlanTimelineSupport timelineSupport;
     private final PurchasePlanBackfillService backfillService;
     private final PurchasePlanBudgetSupport budgetSupport;
+    private final com.meis.saas.purchase.support.PurchaseUnitSlotService unitSlotService;
 
     @GetMapping("/page")
     public Result<PageResult<Map<String, Object>>> page(PageQuery query,
@@ -319,6 +320,7 @@ public class PurchasePlanController {
                             body.get("product_attribute_req"), body.get("other_condition_confirm"),
                             body.get("unit_budget_price"), uuidOrNull(body.get("category_id")), body.get("demand_nature"),
                             body.getOrDefault("prefer_import", false), blankToNull(body.get("expected_arrival_date")));
+                    com.meis.saas.common.persistence.RecordModeSupport.stamp(jdbc, "purchase_plan", id, body);
                     break;
                 } catch (org.springframework.dao.DuplicateKeyException e) {
                     if (attempt == 4) throw e;
@@ -807,7 +809,26 @@ public class PurchasePlanController {
         SoftDeleteSupport.applyChannels(jdbc, "purchase_plan", id, body, "confirm_channel", "update_channel");
         timelineSupport.logEvent(id, planCodeOf(existing), "confirm",
                 OpsClientChannel.of(body), "单据确认");
+        unitSlotService.generateOnApplyConfirm(id, OpsClientChannel.of(body));
         return get(id);
+    }
+
+    @PostMapping("/{id:[0-9a-fA-F\\-]{36}}/backfill-effective")
+    @Transactional
+    @OperationLog(module = "purchase", description = "确认补录生效并生成台份")
+    public Result<List<Map<String, Object>>> backfillEffective(@PathVariable UUID id,
+                                                               @RequestBody(required = false) Map<String, Object> body) {
+        var slots = unitSlotService.generateOnBackfillEffective(id, body != null ? body : Map.of());
+        com.meis.saas.common.persistence.RecordModeSupport.markPlanHasBackfill(jdbc, id);
+        return Result.ok(slots);
+    }
+
+    @PostMapping("/{id:[0-9a-fA-F\\-]{36}}/adjust-quantity")
+    @Transactional
+    @OperationLog(module = "purchase", description = "调整意向台数")
+    public Result<List<Map<String, Object>>> adjustQuantity(@PathVariable UUID id,
+                                                            @RequestBody Map<String, Object> body) {
+        return Result.ok(unitSlotService.adjustQuantity(id, body != null ? body : Map.of()));
     }
 
     /** PLT-APPLY-UI-07：下游前作废 */
@@ -841,6 +862,7 @@ public class PurchasePlanController {
         SoftDeleteSupport.applyChannels(jdbc, "purchase_plan", id, body, "void_channel", "update_channel");
         timelineSupport.logEvent(id, planCodeOf(existing), "void",
                 OpsClientChannel.of(body), "作废");
+        unitSlotService.cancelOnPlanVoid(id, OpsClientChannel.of(body));
         return get(id);
     }
 

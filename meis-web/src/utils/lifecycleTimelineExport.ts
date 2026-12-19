@@ -3,6 +3,19 @@
 import { downloadExcelHtml, escapeHtml, formatExportDate } from '@/utils/excelHtmlExport'
 import type { LifecycleTimelineDomain } from '@/utils/lifecycleTimelineDomain'
 import { lifecycleDomainLabel } from '@/utils/lifecycleTimelineDomain'
+import { resolveCodedLabel } from '@/i18n/resolveCodedLabel'
+
+function linkTypeText(n: Record<string, unknown>) {
+  const raw = n.linkType || n.link_type
+  if (raw == null || raw === '') return ''
+  return resolveCodedLabel({ dictType: 'lifecycle_link_type', value: raw }) || String(raw)
+}
+
+function channelText(n: Record<string, unknown>) {
+  const raw = n.channel || n.client
+  if (raw == null || raw === '') return ''
+  return resolveCodedLabel({ dictType: 'execution_channel', value: raw }) || String(raw)
+}
 
 function cell(v: unknown): string {
   if (v == null || v === '') return '—'
@@ -35,10 +48,9 @@ export function exportLifecycleExcel(opts: {
     '结果',
     '摘要',
     '单号',
-    '链号',
+    '采购过程编号',
     '轮次',
     '关联方式',
-    '关联表',
     '途径',
     '操作人'
   ]
@@ -52,9 +64,8 @@ export function exportLifecycleExcel(opts: {
         n.bizNo || '',
         n.chainNo || n.chain_no || '',
         n.attemptNo != null ? `第${n.attemptNo}次` : '',
-        n.linkType || n.link_type || '',
-        n.refTable || '',
-        n.channel || n.client || '',
+        linkTypeText(n),
+        channelText(n),
         n.operator_name || n.operatorName || n.updated_by_name || ''
       ]
       return `<tr>${cols.map((c) => `<td>${cell(c)}</td>`).join('')}</tr>`
@@ -113,7 +124,7 @@ export async function exportLifecyclePdf(opts: {
   const host = document.createElement('div')
   host.style.cssText =
     'position:fixed;left:-10000px;top:0;width:1100px;background:#fff;padding:16px;font:12px/1.4 sans-serif;color:#111'
-  const head = ['发生时间', '阶段', '结果', '摘要', '单号', '链号', '轮次', '关联表']
+  const head = ['发生时间', '阶段', '结果', '摘要', '单号', '采购过程编号', '轮次']
   const trs = rows
     .map((n) => {
       const cols = [
@@ -123,8 +134,7 @@ export async function exportLifecyclePdf(opts: {
         String(n.title || ''),
         String(n.bizNo || ''),
         String(n.chainNo || n.chain_no || ''),
-        n.attemptNo != null ? `第${n.attemptNo}次` : '',
-        String(n.refTable || '')
+        n.attemptNo != null ? `第${n.attemptNo}次` : ''
       ]
       return `<tr>${cols.map((c) => `<td style="border:1px solid #ccc;padding:4px 6px">${escapeHtml(c)}</td>`).join('')}</tr>`
     })

@@ -6088,4 +6088,75 @@ UPDATE sys_doc_change_log SET occurred_by = COALESCE(occurred_by, operator_id),
  WHERE COALESCE(entry_mode, 'realtime') = 'realtime'
    AND operator_id IS NOT NULL;
 
+-- PUR-TRACE-SLOT-01：老租户缺表时补建（与 V1 对齐；SchemaTableEnsuring 跳过时仍可落表）
+CREATE TABLE IF NOT EXISTS purchase_unit_slot (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    slot_no VARCHAR(60) NOT NULL,
+    chain_id UUID NOT NULL,
+    chain_no VARCHAR(40) NOT NULL,
+    plan_id UUID,
+    plan_code VARCHAR(40),
+    plan_item_id UUID,
+    unit_seq INT NOT NULL,
+    intended_name VARCHAR(200),
+    status VARCHAR(20) NOT NULL DEFAULT 'unbound',
+    pre_device_id UUID,
+    pre_no VARCHAR(40),
+    device_id UUID,
+    device_code VARCHAR(50),
+    device_name VARCHAR(200),
+    serial_number VARCHAR(100),
+    origin_slot_id UUID,
+    superseded_by_slot_id UUID,
+    remark TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_by UUID,
+    created_by_name VARCHAR(100),
+    updated_by_name VARCHAR(100),
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    deleted_by UUID,
+    deleted_by_name VARCHAR(100),
+    create_channel VARCHAR(20),
+    update_channel VARCHAR(20),
+    delete_channel VARCHAR(20)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_purchase_unit_slot_no ON purchase_unit_slot(slot_no) WHERE is_deleted = 0;
+CREATE UNIQUE INDEX IF NOT EXISTS uk_purchase_unit_slot_chain_seq ON purchase_unit_slot(chain_id, unit_seq) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_purchase_unit_slot_chain ON purchase_unit_slot(chain_id) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_purchase_unit_slot_plan ON purchase_unit_slot(plan_id) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_purchase_unit_slot_device ON purchase_unit_slot(device_id) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_purchase_unit_slot_pre ON purchase_unit_slot(pre_device_id) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_purchase_unit_slot_serial ON purchase_unit_slot(serial_number) WHERE is_deleted = 0;
+
+-- PLT-LIST-AUDIT-01：发生方式 / 申请含补录（结构版本 36）
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS record_mode VARCHAR(20) DEFAULT 'realtime';
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS has_backfill SMALLINT NOT NULL DEFAULT 0;
+ALTER TABLE purchase_project ADD COLUMN IF NOT EXISTS record_mode VARCHAR(20) DEFAULT 'realtime';
+ALTER TABLE purchase_contract ADD COLUMN IF NOT EXISTS record_mode VARCHAR(20) DEFAULT 'realtime';
+ALTER TABLE purchase_acceptance ADD COLUMN IF NOT EXISTS record_mode VARCHAR(20) DEFAULT 'realtime';
+ALTER TABLE purchase_package ADD COLUMN IF NOT EXISTS record_mode VARCHAR(20) DEFAULT 'realtime';
+ALTER TABLE purchase_bid ADD COLUMN IF NOT EXISTS record_mode VARCHAR(20) DEFAULT 'realtime';
+ALTER TABLE purchase_front_stage ADD COLUMN IF NOT EXISTS record_mode VARCHAR(20) DEFAULT 'realtime';
+ALTER TABLE purchase_pre_device ADD COLUMN IF NOT EXISTS record_mode VARCHAR(20) DEFAULT 'realtime';
+ALTER TABLE contract_payment ADD COLUMN IF NOT EXISTS record_mode VARCHAR(20) DEFAULT 'realtime';
+ALTER TABLE medical_device ADD COLUMN IF NOT EXISTS record_mode VARCHAR(20) DEFAULT 'realtime';
+ALTER TABLE device_entry ADD COLUMN IF NOT EXISTS record_mode VARCHAR(20) DEFAULT 'realtime';
+ALTER TABLE device_outbound ADD COLUMN IF NOT EXISTS record_mode VARCHAR(20) DEFAULT 'realtime';
+ALTER TABLE asset_transfer ADD COLUMN IF NOT EXISTS record_mode VARCHAR(20) DEFAULT 'realtime';
+ALTER TABLE inventory_check ADD COLUMN IF NOT EXISTS record_mode VARCHAR(20) DEFAULT 'realtime';
+ALTER TABLE device_return ADD COLUMN IF NOT EXISTS record_mode VARCHAR(20) DEFAULT 'realtime';
+ALTER TABLE device_goods_return ADD COLUMN IF NOT EXISTS record_mode VARCHAR(20) DEFAULT 'realtime';
+ALTER TABLE device_scrap ADD COLUMN IF NOT EXISTS record_mode VARCHAR(20) DEFAULT 'realtime';
+
+-- PLT-LIST-AUDIT-01：资产台账补途径列，列表才能展示操作途径（结构版本 37）
+ALTER TABLE medical_device ADD COLUMN IF NOT EXISTS create_channel VARCHAR(20);
+ALTER TABLE medical_device ADD COLUMN IF NOT EXISTS update_channel VARCHAR(20);
+COMMENT ON COLUMN medical_device.create_channel IS '制单途径 web/app/mp';
+COMMENT ON COLUMN medical_device.update_channel IS '修改途径 web/app/mp';
+
+
+
 

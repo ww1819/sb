@@ -1,0 +1,94 @@
+{
+  "note": "成熟医疗设备管理系统常填字段。扫描只报告缺失，不加列。kind: column=建议主表列; child=宜从表; defer=需先定口径。aliases 为已落地但列名不同的等价列。",
+  "tables": {
+    "medical_device": [
+      { "field": "in_service_flag", "label": "在用/闲置标志", "kind": "defer", "reason": "与 device_status 可能双轨，须先定口径" },
+      { "field": "idle_reason", "label": "闲置原因", "kind": "defer", "reason": "依赖在用/闲置口径" },
+      { "field": "nmpa_license_no", "label": "许可证号（若与注册证拆分）", "kind": "child", "reason": "多证照已有 device_license，不宜再堆主表" }
+    ],
+    "purchase_plan": [
+      { "field": "demand_dept_contact", "label": "需求科室联系人", "kind": "column", "reason": "成熟采购申请常单独记录联系人" },
+      { "field": "demand_dept_phone", "label": "需求科室联系电话", "kind": "column", "reason": "便于受理与到货通知" }
+    ],
+    "purchase_contract": [
+      { "field": "sign_place", "label": "签订地点", "kind": "column", "reason": "合同文本与审计常填" },
+      { "field": "our_signer_name", "label": "本院签订人", "kind": "column", "reason": "合同责任人快照" },
+      { "field": "supplier_signer_name", "label": "供应商签订人", "kind": "column", "reason": "合同对方签署人" }
+    ],
+    "purchase_acceptance": [
+      { "field": "accept_place", "label": "验收地点", "kind": "column", "reason": "到货/安装验收常记录地点" },
+      { "field": "unpack_result", "label": "开箱结果", "kind": "column", "reason": "开箱验收与安装验收常拆分记录" }
+    ],
+    "repair_workorder": [
+      { "field": "sla_due_at", "label": "SLA 到期时间", "kind": "column", "reason": "成熟维修系统按紧急程度计算响应/修复时限" },
+      { "field": "cause_code", "label": "故障原因码", "kind": "column", "reason": "与故障类型区分，便于统计" },
+      { "field": "vendor_ticket_no", "label": "厂家工单号", "kind": "column", "reason": "外修/厂家上门时常要对照" }
+    ],
+    "maintenance_plan": [
+      { "field": "create_channel", "label": "制单途径", "kind": "column", "reason": "多端写路径约定列" }
+    ],
+    "inspection_plan": [
+      { "field": "create_channel", "label": "制单途径", "kind": "column", "reason": "多端写路径约定列" }
+    ],
+    "pm_plan": [
+      { "field": "create_channel", "label": "制单途径", "kind": "column", "reason": "多端写路径约定列" }
+    ],
+    "metrology_plan": [
+      { "field": "create_channel", "label": "制单途径", "kind": "column", "reason": "多端写路径约定列" }
+    ],
+    "maintenance_contract": [
+      { "field": "create_channel", "label": "制单途径", "kind": "column", "reason": "维保合同多端写入应留途径" },
+      { "field": "our_signer_name", "label": "本院签订人", "kind": "column", "reason": "维保合同责任人快照" }
+    ],
+    "supplier": [
+      { "field": "license_expiry", "label": "经营许可有效期", "kind": "column", "reason": "供应商资质到期提醒" },
+      { "field": "contact_email", "label": "联系邮箱", "kind": "column", "reason": "招标/合同通知常用" }
+    ],
+    "manufacturer": [
+      { "field": "contact_person", "label": "联系人", "kind": "column", "reason": "厂家主数据常填联系人" },
+      { "field": "contact_email", "label": "联系邮箱", "kind": "column", "reason": "厂家召回与售后通知常用" }
+    ],
+    "sys_user": [
+      { "field": "job_title", "label": "职务", "kind": "column", "reason": "审批与责任人展示常用" },
+      { "field": "password_changed_at", "label": "密码修改时间", "kind": "column", "reason": "账号安全审计" }
+    ],
+    "spare_part": [
+      { "field": "safety_stock", "label": "安全库存", "kind": "column", "aliases": ["min_stock"], "reason": "备件低于安全库存预警；本系统已有 min_stock" },
+      { "field": "location_code", "label": "货位", "kind": "column", "aliases": ["storage_location"], "reason": "库房拣货常用；本系统已有 storage_location" }
+    ],
+    "inventory_check": [
+      { "field": "rfid_batch_no", "label": "RFID 批次号", "kind": "defer", "reason": "依赖 RFID 作业闭环，未产品化前不加列" }
+    ],
+    "risk_assessment": [
+      { "field": "create_channel", "label": "制单途径", "kind": "column", "reason": "质控单据多端写入应留途径" },
+      { "field": "assessor_name", "label": "评估人姓名", "kind": "column", "reason": "责任人姓名快照" }
+    ],
+    "leased_device": [
+      { "field": "lessor_name", "label": "出租方名称", "kind": "column", "reason": "租赁台账展示出租方，避免只留 ID" },
+      { "field": "create_channel", "label": "制单途径", "kind": "column", "reason": "多端写路径约定列" }
+    ],
+    "life_support_device": [
+      { "field": "responsible_person_name", "label": "责任人姓名", "kind": "column", "reason": "生命支持设备责任人快照" },
+      { "field": "create_channel", "label": "制单途径", "kind": "column", "reason": "多端写路径约定列" }
+    ],
+    "special_device": [
+      { "field": "create_channel", "label": "制单途径", "kind": "column", "reason": "特种设备多端写入应留途径" }
+    ],
+    "department": [
+      { "field": "contact_email", "label": "科室邮箱", "kind": "column", "reason": "科室通知常用；已有 contact_phone" }
+    ],
+    "engineer": [
+      { "field": "cert_expiry", "label": "资质到期日", "kind": "column", "reason": "维修工程师持证到期提醒" }
+    ],
+    "metrology_org": [
+      { "field": "qualification_expiry", "label": "资质有效期", "kind": "column", "reason": "计量机构资质到期提醒" }
+    ]
+  },
+  "childPreferred": [
+    { "object": "证照到期看板", "reason": "证照对象已有，缺的是到期看板而非主表再加列" },
+    { "object": "维修换件扣库存", "reason": "备件表已有，缺作业联动" },
+    { "object": "UDI 作业强制扫码", "reason": "台账已有 UDI 字段，缺作业门禁" },
+    { "object": "培训授权到期拦截", "reason": "培训授权对象已有，缺作业拦截而非主表加列" },
+    { "object": "公用设备主数据表", "reason": "Schema 有 shared_device，库中仅有借调/归还/费用从表" }
+  ]
+}

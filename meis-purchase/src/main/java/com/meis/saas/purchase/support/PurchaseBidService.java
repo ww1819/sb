@@ -60,6 +60,7 @@ public class PurchaseBidService {
                 SELECT b.* FROM purchase_bid b
                 """ + where + " ORDER BY b.created_at DESC NULLS LAST LIMIT ? OFFSET ?",
                 pageArgs.toArray());
+        com.meis.saas.common.persistence.ListAuditSupport.enrichAll(rows);
         return PageResult.of(rows, total != null ? total : 0, query.getPage(), query.getSize());
     }
 
@@ -170,6 +171,7 @@ public class PurchaseBidService {
                     deptId, deptName, remark,
                     audit.get("created_by"), audit.get("created_by_name"));
             SoftDeleteSupport.applyChannels(jdbc, TABLE, id, body, "create_channel");
+            com.meis.saas.common.persistence.RecordModeSupport.stamp(jdbc, TABLE, id, body);
             jdbc.update("""
                     UPDATE purchase_plan SET purchase_phase = 'bidding', updated_at = NOW()
                     WHERE id IN (

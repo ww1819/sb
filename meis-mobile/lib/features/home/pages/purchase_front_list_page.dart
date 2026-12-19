@@ -195,7 +195,9 @@ class _PurchaseFrontListPageState extends ConsumerState<PurchaseFrontListPage> {
           ),
           const SizedBox(height: 4),
           Text(
-            '${_text(row, 'title')} · ${_text(row, 'applicant_name')} · ${formatDisplayDateTime(row['occurred_at'])}',
+            '${_text(row, 'title')} · ${_text(row, 'applicant_name')} · ${formatDisplayDateTime(row['occurred_at'])}'
+            ' · ${resolveStatusLabel('record_mode', row['record_mode'] ?? 'realtime')}'
+            ' · ${resolveStatusLabel('execution_channel', row['operate_channel'] ?? row['create_channel'])}',
             style: const TextStyle(fontSize: 12, color: AppColors.textSecondary, height: 1.35),
           ),
           if (editable(row)) ...[

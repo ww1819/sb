@@ -374,7 +374,7 @@
                   <th>供应商补录</th>
                   <td colspan="3">
                     <div class="bargain-sup-toolbar">
-                      <p class="bargain-sup-hint">院方录入（一期不开放供应商账号）；建议不少于 1 家、最多 5 家。</p>
+                      <p class="bargain-sup-hint">由院方录入供应商报价；建议不少于 1 家、最多 5 家。</p>
                       <el-radio-group v-model="bargainSupView" size="small">
                         <el-radio-button value="edit">录入</el-radio-button>
                         <el-radio-button value="compare">比价</el-radio-button>

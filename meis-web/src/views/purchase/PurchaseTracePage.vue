@@ -6,7 +6,7 @@
           <el-input
             v-model="keyword"
             class="keyword-input"
-            placeholder="计划/合同/项目/招标/付款/预台账/FRONT/验收/入库号/资产编码"
+            placeholder="计划/合同/项目/招标/付款/预台账/招标前环节/验收/入库号/资产编码"
             clearable
           />
         </el-form-item>
@@ -19,18 +19,18 @@
       </el-form>
     </el-card>
 
-    <el-empty v-if="searched && !chains.length && !dagChains.length" description="未找到匹配业务链" />
+    <el-empty v-if="searched && !chains.length && !dagChains.length" description="未找到匹配的采购过程" />
 
     <el-card v-if="dagChains.length" shadow="never" class="dag-card">
       <template #header>
-        <span>采购链 DAG（Attempt / 重新组包）</span>
+        <span>招标轮次与重新组包</span>
         <el-tag v-if="interruptOnly" size="small" type="danger" style="margin-left: 8px">仅中断</el-tag>
       </template>
       <el-tabs v-model="activeDagId">
         <el-tab-pane
           v-for="c in dagChains"
           :key="String(c.id)"
-          :label="String(c.chain_no || c.id)"
+          :label="String(c.chain_no || '未编号采购过程')"
           :name="String(c.id)"
         >
           <PurchaseChainDagPanel
@@ -45,7 +45,7 @@
     <div v-for="(chain, idx) in chains" :key="idx" class="chain-block">
       <el-card shadow="never">
         <template #header>
-          <span>业务链：{{ chain.plan?.business_chain_no || chain.plan?.plan_code }}</span>
+          <span>采购过程：{{ chain.plan?.business_chain_no || chain.plan?.plan_code }}</span>
         </template>
 
         <el-descriptions :column="3" border size="small" title="采购计划">
@@ -113,7 +113,7 @@
         <h4 v-if="(chain.entries || []).length" class="section-title">设备入库</h4>
         <el-table v-if="(chain.entries || []).length" :data="chain.entries || []" size="small" stripe>
           <el-table-column prop="entry_no" label="入库单号" min-width="130" show-overflow-tooltip />
-          <el-table-column prop="business_chain_no" label="业务链编号" min-width="130" show-overflow-tooltip />
+          <el-table-column prop="business_chain_no" label="采购过程编号" min-width="130" show-overflow-tooltip />
           <el-table-column label="状态" width="90">
             <template #default="{ row }">{{ label('entry_status', row.status) }}</template>
           </el-table-column>
@@ -150,7 +150,7 @@
           <el-table-column label="状态" width="100">
             <template #default="{ row }">{{ label('pre_device_status', row.status) }}</template>
           </el-table-column>
-          <el-table-column prop="chain_no" label="业务链编号" width="140" show-overflow-tooltip />
+          <el-table-column prop="chain_no" label="采购过程编号" width="140" show-overflow-tooltip />
         </el-table>
       </el-card>
     </div>

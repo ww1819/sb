@@ -9,10 +9,10 @@
       :closable="false"
       show-icon
       class="formal-hint"
-      title="合同链号可投影但未正式关联"
+      title="已发现对应采购过程，尚未确认关联"
       :description="
         discoveredChainNo
-          ? `发现链号 ${discoveredChainNo}；请到修改态「采购历程补录」关联。查看态只读。`
+          ? `发现采购过程编号 ${discoveredChainNo}；请到修改态「采购历程补录」关联。查看态只读。`
           : '请到修改态「采购历程补录」关联采购过程；查看态只读。'
       "
     />
@@ -39,7 +39,7 @@
               <span v-else>{{ row.bizNo || '—' }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="尝试" width="70">
+          <el-table-column label="招标轮次" width="90">
             <template #default="{ row }">{{ row.attemptNo != null ? `第${row.attemptNo}次` : '—' }}</template>
           </el-table-column>
           <el-table-column label="关联方式" width="110">
@@ -54,7 +54,7 @@
           :closable="false"
           show-icon
           class="swim-hint"
-          title="采购域（至入库完成）：悬停摘要可「查看更多」；点击节点弹详情；空白处拖拽平移"
+          title="采购过程（至入库完成）：悬停摘要可查看更多；点击节点查看详情；空白处拖拽平移"
         />
         <div class="swim-toolbar">
           <el-button size="small" :loading="loading" @click="load">刷新</el-button>
@@ -80,7 +80,7 @@
           :events="purchaseNodes"
           :edges="purchaseEdges"
           :loading="loading"
-          empty-text="暂无采购历程时间点；请先关联业务链或到修改态补录"
+          empty-text="暂无采购历程时间点；请先关联采购过程或到修改态补录"
           @select="onTimelineSelect"
         />
       </el-tab-pane>
@@ -91,7 +91,7 @@
           :closable="false"
           show-icon
           class="swim-hint"
-          title="院内域：事件筛选；归属变更在调配；挂起/继续仅维修行有语义；流转连线；无结束/作废列（HOSP-VIEW/FLOW）"
+          title="院内过程：可用事件筛选；归属变更在调配中查看。挂起、继续仅维修过程显示。同一入库、出库、调拨会连线。"
         />
         <div class="swim-toolbar">
           <el-button size="small" :loading="loading" @click="load">刷新</el-button>
@@ -124,15 +124,15 @@
     </el-tabs>
 
     <div v-if="links.length" class="links">
-      <div class="links-title">已关联业务链（只读）</div>
+      <div class="links-title">已关联采购过程（只读）</div>
       <div v-for="l in links" :key="String(l.id)" class="link-row">
         <span>{{ l.chain_no }} · {{ l.chain_title || '' }}</span>
         <el-tag size="small" class="ml">{{ linkTypeLabel(l.link_type) }}</el-tag>
-        <el-button link type="primary" size="small" @click="openDag(l)">查看 DAG</el-button>
+        <el-button link type="primary" size="small" @click="openDag(l)">查看招标轮次</el-button>
       </div>
     </div>
 
-    <AppModal v-model="dagVisible" title="采购链 DAG" size="lg">
+    <AppModal v-model="dagVisible" title="采购过程与招标轮次" size="lg">
       <PurchaseChainDagPanel
         v-if="dagChainId"
         :chain-id="dagChainId"
@@ -343,7 +343,7 @@ const DRILL_BY_TABLE: Record<string, DrillConfig> = {
       { prop: 'total_amount', label: '金额' },
       { prop: 'bid_open_date', label: '开标日' },
       { prop: 'award_date', label: '定标日' },
-      { prop: 'business_chain_no', label: '业务链编号' }
+      { prop: 'business_chain_no', label: '采购过程编号' }
     ],
     fileEntityType: 'purchase_project'
   },
@@ -371,7 +371,7 @@ const DRILL_BY_TABLE: Record<string, DrillConfig> = {
       { prop: 'pre_no', label: '预台账号' },
       { prop: 'device_name', label: '设备名称' },
       { prop: 'status', label: '状态', dictType: 'pre_device_status' },
-      { prop: 'chain_no', label: '业务链编号' },
+      { prop: 'chain_no', label: '采购过程编号' },
       { prop: 'converted_at', label: '转正时间' },
       { prop: 'remark', label: '备注' }
     ]
@@ -758,20 +758,20 @@ const DRILL_BY_TABLE: Record<string, DrillConfig> = {
     ]
   },
   purchase_biz_chain: {
-    title: '采购业务链',
+    title: '采购过程',
     url: '/purchase/biz-chain/{id}',
     fields: [
-      { prop: 'chain_no', label: '链编号' },
+      { prop: 'chain_no', label: '采购过程编号' },
       { prop: 'title', label: '标题' },
       { prop: 'status', label: '状态', dictType: 'purchase_chain_status' },
       { prop: 'remark', label: '备注' }
     ]
   },
   purchase_biz_attempt: {
-    title: '采购尝试',
+    title: '招标轮次',
     url: '/purchase/biz-chain/{id}',
     fields: [
-      { prop: 'chain_no', label: '链编号' },
+      { prop: 'chain_no', label: '采购过程编号' },
       { prop: 'title', label: '标题' },
       { prop: 'status', label: '状态', dictType: 'purchase_attempt_status' }
     ]
@@ -793,17 +793,28 @@ function linkTypeLabel(v: unknown) {
 }
 
 function displayResult(row: Record<string, unknown>) {
+  const r = row.result
+  const fromResult = resolveCodedLabel({ dictType: 'lifecycle_result', value: r })
+  if (fromResult && !String(fromResult).startsWith('未知(') && fromResult !== '—') return fromResult
+  const fromLink = resolveCodedLabel({ dictType: 'lifecycle_link_type', value: r })
+  if (fromLink && !String(fromLink).startsWith('未知(') && fromLink !== '—') return fromLink
   const label = row.resultLabel
   if (label != null && String(label) !== '' && /[\u4e00-\u9fff]/.test(String(label))) {
     return String(label)
   }
-  const r = row.result
-  return (
-    resolveCodedLabel({ dictType: 'lifecycle_result', value: r }) ||
-    resolveCodedLabel({ dictType: 'lifecycle_link_type', value: r }) ||
-    resolveCodedLabel({ value: r }) ||
-    '—'
-  )
+  return resolveCodedLabel({ value: r }) || '—'
+}
+
+function rewriteLifecycleNode(n: Record<string, unknown>) {
+  const title = String(n.title || '')
+  if (title.startsWith('关联采购链 ')) n.title = `已关联采购过程 ${title.slice('关联采购链 '.length)}`
+  if (title.startsWith('合同链号可投影但未正式关联')) {
+    n.title = title.replace('合同链号可投影但未正式关联', '已发现尚未确认关联')
+  }
+  if (n.stageLabel === '关联采购链') n.stageLabel = '关联采购过程'
+  if (n.resultLabel === '入库正式关联') n.resultLabel = '入库时已关联'
+  if (n.resultLabel === '可投影未正式关联') n.resultLabel = '已发现尚未确认关联'
+  return n
 }
 
 function resultTag(result: unknown) {
@@ -845,7 +856,7 @@ function openDoc(row: Record<string, unknown>) {
       openDag(chain)
       return
     }
-    ElMessage.info('请从「已关联业务链」查看 DAG')
+    ElMessage.info('请从「已关联采购过程」查看招标轮次')
     return
   }
   docRefTable.value = table
@@ -861,7 +872,9 @@ async function load() {
   try {
     const { data } = await http.get(`/asset/device/${props.deviceId}/lifecycle`)
     const payload = data.data ?? {}
-    nodes.value = Array.isArray(payload.nodes) ? payload.nodes : []
+    nodes.value = Array.isArray(payload.nodes)
+      ? (payload.nodes as Record<string, unknown>[]).map((n) => rewriteLifecycleNode({ ...n }))
+      : []
     lifecycleEdges.value = Array.isArray(payload.edges) ? payload.edges : []
     links.value = Array.isArray(payload.links) ? payload.links : []
     needsFormalLink.value = !!payload.needs_formal_link

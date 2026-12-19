@@ -177,13 +177,18 @@ public final class MedicalDeviceImporter {
                     row.put("extension_data", toJson(extension));
                 }
 
+                com.meis.saas.common.asset.SerialNumberSupport.applyNormalized(row);
                 SoftDeleteSupport.applyInsertAudit(jdbc, "medical_device", row);
                 var softDeletedId = SoftDeleteSupport.findSoftDeletedId(jdbc, "medical_device", row);
                 if (softDeletedId.isPresent()) {
                     String existingId = softDeletedId.get();
+                    com.meis.saas.common.asset.SerialNumberSupport.assertLedgerUnique(
+                            jdbc, row.get("serial_number"), UUID.fromString(existingId));
                     SoftDeleteSupport.prepareRestore(row, dbColumns);
                     updateRow(jdbc, existingId, row, dbColumns);
                 } else {
+                    com.meis.saas.common.asset.SerialNumberSupport.assertLedgerUnique(
+                            jdbc, row.get("serial_number"), null);
                     insertRow(jdbc, dbColumns, row);
                 }
                 result.addSuccess();
@@ -233,6 +238,7 @@ public final class MedicalDeviceImporter {
             args.add(v);
         });
         SoftDeleteSupport.appendUpdateAuditSets(jdbc, dbColumns, sets, args);
+        SoftDeleteSupport.appendUpdateChannel(jdbc, "medical_device", sets, args, "web");
         if (sets.isEmpty()) return;
         args.add(UUID.fromString(id));
         jdbc.update("UPDATE medical_device SET " + String.join(",", sets) + " WHERE id = ?::uuid", args.toArray());

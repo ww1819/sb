@@ -33,6 +33,7 @@ public class PurchaseContractController {
     private final PurchaseBizChainService bizChainService;
     private final PurchasePlanPhaseSupport planPhaseSupport;
     private final DocChangeLogService docChangeLog;
+    private final com.meis.saas.purchase.support.PurchaseUnitSlotService unitSlotService;
 
     @GetMapping("/page")
     public Result<PageResult<Map<String, Object>>> page(PageQuery query,
@@ -765,6 +766,9 @@ public class PurchaseContractController {
         };
         if (ev != null) {
             docChangeLog.event("purchase", "purchase_contract", id, code, ev, client, remark);
+        }
+        if ("effective".equals(next)) {
+            unitSlotService.syncFromContract(id, client);
         }
         return get(id);
     }

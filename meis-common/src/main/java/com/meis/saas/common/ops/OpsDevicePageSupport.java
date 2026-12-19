@@ -219,7 +219,7 @@ public final class OpsDevicePageSupport {
         Object[] idArgs = ids.toArray();
 
         for (Map<String, Object> c : jdbc.queryForList(
-                "SELECT device_id, COUNT(*) AS cnt FROM " + mod.planItem()
+                "SELECT device_id, COUNT(*) AS cnt FROM " + mod.planItem() + " pi"
                         + " WHERE device_id IN (" + placeholders + ")" + pi
                         + " GROUP BY device_id",
                 idArgs)) {
@@ -227,7 +227,7 @@ public final class OpsDevicePageSupport {
             if (row != null) row.put("plan_count", c.get("cnt"));
         }
         for (Map<String, Object> c : jdbc.queryForList(
-                "SELECT device_id, COUNT(*) AS cnt FROM " + mod.executionItem()
+                "SELECT device_id, COUNT(*) AS cnt FROM " + mod.executionItem() + " ei"
                         + " WHERE device_id IN (" + placeholders + ")" + ei
                         + " GROUP BY device_id",
                 idArgs)) {

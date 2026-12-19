@@ -18,7 +18,7 @@
         <span><i class="ln dash rollback"></i>回跳/重组</span>
         <span><i class="ln dot ref"></i>引用关联</span>
         <span><i class="ln dash instant"></i>瞬时回落</span>
-        <span class="hint" title="继续=该步推进中，不是挂起/结束/作废类断点">继续列=推进（非断点）</span>
+        <span class="hint" title="继续表示该步正在推进，不是挂起、结束或作废">继续表示正在推进</span>
         <label class="ft-split-tog" :title="instantFallbackSplit ? '当前：撤回/打回与回草稿分列显示' : '当前：撤回/打回与回草稿同列上下（虚线竖向）'">
           <input type="checkbox" v-model="instantFallbackSplit" @change="persistInstantSplit" />
           瞬时回落分列
@@ -26,7 +26,7 @@
         <label
           v-if="domain !== 'hospital'"
           class="ft-split-tog"
-          title="关闭后隐藏无事件的采购细分泳道（AST-LC-UX-CHART-01）"
+          title="关闭后隐藏没有事件的采购环节行"
         >
           <input type="checkbox" v-model="showEmptyPurchaseLanes" @change="persistPurchaseEmptyLanes" />
           显示空泳道
@@ -42,7 +42,7 @@
           <label
             v-if="hospitalViewMode === 'timeline'"
             class="ft-split-tog"
-            title="关闭后隐藏无事件的运维/流转等子泳道（AST-LC-UX-CONCUR-01）"
+            title="关闭后隐藏没有事件的运维、流转等行"
           >
             <input type="checkbox" v-model="showEmptyHospitalLanes" @change="persistHospitalEmptyLanes" />
             显示空泳道
@@ -479,7 +479,7 @@
                   <span class="v" :style="{ color: aim.resultFg }">{{ aim.result }}</span>
                   <span v-if="aim.bizNo" class="k">单号</span><span v-if="aim.bizNo" class="v mono">{{ aim.bizNo }}</span>
                   <span v-if="aim.attempt" class="k">轮次</span><span v-if="aim.attempt" class="v">{{ aim.attempt }}</span>
-                  <span v-if="aim.chain" class="k">业务链</span><span v-if="aim.chain" class="v mono">{{ aim.chain }}</span>
+                  <span v-if="aim.chain" class="k">采购过程</span><span v-if="aim.chain" class="v mono">{{ aim.chain }}</span>
                 </div>
                 <div v-if="aimExpanded" class="ft-aim-card__grid ft-aim-card__extra">
                   <span v-if="aim.channel" class="k">途径</span><span v-if="aim.channel" class="v">{{ aim.channel }}</span>
@@ -539,6 +539,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { resolveCodedLabel } from '@/i18n/resolveCodedLabel'
 
 export type FreezeEvent = Record<string, unknown>
 
@@ -847,6 +848,12 @@ function strField(r: FreezeEvent, ...keys: string[]) {
     if (v != null && String(v).trim() !== '') return String(v)
   }
   return ''
+}
+
+function channelText(v: unknown) {
+  const raw = v == null ? '' : String(v).trim()
+  if (!raw) return ''
+  return resolveCodedLabel({ dictType: 'execution_channel', value: raw }) || raw
 }
 
 /** 取距节点最近的角（用于一体气泡喙） */
@@ -1244,7 +1251,7 @@ function setAimFromPoint(
     bizNo: strField(r, 'bizNo'),
     chain: strField(r, 'chainNo', 'chain_no'),
     attempt,
-    channel: strField(r, 'channel', 'client', 'operate_channel', 'operateChannel'),
+    channel: channelText(strField(r, 'channel', 'client', 'operate_channel', 'operateChannel')),
     operator: strField(
       r,
       'operatorName',
@@ -1534,11 +1541,15 @@ function getExportSnapshot() {
         put('结果', raw.resultLabel || raw.result)
         put('摘要', raw.title)
         put('单号', raw.bizNo)
-        put('链号', raw.chainNo || raw.chain_no)
+        put('采购过程编号', raw.chainNo || raw.chain_no)
         if (raw.attemptNo != null) put('轮次', `第${raw.attemptNo}次`)
-        put('关联方式', raw.linkType || raw.link_type)
-        put('关联表', raw.refTable)
-        put('途径', raw.channel || raw.client)
+        put(
+          '关联方式',
+          resolveCodedLabel({ dictType: 'lifecycle_link_type', value: raw.linkType || raw.link_type }) ||
+            raw.linkType ||
+            raw.link_type
+        )
+        put('途径', channelText(raw.channel || raw.client))
         put('操作人', raw.operator_name || raw.operatorName || raw.updated_by_name)
         return out
       })()
@@ -1991,11 +2002,11 @@ const detailRows = computed(() => {
       k: '轮次',
       v: r.attemptNo != null && r.attemptNo !== '' ? `第${r.attemptNo}次` : '—'
     },
-    { k: '业务链', v: strField(r, 'chainNo', 'chain_no') || '—', mono: true },
-    { k: '链标题', v: strField(r, 'chainTitle', 'chain_title', 'chainName') || '—' },
+    { k: '采购过程', v: strField(r, 'chainNo', 'chain_no') || '—', mono: true },
+    { k: '采购过程名称', v: strField(r, 'chainTitle', 'chain_title', 'chainName') || '—' },
     {
       k: '操作途径',
-      v: strField(r, 'channel', 'client', 'operate_channel', 'operateChannel') || '—'
+      v: channelText(strField(r, 'channel', 'client', 'operate_channel', 'operateChannel')) || '—'
     },
     {
       k: '操作人',

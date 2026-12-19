@@ -6486,3 +6486,62 @@ COMMENT ON COLUMN purchase_bid.bid_publish_status IS '落实 unpublished|publish
 COMMENT ON COLUMN purchase_bid.bid_exec_status IS '执行推进 none|clarifying|bidding|opened|evaluating|awarded；失败走 Attempt 分码';
 COMMENT ON COLUMN purchase_bid.self_check_status IS '办内自查 draft|submitted|passed|returned（标包必做）';
 
+-- PUR-TRACE-SLOT-01：采购台份（一链多台，按台追踪）
+CREATE TABLE IF NOT EXISTS purchase_unit_slot (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    slot_no VARCHAR(60) NOT NULL,
+    chain_id UUID NOT NULL,
+    chain_no VARCHAR(40) NOT NULL,
+    plan_id UUID,
+    plan_code VARCHAR(40),
+    plan_item_id UUID,
+    unit_seq INT NOT NULL,
+    intended_name VARCHAR(200),
+    status VARCHAR(20) NOT NULL DEFAULT 'unbound',
+    pre_device_id UUID,
+    pre_no VARCHAR(40),
+    device_id UUID,
+    device_code VARCHAR(50),
+    device_name VARCHAR(200),
+    serial_number VARCHAR(100),
+    origin_slot_id UUID,
+    superseded_by_slot_id UUID,
+    remark TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_by UUID,
+    created_by_name VARCHAR(100),
+    updated_by_name VARCHAR(100),
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    deleted_by UUID,
+    deleted_by_name VARCHAR(100),
+    create_channel VARCHAR(20),
+    update_channel VARCHAR(20),
+    delete_channel VARCHAR(20)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_purchase_unit_slot_no ON purchase_unit_slot(slot_no) WHERE is_deleted = 0;
+CREATE UNIQUE INDEX IF NOT EXISTS uk_purchase_unit_slot_chain_seq ON purchase_unit_slot(chain_id, unit_seq) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_purchase_unit_slot_chain ON purchase_unit_slot(chain_id) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_purchase_unit_slot_plan ON purchase_unit_slot(plan_id) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_purchase_unit_slot_device ON purchase_unit_slot(device_id) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_purchase_unit_slot_pre ON purchase_unit_slot(pre_device_id) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_purchase_unit_slot_serial ON purchase_unit_slot(serial_number) WHERE is_deleted = 0;
+COMMENT ON TABLE purchase_unit_slot IS '采购台份（PUR-TRACE-SLOT-01）';
+COMMENT ON COLUMN purchase_unit_slot.slot_no IS '台份编号';
+COMMENT ON COLUMN purchase_unit_slot.chain_id IS '所属采购过程';
+COMMENT ON COLUMN purchase_unit_slot.chain_no IS '采购过程编号冗余';
+COMMENT ON COLUMN purchase_unit_slot.plan_id IS '来源申请';
+COMMENT ON COLUMN purchase_unit_slot.plan_code IS '申请单号冗余';
+COMMENT ON COLUMN purchase_unit_slot.plan_item_id IS '来源申请明细';
+COMMENT ON COLUMN purchase_unit_slot.unit_seq IS '本过程内序号';
+COMMENT ON COLUMN purchase_unit_slot.intended_name IS '意向设备名称';
+COMMENT ON COLUMN purchase_unit_slot.status IS 'unbound/bound/superseded/cancelled';
+COMMENT ON COLUMN purchase_unit_slot.pre_device_id IS '绑定预台账';
+COMMENT ON COLUMN purchase_unit_slot.device_id IS '绑定正式台账';
+COMMENT ON COLUMN purchase_unit_slot.serial_number IS '序列号';
+COMMENT ON COLUMN purchase_unit_slot.origin_slot_id IS '折返来源台份';
+COMMENT ON COLUMN purchase_unit_slot.superseded_by_slot_id IS '被哪一台份取代';
+
+

@@ -62,6 +62,7 @@ public class PurchaseFrontStageService {
                 SELECT f.* FROM purchase_front_stage f
                 """ + where + " ORDER BY f.occurred_at DESC NULLS LAST, f.created_at DESC NULLS LAST LIMIT ? OFFSET ?",
                 pageArgs.toArray());
+        com.meis.saas.common.persistence.ListAuditSupport.enrichAll(rows);
         return PageResult.of(rows, total != null ? total : 0, query.getPage(), query.getSize());
     }
 
@@ -220,6 +221,7 @@ public class PurchaseFrontStageService {
                     tco.operating, tco.unitCost, body.get("payback_years"),
                     body.get("complementarity_note"), body.get("procurement_suggestion"),
                     audit.get("created_by"), audit.get("created_by_name"), client);
+            com.meis.saas.common.persistence.RecordModeSupport.stamp(jdbc, TABLE, id, body);
         }
         replaceExperts(id, body.get("experts"), client);
         // PUR-FILE-01：历史 attachment_url → biz_doc_file

@@ -34,7 +34,7 @@
         </template>
       </el-table-column>
       <el-table-column prop="supplier_name" label="供应商" min-width="120" show-overflow-tooltip />
-      <el-table-column prop="chain_no" label="业务链" min-width="120" />
+      <el-table-column prop="chain_no" label="采购过程编号" min-width="130" />
       <el-table-column prop="create_channel" label="制单途径" width="90">
         <template #default="{ row }">
           {{ resolveCodedLabel({ dictType: 'execution_channel', value: row.create_channel }) }}
@@ -95,7 +95,7 @@
         <el-descriptions-item label="序列号">{{ viewRow.serial_no || '-' }}</el-descriptions-item>
         <el-descriptions-item label="UDI">{{ viewRow.udi || '-' }}</el-descriptions-item>
         <el-descriptions-item label="供应商">{{ viewRow.supplier_name || '-' }}</el-descriptions-item>
-        <el-descriptions-item label="业务链">{{ viewRow.chain_no || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="采购过程编号">{{ viewRow.chain_no || '-' }}</el-descriptions-item>
         <el-descriptions-item label="制单途径">
           {{ resolveCodedLabel({ dictType: 'execution_channel', value: viewRow.create_channel }) }}
         </el-descriptions-item>

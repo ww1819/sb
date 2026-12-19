@@ -1,9 +1,9 @@
 <template>
   <div v-loading="loading" class="dag-panel">
-    <div v-if="!dag" class="empty">暂无 DAG 数据</div>
+    <div v-if="!dag" class="empty">暂无招标轮次</div>
     <template v-else>
       <div class="meta">
-        <span>链 {{ chainNo }}</span>
+        <span>采购过程 {{ chainNo }}</span>
         <el-tag size="small" class="ml">{{ statusLabel }}</el-tag>
         <el-tag v-if="dag.has_interrupt" size="small" type="danger" class="ml">
           含中断 {{ dag.interrupt_count ?? 0 }}
@@ -29,7 +29,7 @@
         </el-button>
       </div>
 
-      <div class="section-title">尝试节点</div>
+      <div class="section-title">招标轮次</div>
       <el-timeline>
         <el-timeline-item
           v-for="a in attempts"
@@ -40,10 +40,10 @@
         >
           <div class="attempt-card">
             <div>
-              {{ a.fork_reason_label || a.fork_reason || '—' }}
+              {{ attemptForkLabel(a) }}
               ·
               <el-tag size="small" :type="resultTag(a.result)">
-                {{ a.result_label || a.result || '—' }}
+                {{ attemptResultLabel(a) }}
               </el-tag>
               <el-tag v-if="a.interrupted" size="small" type="danger" class="ml">中断</el-tag>
               <el-tag size="small" class="ml" effect="plain">{{ a.status_label || statusText(a.status) }}</el-tag>
@@ -53,16 +53,20 @@
         </el-timeline-item>
       </el-timeline>
 
-      <div v-if="edges.length" class="section-title">边关系</div>
+      <div v-if="edges.length" class="section-title">轮次关联</div>
       <el-table v-if="edges.length" :data="edges" size="small" max-height="200">
-        <el-table-column prop="from" label="从" min-width="140" show-overflow-tooltip />
-        <el-table-column prop="to" label="到" min-width="140" show-overflow-tooltip />
+        <el-table-column label="从" min-width="140" show-overflow-tooltip>
+          <template #default="{ row }">{{ edgeEndLabel(row.from) }}</template>
+        </el-table-column>
+        <el-table-column label="到" min-width="140" show-overflow-tooltip>
+          <template #default="{ row }">{{ edgeEndLabel(row.to) }}</template>
+        </el-table-column>
         <el-table-column prop="type" label="类型" width="100">
           <template #default="{ row }">{{ edgeLabel(row.type) }}</template>
         </el-table-column>
       </el-table>
 
-      <div v-if="childChains.length" class="section-title">重组衍生链</div>
+      <div v-if="childChains.length" class="section-title">重新组包后的采购过程</div>
       <div v-for="c in childChains" :key="String(c.id)" class="child-row">
         <el-button link type="primary" @click="emit('open-chain', String(c.id))">
           {{ c.chain_no }}
@@ -77,6 +81,7 @@
 import { computed, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import http from '@/api/http'
+import { resolveCodedLabel } from '@/i18n/resolveCodedLabel'
 
 const props = withDefaults(
   defineProps<{
@@ -119,8 +124,29 @@ const statusLabel = computed(() => {
 })
 
 function edgeLabel(t: unknown) {
-  const m: Record<string, string> = { contains: '包含', fork: '折返/分叉', repack: '重新组包' }
-  return m[String(t)] || String(t)
+  const m: Record<string, string> = { contains: '包含', fork: '再开一轮', repack: '重新组包' }
+  return m[String(t)] || String(t || '—')
+}
+
+function edgeEndLabel(raw: unknown) {
+  const s = String(raw || '')
+  if (s.startsWith('chain:')) return chainNo.value ? `采购过程 ${chainNo.value}` : '采购过程'
+  const id = s.startsWith('attempt:') ? s.slice('attempt:'.length) : s
+  const hit = attempts.value.find((a) => String(a.id) === id || String(a.node_id) === s)
+  if (hit?.attempt_no != null) return `第${hit.attempt_no}次招标`
+  return s.startsWith('attempt:') ? '招标轮次' : s || '—'
+}
+
+function attemptForkLabel(a: Record<string, unknown>) {
+  const labeled = String(a.fork_reason_label || '')
+  if (/[\u4e00-\u9fff]/.test(labeled)) return labeled
+  return resolveCodedLabel({ dictType: 'purchase_fork_reason', value: a.fork_reason }) || '—'
+}
+
+function attemptResultLabel(a: Record<string, unknown>) {
+  const labeled = String(a.result_label || '')
+  if (/[\u4e00-\u9fff]/.test(labeled)) return labeled
+  return resolveCodedLabel({ dictType: 'purchase_attempt_result', value: a.result }) || '—'
 }
 
 function statusText(v: unknown) {
@@ -159,7 +185,7 @@ async function load() {
   } catch (e: unknown) {
     dag.value = null
     const err = e as { response?: { data?: { message?: string } } }
-    ElMessage.error(err?.response?.data?.message || '加载 DAG 失败')
+    ElMessage.error(err?.response?.data?.message || '加载招标轮次失败')
   } finally {
     loading.value = false
   }
@@ -167,7 +193,7 @@ async function load() {
 
 async function doFork() {
   try {
-    await ElMessageBox.confirm('关闭当前开放 Attempt 并开启新 Attempt（流标/未通过再招）？', '再招', {
+    await ElMessageBox.confirm('关闭当前招标轮次并再开一轮（流标或未通过后再招）？', '再招', {
       type: 'warning'
     })
   } catch {
@@ -180,7 +206,7 @@ async function doFork() {
       close_result: 'failed_bid',
       client: 'web'
     })
-    ElMessage.success('已开新 Attempt')
+    ElMessage.success('已开新一轮招标')
     await load()
     emit('updated')
   } catch (e: unknown) {
@@ -194,7 +220,7 @@ async function doFork() {
 async function doRepack() {
   try {
     await ElMessageBox.confirm(
-      '重新组包将关闭本链并创建新 Chain（原链只读保留）。确认？',
+      '重新组包将结束当前采购过程并新建一条过程，原过程保留只读。确认？',
       '重新组包',
       { type: 'warning' }
     )
@@ -204,7 +230,7 @@ async function doRepack() {
   repacking.value = true
   try {
     const { data } = await http.post(`/purchase/biz-chain/${props.chainId}/repack`, { client: 'web' })
-    ElMessage.success(`已创建新链 ${data.data?.chain_no || ''}`)
+    ElMessage.success(`已新建采购过程 ${data.data?.chain_no || ''}`)
     await load()
     emit('updated')
     if (data.data?.id) emit('open-chain', String(data.data.id))

@@ -21,10 +21,27 @@ public class PurchaseHistoryController {
         return Result.ok(graphService.resolve(docType, docId));
     }
 
+    /** PUR-HIST-PERF-01：检索只定位 */
+    @GetMapping("/locate")
+    public Result<Map<String, Object>> locate(@RequestParam String keyword) {
+        return Result.ok(graphService.locateKeyword(keyword));
+    }
+
     @GetMapping("/chain/{chainId}")
     public Result<Map<String, Object>> chain(@PathVariable UUID chainId,
-                                             @RequestParam(required = false) String highlightNodeId) {
-        return Result.ok(graphService.chainView(chainId, highlightNodeId));
+                                             @RequestParam(required = false) String highlightNodeId,
+                                             @RequestParam(required = false, defaultValue = "skeleton") String detail) {
+        return Result.ok(graphService.chainView(chainId, highlightNodeId, detail));
+    }
+
+    @GetMapping("/chain/{chainId}/matrix")
+    public Result<Map<String, Object>> matrix(@PathVariable UUID chainId) {
+        return Result.ok(graphService.slotMatrix(chainId));
+    }
+
+    @GetMapping("/slot/{slotId}")
+    public Result<Map<String, Object>> slotExpand(@PathVariable UUID slotId) {
+        return Result.ok(graphService.slotExpand(slotId));
     }
 
     @GetMapping("/network")
@@ -33,8 +50,9 @@ public class PurchaseHistoryController {
             @RequestParam(required = false) UUID deviceId,
             @RequestParam(required = false) String docType,
             @RequestParam(required = false) UUID docId,
-            @RequestParam(required = false) String projection) {
-        return Result.ok(graphService.networkView(chainId, deviceId, docType, docId, projection));
+            @RequestParam(required = false) String projection,
+            @RequestParam(required = false, defaultValue = "skeleton") String detail) {
+        return Result.ok(graphService.networkView(chainId, deviceId, docType, docId, projection, detail));
     }
 
     /** PUR-HIST-NET-01 §6：点击任意对象展开全关联接续链 + 泳道投影 */

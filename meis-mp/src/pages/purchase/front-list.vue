@@ -20,6 +20,8 @@
           <text v-if="r.title"> · {{ r.title }}</text>
           <text v-if="r.estimated_amount != null"> · 预算 {{ r.estimated_amount }}</text>
           <text v-if="r.applicant_name"> · {{ r.applicant_name }}</text>
+          <text> · {{ recordModeLabel(r.record_mode) }}</text>
+          <text v-if="r.operate_channel || r.create_channel"> · {{ channelLabel(r.operate_channel || r.create_channel) }}</text>
         </text>
       </view>
       <view v-if="editable(r)" class="row-ops" @click.stop>
@@ -48,6 +50,12 @@ function stageLabel(s: unknown) {
 }
 function resultLabel(s: unknown) {
   return resolveStatusLabel('lifecycle_result', s)
+}
+function recordModeLabel(s: unknown) {
+  return resolveStatusLabel('record_mode', s || 'realtime')
+}
+function channelLabel(s: unknown) {
+  return resolveStatusLabel('execution_channel', s)
 }
 function editable(r: Record<string, unknown>) {
   return r.result === 'draft' || r.result === 'in_progress'

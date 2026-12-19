@@ -11,6 +11,7 @@ Examples
 --------
   scripts\bs\start.bat          Start backend
   scripts\bs\dev-panel.ps1      Dev panel :5099
+  scripts\bs\scan-readonly.ps1  Read-only health/API/Web/schema scan -> reports\scan-*
   scripts\app\setup-mobile.bat  First-time Flutter platforms
   scripts\app\run-mobile.bat    Run Windows desktop app
 

@@ -29,7 +29,8 @@ public final class SoftDeleteSupport {
             "updated_at", "updated_by", "updated_by_name",
             // 途径列由服务端按动作写入，禁止客户端直接伪造（OPS.16.29）
             "create_channel", "submit_channel", "audit_channel", "delete_channel",
-            "confirm_channel", "execution_channel", "update_channel");
+            "confirm_channel", "execution_channel", "update_channel",
+            "record_mode", "has_backfill");
 
     /** 普通 PUT 时从请求体剔除，防止客户端伪造软删状态或审计字段。 */
     public static final Set<String> CLIENT_UPDATE_STRIP = Set.of(
@@ -37,7 +38,8 @@ public final class SoftDeleteSupport {
             "updated_at", "updated_by", "updated_by_name",
             "deleted_at", "deleted_by", "deleted_by_name", "is_deleted",
             "create_channel", "submit_channel", "audit_channel", "delete_channel",
-            "confirm_channel", "execution_channel", "update_channel");
+            "confirm_channel", "execution_channel", "update_channel",
+            "record_mode", "has_backfill");
 
     public static boolean isUpdateSkipColumn(String column) {
         return column != null && UPDATE_SKIP_COLUMNS.contains(column);
@@ -167,6 +169,7 @@ public final class SoftDeleteSupport {
                         com.meis.saas.common.ops.OpsClientChannel.normalize(String.valueOf(existing)));
             }
         }
+        RecordModeSupport.applyInsert(cols, body);
     }
 
     /**

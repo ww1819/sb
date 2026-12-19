@@ -4,6 +4,7 @@ import { escapeHtml, formatExportDate } from '@/utils/excelHtmlExport'
 import type { LifecycleTimelineDomain } from '@/utils/lifecycleTimelineDomain'
 import { lifecycleDomainLabel } from '@/utils/lifecycleTimelineDomain'
 import { lifecycleExportBasename } from '@/utils/lifecycleTimelineExport'
+import { resolveCodedLabel } from '@/i18n/resolveCodedLabel'
 
 export type TimelineExportPoint = {
   id: string
@@ -70,15 +71,20 @@ export function sanitizeNodeDetail(raw: Record<string, unknown>): Record<string,
   add(pick(['occurred_at'], '发生时间'))
   if (rows.length) rows[0] = ['发生时间', formatTime(rows[0][1])]
   add(pick(['_majorLabel'], '大阶段'))
-  add(pick(['_subLabel', 'stageLabel', 'stage'], '细分域'))
+  add(pick(['_subLabel', 'stageLabel', 'stage'], '阶段'))
   add(pick(['resultLabel', 'result'], '结果'))
   add(pick(['title'], '摘要'))
   add(pick(['bizNo'], '单号'))
-  add(pick(['chainNo', 'chain_no'], '链号'))
+  add(pick(['chainNo', 'chain_no'], '采购过程编号'))
   add(pick(['attemptNo'], '轮次'))
-  add(pick(['linkType', 'link_type'], '关联方式'))
-  add(pick(['refTable'], '关联表'))
-  add(pick(['channel', 'client'], '途径'))
+  const linkRaw = raw.linkType || raw.link_type
+  if (linkRaw != null && String(linkRaw).trim() !== '') {
+    add(['关联方式', resolveCodedLabel({ dictType: 'lifecycle_link_type', value: linkRaw }) || String(linkRaw)] as const)
+  }
+  const chRaw = raw.channel || raw.client
+  if (chRaw != null && String(chRaw).trim() !== '') {
+    add(['途径', resolveCodedLabel({ dictType: 'execution_channel', value: chRaw }) || String(chRaw)] as const)
+  }
   add(pick(['operator_name', 'operatorName', 'updated_by_name', 'created_by_name'], '操作人'))
   const out: Record<string, string> = {}
   for (const [k, v] of rows) out[k] = v
@@ -108,8 +114,7 @@ export function buildInteractiveTimelineHtml(opts: {
         String(n.title || ''),
         String(n.bizNo || ''),
         String(n.chainNo || n.chain_no || ''),
-        n.attemptNo != null ? `第${n.attemptNo}次` : '',
-        String(n.refTable || '')
+        n.attemptNo != null ? `第${n.attemptNo}次` : ''
       ]
       return `<tr>${cols.map((c) => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`
     })
@@ -186,7 +191,7 @@ th{background:#f8fafc;position:sticky;top:0}
 <section class="table">
   <h2>事件明细</h2>
   <table>
-    <thead><tr><th>发生时间</th><th>阶段</th><th>结果</th><th>摘要</th><th>单号</th><th>链号</th><th>轮次</th><th>关联表</th></tr></thead>
+    <thead><tr><th>发生时间</th><th>阶段</th><th>结果</th><th>摘要</th><th>单号</th><th>采购过程编号</th><th>轮次</th></tr></thead>
     <tbody>${tableRows}</tbody>
   </table>
 </section>

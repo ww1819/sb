@@ -1,7 +1,7 @@
 <template>
   <div class="hist-lattice page-view--scroll">
     <el-alert
-      title="立体探索（实验）：同一历程网数据的三维点阵浏览；点击对象或下方列表选择，展开全关联接续链与平面泳道（PUR-HIST-LATTICE-UI-01）"
+      title="立体探索（实验）：用三维方式查看采购关联。点击对象或下方列表，可展开关联过程和过程对照。"
       type="warning"
       show-icon
       :closable="false"
@@ -9,8 +9,8 @@
     />
     <el-card shadow="never" class="mb">
       <el-form inline>
-        <el-form-item label="ChainId">
-          <el-input v-model="chainId" clearable style="width: 300px" />
+        <el-form-item label="采购过程编号">
+          <el-input v-model="chainQuery" clearable placeholder="过程编号、台份编号、序列号或资产编码" style="width: 300px" />
         </el-form-item>
         <el-form-item label="对象">
           <el-select
@@ -51,7 +51,7 @@
     <div class="layout">
       <div>
         <div ref="hostRef" class="canvas-host" v-loading="loading" />
-        <div class="hint muted">拖拽旋转 · 滚轮缩放 · 点击节点或上方「对象」列表展开关联链与泳道</div>
+        <div class="hint muted">拖拽旋转 · 滚轮缩放 · 点击对象或上方列表展开关联过程和过程对照</div>
       </div>
       <el-card shadow="never" class="side">
         <PurchaseHistoryFocusPanel
@@ -68,7 +68,7 @@
     <el-card ref="swimCardRef" shadow="never" class="mt swim-card">
       <template #header>
         <div class="swim-head-row">
-          <span>平面泳道投影（与立体同源）</span>
+          <span>过程对照（与立体图同一批数据）</span>
           <el-button
             v-if="activeSwimlanes.length"
             link
@@ -84,7 +84,7 @@
         :swimlanes="activeSwimlanes"
         :highlight-node-id="String(focusPayload?.highlight_node_id || focusNodeId)"
         :loading="loading"
-        empty-text="请先加载业务链；或选择对象后查看泳道。旧链若未挂申请单，申请列为空属正常。"
+        empty-text="请先加载采购过程，或选择对象后查看对照。若当时还没有申请单，申请列为空是正常的。"
         @open-chain="goChainById"
         @select-node="onSelectNode"
       />
@@ -101,11 +101,13 @@ import http from '@/api/http'
 import PurchaseHistoryFocusPanel from '@/components/purchase/PurchaseHistoryFocusPanel.vue'
 import PurchaseHistorySwimlane from '@/components/purchase/PurchaseHistorySwimlane.vue'
 import type { SwimLane } from '@/components/purchase/PurchaseHistorySwimlane.vue'
+import { historyNodeLabel, resolveBizChainId } from '@/utils/purchaseHistory'
 
 type ObjOpt = { value: string; label: string; nodeType: string }
 
 const route = useRoute()
 const router = useRouter()
+const chainQuery = ref('')
 const chainId = ref('')
 const loading = ref(false)
 const hostRef = ref<HTMLDivElement | null>(null)
@@ -158,12 +160,13 @@ const typeOrder = [
 ]
 
 const typeLabelMap: Record<string, string> = {
-  chain: '业务链',
-  attempt: 'Attempt',
+  chain: '采购过程',
+  attempt: '招标轮次',
   doc: '单据',
   doc_item: '明细',
   split_line: '拆分行',
   device: '台账设备',
+  slot: '台份',
   event: '事件',
   party_person: '人员',
   party_supplier: '供应商',
@@ -179,11 +182,11 @@ const objectOptions = computed(() => {
     seen.add(id)
     const nt = String(n.node_type || inferNodeType(id) || 'doc')
     const no = n.doc_no ? String(n.doc_no) : ''
-    const lab = String(n.label || no || id)
+    const lab = historyNodeLabel(n) === '—' ? no || '未命名' : historyNodeLabel(n)
     opts.push({
       value: id,
       nodeType: nt,
-      label: `${typeLabelMap[nt] || nt} · ${lab}${no && !lab.includes(no) ? `（${no}）` : ''}`
+      label: `${typeLabelMap[nt] || '对象'} · ${lab}${no && !lab.includes(no) ? `（${no}）` : ''}`
     })
   }
   return opts
@@ -200,7 +203,7 @@ const objectGroups = computed(() => {
     .filter((t) => map.has(t))
     .map((t) => ({
       type: t,
-      label: `${typeLabelMap[t] || t}（${map.get(t)!.length}）`,
+      label: `${typeLabelMap[t] || '对象'}（${map.get(t)!.length}）`,
       options: map.get(t)!
     }))
 })
@@ -212,19 +215,29 @@ const activeSwimlanes = computed((): SwimLane[] => {
 })
 
 async function reload() {
-  if (!chainId.value) {
-    ElMessage.warning('请填写 chainId')
+  const raw = (chainQuery.value || chainId.value).trim()
+  if (!raw) {
+    ElMessage.warning('请填写采购过程编号')
     return
   }
   loading.value = true
   try {
+    const resolved = await resolveBizChainId(raw)
+    if (!resolved) {
+      ElMessage.warning('未找到采购过程')
+      return
+    }
+    chainId.value = resolved
     const { data } = await http.get('/purchase/history/network', {
-      params: { chainId: chainId.value, projection: 'chain' }
+      params: { chainId: chainId.value, projection: 'chain', detail: 'full' }
     })
     const body = (data?.data ?? data) as Record<string, unknown>
     lastNodes.value = (body.nodes as Record<string, unknown>[]) || []
     lastEdges.value = (body.edges as Record<string, unknown>[]) || []
     chainSwimlanes.value = (body.swimlanes as SwimLane[]) || []
+    const chain = (body.chain as Record<string, unknown>) || {}
+    const shownNo = chain.chain_no || chainSwimlanes.value[0]?.chain_no
+    if (shownNo) chainQuery.value = String(shownNo)
     rebuildFilteredScene()
     // 加载后默认聚焦本链，保证底部泳道有内容并滚入视口
     const prefer =
@@ -495,6 +508,7 @@ watch(
   () => route.query,
   (q) => {
     if (q.chainId) {
+      chainQuery.value = String(q.chainId)
       chainId.value = String(q.chainId)
       void reload()
     }

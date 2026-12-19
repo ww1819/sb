@@ -2,15 +2,15 @@
   <div class="hist-net page-view--scroll">
     <el-card shadow="never">
       <el-form inline @submit.prevent="reload">
-        <el-form-item label="ChainId">
-          <el-input v-model="chainId" clearable style="width: 280px" placeholder="业务链 UUID" />
+        <el-form-item label="采购过程编号">
+          <el-input v-model="chainQuery" clearable style="width: 280px" placeholder="过程编号、台份编号、序列号或资产编码" />
         </el-form-item>
-        <el-form-item label="设备Id">
-          <el-input v-model="deviceId" clearable style="width: 280px" placeholder="可选" />
+        <el-form-item label="设备">
+          <el-input v-model="deviceQuery" clearable style="width: 280px" placeholder="可选，资产编码" />
         </el-form-item>
-        <el-form-item label="投影">
+        <el-form-item label="查看方式">
           <el-select v-model="projection" style="width: 120px">
-            <el-option label="按链" value="chain" />
+            <el-option label="按采购过程" value="chain" />
             <el-option label="按设备" value="device" />
             <el-option label="按阶段" value="stage" />
           </el-select>
@@ -28,41 +28,42 @@
     </el-card>
 
     <el-tabs v-model="mainTab" class="mt">
-      <el-tab-pane label="力导向图" name="graph">
+      <el-tab-pane label="关联图" name="graph">
         <div class="layout">
           <el-card shadow="never" class="chart-card">
             <div ref="chartRef" class="chart" v-loading="loading" />
           </el-card>
           <el-card shadow="never" class="side-card">
             <template #header>选中 / 聚焦</template>
-            <el-empty v-if="!selected && !focusNodeId" description="点击图中节点展开关联链" />
+            <el-empty v-if="!selected && !focusNodeId" description="点击图中对象展开关联过程" />
             <el-descriptions v-if="selected" :column="1" size="small" border>
               <el-descriptions-item label="类型">{{ typeLabel(selected.node_type) }}</el-descriptions-item>
-              <el-descriptions-item label="标签">{{ selected.label }}</el-descriptions-item>
+              <el-descriptions-item label="标签">{{ historyNodeLabel(selected) }}</el-descriptions-item>
               <el-descriptions-item v-if="selected.doc_no" label="单号">{{ selected.doc_no }}</el-descriptions-item>
-              <el-descriptions-item v-if="selected.stage" label="阶段">{{ selected.stage }}</el-descriptions-item>
+              <el-descriptions-item v-if="selected.stage_label || selected.stage" label="阶段">{{ selected.stage_label || selected.stage }}</el-descriptions-item>
             </el-descriptions>
             <div v-if="pathHint.length" class="path">
-              <div class="path-title">到链中心路径（BFS）</div>
+              <div class="path-title">最短关联路径</div>
               <div class="muted">{{ pathHint.join(' → ') }}</div>
             </div>
             <div v-if="gaps.length" class="gaps">
-              <div class="path-title">缺口</div>
+              <div class="path-title">待补环节</div>
               <div v-for="g in gaps" :key="String(g.stage)" class="gap-row">
                 <span>{{ g.stage_label }}</span>
                 <el-button size="small" link type="primary" @click="onGap(g)">{{ g.action_label }}</el-button>
               </div>
             </div>
-            <el-descriptions v-if="analysis" class="mt" :column="1" size="small" border title="分析">
-              <el-descriptions-item label="连通分量">{{ analysis.components }}</el-descriptions-item>
-              <el-descriptions-item label="节点/边">
+            <el-descriptions v-if="analysis" class="mt" :column="1" size="small" border title="关联情况">
+              <el-descriptions-item label="独立块">{{ analysis.components }}</el-descriptions-item>
+              <el-descriptions-item label="对象/关联">
                 {{ analysis.node_count }} / {{ analysis.edge_count }}
               </el-descriptions-item>
             </el-descriptions>
+            <div v-if="analysis?.orphan_hint" class="muted mt">{{ historyOrphanHint(analysis.orphan_hint) }}</div>
           </el-card>
         </div>
       </el-tab-pane>
-      <el-tab-pane label="泳道投影" name="swim">
+      <el-tab-pane label="过程对照" name="swim">
         <el-card shadow="never">
           <PurchaseHistorySwimlane
             :swimlanes="activeSwimlanes"
@@ -97,11 +98,14 @@ import http from '@/api/http'
 import PurchaseHistoryFocusPanel from '@/components/purchase/PurchaseHistoryFocusPanel.vue'
 import PurchaseHistorySwimlane from '@/components/purchase/PurchaseHistorySwimlane.vue'
 import type { SwimLane } from '@/components/purchase/PurchaseHistorySwimlane.vue'
+import { historyNodeLabel, historyOrphanHint, resolveBizChainId, resolveDeviceId } from '@/utils/purchaseHistory'
 
 const route = useRoute()
 const router = useRouter()
 const loading = ref(false)
 const focusLoading = ref(false)
+const chainQuery = ref('')
+const deviceQuery = ref('')
 const chainId = ref('')
 const deviceId = ref('')
 const projection = ref('chain')
@@ -160,21 +164,55 @@ function filterGraphNodes(list: Record<string, unknown>[]) {
 }
 
 async function reload() {
-  if (!chainId.value && !deviceId.value) {
-    ElMessage.warning('请填写 chainId 或 deviceId')
+  const qChain = (chainQuery.value || chainId.value).trim()
+  const qDevice = (deviceQuery.value || deviceId.value).trim()
+  if (!qChain && !qDevice) {
+    ElMessage.warning('请填写采购过程编号或设备')
     return
   }
   loading.value = true
   try {
+    let resolvedChain = ''
+    let resolvedDevice = ''
+    if (qChain) {
+      resolvedChain = (await resolveBizChainId(qChain)) || ''
+      if (!resolvedChain) {
+        ElMessage.warning('未找到采购过程')
+        return
+      }
+    }
+    if (qDevice) {
+      resolvedDevice = (await resolveDeviceId(qDevice)) || ''
+      if (!resolvedDevice) {
+        ElMessage.warning('未找到设备')
+        return
+      }
+    }
+    chainId.value = resolvedChain
+    deviceId.value = resolvedDevice
     const { data } = await http.get('/purchase/history/network', {
       params: {
         chainId: chainId.value || undefined,
         deviceId: deviceId.value || undefined,
-        projection: projection.value
+        projection: projection.value,
+        detail: showEvents.value || showParties.value ? 'full' : 'skeleton'
       }
     })
     graph.value = (data?.data ?? data) as Record<string, unknown>
     if (graph.value?.anchor_chain_id) chainId.value = String(graph.value.anchor_chain_id)
+    const lanes = (graph.value?.swimlanes as SwimLane[]) || []
+    const chain = (graph.value?.chain as Record<string, unknown>) || {}
+    const shownNo = chain.chain_no || lanes[0]?.chain_no
+    if (shownNo) chainQuery.value = String(shownNo)
+    if (resolvedDevice) {
+      try {
+        const det = await http.get(`/asset/device/${resolvedDevice}/detail`)
+        const row = (det.data?.data ?? det.data) as Record<string, unknown>
+        if (row?.device_code) deviceQuery.value = String(row.device_code)
+      } catch {
+        // 详情失败时保留用户输入
+      }
+    }
     await nextTick()
     renderChart()
   } catch (e: unknown) {
@@ -204,7 +242,7 @@ function renderChart() {
     const nt = String(n.node_type || '')
     return {
       id: String(n.id),
-      name: String(n.label || n.id),
+      name: historyNodeLabel(n) === '—' ? typeLabel(n.node_type) : historyNodeLabel(n),
       category: categoryMap[nt] ?? 2,
       symbolSize: String(n.id) === hl ? 30 : nt === 'event' || isPartyType(nt) ? 12 : 18,
       itemStyle: String(n.id) === hl ? { borderColor: '#409eff', borderWidth: 3 } : undefined,
@@ -222,12 +260,12 @@ function renderChart() {
       formatter: (p: { data?: { name?: string; raw?: Record<string, unknown> } }) => {
         const r = p.data?.raw
         if (!r) return p.data?.name || ''
-        return `${typeLabel(r.node_type)}<br/>${r.label || ''}<br/>${r.doc_no || r.event_type || r.id || ''}`
+        return `${typeLabel(r.node_type)}<br/>${historyNodeLabel(r)}<br/>${r.doc_no || ''}`
       }
     },
     legend: [
       {
-        data: ['链', 'Attempt', '单据', '明细', '拆分行', '设备', '事件', '人员', '供应商', '厂家']
+        data: ['采购过程', '招标轮次', '单据', '明细', '拆分行', '设备', '事件', '人员', '供应商', '厂家']
       }
     ],
     series: [
@@ -236,8 +274,8 @@ function renderChart() {
         layout: 'force',
         roam: true,
         categories: [
-          { name: '链' },
-          { name: 'Attempt' },
+          { name: '采购过程' },
+          { name: '招标轮次' },
           { name: '单据' },
           { name: '明细' },
           { name: '拆分行' },
@@ -290,27 +328,29 @@ function clearFocus() {
 function onSwimSelect(nodeId: string, nodeType: string) {
   focusNodeId.value = nodeId
   focusNodeType.value = nodeType
-  selected.value = { id: nodeId, node_type: nodeType, label: nodeId }
+  selected.value = { id: nodeId, node_type: nodeType, label: typeLabel(nodeType) }
 }
 
 function typeLabel(t: unknown) {
   const m: Record<string, string> = {
-    chain: '链',
-    attempt: 'Attempt',
+    chain: '采购过程',
+    attempt: '招标轮次',
     doc: '单据',
     doc_item: '明细',
     split_line: '拆分行',
     device: '台账',
+    slot: '台份',
     event: '事件',
     party_person: '人员',
     party_supplier: '供应商',
     party_manufacturer: '厂家'
   }
-  return m[String(t || '')] || String(t || '')
+  return m[String(t || '')] || '对象'
 }
 
 watch([showEvents, showParties], () => {
-  if (graph.value) renderChart()
+  if (chainId.value || deviceId.value) void reload()
+  else if (graph.value) renderChart()
 })
 
 function goChain() {
@@ -336,7 +376,7 @@ function goLattice() {
 
 async function onGap(row: Record<string, unknown>) {
   try {
-    await ElMessageBox.confirm(`${row.action_label}：跳转业务页补下游（对齐 BACKFILL）。`, '缺口动作', {
+    await ElMessageBox.confirm(`${row.action_label}：将跳转到对应功能补录。确认后不可改删。是否继续？`, '补录后续环节', {
       type: 'info'
     })
   } catch {
@@ -359,8 +399,14 @@ async function onGap(row: Record<string, unknown>) {
 watch(
   () => route.query,
   (q) => {
-    if (q.chainId) chainId.value = String(q.chainId)
-    if (q.deviceId) deviceId.value = String(q.deviceId)
+    if (q.chainId) {
+      chainQuery.value = String(q.chainId)
+      chainId.value = String(q.chainId)
+    }
+    if (q.deviceId) {
+      deviceQuery.value = String(q.deviceId)
+      deviceId.value = String(q.deviceId)
+    }
     if (q.focus) {
       const fid = String(q.focus)
       focusNodeId.value = fid
@@ -386,6 +432,7 @@ watch(
       mainTab.value = 'swim'
       if (!deviceId.value && fid.startsWith('device:')) {
         deviceId.value = fid.slice('device:'.length)
+        deviceQuery.value = deviceId.value
       }
     }
     if (q.chainId || q.deviceId || deviceId.value) void reload()

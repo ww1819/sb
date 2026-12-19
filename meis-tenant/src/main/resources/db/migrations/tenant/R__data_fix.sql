@@ -956,6 +956,41 @@ INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) 
 ('execution_channel', 'mp', '小程序', 'mp', 3)
 ON CONFLICT (dict_type, dict_code) DO UPDATE SET dict_label = EXCLUDED.dict_label, dict_value = EXCLUDED.dict_value, sort_order = EXCLUDED.sort_order;
 
+-- PLT-LIST-AUDIT-01 发生方式
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('record_mode', 'realtime', '实时', 'realtime', 1),
+('record_mode', 'backfill', '补录', 'backfill', 2)
+ON CONFLICT (dict_type, dict_code) DO UPDATE SET dict_label = EXCLUDED.dict_label, dict_value = EXCLUDED.dict_value, sort_order = EXCLUDED.sort_order;
+
+UPDATE purchase_plan SET record_mode = 'realtime' WHERE record_mode IS NULL OR TRIM(record_mode) = '';
+UPDATE purchase_project SET record_mode = 'realtime' WHERE record_mode IS NULL OR TRIM(record_mode) = '';
+UPDATE purchase_contract SET record_mode = 'realtime' WHERE record_mode IS NULL OR TRIM(record_mode) = '';
+UPDATE purchase_acceptance SET record_mode = 'realtime' WHERE record_mode IS NULL OR TRIM(record_mode) = '';
+UPDATE purchase_package SET record_mode = 'realtime' WHERE record_mode IS NULL OR TRIM(record_mode) = '';
+UPDATE purchase_bid SET record_mode = 'realtime' WHERE record_mode IS NULL OR TRIM(record_mode) = '';
+UPDATE purchase_front_stage SET record_mode = 'realtime' WHERE record_mode IS NULL OR TRIM(record_mode) = '';
+UPDATE purchase_pre_device SET record_mode = 'realtime' WHERE record_mode IS NULL OR TRIM(record_mode) = '';
+UPDATE contract_payment SET record_mode = 'realtime' WHERE record_mode IS NULL OR TRIM(record_mode) = '';
+UPDATE medical_device SET record_mode = 'realtime' WHERE record_mode IS NULL OR TRIM(record_mode) = '';
+UPDATE device_entry SET record_mode = 'realtime' WHERE record_mode IS NULL OR TRIM(record_mode) = '';
+UPDATE device_outbound SET record_mode = 'realtime' WHERE record_mode IS NULL OR TRIM(record_mode) = '';
+UPDATE asset_transfer SET record_mode = 'realtime' WHERE record_mode IS NULL OR TRIM(record_mode) = '';
+UPDATE inventory_check SET record_mode = 'realtime' WHERE record_mode IS NULL OR TRIM(record_mode) = '';
+UPDATE device_return SET record_mode = 'realtime' WHERE record_mode IS NULL OR TRIM(record_mode) = '';
+UPDATE device_goods_return SET record_mode = 'realtime' WHERE record_mode IS NULL OR TRIM(record_mode) = '';
+UPDATE device_scrap SET record_mode = 'realtime' WHERE record_mode IS NULL OR TRIM(record_mode) = '';
+UPDATE medical_device SET create_channel = 'web'
+ WHERE create_channel IS NULL AND COALESCE(is_deleted, 0) = 0;
+UPDATE purchase_plan p SET has_backfill = 1
+ WHERE COALESCE(p.has_backfill, 0) = 0
+   AND EXISTS (
+     SELECT 1 FROM sys_doc_change_log l
+      WHERE l.doc_id = p.id AND l.doc_type = 'purchase_plan'
+        AND COALESCE(l.entry_mode, '') = 'backfill'
+        AND COALESCE(l.confirm_status, '') = 'confirmed'
+   );
+
+
 -- OPS.16.10 item status confirmed
 INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
 ('maintain_exec_item_status', 'confirmed', '已确认', 'confirmed', 40),
@@ -1285,6 +1320,8 @@ INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) 
 ('device_license_type', 'metrology', '计量证书', 'metrology', 2),
 ('device_license_type', 'special', '特种许可', 'special', 3),
 ('device_license_type', 'inspection', '强检证书', 'inspection', 4),
+('device_license_type', 'installation', '安装验收合格证', 'installation', 5),
+('device_license_type', 'radiation', '放射许可', 'radiation', 6),
 ('device_license_type', 'other', '其他', 'other', 9);
 
 DELETE FROM sys_dict WHERE dict_type = 'device_archive_type';
@@ -1570,7 +1607,7 @@ INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) 
 ('lifecycle_result', 'cancelled', '已取消', 'cancelled', 5),
 ('lifecycle_result', 'repacked', '已重新组包', 'repacked', 6),
 ('lifecycle_result', 'completed', '已完成', 'completed', 7),
-('lifecycle_result', 'discovered', '可投影未正式关联', 'discovered', 8),
+('lifecycle_result', 'discovered', '已发现尚未确认关联', 'discovered', 8),
 ('lifecycle_result', 'draft', '草稿', 'draft', 9),
 ('lifecycle_result', 'submitted', '已提交', 'submitted', 10),
 ('lifecycle_result', 'withdrawn', '已撤回', 'withdrawn', 11),
@@ -1578,14 +1615,23 @@ INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) 
 ('lifecycle_result', 'returned', '已打回', 'returned', 13),
 ('lifecycle_result', 'suspend', '挂起', 'suspend', 14),
 ('lifecycle_result', 'resume', '恢复', 'resume', 15),
-('lifecycle_result', 'voided', '已作废', 'voided', 16)
-ON CONFLICT (dict_type, dict_code) DO NOTHING;
+('lifecycle_result', 'voided', '已作废', 'voided', 16),
+('lifecycle_result', 'formal', '入库时已关联', 'formal', 17),
+('lifecycle_result', 'backfill', '事后补关联', 'backfill', 18)
+ON CONFLICT (dict_type, dict_code) DO UPDATE SET dict_label = EXCLUDED.dict_label, dict_value = EXCLUDED.dict_value, sort_order = EXCLUDED.sort_order;
 
 INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
-('lifecycle_link_type', 'formal', '入库正式关联', 'formal', 1),
+('lifecycle_link_type', 'formal', '入库时已关联', 'formal', 1),
 ('lifecycle_link_type', 'backfill', '事后补关联', 'backfill', 2),
-('lifecycle_link_type', 'discovered', '可投影未正式关联', 'discovered', 3)
+('lifecycle_link_type', 'discovered', '已发现尚未确认关联', 'discovered', 3)
 ON CONFLICT (dict_type, dict_code) DO NOTHING;
+
+UPDATE sys_dict SET dict_label = '已发现尚未确认关联'
+WHERE dict_type IN ('lifecycle_result', 'lifecycle_link_type') AND dict_code = 'discovered'
+  AND dict_label IS DISTINCT FROM '已发现尚未确认关联';
+UPDATE sys_dict SET dict_label = '入库时已关联'
+WHERE dict_type IN ('lifecycle_result', 'lifecycle_link_type') AND dict_code = 'formal'
+  AND dict_label IS DISTINCT FROM '入库时已关联';
 
 INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
 ('bidding_review_result', 'passed', '招标通过', 'passed', 1),
@@ -1722,6 +1768,7 @@ INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) 
 ('external_disposition_type', 'inventory_loss', '盘亏核销', 'inventory_loss', 1),
 ('external_disposition_type', 'scrap', '报废处置', 'scrap', 2),
 ('external_disposition_type', 'transfer_out', '调出/转让', 'transfer_out', 3),
+('external_disposition_type', 'revalue', '资产重估', 'revalue', 4),
 ('external_disposition_type', 'other', '其他财务处置', 'other', 9),
 ('disposition_source', 'manual', '手工登记', 'manual', 1),
 ('disposition_source', 'kingdee', '金蝶', 'kingdee', 2),
@@ -2147,7 +2194,17 @@ INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) 
 ('doc_event_type', 'contract_effect', '合同生效', 'contract_effect', 68),
 ('doc_event_type', 'budget_source', '预算来源', 'budget_source', 69),
 ('doc_event_type', 'budget_verify', '预算核验', 'budget_verify', 70),
-('doc_event_type', 'budget_occupy', '预算占用', 'budget_occupy', 71)
+('doc_event_type', 'budget_occupy', '预算占用', 'budget_occupy', 71),
+('doc_event_type', 'draft', '草稿', 'draft', 12),
+('doc_event_type', 'resubmit', '重新提交', 'resubmit', 13),
+('doc_event_type', 'manual_audit', '会签进程', 'manual_audit', 39),
+('doc_event_type', 'phase_bargaining', '进入议价', 'phase_bargaining', 72),
+('doc_event_type', 'phase_packaged', '已组包', 'phase_packaged', 73),
+('doc_event_type', 'phase_awarded', '已定标', 'phase_awarded', 74),
+('doc_event_type', 'phase_contracted', '已签合同', 'phase_contracted', 75),
+('doc_event_type', 'phase_accepting', '验收中', 'phase_accepting', 76),
+('doc_event_type', 'phase_closed', '采购闭环', 'phase_closed', 77),
+('doc_event_type', 'phase_aborted', '采购中止', 'phase_aborted', 78)
 ON CONFLICT (dict_type, dict_code) DO UPDATE SET dict_label = EXCLUDED.dict_label, dict_value = EXCLUDED.dict_value, sort_order = EXCLUDED.sort_order;
 INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
 ('button_perm', 'pur_package_lock', '组包锁定', 'pur_package_lock', 100),
@@ -2158,5 +2215,94 @@ INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) 
 ('button_perm', 'pur_acceptance_stage', '验收阶段推进', 'pur_acceptance_stage', 105),
 ('button_perm', 'pur_acceptance_close', '验收办结关闭', 'pur_acceptance_close', 106)
 ON CONFLICT (dict_type, dict_code) DO UPDATE SET dict_label = EXCLUDED.dict_label, dict_value = EXCLUDED.dict_value, sort_order = EXCLUDED.sort_order;
+
+-- PUR-TRACE-SLOT-01：台份状态
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('purchase_unit_slot_status', 'unbound', '待绑定', 'unbound', 1),
+('purchase_unit_slot_status', 'bound', '已绑定', 'bound', 2),
+('purchase_unit_slot_status', 'superseded', '已折返', 'superseded', 3),
+('purchase_unit_slot_status', 'cancelled', '已取消', 'cancelled', 4)
+ON CONFLICT (dict_type, dict_code) DO UPDATE SET dict_label = EXCLUDED.dict_label, dict_value = EXCLUDED.dict_value, sort_order = EXCLUDED.sort_order;
+
+-- PUR-TRACE-SLOT-01：已确认申请若尚无台份，按明细数量幂等补齐（链行须已存在）
+INSERT INTO purchase_unit_slot (
+    id, slot_no, chain_id, chain_no, plan_id, plan_code, plan_item_id, unit_seq,
+    intended_name, status, is_deleted, created_by_name, create_channel
+)
+SELECT uuid_generate_v4(),
+       x.chain_no || '-U' || LPAD(x.unit_seq::text, 2, '0'),
+       x.chain_id, x.chain_no, x.plan_id, x.plan_code, x.plan_item_id, x.unit_seq,
+       x.intended_name, 'unbound', 0, '数据修补', 'web'
+FROM (
+    SELECT c.id AS chain_id, c.chain_no, p.id AS plan_id, p.plan_code, i.id AS plan_item_id,
+           COALESCE(i.device_name, p.device_name) AS intended_name,
+           ROW_NUMBER() OVER (PARTITION BY c.id ORDER BY i.id NULLS LAST, gs.n) AS unit_seq
+    FROM purchase_plan p
+    JOIN purchase_biz_chain c ON c.chain_no = p.business_chain_no AND COALESCE(c.is_deleted, 0) = 0
+      AND COALESCE(c.status, 'open') <> 'cancelled'
+    LEFT JOIN purchase_plan_item i ON i.plan_id = p.id AND COALESCE(i.is_deleted, 0) = 0
+    JOIN LATERAL generate_series(
+        1,
+        GREATEST(1, ROUND(COALESCE(i.quantity, p.quantity, 1))::int)
+    ) AS gs(n) ON TRUE
+    WHERE COALESCE(p.is_deleted, 0) = 0
+      AND COALESCE(p.apply_confirm_status, '') = 'confirmed'
+      AND NOT EXISTS (
+          SELECT 1 FROM purchase_unit_slot s
+          WHERE s.chain_id = c.id AND COALESCE(s.is_deleted, 0) = 0
+      )
+) x
+WHERE NOT EXISTS (
+    SELECT 1 FROM purchase_unit_slot s2
+    WHERE s2.slot_no = x.chain_no || '-U' || LPAD(x.unit_seq::text, 2, '0')
+      AND COALESCE(s2.is_deleted, 0) = 0
+);
+
+-- 已绑定正式关联的台账：把本链第一台未绑定台份绑上
+UPDATE purchase_unit_slot s
+SET status = 'bound',
+    device_id = l.device_id,
+    device_code = l.device_code,
+    device_name = l.device_name,
+    serial_number = d.serial_number,
+    updated_at = NOW()
+FROM device_lifecycle_link l
+JOIN medical_device d ON d.id = l.device_id AND COALESCE(d.is_deleted, 0) = 0
+WHERE s.chain_id = l.chain_id
+  AND COALESCE(s.is_deleted, 0) = 0
+  AND COALESCE(l.is_deleted, 0) = 0
+  AND l.link_type = 'formal'
+  AND s.status = 'unbound'
+  AND s.unit_seq = (
+      SELECT MIN(s2.unit_seq) FROM purchase_unit_slot s2
+      WHERE s2.chain_id = s.chain_id AND COALESCE(s2.is_deleted, 0) = 0 AND s2.status = 'unbound'
+  )
+  AND NOT EXISTS (
+      SELECT 1 FROM purchase_unit_slot sx
+      WHERE sx.device_id = l.device_id AND COALESCE(sx.is_deleted, 0) = 0 AND sx.status = 'bound'
+  );
+
+-- PUR-TRACE-SLOT-01：演示折返链按当前有效台份回写取代关系（勿写死种子 UUID）
+UPDATE purchase_unit_slot old
+SET superseded_by_slot_id = neu.id,
+    status = 'superseded',
+    updated_at = NOW()
+FROM purchase_unit_slot neu
+WHERE old.slot_no = 'CH-DEMO-004-OLD-U01'
+  AND neu.slot_no = 'CH-DEMO-004-U01'
+  AND COALESCE(old.is_deleted, 0) = 0
+  AND COALESCE(neu.is_deleted, 0) = 0
+  AND (old.superseded_by_slot_id IS DISTINCT FROM neu.id OR old.status <> 'superseded');
+
+UPDATE purchase_unit_slot neu
+SET origin_slot_id = old.id,
+    updated_at = NOW()
+FROM purchase_unit_slot old
+WHERE neu.slot_no = 'CH-DEMO-004-U01'
+  AND old.slot_no = 'CH-DEMO-004-OLD-U01'
+  AND COALESCE(neu.is_deleted, 0) = 0
+  AND COALESCE(old.is_deleted, 0) = 0
+  AND neu.origin_slot_id IS DISTINCT FROM old.id;
+
 
 
