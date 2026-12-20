@@ -98,6 +98,7 @@ public class SpecialLifeController {
         boolean hasId = body.containsKey("id") && body.get("id") != null;
         UUID id = hasId ? UUID.fromString(body.get("id").toString()) : UUID.randomUUID();
         fillDeviceSnapshot(body);
+        fillResponsibleName(body);
         boolean exists = hasId && !jdbc.queryForList(
                 "SELECT 1 FROM life_support_device WHERE id = ?::uuid "
                         + SoftDeleteSupport.notDeletedClause(jdbc, "life_support_device", null), id).isEmpty();
@@ -105,10 +106,12 @@ public class SpecialLifeController {
             jdbc.update("""
                 UPDATE life_support_device SET criticality_level=?, backup_required=?, standby_status=?,
                 last_test_date=?, next_test_date=?, emergency_protocol=?, responsible_person_id=?::uuid,
-                remark=?, updated_at=NOW(), updated_by=?::uuid WHERE id=?::uuid
+                responsible_person_name=?, remark=?, updated_at=NOW(), updated_by=?::uuid WHERE id=?::uuid
                 """, body.get("criticality_level"), body.get("backup_required"), body.get("standby_status"),
                     body.get("last_test_date"), body.get("next_test_date"), body.get("emergency_protocol"),
-                    body.get("responsible_person_id"), body.get("remark"), SoftDeleteSupport.currentUserId(), id);
+                    body.get("responsible_person_id"), body.get("responsible_person_name"),
+                    body.get("remark"), SoftDeleteSupport.currentUserId(), id);
+            SoftDeleteSupport.applyChannels(jdbc, "life_support_device", id, body, "update_channel");
             return get(id);
         }
         SoftDeleteSupport.applyInsertAudit(jdbc, "life_support_device", body);
@@ -118,33 +121,46 @@ public class SpecialLifeController {
             jdbc.update("""
                 UPDATE life_support_device SET device_id=?::uuid, device_code=?, device_name=?, criticality_level=?,
                 backup_required=?, standby_status=?, last_test_date=?, next_test_date=?, emergency_protocol=?,
-                responsible_person_id=?::uuid, remark=?,
+                responsible_person_id=?::uuid, responsible_person_name=?, remark=?,
                 is_deleted=0, deleted_at=NULL, deleted_by=NULL, updated_at=NOW(), updated_by=?::uuid
                 WHERE id=?::uuid
                 """, body.get("device_id"), body.get("device_code"), body.get("device_name"),
                     body.getOrDefault("criticality_level", "high"), body.getOrDefault("backup_required", true),
                     body.getOrDefault("standby_status", "ready"), body.get("last_test_date"),
                     body.get("next_test_date"), body.get("emergency_protocol"),
-                    body.get("responsible_person_id"), body.get("remark"),
+                    body.get("responsible_person_id"), body.get("responsible_person_name"), body.get("remark"),
                     SoftDeleteSupport.currentUserId(), id);
         } else {
             jdbc.update("""
                 INSERT INTO life_support_device (id, device_id, device_code, device_name, criticality_level,
                 backup_required, standby_status, last_test_date, next_test_date, emergency_protocol,
-                responsible_person_id, remark, created_by, is_deleted)
-                VALUES (?::uuid,?::uuid,?,?,?,?,?,?,?,?,?::uuid,?,?::uuid,?)
+                responsible_person_id, responsible_person_name, remark, created_by, is_deleted)
+                VALUES (?::uuid,?::uuid,?,?,?,?,?,?,?,?,?::uuid,?,?,?::uuid,?)
                 """, id, body.get("device_id"), body.get("device_code"), body.get("device_name"),
                     body.getOrDefault("criticality_level", "high"), body.getOrDefault("backup_required", true),
                     body.getOrDefault("standby_status", "ready"), body.get("last_test_date"),
                     body.get("next_test_date"), body.get("emergency_protocol"),
-                    body.get("responsible_person_id"), body.get("remark"),
+                    body.get("responsible_person_id"), body.get("responsible_person_name"), body.get("remark"),
                     SoftDeleteSupport.currentUserId(), 0);
         }
+        SoftDeleteSupport.applyChannels(jdbc, "life_support_device", id, body,
+                exists ? "update_channel" : "create_channel");
         if (body.get("device_id") != null) {
             jdbc.update("UPDATE medical_device SET is_life_support = true, updated_at = NOW(), updated_by = ?::uuid WHERE id = ?::uuid",
                     SoftDeleteSupport.currentUserId(), body.get("device_id"));
         }
         return get(id);
+    }
+
+    private void fillResponsibleName(Map<String, Object> body) {
+        Object uid = body.get("responsible_person_id");
+        if (uid == null || String.valueOf(uid).isBlank()) {
+            body.put("responsible_person_name", null);
+            return;
+        }
+        Object existing = body.get("responsible_person_name");
+        if (existing != null && !String.valueOf(existing).isBlank()) return;
+        body.put("responsible_person_name", SoftDeleteSupport.resolveUserDisplayName(jdbc, uid));
     }
 
     private void fillDeviceSnapshot(Map<String, Object> body) {

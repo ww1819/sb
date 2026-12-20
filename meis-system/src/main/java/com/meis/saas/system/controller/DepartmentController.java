@@ -84,7 +84,7 @@ public class DepartmentController {
 
     private List<Map<String, Object>> loadDeptTree() {
         List<Map<String, Object>> all = jdbc.queryForList(
-                "SELECT id, dept_code, dept_name, parent_id, campus_id, is_clinical, sort_order, is_active FROM department WHERE 1=1 "
+                "SELECT id, dept_code, dept_name, parent_id, campus_id, contact_email, is_clinical, sort_order, is_active FROM department WHERE 1=1 "
                         + SoftDeleteSupport.notDeletedClause(jdbc, "department", null)
                         + " ORDER BY sort_order, dept_code");
         return buildTree(all, null);
@@ -101,11 +101,12 @@ public class DepartmentController {
             Map<String, Object> before = changeLog.loadRow("department", existingId);
             jdbc.update("""
                     UPDATE department SET dept_code=?, dept_name=?, pinyin_code=?, parent_id=?::uuid, campus_id=?::uuid,
-                    floor_number=?, room_number=?, is_clinical=?, sort_order=?, is_active=?,
+                    floor_number=?, room_number=?, contact_email=?, is_clinical=?, sort_order=?, is_active=?,
                     is_deleted=0, deleted_at=NULL, deleted_by=NULL, updated_at=NOW(), updated_by=?::uuid
                     WHERE id=?::uuid
                     """, body.get("dept_code"), body.get("dept_name"), pinyin, body.get("parent_id"),
                     body.get("campus_id"), body.get("floor_number"), body.get("room_number"),
+                    body.get("contact_email"),
                     body.getOrDefault("is_clinical", false), body.getOrDefault("sort_order", 0),
                     body.getOrDefault("is_active", true), TenantContext.getUserId(), existingId);
             cacheEviction.evictSchemaOrg(schema());
@@ -115,9 +116,10 @@ public class DepartmentController {
         }
         UUID id = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO department (id, dept_code, dept_name, pinyin_code, parent_id, campus_id, floor_number, room_number, is_clinical, sort_order, is_active, created_by, is_deleted) VALUES (?::uuid,?,?,?,?::uuid,?::uuid,?,?,?,?,?,?::uuid,?)",
+                "INSERT INTO department (id, dept_code, dept_name, pinyin_code, parent_id, campus_id, floor_number, room_number, contact_email, is_clinical, sort_order, is_active, created_by, is_deleted) VALUES (?::uuid,?,?,?,?::uuid,?::uuid,?,?,?,?,?,?,?::uuid,?)",
                 id, body.get("dept_code"), body.get("dept_name"), pinyin, body.get("parent_id"),
                 body.get("campus_id"), body.get("floor_number"), body.get("room_number"),
+                body.get("contact_email"),
                 body.getOrDefault("is_clinical", false), body.getOrDefault("sort_order", 0),
                 body.getOrDefault("is_active", true), SoftDeleteSupport.currentUserId(), 0);
         cacheEviction.evictSchemaOrg(schema());
@@ -132,9 +134,10 @@ public class DepartmentController {
         Map<String, Object> before = changeLog.loadRow("department", id);
         String pinyin = resolvePinyin(body);
         jdbc.update(
-                "UPDATE department SET dept_code=?, dept_name=?, pinyin_code=?, parent_id=?::uuid, campus_id=?::uuid, floor_number=?, room_number=?, is_clinical=?, sort_order=?, is_active=?, updated_at=NOW(), updated_by=?::uuid WHERE id=?::uuid",
+                "UPDATE department SET dept_code=?, dept_name=?, pinyin_code=?, parent_id=?::uuid, campus_id=?::uuid, floor_number=?, room_number=?, contact_email=?, is_clinical=?, sort_order=?, is_active=?, updated_at=NOW(), updated_by=?::uuid WHERE id=?::uuid",
                 body.get("dept_code"), body.get("dept_name"), pinyin, body.get("parent_id"),
                 body.get("campus_id"), body.get("floor_number"), body.get("room_number"),
+                body.get("contact_email"),
                 body.getOrDefault("is_clinical", false), body.getOrDefault("sort_order", 0),
                 body.getOrDefault("is_active", true), SoftDeleteSupport.currentUserId(), id);
         cacheEviction.evictSchemaOrg(schema());

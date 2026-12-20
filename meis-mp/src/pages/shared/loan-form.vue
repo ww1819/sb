@@ -97,6 +97,7 @@ import { useAuthStore } from '@/stores/auth'
 import { resolveStatusLabel } from '@/utils/statusLabels'
 import { formatDate, toDateParam } from '@/utils/datetime'
 import { scanBarcode } from '@/utils/scanCode'
+import { warnDeviceExpiry } from '@/utils/deviceExpiryWarn'
 
 const auth = useAuthStore()
 
@@ -195,6 +196,7 @@ async function loadLoan(id: string) {
 function selectDevice(d: Record<string, unknown>) {
   device.value = d
   fromDeptName.value = String(d.dept_name || '')
+  void warnDeviceExpiry(d.id)
 }
 
 function openPicker(title: string, rows: PickerRow[], onSelect: (row: Record<string, unknown>) => void) {

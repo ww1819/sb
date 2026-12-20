@@ -39,6 +39,9 @@
               <span v-else>{{ row.bizNo || '—' }}</span>
             </template>
           </el-table-column>
+          <el-table-column label="台份编号" min-width="140" show-overflow-tooltip>
+            <template #default="{ row }">{{ row.slotNo || row.slot_no || '—' }}</template>
+          </el-table-column>
           <el-table-column label="招标轮次" width="90">
             <template #default="{ row }">{{ row.attemptNo != null ? `第${row.attemptNo}次` : '—' }}</template>
           </el-table-column>
@@ -54,13 +57,28 @@
           :closable="false"
           show-icon
           class="swim-hint"
-          title="采购过程（至入库完成）：悬停摘要可查看更多；点击节点查看详情；空白处拖拽平移"
+          title="采购过程按本台台份与采购过程组装，时间只用于排布。悬停可看台份编号；点击节点查看详情；空白处拖拽平移"
         />
         <div class="swim-toolbar">
-          <el-button size="small" :loading="loading" @click="load">刷新</el-button>
-          <el-button size="small" @click="purchaseTimelineRef?.toggleChartFullscreen?.()">全屏</el-button>
+          <el-radio-group v-model="purchaseViewMode" size="small">
+            <el-radio-button value="timeline">时间轴</el-radio-button>
+            <el-radio-button value="oblique">斜视图</el-radio-button>
+            <el-radio-button value="matrix">过程对照</el-radio-button>
+            <el-radio-button value="lattice">立体探索（实验）</el-radio-button>
+          </el-radio-group>
+          <el-button size="small" :loading="loading" @click="reloadPurchaseViews">刷新</el-button>
+          <el-button
+            v-if="purchaseViewMode === 'timeline' || purchaseViewMode === 'oblique'"
+            size="small"
+            @click="purchaseTimelineRef?.toggleChartFullscreen?.()"
+          >全屏</el-button>
           <el-button size="small" type="primary" link @click="openHistNetwork">打开历程网</el-button>
-          <el-dropdown trigger="click" :disabled="exporting" @command="(c: string) => onExport('purchase', c)">
+          <el-dropdown
+            v-if="purchaseViewMode === 'timeline'"
+            trigger="click"
+            :disabled="exporting"
+            @command="(c: string) => onExport('purchase', c)"
+          >
             <el-button size="small" :loading="exporting">
               导出
               <span class="caret">▾</span>
@@ -75,13 +93,85 @@
           </el-dropdown>
         </div>
         <PurchaseHistoryFreezeTimeline
+          v-if="purchaseViewMode === 'timeline' || purchaseViewMode === 'oblique'"
           ref="purchaseTimelineRef"
           domain="purchase"
+          :layout-mode="purchaseViewMode === 'oblique' ? 'oblique' : 'flat'"
           :events="purchaseNodes"
           :edges="purchaseEdges"
+          :highlight-id="purchaseHighlightId"
           :loading="loading"
           empty-text="暂无采购历程时间点；请先关联采购过程或到修改态补录"
           @select="onTimelineSelect"
+        />
+        <div
+          v-if="purchaseViewMode === 'timeline' || purchaseViewMode === 'oblique'"
+          class="slot-list"
+        >
+          <div class="slot-list__head">节点台份</div>
+          <el-empty
+            v-if="!selectedPurchaseNode"
+            description="请选择时间轴节点，查看单据、明细和台份"
+            :image-size="48"
+          />
+          <template v-else>
+            <div class="slot-list__doc">
+              <span>单据</span>
+              <el-button
+                v-if="canDrill(selectedPurchaseNode)"
+                link
+                type="primary"
+                @click="openDoc(selectedPurchaseNode)"
+              >
+                {{ docCaption(selectedPurchaseNode) }}
+              </el-button>
+              <span v-else>{{ docCaption(selectedPurchaseNode) }}</span>
+              <span class="muted">{{ selectedPurchaseNode.stageLabel || selectedPurchaseNode.stage || '' }}</span>
+            </div>
+            <el-table :data="selectedNodeItems" size="small" border empty-text="暂无明细">
+              <el-table-column label="明细" min-width="180" show-overflow-tooltip>
+                <template #default="{ row }">{{ itemCaption(row) }}</template>
+              </el-table-column>
+              <el-table-column label="台份编号" min-width="150" show-overflow-tooltip>
+                <template #default="{ row }">{{ slotNos(row) }}</template>
+              </el-table-column>
+              <el-table-column label="台份状态" width="100">
+                <template #default="{ row }">{{ slotStatus(row) }}</template>
+              </el-table-column>
+              <el-table-column label="序列号" min-width="120" show-overflow-tooltip>
+                <template #default="{ row }">{{ slotSerial(row) }}</template>
+              </el-table-column>
+              <el-table-column label="操作" width="140">
+                <template #default="{ row }">
+                  <el-button
+                    v-if="firstSlotNo(row)"
+                    link
+                    type="primary"
+                    @click="locateSlot(firstSlotNo(row), firstSlotChain(row))"
+                  >
+                    定位
+                  </el-button>
+                  <el-button
+                    v-if="canDrill(selectedPurchaseNode)"
+                    link
+                    type="primary"
+                    @click="openDoc(selectedPurchaseNode)"
+                  >
+                    查看
+                  </el-button>
+                  <span v-if="!firstSlotNo(row) && !canDrill(selectedPurchaseNode)" class="muted">—</span>
+                </template>
+              </el-table-column>
+            </el-table>
+          </template>
+        </div>
+        <DevicePurchaseBranchViews
+          v-if="purchaseViewMode === 'matrix' || purchaseViewMode === 'lattice'"
+          ref="purchaseBranchRef"
+          :device-id="deviceId"
+          :mode="purchaseViewMode === 'lattice' ? 'lattice' : 'matrix'"
+          @select-node="onBranchSelect"
+          @open-chain="openHistChain"
         />
       </el-tab-pane>
 
@@ -154,13 +244,16 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import http from '@/api/http'
 import AppModal from '@/components/AppModal.vue'
 import PurchaseChainDagPanel from '@/components/purchase/PurchaseChainDagPanel.vue'
 import PurchaseHistoryFreezeTimeline from '@/components/purchase/PurchaseHistoryFreezeTimeline.vue'
+import DevicePurchaseBranchViews from '@/components/purchase/DevicePurchaseBranchViews.vue'
 import LifecycleDocDrawer, { type DrillConfig } from '@/components/asset/tabs/LifecycleDocDrawer.vue'
 import { resolveCodedLabel } from '@/i18n/resolveCodedLabel'
+import { formatDisplayDateTime } from '@/utils/datetime'
 import { openPurchaseFocus } from '@/utils/purchaseHistory'
 import {
   filterLifecycleEdges,
@@ -178,11 +271,16 @@ const props = withDefaults(
   { readonly: false }
 )
 
+const router = useRouter()
 const loading = ref(false)
 const exporting = ref(false)
 const needsFormalLink = ref(false)
 const discoveredChainNo = ref('')
 const mainTab = ref('ledger')
+const purchaseViewMode = ref<'timeline' | 'oblique' | 'matrix' | 'lattice'>('timeline')
+const selectedPurchaseNode = ref<Record<string, unknown> | null>(null)
+const purchaseHighlightId = ref('')
+const purchaseBranchRef = ref<{ reload: () => Promise<void> } | null>(null)
 const nodes = ref<Record<string, unknown>[]>([])
 const lifecycleEdges = ref<Record<string, unknown>[]>([])
 const links = ref<Record<string, unknown>[]>([])
@@ -316,6 +414,51 @@ const DRILL_BY_TABLE: Record<string, DrillConfig> = {
     auditEntityType: 'purchase_plan',
     auditTitle: '整单审核进程',
     auditHeaderOnly: true
+  },
+  purchase_package: {
+    title: '组包',
+    url: '/purchase/package/{id}',
+    fields: [
+      { prop: 'package_no', label: '组包单号' },
+      { prop: 'chain_no', label: '采购过程编号' },
+      { prop: 'title', label: '标题' },
+      { prop: 'package_lock_status', label: '锁定', dictType: 'package_lock_status' },
+      { prop: 'self_check_status', label: '自查', dictType: 'self_check_status' },
+      { prop: 'suspend_status', label: '挂起', dictType: 'suspend_status' },
+      { prop: 'void_status', label: '作废', dictType: 'void_status' },
+      { prop: 'created_at', label: '创建时间' }
+    ],
+    tables: [
+      {
+        key: 'items',
+        title: '组包明细',
+        columns: [
+          { prop: 'device_name', label: '设备名称', minWidth: 140 },
+          { prop: 'quantity', label: '数量' },
+          { prop: 'plan_code', label: '申请编码' }
+        ]
+      }
+    ],
+    fileEntityType: 'purchase_package'
+  },
+  purchase_bid: {
+    title: '标包/采购方式',
+    url: '/purchase/bid/{id}',
+    fields: [
+      { prop: 'bid_no', label: '标包号' },
+      { prop: 'package_no', label: '组包号' },
+      { prop: 'chain_no', label: '采购过程编号' },
+      { prop: 'title', label: '标题' },
+      { prop: 'purchase_method', label: '采购方式', dictType: 'purchase_method' },
+      { prop: 'self_check_status', label: '自查', dictType: 'self_check_status' },
+      { prop: 'bid_publish_status', label: '发布', dictType: 'bid_publish_status' },
+      { prop: 'bid_exec_status', label: '执行', dictType: 'bid_exec_status' },
+      { prop: 'attempt_no', label: '轮次' },
+      { prop: 'suspend_status', label: '挂起', dictType: 'suspend_status' },
+      { prop: 'void_status', label: '作废', dictType: 'void_status' },
+      { prop: 'remark', label: '备注' }
+    ],
+    fileEntityType: 'purchase_bid'
   },
   purchase_front_stage: {
     title: '招标前阶段',
@@ -474,7 +617,7 @@ const DRILL_BY_TABLE: Record<string, DrillConfig> = {
       { prop: 'entry_no', label: '入库单号' },
       { prop: 'status', label: '状态', dictType: 'entry_status' },
       { prop: 'entry_date', label: '入库日期' },
-      { prop: 'entry_type', label: '类型' },
+      { prop: 'entry_type', label: '类型', dictType: 'entry_type' },
       { prop: 'remark', label: '备注' }
     ],
     tables: [
@@ -785,7 +928,7 @@ function openDag(row: Record<string, unknown>) {
 
 function formatTime(v: unknown) {
   if (v == null || v === '') return '—'
-  return String(v).replace('T', ' ').slice(0, 19)
+  return formatDisplayDateTime(v)
 }
 
 function linkTypeLabel(v: unknown) {
@@ -877,6 +1020,8 @@ async function load() {
       : []
     lifecycleEdges.value = Array.isArray(payload.edges) ? payload.edges : []
     links.value = Array.isArray(payload.links) ? payload.links : []
+    selectedPurchaseNode.value = null
+    purchaseHighlightId.value = ''
     needsFormalLink.value = !!payload.needs_formal_link
     discoveredChainNo.value = payload.discovered_chain_no ? String(payload.discovered_chain_no) : ''
     deviceCode.value = payload.device_code ? String(payload.device_code) : ''
@@ -891,6 +1036,8 @@ async function load() {
 
 /** AST-LC-TIMELINE-01：采购轴节点点击 → 有单据则下钻，否则打开历程网 */
 function onTimelineSelect(row: Record<string, unknown>) {
+  selectedPurchaseNode.value = row
+  purchaseHighlightId.value = String(row.nodeKey || '')
   if (canDrill(row)) {
     openDoc(row)
     return
@@ -898,6 +1045,83 @@ function onTimelineSelect(row: Record<string, unknown>) {
   if (row.chainNo || links.value.length) {
     openHistNetwork()
   }
+}
+
+const selectedNodeItems = computed(() => {
+  const items = selectedPurchaseNode.value?.items
+  return Array.isArray(items) ? (items as Record<string, unknown>[]) : []
+})
+
+function docCaption(row: Record<string, unknown>) {
+  const no = String(row.bizNo || '').trim()
+  const title = String(row.title || '').trim()
+  if (no && title && !title.includes(no)) return `${no} ${title}`
+  return no || title || '—'
+}
+
+function itemCaption(row: Record<string, unknown>) {
+  const no = String(row.item_no || '').trim()
+  const name = String(row.item_name || '').trim()
+  if (no && name) return `${no} ${name}`
+  return no || name || '—'
+}
+
+function itemSlots(row: Record<string, unknown>) {
+  return Array.isArray(row.slots) ? (row.slots as Record<string, unknown>[]) : []
+}
+
+function firstSlotNo(row: Record<string, unknown>) {
+  const hit = itemSlots(row)[0]
+  return hit?.slot_no ? String(hit.slot_no) : ''
+}
+
+function firstSlotChain(row: Record<string, unknown>) {
+  const hit = itemSlots(row)[0]
+  return hit?.chain_no ? String(hit.chain_no) : ''
+}
+
+function slotNos(row: Record<string, unknown>) {
+  const nos = itemSlots(row).map((s) => String(s.slot_no || '')).filter(Boolean)
+  return nos.length ? nos.join('、') : '—'
+}
+
+function slotStatus(row: Record<string, unknown>) {
+  const hit = itemSlots(row)[0]
+  if (!hit) return '—'
+  return (
+    String(hit.status_label || '') ||
+    resolveCodedLabel({ dictType: 'purchase_unit_slot_status', value: hit.status }) ||
+    '—'
+  )
+}
+
+function slotSerial(row: Record<string, unknown>) {
+  const sns = itemSlots(row).map((s) => String(s.serial_number || '')).filter(Boolean)
+  return sns.length ? sns.join('、') : '—'
+}
+
+function locateSlot(slotNo: string, chainNo = '') {
+  if (!slotNo) return
+  const hits = purchaseNodes.value.filter((n) => {
+    const sameSlot = String(n.slotNo || n.slot_no || '') === slotNo
+    const sameChain = !chainNo || String(n.chainNo || n.chain_no || '') === chainNo
+    return sameSlot && sameChain
+  })
+  const fallback = hits.length
+    ? hits
+    : purchaseNodes.value.filter((n) => String(n.slotNo || n.slot_no || '') === slotNo)
+  if (!fallback.length) {
+    ElMessage.info('本轴暂无该台份对应节点')
+    return
+  }
+  const current = selectedPurchaseNode.value
+  const currentSlot = current ? String(current.slotNo || current.slot_no || '') : ''
+  const hit =
+    current && currentSlot === slotNo
+      ? current
+      : fallback[fallback.length - 1]
+  selectedPurchaseNode.value = hit
+  purchaseHighlightId.value = String(hit.nodeKey || '')
 }
 
 /** 院内轴：仅下钻单据，不跳历程网 */
@@ -912,6 +1136,52 @@ function openHistNetwork() {
     nodeId: `device:${props.deviceId}`,
     prefer: 'network'
   })
+}
+
+function reloadPurchaseViews() {
+  void load()
+  if (purchaseViewMode.value === 'matrix' || purchaseViewMode.value === 'lattice') {
+    void purchaseBranchRef.value?.reload()
+  }
+}
+
+function openHistChain(chainId: string) {
+  if (!chainId) return
+  void router.push({ path: '/purchase/history/chain', query: { chainId } })
+}
+
+function onBranchSelect(nodeId: string, nodeType: string, raw?: Record<string, unknown>) {
+  const table = String(raw?.doc_type || raw?.table || '')
+  const id = raw?.doc_id || (nodeId.startsWith('doc:') ? nodeId.split(':').slice(2).join(':') : raw?.id)
+  if (table && id && resolveDrill({ refTable: table, stage: raw?.stage })) {
+    openDoc({
+      refTable: table,
+      refId: id,
+      bizNo: raw?.doc_no || raw?.label,
+      stage: raw?.stage
+    })
+    return
+  }
+  if (nodeId.startsWith('doc:')) {
+    const parts = nodeId.split(':')
+    if (parts.length >= 3 && resolveDrill({ refTable: parts[1], stage: raw?.stage })) {
+      openDoc({
+        refTable: parts[1],
+        refId: parts.slice(2).join(':'),
+        bizNo: raw?.doc_no || raw?.label,
+        stage: raw?.stage
+      })
+      return
+    }
+  }
+  if (nodeType === 'chain') {
+    const cid = String(raw?.chain_id || (nodeId.startsWith('chain:') ? nodeId.slice(6) : ''))
+    if (cid) {
+      openHistChain(cid)
+      return
+    }
+  }
+  ElMessage.info('该对象暂无单据详情')
 }
 
 async function onExport(domain: LifecycleTimelineDomain, cmd: string) {
@@ -986,6 +1256,25 @@ onMounted(load)
   gap: 8px;
   margin-bottom: 10px;
   align-items: center;
+}
+.slot-list {
+  margin-top: 12px;
+}
+.slot-list__head {
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.slot-list__doc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+.slot-list .muted {
+  color: var(--el-text-color-secondary);
 }
 .caret {
   margin-left: 4px;

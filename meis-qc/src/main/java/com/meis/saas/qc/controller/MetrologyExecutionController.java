@@ -89,6 +89,7 @@ public class MetrologyExecutionController {
                 SELECT e.*, p.plan_code, t.template_name, c.category_name, o.org_name,
                        u.real_name AS assigned_inspector_name
                 """ + from + where + " ORDER BY e.created_at DESC LIMIT ? OFFSET ?", args.toArray());
+        com.meis.saas.common.persistence.ListAuditSupport.enrichAll(rows);
         return Result.ok(new PageResult<>(rows, total, query.getPage(), query.getSize()));
     }
 

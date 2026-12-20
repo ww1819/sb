@@ -5,6 +5,7 @@ import type { LifecycleTimelineDomain } from '@/utils/lifecycleTimelineDomain'
 import { lifecycleDomainLabel } from '@/utils/lifecycleTimelineDomain'
 import { lifecycleExportBasename } from '@/utils/lifecycleTimelineExport'
 import { resolveCodedLabel } from '@/i18n/resolveCodedLabel'
+import { formatDisplayDateTime } from '@/utils/datetime'
 
 export type TimelineExportPoint = {
   id: string
@@ -53,7 +54,7 @@ export type TimelineExportSnapshot = {
 
 function formatTime(v: unknown): string {
   if (v == null || v === '') return '—'
-  return String(v).replace('T', ' ').slice(0, 19)
+  return formatDisplayDateTime(v)
 }
 
 export function sanitizeNodeDetail(raw: Record<string, unknown>): Record<string, string> {
@@ -76,6 +77,8 @@ export function sanitizeNodeDetail(raw: Record<string, unknown>): Record<string,
   add(pick(['title'], '摘要'))
   add(pick(['bizNo'], '单号'))
   add(pick(['chainNo', 'chain_no'], '采购过程编号'))
+  add(pick(['slotNo', 'slot_no'], '台份编号'))
+  add(pick(['serialNumber', 'serial_number'], '序列号'))
   add(pick(['attemptNo'], '轮次'))
   const linkRaw = raw.linkType || raw.link_type
   if (linkRaw != null && String(linkRaw).trim() !== '') {
@@ -114,6 +117,7 @@ export function buildInteractiveTimelineHtml(opts: {
         String(n.title || ''),
         String(n.bizNo || ''),
         String(n.chainNo || n.chain_no || ''),
+        String(n.slotNo || n.slot_no || ''),
         n.attemptNo != null ? `第${n.attemptNo}次` : ''
       ]
       return `<tr>${cols.map((c) => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`
@@ -191,7 +195,7 @@ th{background:#f8fafc;position:sticky;top:0}
 <section class="table">
   <h2>事件明细</h2>
   <table>
-    <thead><tr><th>发生时间</th><th>阶段</th><th>结果</th><th>摘要</th><th>单号</th><th>采购过程编号</th><th>轮次</th></tr></thead>
+    <thead><tr><th>发生时间</th><th>阶段</th><th>结果</th><th>摘要</th><th>单号</th><th>采购过程编号</th><th>台份编号</th><th>轮次</th></tr></thead>
     <tbody>${tableRows}</tbody>
   </table>
 </section>

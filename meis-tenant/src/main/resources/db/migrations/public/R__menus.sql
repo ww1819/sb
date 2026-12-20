@@ -67,6 +67,8 @@ INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, 
 ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
 INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('asset_device_training_auth', 'asset_maint_mgmt', '培训授权', 'menu', '/asset/device-training-auth', NULL, 5, TRUE)
 ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
+INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('asset_expiry_board', 'asset_maint_mgmt', '证照与培训到期', 'menu', '/asset/expiry-board', NULL, 6, TRUE)
+ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
 INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('mcontract_list', 'asset_maint_mgmt', '维保合同', 'menu', '/maintenance-contract/list', NULL, 2, TRUE)
 ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
 INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('metrology_param', 'ops_metrology', '计量参数设置', 'menu', '/metrology/param', NULL, 1, TRUE)
@@ -434,6 +436,7 @@ INSERT INTO sys_package_menu (package_code, menu_code) VALUES
 ('flagship','asset_warranty_term'),
 ('flagship','asset_device_license'),
 ('flagship','asset_device_training_auth'),
+('flagship','asset_expiry_board'),
 ('flagship','asset_external_disposition'),
 ('flagship','asset_outbound'),
 ('flagship','asset_query'),
@@ -649,6 +652,7 @@ INSERT INTO sys_package_menu (package_code, menu_code) VALUES
 ('standard','asset_warranty_term'),
 ('standard','asset_device_license'),
 ('standard','asset_device_training_auth'),
+('standard','asset_expiry_board'),
 ('standard','asset_external_disposition'),
 ('standard','asset_outbound'),
 ('standard','asset_query'),

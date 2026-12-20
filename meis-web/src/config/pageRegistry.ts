@@ -1484,6 +1484,10 @@ export const pageRegistry: Record<string, PageConfig> = {
       'unit_id',
       'unit_price',
       'stock_quantity',
+      'min_stock',
+      'max_stock',
+      'storage_location',
+      'warehouse_id',
       'manufacturer_id',
       'category',
       'is_active'
@@ -1791,6 +1795,7 @@ export const pageRegistry: Record<string, PageConfig> = {
       'device_code',
       'device_name',
       'assessment_date',
+      'assessor_name',
       'risk_level',
       'assessment_result',
       'status'
@@ -1889,6 +1894,11 @@ export const pageRegistry: Record<string, PageConfig> = {
     listFilters: [
       { key: 'license_type', label: '证照类型', dictType: 'device_license_type', actionBar: true }
     ]
+  },
+  '/asset/expiry-board': {
+    title: '证照与培训到期',
+    apiBase: '/asset',
+    table: 'device_license'
   },
   '/asset/device-training-auth': {
     title: '培训授权',

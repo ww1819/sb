@@ -44,7 +44,8 @@ public class RepairWorkorderController {
     private static final Set<String> DRAFT_EDITABLE_FIELDS = Set.of(
             "device_id", "device_code", "device_name", "reporter_id", "report_dept_id",
             "contact_phone", "report_method", "report_time", "fault_description", "urgency_level",
-            "fault_type_id", "remark", "fault_photos"
+            "fault_type_id", "remark", "fault_photos",
+            "sla_due_at", "cause_code", "vendor_ticket_no"
     );
 
     private static final int FAULT_PHOTOS_MAX = 3;
@@ -251,6 +252,7 @@ public class RepairWorkorderController {
                             "repairing", "verify_rejected", "suspended").contains(st))
                             || (unassigned && Set.of("reported", "dispatching").contains(st)));
         }
+        com.meis.saas.common.persistence.ListAuditSupport.enrichAll(rows);
         return Result.ok(PageResult.of(rows, total != null ? total : 0, query.getPage(), query.getSize()));
     }
 
@@ -306,6 +308,7 @@ public class RepairWorkorderController {
         } catch (Exception ignored) {
             // 列表充实失败不拖垮整页（REP-PERF-01）
         }
+        com.meis.saas.common.persistence.ListAuditSupport.enrichAll(rows);
         return Result.ok(PageResult.of(rows, total != null ? total : 0, query.getPage(), query.getSize()));
     }
 
@@ -393,6 +396,7 @@ public class RepairWorkorderController {
         } catch (Exception ignored) {
             // 列表充实失败不拖垮整页（REP-PERF-01）
         }
+        com.meis.saas.common.persistence.ListAuditSupport.enrichAll(rows);
         return Result.ok(PageResult.of(rows, total != null ? total : 0, query.getPage(), query.getSize()));
     }
 
@@ -623,6 +627,16 @@ public class RepairWorkorderController {
         if (TableColumnCache.hasColumn(jdbc, "repair_workorder", "create_channel")) {
             jdbc.update("UPDATE repair_workorder SET create_channel = ? WHERE id = ?::uuid", createChannel, id);
         }
+        if (TableColumnCache.hasColumn(jdbc, "repair_workorder", "sla_due_at")
+                || TableColumnCache.hasColumn(jdbc, "repair_workorder", "cause_code")
+                || TableColumnCache.hasColumn(jdbc, "repair_workorder", "vendor_ticket_no")) {
+            jdbc.update("""
+                    UPDATE repair_workorder SET sla_due_at = ?::timestamptz, cause_code = ?, vendor_ticket_no = ?
+                    WHERE id = ?::uuid
+                    """,
+                    blankToNull(body.get("sla_due_at")), blankToNull(body.get("cause_code")),
+                    blankToNull(body.get("vendor_ticket_no")), id);
+        }
         Map<String, Object> row = requireWo(id);
         addEvent(id, "created", null, "draft", null, null, null, null, null, "保存草稿", null);
         changeLog.recordCreate("repair_workorder", id, row, createChannel);
@@ -635,7 +649,28 @@ public class RepairWorkorderController {
     public Result<Map<String, Object>> update(@PathVariable UUID id, @RequestBody Map<String, Object> body) {
         Map<String, Object> before = requireWo(id);
         if (!"draft".equals(str(before.get("status")))) {
-            throw new BizException(400, "仅未提交的报修单可修改");
+            if (Set.of("closed", "cancelled", "verified").contains(str(before.get("status")))) {
+                throw new BizException(400, "已结束的工单不可修改");
+            }
+            List<String> sets = new ArrayList<>();
+            List<Object> args = new ArrayList<>();
+            for (String col : List.of("sla_due_at", "cause_code", "vendor_ticket_no")) {
+                if (!body.containsKey(col) || !TableColumnCache.hasColumn(jdbc, "repair_workorder", col)) continue;
+                if ("sla_due_at".equals(col)) {
+                    sets.add(col + " = ?::timestamptz");
+                } else {
+                    sets.add(col + " = ?");
+                }
+                args.add(blankToNull(body.get(col)));
+            }
+            if (sets.isEmpty()) throw new BizException(400, "仅未提交的报修单可修改");
+            SoftDeleteSupport.appendUpdateChannelFromBody(jdbc, "repair_workorder", sets, args, body);
+            sets.add("updated_at = NOW()");
+            args.add(id);
+            jdbc.update("UPDATE repair_workorder SET " + String.join(", ", sets) + " WHERE id = ?::uuid", args.toArray());
+            Map<String, Object> after = requireWo(id);
+            changeLog.recordUpdate("repair_workorder", id, before, after, OpsClientChannel.of(body));
+            return Result.ok(after);
         }
         Object deviceId = body.containsKey("device_id") ? body.get("device_id") : before.get("device_id");
         if (deviceId == null || String.valueOf(deviceId).isBlank()) {
@@ -658,7 +693,7 @@ public class RepairWorkorderController {
                     sets.add("reporter_name = ?");
                     args.add(SoftDeleteSupport.resolveUserDisplayName(jdbc, v));
                 }
-            } else if ("report_time".equals(col)) {
+            } else if ("report_time".equals(col) || "sla_due_at".equals(col)) {
                 sets.add(col + " = ?::timestamptz");
                 args.add(v);
             } else if ("fault_photos".equals(col)) {

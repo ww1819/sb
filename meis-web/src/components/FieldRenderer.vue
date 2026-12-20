@@ -77,7 +77,7 @@ import { DATE_FMT, DATETIME_FMT } from '@/utils/datetime'
 
 const props = defineProps<{ field: FieldSchema; modelValue: unknown; model?: Record<string, unknown> }>()
 const emit = defineEmits<{ 'update:modelValue': [v: unknown] }>()
-const { loadDict } = useDict()
+const { loadDict, resolveLabel } = useDict()
 const options = ref<{ label: string; value: string }[]>([])
 
 const model = computed({
@@ -174,7 +174,8 @@ const dictDisplay = computed(() => {
   const raw = props.modelValue
   if (raw == null || raw === '') return '—'
   const hit = options.value.find((o) => String(o.value) === String(raw))
-  return hit?.label ?? String(raw)
+  if (hit?.label) return hit.label
+  return resolveLabel(props.field.dictType, raw, props.field.prop)
 })
 
 const useNativeReadonly = computed(() => {

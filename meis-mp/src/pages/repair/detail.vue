@@ -15,6 +15,9 @@
           · {{ channelLabel(wo.update_channel) }} / {{ channelLabel(wo.confirm_channel) }}
         </text>
         <text class="desc">{{ wo.fault_description }}</text>
+        <text v-if="wo.cause_code" class="meta">故障原因：{{ causeLabel(wo.cause_code) }}</text>
+        <text v-if="wo.sla_due_at" class="meta">SLA到期：{{ formatDisplayDateTime(wo.sla_due_at) }}</text>
+        <text v-if="wo.vendor_ticket_no" class="meta">厂家工单号：{{ wo.vendor_ticket_no }}</text>
       </view>
 
       <view class="card">
@@ -47,6 +50,7 @@ import { http } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
 import { resolveStatusLabel } from '@/utils/statusLabels'
 import { formatDisplayDateTime } from '@/utils/datetime'
+import { warnDeviceExpiry } from '@/utils/deviceExpiryWarn'
 
 const auth = useAuthStore()
 const id = ref('')
@@ -61,6 +65,10 @@ function statusLabel(s: unknown) {
 
 function channelLabel(s: unknown) {
   return resolveStatusLabel('execution_channel', s) || '—'
+}
+
+function causeLabel(s: unknown) {
+  return resolveStatusLabel('repair_cause', s)
 }
 
 const canVerify = computed(() => wo.value?.status === 'pending_verify')
@@ -81,6 +89,7 @@ async function load() {
   loading.value = true
   try {
     wo.value = await http.get(`/repair/workorder/${id.value}`)
+    if (wo.value?.device_id) void warnDeviceExpiry(wo.value.device_id)
     const tl = await http.get<Record<string, unknown>>(`/repair/workorder/${id.value}/timeline`)
     const ms = Array.isArray(tl?.milestones) ? (tl.milestones as Record<string, unknown>[]) : []
     const ev = Array.isArray(tl?.events) ? (tl.events as Record<string, unknown>[]) : []

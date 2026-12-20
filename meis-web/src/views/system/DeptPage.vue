@@ -85,6 +85,7 @@
       <el-table-column prop="dept_name" label="科室名称" min-width="140" show-overflow-tooltip header-align="center" />
       <el-table-column prop="pinyin_code" label="拼音简码" width="110" align="center" header-align="center" show-overflow-tooltip />
       <el-table-column prop="campus_name" label="院区" width="120" align="center" header-align="center" show-overflow-tooltip />
+      <el-table-column prop="contact_email" label="联系邮箱" min-width="160" show-overflow-tooltip header-align="center" />
       <el-table-column prop="is_clinical" label="临床科室" width="100" align="center" header-align="center">
         <template #default="{ row }">{{ row.is_clinical ? '是' : '否' }}</template>
       </el-table-column>
@@ -140,6 +141,9 @@
           <el-select v-model="form.campus_id" clearable filterable style="width: 100%">
             <el-option v-for="c in campuses" :key="c.id" :label="c.campus_name" :value="c.id" />
           </el-select>
+        </el-form-item>
+        <el-form-item label="联系邮箱">
+          <el-input v-model="form.contact_email" placeholder="科室联系邮箱" />
         </el-form-item>
         <el-form-item label="临床科室">
           <el-switch v-model="form.is_clinical" />

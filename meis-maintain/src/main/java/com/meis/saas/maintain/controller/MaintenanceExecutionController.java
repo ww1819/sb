@@ -109,6 +109,7 @@ public class MaintenanceExecutionController {
                 LEFT JOIN maintenance_template t ON t.id = e.template_id
                 LEFT JOIN maintenance_level l ON l.id = e.maintenance_level_id
                 """ + where + " ORDER BY e.created_at DESC LIMIT ? OFFSET ?", args.toArray());
+        com.meis.saas.common.persistence.ListAuditSupport.enrichAll(rows);
         return Result.ok(new PageResult<>(rows, total, query.getPage(), query.getSize()));
     }
 

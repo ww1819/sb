@@ -255,6 +255,7 @@
         </template>
         <el-button v-if="editable && !wo?.id" type="primary" @click="saveDraft">保存草稿</el-button>
         <el-button v-if="editable && wo?.id && status === 'draft'" type="primary" plain @click="saveDraft">保存</el-button>
+        <el-button v-if="opsEditable" type="primary" plain @click="saveOpsFields">保存运维信息</el-button>
       </template>
     </AppModal>
 
@@ -631,6 +632,7 @@ import {
   REPAIR_VERIFY_FILTERS
 } from '@/config/repairListFilters'
 import { getSchema } from '@/config/pageSchemas'
+import { warnDeviceExpiry } from '@/utils/deviceExpiryWarn'
 
 const route = useRoute()
 const pageMode = computed(() => {
@@ -832,6 +834,16 @@ const detailReadonly = ref(false)
 const editable = computed(
   () => !detailReadonly.value && (!wo.value?.id || status.value === 'draft')
 )
+const HANDLE_OPS_FIELDS = new Set(['sla_due_at', 'cause_code', 'vendor_ticket_no'])
+const ENDED_WO_STATUS = new Set(['closed', 'cancelled', 'verified'])
+const opsEditable = computed(
+  () =>
+    !detailReadonly.value &&
+    !!wo.value?.id &&
+    status.value !== 'draft' &&
+    !ENDED_WO_STATUS.has(status.value) &&
+    (pageMode.value === 'handle' || pageMode.value === 'all')
+)
 const selectedAddableType = computed(() =>
   addableTypes.value.find((t) => String(t.id) === actionForm.processTypeId)
 )
@@ -893,7 +905,9 @@ const formFields = computed(() => {
     fields = fields.filter((f) => APPLY_FORM_GROUPS.has(f.group ?? 'basic'))
   }
   if (editable.value) return fields
-  return fields.map((f) => ({ ...f, readonly: true }))
+  return fields.map((f) =>
+    opsEditable.value && HANDLE_OPS_FIELDS.has(f.prop) ? { ...f, readonly: false } : { ...f, readonly: true }
+  )
 })
 
 function isUnassignedWo(row?: Record<string, unknown> | null) {
@@ -1403,6 +1417,9 @@ async function loadWorkorderDetail(row: Record<string, unknown>) {
   const { data } = await http.get(`/repair/workorder/${row.id}`)
   wo.value = data.data ?? { ...row }
   visible.value = true
+  if ((pageMode.value === 'handle' || pageMode.value === 'all') && wo.value?.device_id) {
+    void warnDeviceExpiry(wo.value.device_id)
+  }
   await Promise.all([loadTimeline(), loadSegments()])
 }
 
@@ -1460,6 +1477,23 @@ async function saveDraft() {
       /* 否 / 关闭：留草稿 */
     }
   }
+}
+
+async function saveOpsFields() {
+  if (!wo.value?.id || !opsEditable.value) return
+  const { data } = await http.put(`/repair/workorder/${wo.value.id}`, {
+    sla_due_at: wo.value.sla_due_at ?? null,
+    cause_code: wo.value.cause_code ?? null,
+    vendor_ticket_no: wo.value.vendor_ticket_no ?? null,
+    client: 'web'
+  })
+  if (data.code !== 0 && data.code !== 200) {
+    ElMessage.error(data.message || '保存失败')
+    return
+  }
+  wo.value = data.data ?? wo.value
+  ElMessage.success('运维信息已保存')
+  crudRef.value?.load()
 }
 
 async function doSubmit(row?: Record<string, unknown>, opts?: { skipConfirm?: boolean }) {

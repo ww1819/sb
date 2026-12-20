@@ -4,6 +4,7 @@ import com.meis.saas.common.audit.OperationLog;
 import com.meis.saas.common.exception.BizException;
 import com.meis.saas.common.page.PageQuery;
 import com.meis.saas.common.page.PageResult;
+import com.meis.saas.common.persistence.SoftDeleteSupport;
 import com.meis.saas.common.rbac.DataScopeHelper;
 import com.meis.saas.common.result.Result;
 import com.meis.saas.common.tenant.TenantContext;
@@ -102,8 +103,10 @@ public class EmergencyPoolController {
         String userId = TenantContext.getUserId();
         jdbc.update("""
             UPDATE emergency_device_allocation SET status='approved', approved_by=?::uuid, approved_at=NOW(),
-            allocation_time=NOW(), updated_at=NOW() WHERE id=?::uuid
-            """, userId != null ? UUID.fromString(userId) : null, id);
+            approved_by_name=?, allocation_time=NOW(), updated_at=NOW() WHERE id=?::uuid
+            """, userId != null ? UUID.fromString(userId) : null,
+                    userId != null ? SoftDeleteSupport.resolveUserDisplayName(jdbc, UUID.fromString(userId)) : null,
+                    id);
         return Result.ok(allocation(id));
     }
 

@@ -109,6 +109,7 @@ public class InspectionExecutionController {
                 LEFT JOIN inspection_template t ON t.id = e.template_id
                 LEFT JOIN inspection_type it ON it.id = e.inspection_type_id
                 """ + where + " ORDER BY e.created_at DESC LIMIT ? OFFSET ?", args.toArray());
+        com.meis.saas.common.persistence.ListAuditSupport.enrichAll(rows);
         return Result.ok(new PageResult<>(rows, total, query.getPage(), query.getSize()));
     }
 

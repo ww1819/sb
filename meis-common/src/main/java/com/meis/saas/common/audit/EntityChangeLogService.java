@@ -49,20 +49,22 @@ public class EntityChangeLogService {
                     "ip_address", "mac_address", "gs1_gtin", "lot_no", "energy_class")),
             Map.entry("manufacturer", List.of(
                     "manufacturer_code", "manufacturer_name", "pinyin_code", "country",
-                    "is_domestic", "contact_phone", "is_active")),
+                    "is_domestic", "contact_person", "contact_phone", "contact_email", "is_active")),
             Map.entry("supplier", List.of(
                     "supplier_code", "supplier_name", "pinyin_code", "contact_person",
-                    "contact_phone", "unified_social_credit_code", "is_authorized", "is_active")),
+                    "contact_phone", "contact_email", "license_expiry",
+                    "unified_social_credit_code", "is_authorized", "is_active")),
             Map.entry("department", List.of(
                     "dept_code", "dept_name", "pinyin_code", "campus_id", "parent_id",
-                    "is_clinical", "sort_order", "is_active")),
+                    "contact_email", "is_clinical", "sort_order", "is_active")),
             Map.entry("sys_user", List.of(
-                    "username", "real_name", "employee_no", "phone", "email",
+                    "username", "real_name", "employee_no", "phone", "email", "job_title",
                     "dept_id", "warehouse_id", "is_active", "is_repair_engineer", "permission_mode")),
             Map.entry("repair_workorder", List.of(
                     "wo_no", "device_id", "device_code", "device_name", "status", "urgency_level",
                     "fault_description", "reporter_id", "report_dept_id", "report_time",
-                    "assigned_user_id", "repair_sub_status")),
+                    "assigned_user_id", "repair_sub_status",
+                    "sla_due_at", "cause_code", "vendor_ticket_no")),
             Map.entry("campus", List.of(
                     "campus_code", "campus_name", "address", "contact_phone", "is_active")),
             Map.entry("building", List.of(
@@ -76,7 +78,7 @@ public class EntityChangeLogService {
             Map.entry("medical_device_category", List.of(
                     "category_code", "category_name", "parent_code", "level", "sort_order", "is_active")),
             Map.entry("engineer", List.of(
-                    "engineer_no", "real_name", "user_id", "specialty", "phone", "is_on_duty")),
+                    "engineer_no", "real_name", "user_id", "specialty", "phone", "cert_expiry", "is_on_duty")),
             Map.entry("fault_type_dict", List.of(
                     "fault_code", "fault_name", "level", "is_active")),
             Map.entry("repair_process_type", List.of(

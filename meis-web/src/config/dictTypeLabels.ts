@@ -51,6 +51,8 @@ export const DICT_TYPE_LABELS: Record<string, string> = {
   device_archive_type: '设备档案类型',
   device_criticality: '设备关键程度',
   device_license_type: '设备证照类型',
+  unpack_result: '开箱结果',
+  repair_cause: '故障原因',
   device_person_role: '设备人员角色',
   device_status: '设备状态',
   disposition_biz_status: '处置业务状态',

@@ -148,8 +148,8 @@ class DeviceLifecycleServiceGranularityTest {
                 .filter(n -> "duration".equals(String.valueOf(n.get("phase"))))
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("缺借调持续条: " + loans));
-        assertEquals("2025-09-01 16:00:00+08", String.valueOf(loanSpan.get("occurred_at")));
-        assertEquals("2025-09-05 17:30:00+08", String.valueOf(loanSpan.get("ended_at")));
+        assertEquals("2025-09-01 16:00:00", String.valueOf(loanSpan.get("occurred_at")));
+        assertEquals("2025-09-05 17:30:00", String.valueOf(loanSpan.get("ended_at")));
     }
 
     @Test

@@ -238,7 +238,8 @@ public class PurchasePlanController {
                 existing_device_usage_freq=?, reference_manufacturer=?, specification=?, brand=?,
                 quantity=?, similar_device_count=?, demand_level=?, product_attribute_req=?,
                 other_condition_confirm=?, unit_budget_price=?, category_id=?::uuid, demand_nature=?,
-                prefer_import=?, expected_arrival_date=?::date, approval_status=?, version=COALESCE(version,1)+1, updated_at=NOW()
+                prefer_import=?, expected_arrival_date=?::date, demand_dept_contact=?, demand_dept_phone=?,
+                approval_status=?, version=COALESCE(version,1)+1, updated_at=NOW()
                 WHERE id=?::uuid
                 """,
                     planCode, body.get("plan_year"), uuidOrNull(body.get("campus_id")), uuidOrNull(body.get("dept_id")),
@@ -254,6 +255,7 @@ public class PurchasePlanController {
                     body.get("product_attribute_req"), body.get("other_condition_confirm"),
                     body.get("unit_budget_price"), uuidOrNull(body.get("category_id")), body.get("demand_nature"),
                     body.getOrDefault("prefer_import", false), blankToNull(body.get("expected_arrival_date")),
+                    body.get("demand_dept_contact"), body.get("demand_dept_phone"),
                     body.getOrDefault("approval_status", "draft"), id);
             if (Boolean.TRUE.equals(body.get("_clear_reject"))) {
                 jdbc.update("""
@@ -303,8 +305,8 @@ public class PurchasePlanController {
                         device_name, unit, model, fill_date, existing_device_status, existing_device_usage_freq,
                         reference_manufacturer, specification, brand, quantity, similar_device_count, demand_level,
                         product_attribute_req, other_condition_confirm, unit_budget_price, category_id, demand_nature,
-                        prefer_import, expected_arrival_date)
-                        VALUES (?::uuid,?,?,?::uuid,?::uuid,?::uuid,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?::date,?,?,?,?,?,?,?,?,?,?,?,?::uuid,?,?,?::date)
+                        prefer_import, expected_arrival_date, demand_dept_contact, demand_dept_phone)
+                        VALUES (?::uuid,?,?,?::uuid,?::uuid,?::uuid,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?::date,?,?,?,?,?,?,?,?,?,?,?,?::uuid,?,?,?::date,?,?)
                         """,
                             id, planCode, body.get("plan_year"), uuidOrNull(body.get("campus_id")), uuidOrNull(body.get("dept_id")),
                             uuidOrNull(body.get("applicant_id")),
@@ -319,7 +321,8 @@ public class PurchasePlanController {
                             body.get("quantity"), body.get("similar_device_count"), body.get("demand_level"),
                             body.get("product_attribute_req"), body.get("other_condition_confirm"),
                             body.get("unit_budget_price"), uuidOrNull(body.get("category_id")), body.get("demand_nature"),
-                            body.getOrDefault("prefer_import", false), blankToNull(body.get("expected_arrival_date")));
+                            body.getOrDefault("prefer_import", false), blankToNull(body.get("expected_arrival_date")),
+                            body.get("demand_dept_contact"), body.get("demand_dept_phone"));
                     com.meis.saas.common.persistence.RecordModeSupport.stamp(jdbc, "purchase_plan", id, body);
                     break;
                 } catch (org.springframework.dao.DuplicateKeyException e) {

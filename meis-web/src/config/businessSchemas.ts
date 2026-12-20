@@ -52,6 +52,8 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'applicant_id', label: '申报人', linkTable: 'sys_user', linkHideCode: true, group: 'basic', controlWidth: 110 },
     { prop: 'applicant_name', label: '申报人', list: true, group: 'basic', readonly: true, form: false, width: 100 },
     { prop: 'fill_date', label: '申报日期', type: 'date', list: true, group: 'basic', width: 120, controlWidth: 138 },
+    { prop: 'demand_dept_contact', label: '需求科室联系人', group: 'basic', width: 120, controlWidth: 130 },
+    { prop: 'demand_dept_phone', label: '需求科室电话', group: 'basic', width: 130, controlWidth: 130 },
     { prop: 'expected_arrival_date', label: '期望到货日期', type: 'date', group: 'basic', width: 130, controlWidth: 138 },
     { prop: 'benefit_analysis_url', label: '效益分析', type: 'file', list: true, form: false, group: 'basic', width: 140 },
     { prop: 'dept_argument_url', label: '科室论证纪要', type: 'file', list: true, form: false, group: 'basic', width: 160 },
@@ -378,6 +380,9 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'supplier_id', label: '供应商', linkTable: 'supplier', group: 'basic' },
     { prop: 'supplier_name', label: '供应商', list: true, group: 'basic', readonly: true, form: false },
     { prop: 'sign_date', label: '签订日期', type: 'date', list: true, group: 'basic', width: 130 },
+    { prop: 'sign_place', label: '签订地点', group: 'basic', width: 120 },
+    { prop: 'our_signer_name', label: '本院签订人', group: 'basic', width: 110 },
+    { prop: 'supplier_signer_name', label: '供应商签订人', group: 'basic', width: 120 },
     { prop: 'warranty_period', label: '质保期(月)', type: 'number', group: 'basic' },
     { prop: 'core_parts_warranty_months', label: '核心部件质保(月)', type: 'number', group: 'basic' },
     { prop: 'core_parts_warranty_note', label: '核心部件质保说明', group: 'basic' },
@@ -452,6 +457,8 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'supplier_id', label: '供应商', linkTable: 'supplier', group: 'basic' },
     { prop: 'supplier_name', label: '供应商', list: true, group: 'basic', readonly: true, form: false, width: 140 },
     { prop: 'acceptance_date', label: '验收日期', type: 'date', list: true, group: 'basic', width: 130 },
+    { prop: 'accept_place', label: '验收地点', group: 'basic', width: 120 },
+    { prop: 'unpack_result', label: '开箱结果', dictType: 'unpack_result', list: true, group: 'basic', width: 100 },
     {
       prop: 'acceptance_structure',
       label: '验收结构',
@@ -548,6 +555,8 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'legal_representative', label: '法人代表' },
     { prop: 'contact_person', label: '联系人', list: true, width: 100, align: 'center' },
     { prop: 'contact_phone', label: '联系电话', list: true, width: 130, align: 'center' },
+    { prop: 'contact_email', label: '联系邮箱', width: 160 },
+    { prop: 'license_expiry', label: '许可证到期', type: 'date', list: true, width: 120 },
     { prop: 'address', label: '地址', type: 'textarea' },
     { prop: 'bank_name', label: '开户行' },
     { prop: 'bank_account', label: '银行账号' },
@@ -561,7 +570,9 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'pinyin_code', label: '拼音简码', list: true, width: 110, align: 'center' },
     { prop: 'country', label: '国家/地区', list: true, width: 110, align: 'center' },
     { prop: 'is_domestic', label: '国产厂商', type: 'boolean', list: true, width: 100, align: 'center' },
+    { prop: 'contact_person', label: '联系人', list: true, width: 100, align: 'center' },
     { prop: 'contact_phone', label: '联系电话', list: true, width: 130, align: 'center' },
+    { prop: 'contact_email', label: '联系邮箱', width: 160 },
     { prop: 'website', label: '官网' },
     { prop: 'is_active', label: '启用', type: 'boolean', list: true, width: 88, align: 'center' }
   ],
@@ -1427,15 +1438,19 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
       label: '评估人',
       linkTable: 'sys_user',
       linkHideCode: true,
-      group: 'basic'
+      group: 'basic',
+      fillFromLink: { assessor_name: 'real_name' }
     },
+    { prop: 'assessor_name', label: '评估人', list: true, group: 'basic', readonly: true, form: false, width: 100 },
     { prop: 'assessment_date', label: '评估日期', type: 'date', list: true, group: 'basic', width: 120 },
     { prop: 'risk_level', label: '风险等级', dictType: 'risk_level', list: true, group: 'basic', width: 100 },
     { prop: 'assessment_result', label: '评估结果', type: 'textarea', list: true, group: 'basic', width: 200 },
     { prop: 'recommendations', label: '改进建议', type: 'textarea', group: 'basic' },
     { prop: 'report_url', label: '报告附件', type: 'file', group: 'basic' },
     { prop: 'status', label: '状态', dictType: 'risk_assessment_status', list: true, group: 'basic', width: 100 },
-    { prop: 'remark', label: '备注', type: 'textarea', group: 'remark' }
+    { prop: 'remark', label: '备注', type: 'textarea', group: 'remark' },
+    { prop: 'create_channel', label: '制单途径', dictType: 'execution_channel', list: false, readonly: true, form: true, group: 'basic', width: 90 },
+    { prop: 'update_channel', label: '修改途径', dictType: 'execution_channel', list: false, readonly: true, form: true, group: 'basic', width: 90 }
   ],
   adverse_event: [
     { prop: 'event_no', label: '事件编号', list: true, group: 'basic', readonly: true },
@@ -1639,7 +1654,9 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'created_by_name', label: '制单人', list: false, readonly: true, form: true, group: 'basic', width: 90, controlWidth: 110 },
     { prop: 'created_at', label: '制单时间', type: 'datetime', list: false, readonly: true, form: true, group: 'basic', width: 160, controlWidth: 168 },
     { prop: 'approved_by_name', label: '审核人', list: false, readonly: true, form: true, group: 'basic', width: 90, controlWidth: 110 },
-    { prop: 'approved_at', label: '审核时间', type: 'datetime', list: false, readonly: true, form: true, group: 'basic', width: 160, controlWidth: 168 }
+    { prop: 'approved_at', label: '审核时间', type: 'datetime', list: false, readonly: true, form: true, group: 'basic', width: 160, controlWidth: 168 },
+    { prop: 'create_channel', label: '制单途径', dictType: 'execution_channel', list: false, readonly: true, form: true, group: 'basic', width: 90 },
+    { prop: 'update_channel', label: '修改途径', dictType: 'execution_channel', list: false, readonly: true, form: true, group: 'basic', width: 90 }
   ],
   inspection_execution: [
     { prop: 'execution_no', label: '执行单号', list: true, readonly: true, group: 'basic', width: 150 },
@@ -1722,6 +1739,7 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'org_code', label: '机构编码', list: true, required: true },
     { prop: 'org_name', label: '机构名称', list: true, required: true },
     { prop: 'qualification_no', label: '资质编号', list: true },
+    { prop: 'qualification_expiry', label: '资质到期', type: 'date', list: true },
     { prop: 'contact_person', label: '联系人' },
     { prop: 'contact_phone', label: '联系电话' },
     { prop: 'address', label: '地址', type: 'textarea' },
@@ -1772,7 +1790,9 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'last_calibrated_at', label: '上次检定', type: 'date', group: 'basic' },
     { prop: 'approval_status', label: '审核状态', dictType: 'metrology_approval_status', list: true, group: 'basic', width: 110 },
     { prop: 'approved_by_name', label: '审核人', list: false, readonly: true, form: true, group: 'approval', width: 90 },
-    { prop: 'status', label: '计划状态', dictType: 'plan_status', list: true, group: 'basic', width: 100 }
+    { prop: 'status', label: '计划状态', dictType: 'plan_status', list: true, group: 'basic', width: 100 },
+    { prop: 'create_channel', label: '制单途径', dictType: 'execution_channel', list: false, readonly: true, form: true, group: 'basic', width: 90 },
+    { prop: 'update_channel', label: '修改途径', dictType: 'execution_channel', list: false, readonly: true, form: true, group: 'basic', width: 90 }
   ],
   metrology_execution: [
     { prop: 'execution_no', label: '执行单号', list: true, readonly: true, group: 'basic', width: 150 },
@@ -1821,6 +1841,9 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'fault_photos', label: '故障图片', type: 'imageList', maxCount: 3, group: 'basic' },
     { prop: 'urgency_level', label: '紧急程度', dictType: 'urgency', list: true, group: 'basic', width: 100 },
     { prop: 'fault_type_id', label: '故障类型', linkTable: 'fault_type_dict', group: 'basic' },
+    { prop: 'cause_code', label: '故障原因', dictType: 'repair_cause', list: true, group: 'basic', width: 110 },
+    { prop: 'sla_due_at', label: 'SLA到期', type: 'datetime', list: true, group: 'workflow', width: 160 },
+    { prop: 'vendor_ticket_no', label: '厂家工单号', group: 'workflow', width: 130 },
     { prop: 'assigned_user_id', label: '工程师', linkTable: 'repair_engineer', list: true, group: 'workflow', width: 110 },
     { prop: 'assigned_at', label: '派工时间', type: 'datetime', group: 'workflow' },
     { prop: 'response_time', label: '响应时间', type: 'datetime', group: 'workflow' },
@@ -1848,6 +1871,7 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'specialty', label: '专业方向', list: true },
     { prop: 'phone', label: '电话', list: true },
     { prop: 'email', label: '邮箱' },
+    { prop: 'cert_expiry', label: '资质到期', type: 'date', list: true },
     { prop: 'is_on_duty', label: '在岗', type: 'boolean', list: true },
     { prop: 'workload_score', label: '工作量', type: 'number', list: true, readonly: true }
   ],
@@ -1860,6 +1884,10 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'unit_id', label: '单位', linkTable: 'unit_dict', list: true, width: 90 },
     { prop: 'unit_price', label: '单价', type: 'number', list: true, width: 110, align: 'center' },
     { prop: 'stock_quantity', label: '库存数量', type: 'number', list: true, readonly: true, width: 100, align: 'center' },
+    { prop: 'min_stock', label: '最低库存', type: 'number', list: true, width: 90, align: 'center' },
+    { prop: 'max_stock', label: '最高库存', type: 'number', list: true, width: 90, align: 'center' },
+    { prop: 'storage_location', label: '存放位置', list: true, width: 120 },
+    { prop: 'warehouse_id', label: '库房', linkTable: 'warehouse', list: true, width: 120 },
     { prop: 'manufacturer_id', label: '生产厂家', linkTable: 'manufacturer', list: true, width: 140 },
     { prop: 'supplier_id', label: '供应商', linkTable: 'supplier' },
     { prop: 'category', label: '分类', list: true, width: 110 },
@@ -1955,7 +1983,9 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'created_by_name', label: '制单人', list: true, readonly: true, form: true, group: 'basic', width: 90, controlWidth: 110 },
     { prop: 'created_at', label: '制单时间', type: 'datetime', list: true, readonly: true, form: true, group: 'basic', width: 160, controlWidth: 168 },
     { prop: 'approved_by_name', label: '审核人', list: true, readonly: true, form: true, group: 'basic', width: 90, controlWidth: 110 },
-    { prop: 'approved_at', label: '审核时间', type: 'datetime', list: true, readonly: true, form: true, group: 'basic', width: 160, controlWidth: 168 }
+    { prop: 'approved_at', label: '审核时间', type: 'datetime', list: true, readonly: true, form: true, group: 'basic', width: 160, controlWidth: 168 },
+    { prop: 'create_channel', label: '制单途径', dictType: 'execution_channel', list: false, readonly: true, form: true, group: 'basic', width: 90, controlWidth: 110 },
+    { prop: 'update_channel', label: '修改途径', dictType: 'execution_channel', list: false, readonly: true, form: true, group: 'basic', width: 90, controlWidth: 110 }
   ],
   maintenance_execution: [
     { prop: 'execution_no', label: '执行单号', list: true, readonly: true, group: 'basic', width: 140 },
@@ -2090,7 +2120,9 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     },
     { prop: 'responsible_person_name', label: '责任人', list: true, group: 'basic', readonly: true, form: false, width: 120 },
     { prop: 'emergency_protocol', label: '应急预案', type: 'textarea', group: 'compliance', span: 24 },
-    { prop: 'remark', label: '备注', type: 'textarea', group: 'remark', span: 24 }
+    { prop: 'remark', label: '备注', type: 'textarea', group: 'remark', span: 24 },
+    { prop: 'create_channel', label: '制单途径', dictType: 'execution_channel', list: false, readonly: true, form: true, group: 'basic', width: 90 },
+    { prop: 'update_channel', label: '修改途径', dictType: 'execution_channel', list: false, readonly: true, form: true, group: 'basic', width: 90 }
   ],
   device_accessory: [
     {
@@ -2173,7 +2205,9 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'safety_measures', label: '安全措施', type: 'textarea', group: 'compliance', span: 24 },
     { prop: 'last_inspection_date', label: '上次检验', type: 'date', group: 'compliance', width: 130 },
     { prop: 'next_inspection_date', label: '下次检验', type: 'date', list: true, group: 'compliance', width: 130 },
-    { prop: 'remark', label: '备注', type: 'textarea', group: 'remark', span: 24 }
+    { prop: 'remark', label: '备注', type: 'textarea', group: 'remark', span: 24 },
+    { prop: 'create_channel', label: '制单途径', dictType: 'execution_channel', list: false, readonly: true, form: true, group: 'basic', width: 90 },
+    { prop: 'update_channel', label: '修改途径', dictType: 'execution_channel', list: false, readonly: true, form: true, group: 'basic', width: 90 }
   ],
   emergency_device_pool: [
     { prop: 'pool_name', label: '库名称', list: true, required: true, group: 'basic' },
@@ -2224,7 +2258,9 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'auto_renewal', label: '自动续租', type: 'boolean', group: 'finance' },
     { prop: 'renewal_notice_days', label: '提醒天数', type: 'number', group: 'finance' },
     { prop: 'status', label: '状态', dictType: 'lease_status', list: true, group: 'status', width: 110 },
-    { prop: 'remark', label: '备注', type: 'textarea', group: 'remark', span: 24 }
+    { prop: 'remark', label: '备注', type: 'textarea', group: 'remark', span: 24 },
+    { prop: 'create_channel', label: '制单途径', dictType: 'execution_channel', list: false, readonly: true, form: true, group: 'basic', width: 90 },
+    { prop: 'update_channel', label: '修改途径', dictType: 'execution_channel', list: false, readonly: true, form: true, group: 'basic', width: 90 }
   ],
   shared_device: [
     { prop: 'device_code', label: '设备编码', list: true, group: 'basic', readonly: true, width: 140 },
@@ -2255,7 +2291,20 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
   ],
   shared_device_loan: [
     { prop: 'loan_no', label: '借调单号', list: true, group: 'basic', readonly: true, width: 160 },
-    { prop: 'device_id', label: '公用设备', linkTable: 'shared_medical_device', list: false, group: 'basic', required: true },
+    {
+      prop: 'device_id',
+      label: '公用设备',
+      linkTable: 'shared_medical_device',
+      list: false,
+      group: 'basic',
+      required: true,
+      fillFromLink: {
+        device_code: 'device_code',
+        device_name: 'device_name',
+        from_dept_id: 'dept_id',
+        from_dept_name: 'dept_name'
+      }
+    },
     { prop: 'device_code', label: '设备编码', list: true, group: 'basic', readonly: true, width: 140 },
     { prop: 'device_name', label: '设备名称', list: true, group: 'basic', readonly: true, width: 160 },
     { prop: 'from_dept_name', label: '出借科室', list: true, group: 'basic', readonly: true, width: 120 },
@@ -2381,7 +2430,9 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'created_by_name', label: '制单人', list: false, readonly: true, form: true, group: 'approval', width: 90 },
     { prop: 'created_at', label: '制单时间', type: 'datetime', list: false, readonly: true, form: true, group: 'approval', width: 160 },
     { prop: 'approved_by_name', label: '审核人', list: false, readonly: true, form: true, group: 'approval', width: 90 },
-    { prop: 'approved_at', label: '审核时间', type: 'datetime', list: false, readonly: true, form: true, group: 'approval', width: 160 }
+    { prop: 'approved_at', label: '审核时间', type: 'datetime', list: false, readonly: true, form: true, group: 'approval', width: 160 },
+    { prop: 'create_channel', label: '制单途径', dictType: 'execution_channel', list: false, readonly: true, form: true, group: 'basic', width: 90 },
+    { prop: 'update_channel', label: '修改途径', dictType: 'execution_channel', list: false, readonly: true, form: true, group: 'basic', width: 90 }
   ],
   pm_execution: [
     { prop: 'execution_no', label: '执行单号', list: true, readonly: true, group: 'basic', width: 140 },
@@ -2538,7 +2589,10 @@ export const businessSchemas: Record<string, FieldSchema[]> = {
     { prop: 'preventive_visits_per_year', label: '年预防性维保次数', type: 'number', group: 'basic', width: 150 },
     { prop: 'contract_file_url', label: '合同附件', type: 'file', group: 'basic' },
     { prop: 'status', label: '状态', dictType: 'contract_status', list: true, group: 'basic', width: 100 },
-    { prop: 'remark', label: '备注', type: 'textarea', group: 'basic', span: 24 }
+    { prop: 'our_signer_name', label: '本院签订人', group: 'basic', width: 110 },
+    { prop: 'remark', label: '备注', type: 'textarea', group: 'basic', span: 24 },
+    { prop: 'create_channel', label: '制单途径', dictType: 'execution_channel', list: false, readonly: true, form: true, group: 'basic', width: 90 },
+    { prop: 'update_channel', label: '修改途径', dictType: 'execution_channel', list: false, readonly: true, form: true, group: 'basic', width: 90 }
   ],
   device_warranty_device: [
     { prop: 'warranty_id', label: '维保信息' },
@@ -2686,8 +2740,23 @@ const LIST_AUDIT_TABLES = new Set([
   'device_scrap'
 ])
 
+/** 维修/运维列表只展示已有审计列，不加发生方式。 */
+const OPS_LIST_AUDIT_TABLES = new Set([
+  'repair_workorder',
+  'maintenance_plan',
+  'maintenance_execution',
+  'inspection_plan',
+  'inspection_execution',
+  'pm_plan',
+  'pm_execution',
+  'metrology_plan',
+  'metrology_execution'
+])
+
 function appendListAuditFields(table: string, fields: FieldSchema[]) {
-  if (!LIST_AUDIT_TABLES.has(table)) return
+  const purchaseAsset = LIST_AUDIT_TABLES.has(table)
+  const ops = OPS_LIST_AUDIT_TABLES.has(table)
+  if (!purchaseAsset && !ops) return
   const has = (prop: string) => fields.some((f) => f.prop === prop)
   const add = (field: FieldSchema) => {
     const existing = fields.find((f) => f.prop === field.prop)
@@ -2698,25 +2767,27 @@ function appendListAuditFields(table: string, fields: FieldSchema[]) {
     }
     fields.push(field)
   }
-  add({
-    prop: 'record_mode',
-    label: '发生方式',
-    dictType: 'record_mode',
-    list: true,
-    readonly: true,
-    form: false,
-    width: 80
-  })
-  if (table === 'purchase_plan') {
+  if (purchaseAsset) {
     add({
-      prop: 'has_backfill',
-      label: '含补录',
-      dictType: 'yes_no',
+      prop: 'record_mode',
+      label: '发生方式',
+      dictType: 'record_mode',
       list: true,
       readonly: true,
       form: false,
-      width: 72
+      width: 80
     })
+    if (table === 'purchase_plan') {
+      add({
+        prop: 'has_backfill',
+        label: '含补录',
+        dictType: 'yes_no',
+        list: true,
+        readonly: true,
+        form: false,
+        width: 72
+      })
+    }
   }
   add({ prop: 'operate_by_name', label: '操作人', list: true, readonly: true, form: false, width: 90 })
   add({
@@ -2743,10 +2814,12 @@ function appendListAuditFields(table: string, fields: FieldSchema[]) {
     const maker = fields.find((f) => f.prop === 'created_by_name')
     if (maker) maker.list = true
   }
-  const auditor = fields.find((f) => f.prop === 'approved_by_name' || f.prop === 'approver_name')
+  const auditor = fields.find((f) => f.prop === 'approved_by_name' || f.prop === 'approver_name' || f.prop === 'auditor_name')
   if (auditor) auditor.list = true
   const confirmer = fields.find((f) => f.prop === 'confirmed_by_name')
   if (confirmer) confirmer.list = true
+  const submitter = fields.find((f) => f.prop === 'submitter_name')
+  if (submitter) submitter.list = true
 }
 
 for (const [table, fields] of Object.entries(businessSchemas)) {
@@ -2755,10 +2828,12 @@ for (const [table, fields] of Object.entries(businessSchemas)) {
 
 /** 页面钉死 columns 白名单时，仍把审计列补到列表末尾。 */
 export function withPinnedListAuditFields(table: string, fields: FieldSchema[]): FieldSchema[] {
-  if (!LIST_AUDIT_TABLES.has(table)) return fields
+  const purchaseAsset = LIST_AUDIT_TABLES.has(table)
+  const ops = OPS_LIST_AUDIT_TABLES.has(table)
+  if (!purchaseAsset && !ops) return fields
   const schema = businessSchemas[table] ?? []
   const extras = [
-    'record_mode',
+    ...(purchaseAsset ? ['record_mode'] : []),
     ...(table === 'purchase_plan' ? ['has_backfill'] : []),
     'operate_by_name',
     'operate_at',
@@ -2766,6 +2841,8 @@ export function withPinnedListAuditFields(table: string, fields: FieldSchema[]):
     'created_by_name',
     'approved_by_name',
     'approver_name',
+    'auditor_name',
+    'submitter_name',
     'confirmed_by_name'
   ]
   const have = new Set(fields.map((f) => f.prop))

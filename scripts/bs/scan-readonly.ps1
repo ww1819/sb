@@ -171,6 +171,66 @@ foreach ($api in $listApis) {
     $apiResults.Add([pscustomobject]@{ api = $api; ok = $ok; sampleCount = $count; message = $msg })
 }
 
+# --- DEMO-HIST-004 生命周期引用边（只读） ---
+$lifeCheck = [ordered]@{ ok = $false; message = '' }
+try {
+    if (-not (Test-Path $Psql)) { $Psql = 'psql' }
+    $env:PGPASSWORD = 'med123456'
+    $devId = (& $Psql -h 127.0.0.1 -p 5432 -U med -d meis -t -A -c "SET search_path TO $Schema; SELECT id FROM medical_device WHERE device_code='DEMO-HIST-004' AND COALESCE(is_deleted,0)=0 LIMIT 1;" | Select-Object -Last 1)
+    $devId = [string]$devId
+    $devId = $devId.Trim()
+    if (-not $devId) {
+        $lifeCheck.message = '未找到 DEMO-HIST-004'
+        Add-Issue 'error' 'api' 'LIFE_DEVICE' $lifeCheck.message
+    } else {
+        $life = Invoke-Json GET "$GatewayUrl/api/asset/device/$devId/lifecycle" $authHeaders
+        if ($life.__error -or ($null -ne $life.code -and [int]$life.code -ne 0)) {
+            $lifeCheck.message = "生命周期接口失败: $($life.message) $($life.__error)"
+            Add-Issue 'error' 'api' 'LIFE_HTTP' $lifeCheck.message
+        } else {
+            $nodes = @($life.data.nodes)
+            $edges = @($life.data.edges)
+            $apply = @($nodes | Where-Object { $_.stage -eq 'apply_confirm' })
+            $refApply = @($edges | Where-Object { $_.edgeType -eq 'ref_apply' })
+            $restartPack = @($edges | Where-Object { $_.edgeType -eq 'restart_pack' })
+            $restartBid = @($edges | Where-Object { $_.edgeType -eq 'restart_bid' })
+            $restartAccept = @($edges | Where-Object { $_.edgeType -eq 'restart_accept' })
+            $applyKeys = @($apply | ForEach-Object { [string]$_.nodeKey })
+            $badDir = @($refApply | Where-Object { $applyKeys -notcontains [string]$_.fromKey })
+            $endKeys = @($nodes | Where-Object { @('failed_bid','rejected','voided','cancelled','ended') -contains [string]$_.result } | ForEach-Object { [string]$_.nodeKey })
+            $fromEnd = @($edges | Where-Object { $endKeys -contains [string]$_.fromKey })
+            if ($apply.Count -lt 1) {
+                $lifeCheck.message = '生命周期缺少申请确认节点'
+                Add-Issue 'error' 'api' 'LIFE_APPLY' $lifeCheck.message
+            } elseif ($refApply.Count -lt 2) {
+                $lifeCheck.message = "申请确认分叉边不足 2 条，实际 $($refApply.Count)"
+                Add-Issue 'error' 'api' 'LIFE_FANOUT' $lifeCheck.message
+            } elseif ($badDir.Count -gt 0) {
+                $lifeCheck.message = 'ref_apply 方向不是申请确认→组包'
+                Add-Issue 'error' 'api' 'LIFE_DIR' $lifeCheck.message
+            } elseif ($restartPack.Count -lt 1) {
+                $lifeCheck.message = '缺少原链组包到新链组包的重开边'
+                Add-Issue 'error' 'api' 'LIFE_RESTART_PACK' $lifeCheck.message
+            } elseif ($restartBid.Count -lt 1) {
+                $lifeCheck.message = '缺少组包锁定后再招边'
+                Add-Issue 'error' 'api' 'LIFE_RESTART_BID' $lifeCheck.message
+            } elseif ($restartAccept.Count -lt 1) {
+                $lifeCheck.message = '缺少验收再验边'
+                Add-Issue 'error' 'api' 'LIFE_RESTART_ACCEPT' $lifeCheck.message
+            } elseif ($fromEnd.Count -gt 0) {
+                $lifeCheck.message = '结束节点仍向外连出重开边'
+                Add-Issue 'error' 'api' 'LIFE_END_FROM' $lifeCheck.message
+            } else {
+                $lifeCheck.ok = $true
+                $lifeCheck.message = "apply=$($apply.Count) ref_apply=$($refApply.Count) restart_pack=$($restartPack.Count) restart_bid=$($restartBid.Count) restart_accept=$($restartAccept.Count)"
+            }
+        }
+    }
+} catch {
+    $lifeCheck.message = $_.Exception.Message
+    Add-Issue 'error' 'api' 'LIFE_EX' $lifeCheck.message
+}
+
 # --- schema baseline ---
 if (-not (Test-Path $Psql)) { $Psql = 'psql' }
 $env:PGPASSWORD = 'med123456'
@@ -370,6 +430,7 @@ $report = [ordered]@{
     menuCount      = @($menus).Count
     apiCount       = $apiResults.Count
     apiFail        = @($apiResults | Where-Object { -not $_.ok }).Count
+    lifecycleCheck = $lifeCheck
     schemaFindings = $schemaFindings
     fieldGaps      = $fieldGaps
     ui             = $ui
@@ -432,7 +493,8 @@ th{background:#f5f7fa} .error{background:#fff1f0} .warn{background:#fffbe6} .inf
 .muted{color:#666}
 </style></head><body>
 <h1>MEIS 只读扫描报告</h1>
-<p class="muted">生成时间 $($report.generatedAt)　健康 $(if($healthOk){'通过'}else{'未通过'})　菜单 $(@($menus).Count)　API $($apiResults.Count)（失败 $($report.apiFail)）　问题 error=$errorCount warn=$warnCount info=$infoCount</p>
+<p class="muted">生成时间 $($report.generatedAt)　健康 $(if($healthOk){'通过'}else{'未通过'})　菜单 $(@($menus).Count)　API $($apiResults.Count)（失败 $($report.apiFail)）　生命周期 $(if($lifeCheck.ok){'通过'}else{'未通过'})　问题 error=$errorCount warn=$warnCount info=$infoCount</p>
+<p class="muted">DEMO-HIST-004 采购轴：$([string]$lifeCheck.message)</p>
 <p class="muted">缺字段：库表缺失 $dbMissing　Schema 未挂 $schemaUnlisted　建议从表 $childPreferred　无对应表 $tableMissing。清单见 field-gap.md。</p>
 <h2>问题清单</h2>
 <table><thead><tr><th>级别</th><th>层面</th><th>代码</th><th>说明</th></tr></thead><tbody>

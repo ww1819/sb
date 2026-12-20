@@ -10,6 +10,28 @@
           制单途径：{{ channelLabel(wo.create_channel) }} · 提交途径：{{ channelLabel(wo.submit_channel) }}
         </text>
         <text class="desc">{{ wo.fault_description }}</text>
+        <text class="meta">故障原因：{{ causeLabel(wo.cause_code) }}</text>
+        <text class="meta">SLA到期：{{ wo.sla_due_at || '—' }}</text>
+        <text class="meta">厂家工单号：{{ wo.vendor_ticket_no || '—' }}</text>
+      </view>
+
+      <view v-if="opsEditable" class="card">
+        <text class="section">运维信息</text>
+        <view class="field">
+          <text class="label">故障原因</text>
+          <picker :range="causeLabels" :value="causeIndex" @change="onCauseChange">
+            <view class="picker">{{ causeLabels[causeIndex] || '可选' }}</view>
+          </picker>
+        </view>
+        <view class="field">
+          <text class="label">SLA到期</text>
+          <input v-model="slaDueAt" class="input" placeholder="YYYY-MM-DD HH:mm" />
+        </view>
+        <view class="field">
+          <text class="label">厂家工单号</text>
+          <input v-model="vendorTicketNo" class="input" placeholder="可选" />
+        </view>
+        <button size="mini" type="primary" :loading="busy" @click="saveOps">保存运维信息</button>
       </view>
 
       <view class="card">
@@ -39,6 +61,7 @@ import { onLoad } from '@dcloudio/uni-app'
 import { http } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
 import { resolveStatusLabel } from '@/utils/statusLabels'
+import { warnDeviceExpiry } from '@/utils/deviceExpiryWarn'
 
 const auth = useAuthStore()
 const id = ref('')
@@ -46,6 +69,25 @@ const wo = ref<Record<string, unknown> | null>(null)
 const segments = ref<Record<string, unknown>[]>([])
 const loading = ref(true)
 const busy = ref(false)
+const slaDueAt = ref('')
+const vendorTicketNo = ref('')
+const causeOptions = [
+  { value: '', label: '未选择' },
+  { value: 'mechanical', label: '机械故障' },
+  { value: 'electrical', label: '电气故障' },
+  { value: 'software', label: '软件故障' },
+  { value: 'human', label: '人为损坏' },
+  { value: 'consumable', label: '耗材/附件' },
+  { value: 'other', label: '其他' }
+]
+const causeLabels = causeOptions.map((o) => o.label)
+const causeIndex = ref(0)
+function onCauseChange(e: { detail: { value: string } }) {
+  causeIndex.value = Number(e.detail.value)
+}
+function causeLabel(s: unknown) {
+  return resolveStatusLabel('repair_cause', s)
+}
 
 function statusLabel(s: unknown) {
   return resolveStatusLabel('wo_status', s)
@@ -66,6 +108,9 @@ const canAccept = computed(
   () => !unassigned.value && (status.value === 'pending_accept' || status.value === 'dispatching')
 )
 const canComplete = computed(() => status.value === 'repairing' || status.value === 'verify_rejected')
+const opsEditable = computed(
+  () => !!wo.value && !['draft', 'closed', 'cancelled', 'verified'].includes(status.value)
+)
 
 onLoad((q) => {
   auth.restore()
@@ -81,6 +126,11 @@ async function load() {
   loading.value = true
   try {
     wo.value = await http.get(`/repair/workorder/${id.value}`)
+    if (wo.value?.device_id) void warnDeviceExpiry(wo.value.device_id)
+    const cause = String(wo.value?.cause_code || '')
+    causeIndex.value = Math.max(0, causeOptions.findIndex((o) => o.value === cause))
+    slaDueAt.value = wo.value?.sla_due_at ? String(wo.value.sla_due_at).replace('T', ' ').slice(0, 16) : ''
+    vendorTicketNo.value = wo.value?.vendor_ticket_no ? String(wo.value.vendor_ticket_no) : ''
     const segs = await http.get<Record<string, unknown>[]>(`/repair/workorder/${id.value}/segments`)
     segments.value = Array.isArray(segs) ? segs : []
   } catch (e: unknown) {
@@ -111,6 +161,25 @@ async function accept() {
     await load()
   } catch (e: unknown) {
     uni.showToast({ title: e instanceof Error ? e.message : '接单失败', icon: 'none' })
+  } finally {
+    busy.value = false
+  }
+}
+
+async function saveOps() {
+  if (!opsEditable.value) return
+  busy.value = true
+  try {
+    await http.put(`/repair/workorder/${id.value}`, {
+      client: 'mp',
+      cause_code: causeOptions[causeIndex.value]?.value || null,
+      sla_due_at: slaDueAt.value.trim() || null,
+      vendor_ticket_no: vendorTicketNo.value.trim() || null
+    })
+    uni.showToast({ title: '运维信息已保存', icon: 'success' })
+    await load()
+  } catch (e: unknown) {
+    uni.showToast({ title: e instanceof Error ? e.message : '保存失败', icon: 'none' })
   } finally {
     busy.value = false
   }
@@ -193,6 +262,22 @@ async function complete() {
   font-size: 22rpx;
   color: $meis-text-secondary;
   margin-top: 4rpx;
+}
+.field {
+  margin-bottom: 16rpx;
+}
+.label {
+  display: block;
+  font-size: 24rpx;
+  color: $meis-text-secondary;
+  margin-bottom: 8rpx;
+}
+.input,
+.picker {
+  background: #f7f8fa;
+  border-radius: 8rpx;
+  padding: 12rpx 16rpx;
+  font-size: 28rpx;
 }
 .actions {
   display: flex;

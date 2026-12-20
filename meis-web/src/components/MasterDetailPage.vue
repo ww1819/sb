@@ -287,6 +287,7 @@ import ApprovalProgressDrawer from './ApprovalProgressDrawer.vue'
 import type { PageConfig } from '@/config/pageRegistry'
 import { getDetailFields, getSchema } from '@/config/pageSchemas'
 import { applyHistoryRecordMode } from '@/utils/recordMode'
+import { warnDeviceExpiry } from '@/utils/deviceExpiryWarn'
 
 const props = withDefaults(
   defineProps<{
@@ -473,6 +474,9 @@ function idOrNull(v: unknown): string | null {
 
 function applyWarehouseStock(row: Record<string, unknown>, device: Record<string, unknown>) {
   row.device_id = idOrNull(device.id)
+  if (isOutbound.value) {
+    void warnDeviceExpiry(device.id)
+  }
   row.device_code = device.device_code ?? ''
   row.device_name = device.device_name ?? ''
   row.specification = device.specification ?? device.model ?? ''

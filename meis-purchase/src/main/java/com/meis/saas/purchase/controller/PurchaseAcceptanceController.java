@@ -327,6 +327,7 @@ public class PurchaseAcceptanceController {
                 clinical_checker_id=?, argument_summary=?, report_url=?, remark=?,
                 trial_run_days=?, rectify_count=?, rectify_deadline=?, rectify_note=?,
                 acceptance_structure=?, accept_kind=?, accept_stage=?, origin_acceptance_id=?,
+                accept_place=?, unpack_result=?,
                 business_chain_no=COALESCE(NULLIF(TRIM(business_chain_no), ''), ?),
                 updated_at=NOW()
                 WHERE id=?
@@ -345,6 +346,7 @@ public class PurchaseAcceptanceController {
                     toIntOrNull(body.get("trial_run_days")), toIntOrNull(body.get("rectify_count")),
                     toDateOrNull(body.get("rectify_deadline")), blankToNull(body.get("rectify_note")),
                     structure, acceptKind, acceptStage, originAcceptanceId,
+                    blankToNull(body.get("accept_place")), blankToNull(body.get("unpack_result")),
                     chainNo, id);
         } else {
             String acceptanceNo = blankToNull(body.get("acceptance_no"));
@@ -362,9 +364,10 @@ public class PurchaseAcceptanceController {
                     clinical_checker_id, argument_summary, report_url, remark,
                     trial_run_days, rectify_count, rectify_deadline, rectify_note,
                     acceptance_structure, accept_kind, accept_stage, origin_acceptance_id,
+                    accept_place, unpack_result,
                     acceptance_close_status,
                     approval_status, business_chain_no
-                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'open','draft',?)
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'open','draft',?)
                 """,
                     id, acceptanceNo, contractId, projectId, supplierId,
                     toDateOrNull(body.get("acceptance_date")),
@@ -381,6 +384,7 @@ public class PurchaseAcceptanceController {
                     body.get("rectify_count") != null ? toIntOrNull(body.get("rectify_count")) : 0,
                     toDateOrNull(body.get("rectify_deadline")), blankToNull(body.get("rectify_note")),
                     structure, acceptKind, acceptStage, originAcceptanceId,
+                    blankToNull(body.get("accept_place")), blankToNull(body.get("unpack_result")),
                     chainNo);
             AcceptanceChecklistService.seedDefaultItems(jdbc, id);
         }

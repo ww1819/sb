@@ -16,7 +16,8 @@
         <span><i class="ln dash abort"></i>中断</span>
         <span><i class="ln dot suspend"></i>挂起</span>
         <span><i class="ln dash rollback"></i>回跳/重组</span>
-        <span><i class="ln dot ref"></i>引用关联</span>
+        <span v-if="domain === 'hospital' || showPurchaseCrossDash"><i class="ln dot ref"></i>引用关联</span>
+        <span v-else><i class="ln solid ok"></i>新链实线接续</span>
         <span><i class="ln dash instant"></i>瞬时回落</span>
         <span class="hint" title="继续表示该步正在推进，不是挂起、结束或作废">继续表示正在推进</span>
         <label class="ft-split-tog" :title="instantFallbackSplit ? '当前：撤回/打回与回草稿分列显示' : '当前：撤回/打回与回草稿同列上下（虚线竖向）'">
@@ -30,6 +31,14 @@
         >
           <input type="checkbox" v-model="showEmptyPurchaseLanes" @change="persistPurchaseEmptyLanes" />
           显示空泳道
+        </label>
+        <label
+          v-if="domain !== 'hospital'"
+          class="ft-split-tog"
+          title="默认关闭。打开后显示申请分叉、重组、再招、再验的跨段虚线"
+        >
+          <input type="checkbox" v-model="showPurchaseCrossDash" @change="persistPurchaseCrossDash" />
+          显示跨段关联虚线
         </label>
         <button type="button" class="ft-fs-btn" :title="chartFullscreen ? '退出全屏（Esc）' : '全屏查看'" @click="toggleChartFullscreen">
           {{ chartFullscreen ? '退出全屏' : '全屏' }}
@@ -161,7 +170,7 @@
                 :key="row.key"
                 class="ft-row"
                 :class="{ 'is-aim': aim?.rowKey === row.key }"
-                :style="{ height: rowH + 'px' }"
+                :style="{ height: (layout.rowH || rowH) + 'px' }"
               >
                 <div class="ft-major-slot"></div>
                 <div
@@ -290,16 +299,16 @@
                   :x="0"
                   :y="row.y"
                   :width="layout.canvasW"
-                  :height="rowH"
+                  :height="layout.rowH || rowH"
                   :fill="i % 2 === 0 ? '#fff' : '#f8fafc'"
                 />
                 <line
                   v-for="(row, i) in layout.rows"
                   :key="'hl-' + i"
                   :x1="0"
-                  :y1="row.y + rowH"
+                  :y1="row.y + (layout.rowH || rowH)"
                   :x2="layout.canvasW"
-                  :y2="row.y + rowH"
+                  :y2="row.y + (layout.rowH || rowH)"
                   stroke="#e2e8f0"
                   stroke-width="1"
                 />
@@ -480,6 +489,8 @@
                   <span v-if="aim.bizNo" class="k">单号</span><span v-if="aim.bizNo" class="v mono">{{ aim.bizNo }}</span>
                   <span v-if="aim.attempt" class="k">轮次</span><span v-if="aim.attempt" class="v">{{ aim.attempt }}</span>
                   <span v-if="aim.chain" class="k">采购过程</span><span v-if="aim.chain" class="v mono">{{ aim.chain }}</span>
+                  <span v-if="aim.slotNo" class="k">台份编号</span><span v-if="aim.slotNo" class="v mono">{{ aim.slotNo }}</span>
+                  <span v-if="aim.serial" class="k">序列号</span><span v-if="aim.serial" class="v mono">{{ aim.serial }}</span>
                 </div>
                 <div v-if="aimExpanded" class="ft-aim-card__grid ft-aim-card__extra">
                   <span v-if="aim.channel" class="k">途径</span><span v-if="aim.channel" class="v">{{ aim.channel }}</span>
@@ -540,6 +551,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { resolveCodedLabel } from '@/i18n/resolveCodedLabel'
+import { formatDisplayDateTime } from '@/utils/datetime'
+import { purchaseOverlayStroke } from '@/utils/purchaseTimelineOverlay'
 
 export type FreezeEvent = Record<string, unknown>
 
@@ -591,7 +604,7 @@ export type FreezeEdge = {
 const props = withDefaults(
   defineProps<{
     events?: FreezeEvent[] | null
-    /** 引用关联边：repack / ref_apply（大跨度回跳与申请引用） */
+    /** 引用关联边：ref_apply / restart_*（申请引用与前序节点重开） */
     edges?: FreezeEdge[] | null
     loading?: boolean
     emptyText?: string
@@ -600,6 +613,8 @@ const props = withDefaults(
     domain?: 'purchase' | 'hospital'
     /** AST-LC-UX-HOSP-FLOW-01：院内流转链 flow:{deviceId} */
     deviceId?: string
+    /** AST-LC-PUR-OBLIQUE-01：flat 平面时间轴；oblique 斜视错位 */
+    layoutMode?: 'flat' | 'oblique'
   }>(),
   {
     events: () => [],
@@ -608,7 +623,8 @@ const props = withDefaults(
     emptyText: '暂无采购历程时间点',
     highlightId: '',
     domain: 'purchase',
-    deviceId: ''
+    deviceId: '',
+    layoutMode: 'flat'
   }
 )
 
@@ -648,6 +664,7 @@ const HOSPITAL_EVENT_KEYS = HOSPITAL_EVENT_OPTIONS.map((e) => e.key)
 const HOSP_VIEW_KEY = 'meis.ft.hospitalViewMode'
 const HOSP_EMPTY_KEY = 'meis.ft.showEmptyHospitalLanes'
 const PUR_EMPTY_KEY = 'meis.ft.showEmptyPurchaseLanes'
+const PUR_CROSS_DASH_KEY = 'meis.ft.showPurchaseCrossDash'
 const HOSP_EVENTS_KEY = 'meis.ft.hospitalEvents'
 function loadHospitalEvents(): string[] {
   if (typeof localStorage === 'undefined') return [...HOSPITAL_EVENT_KEYS]
@@ -701,6 +718,10 @@ const showEmptyHospitalLanes = ref(
 const showEmptyPurchaseLanes = ref(
   typeof localStorage !== 'undefined' && localStorage.getItem(PUR_EMPTY_KEY) === '1'
 )
+/** AST-LC-PUR-OVERLAY-01：采购轴跨段虚线，默认关闭 */
+const showPurchaseCrossDash = ref(
+  typeof localStorage !== 'undefined' && localStorage.getItem(PUR_CROSS_DASH_KEY) === '1'
+)
 const chartFullscreen = ref(false)
 const isHospitalDiary = computed(
   () => props.domain === 'hospital' && hospitalViewMode.value === 'diary'
@@ -722,6 +743,13 @@ function persistHospitalEmptyLanes() {
 function persistPurchaseEmptyLanes() {
   try {
     localStorage.setItem(PUR_EMPTY_KEY, showEmptyPurchaseLanes.value ? '1' : '0')
+  } catch {
+    /* ignore */
+  }
+}
+function persistPurchaseCrossDash() {
+  try {
+    localStorage.setItem(PUR_CROSS_DASH_KEY, showPurchaseCrossDash.value ? '1' : '0')
   } catch {
     /* ignore */
   }
@@ -797,6 +825,8 @@ type AimState = {
   resultFg: string
   bizNo: string
   chain: string
+  slotNo: string
+  serial: string
   attempt: string
   channel: string
   operator: string
@@ -1250,6 +1280,8 @@ function setAimFromPoint(
     resultFg: cat.color,
     bizNo: strField(r, 'bizNo'),
     chain: strField(r, 'chainNo', 'chain_no'),
+    slotNo: strField(r, 'slotNo', 'slot_no'),
+    serial: strField(r, 'serialNumber', 'serial_number'),
     attempt,
     channel: channelText(strField(r, 'channel', 'client', 'operate_channel', 'operateChannel')),
     operator: strField(
@@ -1542,6 +1574,8 @@ function getExportSnapshot() {
         put('摘要', raw.title)
         put('单号', raw.bizNo)
         put('采购过程编号', raw.chainNo || raw.chain_no)
+        put('台份编号', raw.slotNo || raw.slot_no)
+        put('序列号', raw.serialNumber || raw.serial_number)
         if (raw.attemptNo != null) put('轮次', `第${raw.attemptNo}次`)
         put(
           '关联方式',
@@ -2003,6 +2037,8 @@ const detailRows = computed(() => {
       v: r.attemptNo != null && r.attemptNo !== '' ? `第${r.attemptNo}次` : '—'
     },
     { k: '采购过程', v: strField(r, 'chainNo', 'chain_no') || '—', mono: true },
+    { k: '台份编号', v: strField(r, 'slotNo', 'slot_no') || '—', mono: true },
+    { k: '序列号', v: strField(r, 'serialNumber', 'serial_number') || '—', mono: true },
     { k: '采购过程名称', v: strField(r, 'chainTitle', 'chain_title', 'chainName') || '—' },
     {
       k: '操作途径',
@@ -2021,7 +2057,16 @@ const detailRows = computed(() => {
         ) || '—'
     },
     { k: '事件类型', v: strField(r, 'eventType', 'event_type', 'code') || '—' },
-    { k: '关联类型', v: strField(r, 'linkType', 'link_type') || '—' },
+    {
+      k: '关联方式',
+      v:
+        resolveCodedLabel({
+          dictType: 'lifecycle_link_type',
+          value: r.linkType || r.link_type
+        }) ||
+        strField(r, 'linkType', 'link_type') ||
+        '—'
+    },
     { k: '单据表', v: strField(r, 'refTable', 'ref_table') || '—', mono: true },
     { k: '单据ID', v: strField(r, 'refId', 'ref_id') || '—', mono: true }
   ]
@@ -2031,17 +2076,22 @@ const detailRows = computed(() => {
 
 function formatTime(v: unknown) {
   if (v == null || v === '') return '—'
-  const s = String(v)
-  return s.length >= 16 ? s.slice(0, 16).replace('T', ' ') : s
+  const s = formatDisplayDateTime(v)
+  return s === '—' ? '—' : s.slice(0, 16)
 }
 
 function dayOf(v: unknown) {
-  const s = String(v || '')
-  return s.length >= 10 ? s.slice(0, 10) : s || '—'
+  const s = formatDisplayDateTime(v)
+  if (s === '—') {
+    const raw = String(v || '')
+    return raw.length >= 10 ? raw.slice(0, 10) : raw || '—'
+  }
+  return s.slice(0, 10)
 }
 
 function timeOf(v: unknown) {
-  const s = String(v || '').replace('T', ' ')
+  const s = formatDisplayDateTime(v)
+  if (s === '—') return ''
   if (s.length >= 19) return s.slice(11, 19)
   if (s.length >= 16) return s.slice(11, 16)
   return ''
@@ -2373,6 +2423,22 @@ function docKeyOf(e: FreezeEvent) {
   const id = String(e.refId || '')
   if (table && id) return table + ':' + id
   return String(e._chain || '_orphan')
+}
+
+function isPurchaseProcessChain(ck: string) {
+  return !!ck && !ck.includes(':')
+}
+
+function chainDepth(ck: string, originOf: Map<string, string>) {
+  let depth = 0
+  let cur = ck
+  const seen = new Set<string>()
+  while (originOf.get(cur) && !seen.has(cur)) {
+    seen.add(cur)
+    cur = originOf.get(cur) as string
+    depth += 1
+  }
+  return depth
 }
 
 /** 撤回/打回 → 紧随草稿：瞬时回落对 */
@@ -2777,6 +2843,13 @@ function roundedElbowPath(x1: number, y1: number, x2: number, y2: number, compre
   )
 }
 
+function raisedPath(x1: number, y1: number, x2: number, y2: number, lift = 18) {
+  const s = trimAlong(x1, y1, x2, y2, FLOW_START_CLEAR, true)
+  const e = trimAlong(x1, y1, x2, y2, FLOW_END_CLEAR, false)
+  const top = Math.min(s.y, e.y) - lift
+  return `M ${s.x} ${s.y} L ${s.x} ${top} L ${e.x} ${top} L ${e.x} ${e.y}`
+}
+
 function rollbackPath(x1: number, y1: number, x2: number, y2: number) {
   const s = trimAlong(x1, y1, x2, y2, FLOW_START_CLEAR, true)
   const e = trimAlong(x1, y1, x2, y2, FLOW_END_CLEAR, false)
@@ -2876,6 +2949,27 @@ function onDiaryPick(ev: FreezeEvent) {
 
 const layout = computed(() => {
   const evs = enriched.value
+  const oblique = props.layoutMode === 'oblique' && props.domain === 'purchase'
+  const chainFirst = new Map<string, number>()
+  const originOf = new Map<string, string>()
+  for (const e of evs) {
+    const ck = String(e.chainNo || e.chain_no || '')
+    if (!isPurchaseProcessChain(ck)) continue
+    const t = ts(e.occurred_at)
+    const prev = chainFirst.get(ck)
+    if (prev == null || (Number.isFinite(t) && t < prev)) chainFirst.set(ck, Number.isFinite(t) ? t : 0)
+    const origin = String(e.originChainNo || e.origin_chain_no || '')
+    if (origin) originOf.set(ck, origin)
+  }
+  const chainOrder = [...chainFirst.keys()].sort((a, b) => {
+    const da = chainDepth(a, originOf)
+    const db = chainDepth(b, originOf)
+    if (da !== db) return da - db
+    return (chainFirst.get(a) || 0) - (chainFirst.get(b) || 0) || a.localeCompare(b)
+  })
+  const chainIndex = new Map(chainOrder.map((c, i) => [c, i]))
+  const fanStep = 18
+  const layoutRowH = rowH + (oblique ? Math.max(0, chainOrder.length - 1) * fanStep : 0)
   const defs = activeSubDefs()
   // 采购/院内：有节点时默认折叠无事件子泳道；可勾选「显示空泳道」
   let rowsSrc: SubDef[] =
@@ -2947,7 +3041,7 @@ const layout = computed(() => {
         major: s.major,
         majorLabel: s.majorLabel,
         majorEnd: j === span - 1,
-        y: (i + j) * rowH,
+        y: (i + j) * layoutRowH,
         bg: s.bg,
         fg: s.fg,
         border: s.border,
@@ -2973,14 +3067,14 @@ const layout = computed(() => {
       key: major,
       label,
       y: rows[i].y + 3,
-      h: span * rowH - 6,
+      h: span * layoutRowH - 6,
       bg: rows[i].bg,
       border: rows[i].border
     })
     i += span
   }
 
-  const rowY = new Map(rows.map((r) => [r.key, r.y + rowH / 2]))
+  const rowY = new Map(rows.map((r) => [r.key, r.y + layoutRowH / 2]))
   type Tick = {
     key: string
     label: string
@@ -3040,8 +3134,9 @@ const layout = computed(() => {
       spans: [] as SpanBar[],
       colEdges: [] as number[],
       canvasW: 480,
-      canvasH: Math.max(rowH, rows.length * rowH),
-      colW: colWDay
+      canvasH: Math.max(layoutRowH, rows.length * layoutRowH),
+      colW: colWDay,
+      rowH: layoutRowH
     }
   }
 
@@ -3103,7 +3198,13 @@ const layout = computed(() => {
     const tickSrc = g.tickAt || head.occurred_at
     const day = dayOf(tickSrc)
     const showTime = (dayCount.get(dayOf(head.occurred_at)) || 0) > 1 || g.instant || g.evs.length > 1
-    const w = g.wide ? INSTANT_COL_W : baseColW
+    const fanWide =
+      oblique &&
+      (new Set(g.evs.map((e) => String(e.chainNo || e.chain_no || e._chain || ''))).size > 1 ||
+        (props.edges || []).some((edge) =>
+          g.evs.some((e) => String(e.nodeKey || '') === String(edge.fromKey || ''))
+        ))
+    const w = (g.wide ? INSTANT_COL_W : baseColW) + (fanWide ? 36 : 0)
     const xLeft = cursorX
     const xCenter = xLeft + w / 2
     ticks.push({
@@ -3141,10 +3242,14 @@ const layout = computed(() => {
           `${e.refId || e.bizNo || 'n'}-${e.laneKey || sub}-${e.phase || 'p'}-${colIdx}-${j}`
       )
       const att = e.attemptNo != null ? `A${e.attemptNo}` : ''
+      const chainKey = String(e.chainNo || e.chain_no || e._chain || '')
+      const cIdx = chainIndex.get(chainKey) ?? 0
+      const fanY =
+        oblique && chainOrder.length > 1 ? ((chainOrder.length - 1) / 2 - cIdx) * fanStep : 0
       points.push({
         id,
         x: xCenter + slotDx,
-        y: rowY.get(sub) ?? rowH / 2,
+        y: (rowY.get(sub) ?? layoutRowH / 2) + fanY,
         color: cfg.color,
         hollow: cfg.hollow,
         icon: cfg.icon,
@@ -3167,7 +3272,7 @@ const layout = computed(() => {
   })
 
   const canvasW = Math.ceil(cursorX + padR)
-  const canvasH = rows.length * rowH
+  const canvasH = rows.length * layoutRowH
   const colW = baseColW
 
   // AST-LC-UX-GRAN-01：按时间插值画持续条（duration / segment）
@@ -3182,7 +3287,13 @@ const layout = computed(() => {
   {
     let cx = padL
     colGroups.forEach((g) => {
-      const w = g.wide ? INSTANT_COL_W : baseColW
+      const fanWide =
+        oblique &&
+        (new Set(g.evs.map((e) => String(e.chainNo || e.chain_no || e._chain || ''))).size > 1 ||
+          (props.edges || []).some((edge) =>
+            g.evs.some((e) => String(e.nodeKey || '') === String(edge.fromKey || ''))
+          ))
+      const w = (g.wide ? INSTANT_COL_W : baseColW) + (fanWide ? 36 : 0)
       const at = g.tickAt || String(g.evs[0]?.occurred_at || '')
       const t = ts(at)
       if (Number.isFinite(t)) timeXs.push({ t, x: cx + w / 2 })
@@ -3304,10 +3415,18 @@ const layout = computed(() => {
     if (!byChain.has(k)) byChain.set(k, [])
     byChain.get(k)!.push(p)
   }
-  for (const [chainKey, group] of byChain.entries()) {
+  const chainDrawOrder = [...byChain.keys()].sort((a, b) => {
+    const ia = chainIndex.get(a) ?? 99
+    const ib = chainIndex.get(b) ?? 99
+    return ia - ib || a.localeCompare(b)
+  })
+  const earlierRollbackXs: { x1: number; x2: number }[] = []
+  for (const chainKey of chainDrawOrder) {
+    const group = byChain.get(chainKey) || []
     if (props.domain === 'hospital' && !hospitalChainAllowsLink(chainKey)) continue
     const sorted = [...group].sort((a, b) => a._t - b._t || a._idx - b._idx)
     if (sorted.length < 2) continue
+    const cIdx = chainIndex.get(chainKey) ?? 0
     for (let k = 0; k < sorted.length - 1; k++) {
       const a = sorted[k]
       const b = sorted[k + 1]
@@ -3331,30 +3450,58 @@ const layout = computed(() => {
       const marker = lineCat
       const dash = cfg.lineDash
       const wide = !!cfg.lineWide
-      const d = rollback ? rollbackPath(a.x, a.y, b.x, b.y) : orthoPath(a.x, a.y, b.x, b.y)
+      const x1 = Math.min(a.x, b.x)
+      const x2 = Math.max(a.x, b.x)
+      const overlapEarlier = earlierRollbackXs.some((seg) => x1 <= seg.x2 && x2 >= seg.x1)
+      const raise = oblique && cIdx > 0 && (rollback || overlapEarlier)
+      const d = raise
+        ? raisedPath(a.x, a.y, b.x, b.y, 16 + cIdx * 8)
+        : rollback
+          ? rollbackPath(a.x, a.y, b.x, b.y)
+          : orthoPath(a.x, a.y, b.x, b.y)
       lines.push({ d, dash, color, marker, rollback, wide })
+      if (rollback) earlierRollbackXs.push({ x1, x2 })
     }
   }
 
-  // 引用关联边：repack（流标→新组包）、ref_apply（组包→申请确认）
+  // 引用关联边：ref_apply（申请确认→各链首组包）；restart_*（前序节点→重开起点）
+  // 采购轴默认关跨段虚线；新开链用实线接上一节点。院内轴保持原虚线。
   const byNodeKey = new Map<string, Pt>()
   for (const p of points) {
     const k = String(p.raw.nodeKey || '')
     if (k) byNodeKey.set(k, p)
   }
+  const showCrossDash = props.domain === 'hospital' || showPurchaseCrossDash.value
   for (const edge of props.edges || []) {
     const a = byNodeKey.get(String(edge.fromKey || ''))
     const b = byNodeKey.get(String(edge.toKey || ''))
     if (!a || !b) continue
     const et = String(edge.edgeType || 'ref_apply')
-    const isRepack = et === 'repack'
-    const d = isRepack ? rollbackPath(a.x, a.y, b.x, b.y) : orthoPath(a.x, a.y, b.x, b.y)
+    const stroke = purchaseOverlayStroke(et, {
+      domain: props.domain,
+      showCrossDash
+    })
+    if (stroke === 'skip') continue
+    if (stroke === 'solid-new-chain') {
+      const later = (chainIndex.get(String(b.raw.chainNo || b.raw.chain_no || b._chain || '')) ?? 0) > 0
+      lines.push({
+        d: oblique && later ? raisedPath(a.x, a.y, b.x, b.y, 20) : orthoPath(a.x, a.y, b.x, b.y),
+        dash: null,
+        color: CAT_CONFIG.ok.color,
+        marker: 'ok',
+        rollback: false,
+        wide: true
+      })
+      continue
+    }
+    const isRestart = stroke === 'dash-restart'
+    const d = isRestart ? rollbackPath(a.x, a.y, b.x, b.y) : orthoPath(a.x, a.y, b.x, b.y)
     lines.push({
       d,
-      dash: isRepack ? '8 3 2 3' : '2 4',
-      color: isRepack ? CAT_CONFIG.rollback.color : '#64748b',
-      marker: isRepack ? 'rollback' : 'default',
-      rollback: isRepack,
+      dash: isRestart ? '8 3 2 3' : '2 4',
+      color: isRestart ? CAT_CONFIG.rollback.color : '#64748b',
+      marker: isRestart ? 'rollback' : 'default',
+      rollback: isRestart,
       wide: true
     })
   }
@@ -3382,7 +3529,7 @@ const layout = computed(() => {
     row.border = st.border
   }
 
-  return { rows, majors, ticks, points, lines, spans, colEdges, canvasW, canvasH, colW }
+  return { rows, majors, ticks, points, lines, spans, colEdges, canvasW, canvasH, colW, rowH: layoutRowH }
 })
 
 watch(
@@ -3410,10 +3557,16 @@ watch(
   (id) => {
     if (!id) return
     const hit = layout.value.points.find((p) => p.id === id)
-    if (hit) {
-      selected.value = hit.raw
-      selectedId.value = hit.id
-    }
+    if (!hit) return
+    selected.value = hit.raw
+    selectedId.value = hit.id
+    const vp = viewportRef.value
+    const vw = vp?.clientWidth || 400
+    const vh = vp?.clientHeight || 240
+    setScrollLeft(Math.max(0, hit.x - vw / 2))
+    const top = Math.max(0, hit.y - vh / 2)
+    scrollTop.value = top
+    if (vp) vp.scrollTop = top
   }
 )
 
@@ -3677,22 +3830,22 @@ watch(
   border-top: 2px dotted #64748b;
 }
 .ft-viewport {
-  --ft-label-w: 400px;
-  --ft-major-w: 68px;
-  --ft-sub-w: 88px;
+  --ft-label-w: 428px;
+  --ft-major-w: 72px;
+  --ft-sub-w: 104px;
   --ft-res-w: 84px;
-  --ft-suspend-w: 40px;
-  --ft-cont-w: 40px;
-  --ft-end-w: 40px;
-  --ft-void-w: 40px;
-  --ft-top-h: 56px;
+  --ft-suspend-w: 42px;
+  --ft-cont-w: 42px;
+  --ft-end-w: 42px;
+  --ft-void-w: 42px;
+  --ft-top-h: 64px;
   --ft-hbar-h: 22px;
   display: flex;
   flex-direction: column;
   width: 100%;
-  height: 560px;
-  max-height: min(560px, 72vh);
-  min-height: 360px;
+  height: 620px;
+  max-height: min(620px, 78vh);
+  min-height: 400px;
   overflow: hidden;
   border: 1px solid var(--el-border-color);
   border-radius: 8px;
@@ -3704,7 +3857,7 @@ watch(
   --ft-end-w: 0px;
   --ft-void-w: 0px;
   --ft-sub-w: 108px;
-  --ft-label-w: 340px;
+  --ft-label-w: 348px;
 }
 .ft-viewport.is-hosp .ft-freeze-corner,
 .ft-viewport.is-hosp .ft-row {

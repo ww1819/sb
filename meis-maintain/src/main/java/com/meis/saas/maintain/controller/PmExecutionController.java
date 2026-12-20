@@ -108,6 +108,7 @@ public class PmExecutionController {
                 LEFT JOIN pm_template t ON t.id = e.template_id
                 LEFT JOIN pm_type pt ON pt.id = e.pm_type_id
                 """ + where + " ORDER BY e.created_at DESC LIMIT ? OFFSET ?", args.toArray());
+        com.meis.saas.common.persistence.ListAuditSupport.enrichAll(rows);
         return Result.ok(new PageResult<>(rows, total, query.getPage(), query.getSize()));
     }
 

@@ -89,6 +89,7 @@ public class MetrologyPlanController {
                        d.device_code, d.device_name, d.dept_id
                 """ + from + where + " ORDER BY p.created_at DESC NULLS LAST LIMIT ? OFFSET ?",
                 pageArgs.toArray());
+        com.meis.saas.common.persistence.ListAuditSupport.enrichAll(rows);
         return Result.ok(new PageResult<>(rows, total != null ? total : 0, query.getPage(), query.getSize()));
     }
 
@@ -141,6 +142,7 @@ public class MetrologyPlanController {
                     body.get("cycle_days"), body.get("next_due_date"), body.getOrDefault("status", "active"),
                     body.getOrDefault("approval_status", "draft"), createdBy, body.get("remark"));
         }
+        SoftDeleteSupport.applyChannels(jdbc, "metrology_plan", id, body, exists ? "update_channel" : "create_channel");
         return get(id);
     }
 

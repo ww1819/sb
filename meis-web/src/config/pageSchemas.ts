@@ -81,6 +81,11 @@ export const tableSchemas: Record<string, FieldSchema[]> = {
   sys_user: [
     { prop: 'username', label: '用户名', list: true },
     { prop: 'real_name', label: '姓名', list: true },
+    { prop: 'employee_no', label: '工号', list: true },
+    { prop: 'phone', label: '电话', list: true },
+    { prop: 'email', label: '邮箱' },
+    { prop: 'job_title', label: '职务', list: true },
+    { prop: 'password_changed_at', label: '密码修改时间', type: 'datetime', readonly: true },
     { prop: 'is_active', label: '启用', list: true }
   ],
   sys_role: [
@@ -101,6 +106,7 @@ export const tableSchemas: Record<string, FieldSchema[]> = {
     { prop: 'pinyin_code', label: '拼音简码', list: true },
     { prop: 'campus_id', label: '院区', linkTable: 'campus' },
     { prop: 'building_id', label: '建筑物', linkTable: 'building' },
+    { prop: 'contact_email', label: '联系邮箱' },
     { prop: 'is_clinical', label: '临床科室', list: true },
     { prop: 'sort_order', label: '排序', type: 'number', list: true },
     { prop: 'is_active', label: '启用', list: true }

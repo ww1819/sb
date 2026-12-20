@@ -10,6 +10,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import RepairDevicePicker from './RepairDevicePicker.vue'
+import { warnDeviceExpiry } from '@/utils/deviceExpiryWarn'
 
 const props = defineProps<{
   modelValue: Record<string, unknown>
@@ -35,6 +36,7 @@ function onPicked(device: Record<string, unknown>) {
     device_name: device.device_name,
     report_dept_id: device.dept_id
   })
+  void warnDeviceExpiry(device.id)
 }
 </script>
 

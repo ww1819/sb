@@ -248,6 +248,26 @@ const ZH: Record<string, Record<string, string>> = {
     units_of_production: '工作量法',
     other: '其他'
   },
+  unpack_result: {
+    intact: '完好',
+    damaged: '破损',
+    missing_parts: '缺件',
+    other: '其他'
+  },
+  repair_cause: {
+    mechanical: '机械故障',
+    electrical: '电气故障',
+    software: '软件故障',
+    human: '人为损坏',
+    consumable: '耗材/附件',
+    other: '其他'
+  },
+  verify_result: {
+    pass: '通过',
+    fail: '不通过',
+    passed: '通过',
+    failed: '不通过'
+  },
   device_license_type: {
     registration: '注册证',
     metrology: '计量证书',

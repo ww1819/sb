@@ -22,7 +22,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import http from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
@@ -31,6 +31,7 @@ import AppModal from '@/components/AppModal.vue'
 import GroupedFormFields from '@/components/form/GroupedFormFields.vue'
 import { getPageConfig } from '@/config/pageRegistry'
 import { getSchema } from '@/config/pageSchemas'
+import { warnDeviceExpiry } from '@/utils/deviceExpiryWarn'
 
 const auth = useAuthStore()
 const config = getPageConfig('/shared/loan')!
@@ -54,6 +55,14 @@ async function openDetail(row: Record<string, unknown>) {
   loan.value = data.data
   visible.value = true
 }
+
+watch(
+  () => [visible.value, loan.value?.device_id] as const,
+  ([open, id], prev) => {
+    const prevId = prev?.[1]
+    if (open && id && id !== prevId) void warnDeviceExpiry(id)
+  }
+)
 
 async function save() {
   if (!loan.value) return

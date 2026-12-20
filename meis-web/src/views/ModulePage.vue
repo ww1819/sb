@@ -68,6 +68,7 @@ const pageMap: Record<string, ReturnType<typeof defineAsyncComponent>> = {
   '/asset/finance-sync': defineAsyncComponent(() => import('@/views/asset/FinanceSyncPage.vue')),
   '/asset/external-disposition': defineAsyncComponent(() => import('@/views/asset/ExternalDispositionPage.vue')),
   '/asset/warranty-term': defineAsyncComponent(() => import('@/views/asset/DeviceWarrantyPage.vue')),
+  '/asset/expiry-board': defineAsyncComponent(() => import('@/views/asset/ExpiryBoardPage.vue')),
   '/asset/entry': defineAsyncComponent(() => import('@/views/asset/DeviceEntryPage.vue')),
   '/asset/stock': defineAsyncComponent(() => import('@/views/asset/StockQueryPage.vue')),
   '/asset/outbound': defineAsyncComponent(() => import('@/views/asset/DeviceOutboundPage.vue')),

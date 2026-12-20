@@ -31,6 +31,7 @@ export const PROP_TO_DICT_TYPE: Record<string, string> = {
   acceptance_result: 'acceptance_result',
   line_accept_result: 'line_accept_result',
   entry_status: 'entry_status',
+  entry_type: 'entry_type',
   outbound_status: 'outbound_status',
   transfer_status: 'transfer_status',
   check_status: 'check_status',
@@ -50,6 +51,9 @@ export const PROP_TO_DICT_TYPE: Record<string, string> = {
   bidding_status: 'bidding_status',
   is_centralized: 'yes_no',
   record_mode: 'record_mode',
+  unpack_result: 'unpack_result',
+  cause_code: 'repair_cause',
+  verify_result: 'verify_result',
   has_backfill: 'yes_no',
   operate_channel: 'execution_channel',
   dept_argument_conclusion: 'dept_argument_conclusion',
@@ -329,6 +333,11 @@ const ZH: Record<string, Record<string, string>> = {
     pending: '待验收',
     completed: '已完成',
     approved: '已审批',
+  },
+  entry_type: {
+    purchase: '采购入库',
+    donation: '捐赠入库',
+    transfer_in: '调拨入库',
   },
   outbound_status: {
     draft: '草稿',
@@ -902,6 +911,26 @@ const ZH: Record<string, Record<string, string>> = {
   record_mode: {
     realtime: '实时',
     backfill: '补录',
+  },
+  unpack_result: {
+    intact: '完好',
+    damaged: '破损',
+    missing_parts: '缺件',
+    other: '其他',
+  },
+  repair_cause: {
+    mechanical: '机械故障',
+    electrical: '电气故障',
+    software: '软件故障',
+    human: '人为损坏',
+    consumable: '耗材/附件',
+    other: '其他',
+  },
+  verify_result: {
+    pass: '通过',
+    fail: '不通过',
+    passed: '通过',
+    failed: '不通过',
   },
   dept_argument_conclusion: {
     done: '已论证通过',

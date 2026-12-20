@@ -163,6 +163,111 @@ export function historyNodeLabel(n: Record<string, unknown> | null | undefined) 
   return lab || '—'
 }
 
+const HISTORY_NODE_TYPE_LABEL: Record<string, string> = {
+  chain: '采购过程',
+  attempt: '招标轮次',
+  doc: '单据',
+  doc_item: '明细',
+  split_line: '拆分行',
+  device: '台账设备',
+  slot: '台份',
+  event: '事件',
+  party_person: '人员',
+  party_supplier: '供应商',
+  party_manufacturer: '厂家'
+}
+
+export function historyNodeTypeLabel(nodeType: unknown) {
+  const key = String(nodeType || '')
+  return HISTORY_NODE_TYPE_LABEL[key] || '对象'
+}
+
+export type LatticeNodeCaption = {
+  typeLabel: string
+  name: string
+  chainNo: string
+}
+
+function chainNoOf(n: Record<string, unknown> | undefined) {
+  if (!n) return ''
+  const direct = String(n.chain_no || '').trim()
+  if (direct) return direct
+  if (String(n.node_type || '') === 'chain') {
+    const lab = String(n.label || '').trim()
+    const token = lab.split(/\s+/)[0] || ''
+    return token
+  }
+  return ''
+}
+
+/** 沿图边找所属历程链，不按画面位置猜 */
+export function latticeNodeChainNos(
+  node: Record<string, unknown> | null | undefined,
+  nodes?: Record<string, unknown>[] | null,
+  edges?: Record<string, unknown>[] | null
+) {
+  const own = chainNoOf(node || undefined)
+  if (own && String(node?.node_type || '') !== 'device') return [own]
+  const list = nodes || []
+  const byId = new Map(list.map((n) => [String(n.id), n]))
+  const chainId = String(node?.chain_id || '').trim()
+  if (chainId) {
+    const hit = list.find(
+      (n) => String(n.node_type || '') === 'chain' && (String(n.chain_id || '') === chainId || String(n.id) === `chain:${chainId}`)
+    )
+    const no = chainNoOf(hit)
+    if (no) return [no]
+  }
+  const belong = new Set(['belongs_chain', 'device_link', 'contains'])
+  const adj = new Map<string, string[]>()
+  for (const e of edges || []) {
+    const kind = String(e.edge_type || e.type || '')
+    if (!belong.has(kind) && String(node?.node_type || '') !== 'device') continue
+    if (String(node?.node_type || '') === 'device' && kind && kind !== 'device_link' && kind !== 'belongs_chain') continue
+    const a = String(e.from || '')
+    const b = String(e.to || '')
+    if (!a || !b) continue
+    if (!adj.has(a)) adj.set(a, [])
+    if (!adj.has(b)) adj.set(b, [])
+    adj.get(a)!.push(b)
+    adj.get(b)!.push(a)
+  }
+  const start = String(node?.id || '')
+  const found = new Set<string>()
+  if (own) found.add(own)
+  if (start) {
+    const seen = new Set<string>([start])
+    const q = [start]
+    while (q.length) {
+      const cur = q.shift() as string
+      for (const nxt of adj.get(cur) || []) {
+        if (seen.has(nxt)) continue
+        seen.add(nxt)
+        const hit = byId.get(nxt)
+        const no = chainNoOf(hit)
+        if (no) found.add(no)
+        if (String(hit?.node_type || '') !== 'chain') q.push(nxt)
+      }
+    }
+  }
+  return [...found]
+}
+
+/** AST-LC-PUR-LATTICE-LABEL-01：立体节点标注，只读图字段，不按位置猜归属 */
+export function latticeNodeCaption(
+  n: Record<string, unknown> | null | undefined,
+  nodes?: Record<string, unknown>[] | null,
+  edges?: Record<string, unknown>[] | null
+): LatticeNodeCaption {
+  if (!n) return { typeLabel: '对象', name: '—', chainNo: '—' }
+  const chains = latticeNodeChainNos(n, nodes, edges)
+  return {
+    typeLabel: historyNodeTypeLabel(n.node_type),
+    name: historyNodeLabel(n),
+    chainNo: chains.length ? chains.join('、') : '—'
+  }
+}
+
 export function historyOrphanHint(hint: unknown) {
   const s = hint == null ? '' : String(hint).trim()
   if (!s) return ''

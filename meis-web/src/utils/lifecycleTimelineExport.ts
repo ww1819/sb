@@ -4,6 +4,7 @@ import { downloadExcelHtml, escapeHtml, formatExportDate } from '@/utils/excelHt
 import type { LifecycleTimelineDomain } from '@/utils/lifecycleTimelineDomain'
 import { lifecycleDomainLabel } from '@/utils/lifecycleTimelineDomain'
 import { resolveCodedLabel } from '@/i18n/resolveCodedLabel'
+import { formatDisplayDateTime } from '@/utils/datetime'
 
 function linkTypeText(n: Record<string, unknown>) {
   const raw = n.linkType || n.link_type
@@ -24,7 +25,7 @@ function cell(v: unknown): string {
 
 function formatTime(v: unknown): string {
   if (v == null || v === '') return '—'
-  return String(v).replace('T', ' ').slice(0, 19)
+  return formatDisplayDateTime(v)
 }
 
 export function lifecycleExportBasename(deviceCode: string, domain: LifecycleTimelineDomain): string {
@@ -49,6 +50,7 @@ export function exportLifecycleExcel(opts: {
     '摘要',
     '单号',
     '采购过程编号',
+    '台份编号',
     '轮次',
     '关联方式',
     '途径',
@@ -63,6 +65,7 @@ export function exportLifecycleExcel(opts: {
         n.title || '',
         n.bizNo || '',
         n.chainNo || n.chain_no || '',
+        n.slotNo || n.slot_no || '',
         n.attemptNo != null ? `第${n.attemptNo}次` : '',
         linkTypeText(n),
         channelText(n),
@@ -124,7 +127,7 @@ export async function exportLifecyclePdf(opts: {
   const host = document.createElement('div')
   host.style.cssText =
     'position:fixed;left:-10000px;top:0;width:1100px;background:#fff;padding:16px;font:12px/1.4 sans-serif;color:#111'
-  const head = ['发生时间', '阶段', '结果', '摘要', '单号', '采购过程编号', '轮次']
+  const head = ['发生时间', '阶段', '结果', '摘要', '单号', '采购过程编号', '台份编号', '轮次']
   const trs = rows
     .map((n) => {
       const cols = [
@@ -134,6 +137,7 @@ export async function exportLifecyclePdf(opts: {
         String(n.title || ''),
         String(n.bizNo || ''),
         String(n.chainNo || n.chain_no || ''),
+        String(n.slotNo || n.slot_no || ''),
         n.attemptNo != null ? `第${n.attemptNo}次` : ''
       ]
       return `<tr>${cols.map((c) => `<td style="border:1px solid #ccc;padding:4px 6px">${escapeHtml(c)}</td>`).join('')}</tr>`

@@ -39,7 +39,7 @@ public class UserController {
 
     /** role_ids 用 ::text，避免 JdbcTemplate 返回 PgArray 导致 Jackson 连环序列化失败（SYS-UI-USER-01） */
     private static final String USER_LIST_COLS =
-            "u.id, u.username, u.real_name, u.employee_no, u.phone, u.email, u.dept_id, u.warehouse_id,"
+            "u.id, u.username, u.real_name, u.employee_no, u.phone, u.email, u.job_title, u.password_changed_at, u.dept_id, u.warehouse_id,"
                     + " u.role_ids::text AS role_ids,"
                     + " u.is_active, u.is_repair_engineer, u.permission_mode, u.last_login_at, u.created_at,"
                     + " d.dept_name, w.warehouse_name";
@@ -162,7 +162,7 @@ public class UserController {
     @GetMapping("/{id:" + UUID_PATH + "}")
     public Result<Map<String, Object>> get(@PathVariable UUID id) {
         List<Map<String, Object>> rows = jdbc.queryForList(
-                "SELECT u.id, u.username, u.real_name, u.employee_no, u.phone, u.email, u.dept_id, u.warehouse_id,"
+                "SELECT u.id, u.username, u.real_name, u.employee_no, u.phone, u.email, u.job_title, u.password_changed_at, u.dept_id, u.warehouse_id,"
                         + " u.role_ids::text AS role_ids, u.is_active, u.is_repair_engineer, u.permission_mode,"
                         + " u.last_login_at, u.created_at, u.updated_at, d.dept_name, w.warehouse_name"
                         + " FROM sys_user u LEFT JOIN department d ON u.dept_id = d.id"
@@ -190,15 +190,15 @@ public class UserController {
         Object warehouseId = requireExistingWarehouseId(blankToNull(body.get("warehouse_id")));
         if (roleId == null) {
             jdbc.update(
-                    "INSERT INTO sys_user (id, username, password_hash, real_name, employee_no, phone, email, dept_id, warehouse_id, role_ids, is_active, is_repair_engineer, permission_mode) VALUES (?::uuid,?,?,?,?,?,?,?::uuid,?::uuid,'{}'::uuid[],?,?, 'synced')",
+                    "INSERT INTO sys_user (id, username, password_hash, real_name, employee_no, phone, email, job_title, dept_id, warehouse_id, role_ids, is_active, is_repair_engineer, permission_mode, password_changed_at) VALUES (?::uuid,?,?,?,?,?,?,?,?::uuid,?::uuid,'{}'::uuid[],?,?, 'synced', NOW())",
                     id, body.get("username"), encoder.encode(pwd), body.get("real_name"),
-                    body.get("employee_no"), body.get("phone"), body.get("email"), deptId, warehouseId,
+                    body.get("employee_no"), body.get("phone"), body.get("email"), body.get("job_title"), deptId, warehouseId,
                     isActive, repairEngineer);
         } else {
             jdbc.update(
-                    "INSERT INTO sys_user (id, username, password_hash, real_name, employee_no, phone, email, dept_id, warehouse_id, role_ids, is_active, is_repair_engineer, permission_mode) VALUES (?::uuid,?,?,?,?,?,?,?::uuid,?::uuid,ARRAY[?::uuid]::uuid[],?,?, 'synced')",
+                    "INSERT INTO sys_user (id, username, password_hash, real_name, employee_no, phone, email, job_title, dept_id, warehouse_id, role_ids, is_active, is_repair_engineer, permission_mode, password_changed_at) VALUES (?::uuid,?,?,?,?,?,?,?,?::uuid,?::uuid,ARRAY[?::uuid]::uuid[],?,?, 'synced', NOW())",
                     id, body.get("username"), encoder.encode(pwd), body.get("real_name"),
-                    body.get("employee_no"), body.get("phone"), body.get("email"), deptId, warehouseId, roleId,
+                    body.get("employee_no"), body.get("phone"), body.get("email"), body.get("job_title"), deptId, warehouseId, roleId,
                     isActive, repairEngineer);
             copyRolePermissions(id, roleId);
         }
@@ -215,8 +215,8 @@ public class UserController {
             throw new BizException(404, "user not found");
         }
         jdbc.update(
-                "UPDATE sys_user SET real_name=?, employee_no=?, phone=?, email=?, dept_id=?::uuid, warehouse_id=?::uuid, is_active=?, is_repair_engineer=?, updated_at=NOW() WHERE id=?::uuid",
-                body.get("real_name"), body.get("employee_no"), body.get("phone"), body.get("email"),
+                "UPDATE sys_user SET real_name=?, employee_no=?, phone=?, email=?, job_title=?, dept_id=?::uuid, warehouse_id=?::uuid, is_active=?, is_repair_engineer=?, updated_at=NOW() WHERE id=?::uuid",
+                body.get("real_name"), body.get("employee_no"), body.get("phone"), body.get("email"), body.get("job_title"),
                 blankToNull(body.get("dept_id")),
                 requireExistingWarehouseId(blankToNull(body.get("warehouse_id"))),
                 body.getOrDefault("is_active", true),
@@ -346,7 +346,7 @@ public class UserController {
     @PostMapping("/{id:" + UUID_PATH + "}/reset-password")
     @OperationLog(module = "system", description = "重置密码")
     public Result<Void> resetPassword(@PathVariable UUID id, @RequestBody Map<String, String> body) {
-        jdbc.update("UPDATE sys_user SET password_hash = ?, updated_at = NOW() WHERE id = ?::uuid",
+        jdbc.update("UPDATE sys_user SET password_hash = ?, password_changed_at = NOW(), updated_at = NOW() WHERE id = ?::uuid",
                 encoder.encode(body.getOrDefault("password", "123456")), id);
         return Result.ok();
     }
@@ -381,7 +381,7 @@ public class UserController {
             throw new BizException(400, "原密码不正确");
         }
         jdbc.update(
-                "UPDATE sys_user SET password_hash = ?, updated_at = NOW() WHERE id = ?::uuid",
+                "UPDATE sys_user SET password_hash = ?, password_changed_at = NOW(), updated_at = NOW() WHERE id = ?::uuid",
                 encoder.encode(newPassword), userId);
         return Result.ok();
     }

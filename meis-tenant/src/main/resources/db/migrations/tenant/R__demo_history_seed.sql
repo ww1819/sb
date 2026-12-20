@@ -1357,6 +1357,81 @@ WHERE chain_no = 'CH-DEMO-004'
   AND COALESCE(is_deleted, 0) = 0
   AND status = 'unbound';
 
+-- AST-LC-PUR-SLOT-AXIS-01：已存在台份强制覆盖绑定、序列号副本与预台账（不清院内数据）
+UPDATE purchase_unit_slot s
+SET status = 'bound',
+    device_id = d.id,
+    device_code = d.device_code,
+    device_name = d.device_name,
+    serial_number = d.serial_number,
+    pre_device_id = pre.id,
+    pre_no = pre.pre_no,
+    chain_id = c.id,
+    chain_no = c.chain_no,
+    plan_id = p.id,
+    plan_code = p.plan_code,
+    updated_at = '2025-07-20 12:00:00+08'::timestamptz,
+    updated_by_name = '演示种子'
+FROM medical_device d
+JOIN purchase_biz_chain c ON c.chain_no = 'CH-DEMO-004' AND COALESCE(c.is_deleted, 0) = 0
+JOIN purchase_plan p ON p.plan_code = 'PP-DEMO-LC-004' AND COALESCE(p.is_deleted, 0) = 0
+LEFT JOIN purchase_pre_device pre ON pre.device_id = d.id AND COALESCE(pre.is_deleted, 0) = 0
+WHERE s.slot_no = 'CH-DEMO-004-U01'
+  AND d.device_code = 'DEMO-HIST-004' AND COALESCE(d.is_deleted, 0) = 0
+  AND COALESCE(s.is_deleted, 0) = 0
+  AND (
+       s.status IS DISTINCT FROM 'bound'
+    OR s.device_id IS DISTINCT FROM d.id
+    OR s.serial_number IS DISTINCT FROM d.serial_number
+    OR s.pre_device_id IS DISTINCT FROM pre.id
+    OR s.pre_no IS DISTINCT FROM pre.pre_no
+    OR s.chain_id IS DISTINCT FROM c.id
+  );
+
+UPDATE medical_device d
+SET serial_number = 'SN-DEMO-004',
+    updated_at = CURRENT_TIMESTAMP
+WHERE d.device_code = 'DEMO-HIST-004' AND COALESCE(d.is_deleted, 0) = 0
+  AND (d.serial_number IS NULL OR TRIM(d.serial_number) = '' OR d.serial_number IS DISTINCT FROM 'SN-DEMO-004');
+
+-- 入库明细：按台过滤采购轴入库节点
+INSERT INTO device_entry_item (
+    id, entry_id, device_id, device_name, brand, model, specification,
+    serial_number, quantity, unit_price, total_price, entry_no, device_code,
+    is_accepted, accepted_device_id, created_at
+)
+SELECT 'a1000020-0000-4000-8000-000000000053'::uuid,
+       e.id, d.id, d.device_name, d.brand, d.model, d.specification,
+       d.serial_number, 1, 680000.00, 680000.00, e.entry_no, d.device_code,
+       true, d.id, '2025-07-20 10:00:00+08'::timestamptz
+FROM device_entry e
+JOIN medical_device d ON d.device_code = 'DEMO-HIST-004' AND COALESCE(d.is_deleted, 0) = 0
+WHERE e.entry_no = 'EN-DEMO-004' AND COALESCE(e.is_deleted, 0) = 0
+  AND NOT EXISTS (SELECT 1 FROM device_entry_item WHERE id = 'a1000020-0000-4000-8000-000000000053'::uuid)
+  AND NOT EXISTS (
+      SELECT 1 FROM device_entry_item i
+      WHERE i.entry_id = e.id AND i.device_id = d.id AND COALESCE(i.is_deleted, 0) = 0
+  )
+LIMIT 1;
+
+UPDATE device_entry_item i
+SET device_id = d.id,
+    device_code = d.device_code,
+    device_name = d.device_name,
+    serial_number = d.serial_number,
+    entry_no = e.entry_no,
+    is_accepted = true,
+    accepted_device_id = d.id
+FROM device_entry e
+JOIN medical_device d ON d.device_code = 'DEMO-HIST-004' AND COALESCE(d.is_deleted, 0) = 0
+WHERE i.id = 'a1000020-0000-4000-8000-000000000053'::uuid
+  AND e.entry_no = 'EN-DEMO-004'
+  AND (
+       i.device_id IS DISTINCT FROM d.id
+    OR i.serial_number IS DISTINCT FROM d.serial_number
+    OR i.entry_no IS DISTINCT FROM e.entry_no
+  );
+
 -- G8) 归属 / 位置当前段
 INSERT INTO device_ownership_period (
     id, device_id, device_code, device_name, campus_id, campus_name,
@@ -3545,11 +3620,20 @@ SELECT 'a1000030-0000-4000-8000-000000000004'::uuid,
        0, '演示种子', 'web'
 FROM purchase_package pkg
 JOIN purchase_plan p ON p.plan_code = 'PP-DEMO-LC-004' AND COALESCE(p.is_deleted, 0) = 0
-JOIN purchase_plan_item i ON i.plan_id = p.id AND COALESCE(i.is_deleted, 0) = 0
+JOIN purchase_unit_slot s ON s.chain_no = 'CH-DEMO-004-OLD' AND COALESCE(s.is_deleted, 0) = 0
+JOIN purchase_plan_item i ON i.id = s.plan_item_id AND COALESCE(i.is_deleted, 0) = 0
 LEFT JOIN department dept ON dept.id = p.dept_id
 WHERE pkg.package_no = 'PKG-DEMO-004-OLD' AND COALESCE(pkg.is_deleted, 0) = 0
   AND NOT EXISTS (SELECT 1 FROM purchase_package_item WHERE id = 'a1000030-0000-4000-8000-000000000004'::uuid)
 LIMIT 1;
+
+UPDATE purchase_package_item i
+SET plan_item_id = s.plan_item_id
+FROM purchase_unit_slot s
+WHERE i.id = 'a1000030-0000-4000-8000-000000000004'::uuid
+  AND s.chain_no = 'CH-DEMO-004-OLD'
+  AND COALESCE(s.is_deleted, 0) = 0
+  AND COALESCE(i.is_deleted, 0) = 0;
 
 INSERT INTO purchase_bid (
     id, bid_no, title, package_id, package_no, purchase_method,
@@ -3605,11 +3689,20 @@ SELECT 'a1000030-0000-4000-8000-000000000003'::uuid,
        0, '演示种子', 'web'
 FROM purchase_package pkg
 JOIN purchase_plan p ON p.plan_code = 'PP-DEMO-LC-004' AND COALESCE(p.is_deleted, 0) = 0
-JOIN purchase_plan_item i ON i.plan_id = p.id AND COALESCE(i.is_deleted, 0) = 0
+JOIN purchase_unit_slot s ON s.chain_no = 'CH-DEMO-004' AND COALESCE(s.is_deleted, 0) = 0
+JOIN purchase_plan_item i ON i.id = s.plan_item_id AND COALESCE(i.is_deleted, 0) = 0
 LEFT JOIN department dept ON dept.id = p.dept_id
 WHERE pkg.package_no = 'PKG-DEMO-004' AND COALESCE(pkg.is_deleted, 0) = 0
   AND NOT EXISTS (SELECT 1 FROM purchase_package_item WHERE id = 'a1000030-0000-4000-8000-000000000003'::uuid)
 LIMIT 1;
+
+UPDATE purchase_package_item i
+SET plan_item_id = s.plan_item_id
+FROM purchase_unit_slot s
+WHERE i.id = 'a1000030-0000-4000-8000-000000000003'::uuid
+  AND s.chain_no = 'CH-DEMO-004'
+  AND COALESCE(s.is_deleted, 0) = 0
+  AND COALESCE(i.is_deleted, 0) = 0;
 
 -- H2) 标包：旧流标 Attempt + 新链开评定标
 INSERT INTO purchase_bid (

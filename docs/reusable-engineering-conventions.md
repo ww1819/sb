@@ -4,7 +4,7 @@
 > **来源**：`docs/meis-requirements.md` 附录 Q / C / D / E / F / G / H / I / R / S / T 等。  
 > **用法**：新系统可整份复制后，按「落地映射」改路径与模块名；MEIS 专属细节见文末附录。
 
-**版本**：1.73（2026-12-19）
+**版本**：1.82（2026-12-20）
 
 ---
 
@@ -69,15 +69,18 @@
 
 排错或交付前可跑只读扫描，生成 HTML/JSON 报告。默认禁止写操作。
 
+写操作冒烟须独立入口，默认只写隔离测试租户，禁止默认写入演示库。可写识别字段带约定前缀；开跑先清上次残留，用例结束软删。只读扫描入口不得混入写操作。
+
 | 层 | 查什么 |
 |----|--------|
 | 健康 | 进程端口与 health 接口 |
 | API | 登录后关键列表是否成功、分页结构是否正常 |
+| 关键只读详情 | 抽样业务详情/投影接口的关键断言（如单对象时间轴引用边） |
 | Web | 经菜单打开页面，记录回工作台、接口失败、裸码、ISO 时间、空表 |
 | 库表 | 软删列、途径列、姓名快照、发生方式等基线 |
 | 字段缺口 | 对照约定列与成熟系统常填字段，只出清单，确认后再加列 |
 
-落地映射：MEIS [PLT-SCAN-READONLY-01](meis-requirements.md#plt-scan-readonly-01-只读自动扫描与排错报告定稿2026-12-19)、[MEIS-FIELD-GAP-SCAN-01](meis-requirements.md#meis-field-gap-scan-01-全对象缺字段扫描定稿2026-12-19)。
+落地映射：MEIS [PLT-SCAN-READONLY-01](meis-requirements.md#plt-scan-readonly-01-只读自动扫描与排错报告定稿2026-12-19)、[MEIS-FIELD-GAP-SCAN-01](meis-requirements.md#meis-field-gap-scan-01-全对象缺字段扫描定稿2026-12-19)、[PLT-AUTOTEST-AXIS-01](meis-requirements.md#plt-autotest-axis-01-采购轴连线单测与只读扫描补断言定稿2026-12-20)、[PLT-AUTOTEST-WRITE-E2E-01](meis-requirements.md#plt-autotest-write-e2e-01-测试租户-api-写冒烟定稿2026-12-20)。
 
 ### 1.2 约定沉淀与跨模块推广
 
@@ -721,9 +724,11 @@ USB 外设（如文档高拍仪）**勿**由浏览器直连硬件；经厂商本
 
 - 图数据优先 **只读投影**（从正式 FK / chain / 关联表即时组装）；人工补边须正式 FK + 确认锁定（对齐补录三时戳），禁止路径猜归属。
 - **主交互禁用真 3D/WebGL**；立体点阵仅可作可选实验层，不得替代列表/表单日常操作。
+- 单对象时间轴出现不可避免的跨链交叉时，可另给 **阶段×链过程对照** 与实验层立体点阵，用来看分支；时间轴仍作默认主视图。
+- 实验层立体点阵须能识别节点：历程链节点常显编号；悬停或选中时显示中文类型、名称、所属历程链。禁止只靠颜色区分，也禁止默认把全部节点文字同时铺满。
 - 算法建议：拓扑序（可补下游）、BFS 路径、连通分量（断链/孤儿）。
 - **事件与参与方（可选扩展）**：关键业务跃迁与逐级审批/会签可投影为 `event` 节点；人员/供应商/厂家投影为 `party_*` 锚点；**字段级 diff 不入图**；主泳道保持阶段维，当事人默认折叠，禁止改成可编辑当事人泳道/工作流引擎。
-- 落地映射：MEIS [PUR-HIST-NET-01](meis-requirements.md#pur-hist-net-01-采购历程链与历程网定稿2026-12-17)（含 §6 focus/泳道、§7 event/party）。
+- 落地映射：MEIS [PUR-HIST-NET-01](meis-requirements.md#pur-hist-net-01-采购历程链与历程网定稿2026-12-17)（含 §6 focus/泳道、§7 event/party）、[AST-LC-PUR-BRANCH-VIEW-01](meis-requirements.md#ast-lc-pur-branch-view-01-设备采购轴过程对照与立体探索定稿2026-12-20)、[AST-LC-PUR-LATTICE-LABEL-01](meis-requirements.md#ast-lc-pur-lattice-label-01-立体探索节点类型名称与历程链定稿2026-12-20)。
 
 ### 6.0.2 历程细分域·持续态「前/中/完成」（强制习惯）
 
@@ -770,6 +775,27 @@ USB 外设（如文档高拍仪）**勿**由浏览器直连硬件；经厂商本
 5. 序列号变更走主数据变更史；绑定副本随台账同步。
 
 落地映射：MEIS [PUR-SN-LOCATOR-01](meis-requirements.md#pur-sn-locator-01-序列号定位键与唯一校验定稿2026-12-19)。
+
+### 6.0.5 单对象时间轴按身份外键组装（强制习惯）
+
+设备、台份等单对象查看某条业务链时：
+
+1. 先定位本对象已绑定的身份（台份、正式关联、折返来源），再沿本链成员与单据外键取节点。
+2. 发生时间只用于排序与列刻度，禁止按时间邻近把其他台或其他链的后段单据拼进来。
+3. 链级共用前段（申请/招标等）可投影；已能按对象落到明细的后段（验收预台账、入库明细）必须按本对象过滤。尚无对象落点的链级初验可保留为共用节点。
+4. 节点须能展示身份编号（如台份编号）与检索键副本（如序列号）；身份编号不是序列号。
+5. 展示时间用业务时区墙钟，禁止把 UTC 瞬时切片当本地时间。
+6. 演示数据重灌须幂等覆盖业务字段，禁止为纠偏而清空无关院内/使用期数据。
+7. 不为此另建「历程节点」主表；节点从正式单据与事件只读投影。
+8. 一个前序节点若经外键分出多条后续链，时间轴须从该节点分叉连到各链起点（如首个组包）。禁止按发生时间把邻近节点猜接到该前序节点。
+9. 任一阶段都可能结束。结束节点只作终点；之后若从之前的节点重新开始，须按外键从该前序节点连到新起点（再招、重组、再验等），禁止从结束节点向外连，也禁止只处理申请单。
+10. 跨段关联虚线默认关闭，并提供开关。关闭时，新开业务链若有上一节点，须用实线接到该节点；同链后续重开仍靠本链时间序。失败、中断、瞬时回落等短虚线不进该开关。
+11. 时间轴上的跨链交叉可以保留。需要看清分支时，提供阶段×链过程对照，以及可选的实验层立体点阵；默认仍打开时间轴。
+12. 立体点阵上，历程链节点常显编号；其余节点在悬停或选中时显示中文类型、名称、所属历程链。
+13. 单对象时间轴若分叉或回跳叠线，可另给斜视图：同一节点分出多条后续时加宽该阶段，早期分支在下、后期分支在上；早期分支回跳时，后期分支连线抬高从上方经过。斜视图仍是二维错位，不替代默认真时间轴，也不改成日常可旋转真三维。
+14. 选中时间轴节点后，列出该节点单据、明细和明细对应身份槽位，并允许按槽位定位到本轴节点。只认单据/明细/槽位外键，禁止按时间或检索键猜测归属。
+
+落地映射：MEIS [AST-LC-PUR-SLOT-AXIS-01](meis-requirements.md#ast-lc-pur-slot-axis-01-设备采购轴按台份外键投影定稿2026-12-20)、[AST-LC-PUR-FANOUT-01](meis-requirements.md#ast-lc-pur-fanout-01-申请确认向多历程链分叉连线定稿2026-12-20)、[AST-LC-PUR-RESTART-01](meis-requirements.md#ast-lc-pur-restart-01-各阶段结束后从前序节点重开连线定稿2026-12-20)、[AST-LC-PUR-OVERLAY-01](meis-requirements.md#ast-lc-pur-overlay-01-采购轴跨段虚线默关与新开链实线接续定稿2026-12-20)、[AST-LC-PUR-BRANCH-VIEW-01](meis-requirements.md#ast-lc-pur-branch-view-01-设备采购轴过程对照与立体探索定稿2026-12-20)、[AST-LC-PUR-LATTICE-LABEL-01](meis-requirements.md#ast-lc-pur-lattice-label-01-立体探索节点类型名称与历程链定稿2026-12-20)、[AST-LC-PUR-OBLIQUE-01](meis-requirements.md#ast-lc-pur-oblique-01-设备采购轴斜视图定稿2026-12-20)、[AST-LC-PUR-SLOT-LIST-01](meis-requirements.md#ast-lc-pur-slot-list-01-采购时间轴节点台份槽位列表定稿2026-12-20)。
 
 ### 6.4 草稿保存后询问是否提交
 
@@ -1184,6 +1210,10 @@ USB 外设（如文档高拍仪）**勿**由浏览器直连硬件；经厂商本
 | 顶栏页签保活 / 侧栏再开刷新 | **PLT-TAB-01**、约定包 **§5.23** | `ModulePage` 冻结 path；`tabs.menuEpoch`；`CrudPage` 勿 activated 重查 |
 | 序列号定位键 / 列表发生方式与审计列 | **PUR-SN-LOCATOR-01**、**PLT-LIST-AUDIT-01**、约定包 **§6.0.4** / **§5.24** | `SerialNumberSupport`；`record_mode` / `has_backfill`；列表审计列 |
 | 只读排错扫描 / 缺字段先扫后补 | **PLT-SCAN-READONLY-01**、**MEIS-FIELD-GAP-SCAN-01**、约定包 **§1.6** | `scripts/bs/scan-readonly.ps1`；报告 `reports/scan-*` |
+| 采购轴连线单测 / 扫描补生命周期断言 | **PLT-AUTOTEST-AXIS-01**、约定包 **§1.6** | 生命周期引用边单测；扫描断言 DEMO-HIST-004 |
+| 测试租户 API 写冒烟 | **PLT-AUTOTEST-WRITE-E2E-01**、约定包 **§1.6** | `scripts/bs/scan-write-e2e.ps1`；默认 `tenant_test` |
+| 扫描后确认加列 / 到期看板只提示 | **MEIS-NEXT-BATCH-01** | 结构版本 38；到期作业提示不硬拦 |
+| 单对象时间轴按身份外键组装 / 前序节点分叉与重开 | **AST-LC-PUR-SLOT-AXIS-01**、**AST-LC-PUR-FANOUT-01**、**AST-LC-PUR-RESTART-01**、**AST-LC-PUR-OVERLAY-01**、**AST-LC-PUR-BRANCH-VIEW-01**、**AST-LC-PUR-LATTICE-LABEL-01**、**AST-LC-PUR-OBLIQUE-01**、**AST-LC-PUR-SLOT-LIST-01**、约定包 **§6.0.5** | 设备采购轴按台份过滤；申请确认分到各链首组包；阶段结束后从前序节点重开；跨段虚线默关，新开链实线接续；过程对照与立体探索看分支；立体节点可识别类型、名称、历程链；斜视图错开分叉并抬线；选中节点可列单据明细与台份 |
 
 ---
 

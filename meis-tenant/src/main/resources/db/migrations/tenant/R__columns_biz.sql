@@ -6157,6 +6157,73 @@ ALTER TABLE medical_device ADD COLUMN IF NOT EXISTS update_channel VARCHAR(20);
 COMMENT ON COLUMN medical_device.create_channel IS '制单途径 web/app/mp';
 COMMENT ON COLUMN medical_device.update_channel IS '修改途径 web/app/mp';
 
+-- MEIS-NEXT-BATCH-01：姓名快照 + 确认加列（结构版本 38）
+ALTER TABLE demo_his_charge_item ADD COLUMN IF NOT EXISTS created_by_name VARCHAR(100);
+ALTER TABLE demo_his_charge_item ADD COLUMN IF NOT EXISTS updated_by_name VARCHAR(100);
+ALTER TABLE emergency_device_allocation ADD COLUMN IF NOT EXISTS approved_by_name VARCHAR(100);
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS demand_dept_contact VARCHAR(50);
+ALTER TABLE purchase_plan ADD COLUMN IF NOT EXISTS demand_dept_phone VARCHAR(30);
+ALTER TABLE purchase_contract ADD COLUMN IF NOT EXISTS sign_place VARCHAR(100);
+ALTER TABLE purchase_contract ADD COLUMN IF NOT EXISTS our_signer_name VARCHAR(100);
+ALTER TABLE purchase_contract ADD COLUMN IF NOT EXISTS supplier_signer_name VARCHAR(100);
+ALTER TABLE purchase_acceptance ADD COLUMN IF NOT EXISTS accept_place VARCHAR(100);
+ALTER TABLE purchase_acceptance ADD COLUMN IF NOT EXISTS unpack_result VARCHAR(30);
+ALTER TABLE repair_workorder ADD COLUMN IF NOT EXISTS sla_due_at TIMESTAMPTZ;
+ALTER TABLE repair_workorder ADD COLUMN IF NOT EXISTS cause_code VARCHAR(40);
+ALTER TABLE repair_workorder ADD COLUMN IF NOT EXISTS vendor_ticket_no VARCHAR(60);
+ALTER TABLE maintenance_plan ADD COLUMN IF NOT EXISTS create_channel VARCHAR(20);
+ALTER TABLE maintenance_plan ADD COLUMN IF NOT EXISTS update_channel VARCHAR(20);
+ALTER TABLE inspection_plan ADD COLUMN IF NOT EXISTS create_channel VARCHAR(20);
+ALTER TABLE inspection_plan ADD COLUMN IF NOT EXISTS update_channel VARCHAR(20);
+ALTER TABLE pm_plan ADD COLUMN IF NOT EXISTS create_channel VARCHAR(20);
+ALTER TABLE pm_plan ADD COLUMN IF NOT EXISTS update_channel VARCHAR(20);
+ALTER TABLE metrology_plan ADD COLUMN IF NOT EXISTS create_channel VARCHAR(20);
+ALTER TABLE metrology_plan ADD COLUMN IF NOT EXISTS update_channel VARCHAR(20);
+ALTER TABLE maintenance_contract ADD COLUMN IF NOT EXISTS create_channel VARCHAR(20);
+ALTER TABLE maintenance_contract ADD COLUMN IF NOT EXISTS update_channel VARCHAR(20);
+ALTER TABLE maintenance_contract ADD COLUMN IF NOT EXISTS our_signer_name VARCHAR(100);
+ALTER TABLE supplier ADD COLUMN IF NOT EXISTS license_expiry DATE;
+ALTER TABLE supplier ADD COLUMN IF NOT EXISTS contact_email VARCHAR(100);
+ALTER TABLE manufacturer ADD COLUMN IF NOT EXISTS contact_person VARCHAR(50);
+ALTER TABLE manufacturer ADD COLUMN IF NOT EXISTS contact_email VARCHAR(100);
+ALTER TABLE sys_user ADD COLUMN IF NOT EXISTS job_title VARCHAR(50);
+ALTER TABLE sys_user ADD COLUMN IF NOT EXISTS password_changed_at TIMESTAMPTZ;
+ALTER TABLE risk_assessment ADD COLUMN IF NOT EXISTS create_channel VARCHAR(20);
+ALTER TABLE risk_assessment ADD COLUMN IF NOT EXISTS update_channel VARCHAR(20);
+ALTER TABLE risk_assessment ADD COLUMN IF NOT EXISTS assessor_name VARCHAR(100);
+ALTER TABLE leased_device ADD COLUMN IF NOT EXISTS lessor_name VARCHAR(100);
+ALTER TABLE leased_device ADD COLUMN IF NOT EXISTS create_channel VARCHAR(20);
+ALTER TABLE leased_device ADD COLUMN IF NOT EXISTS update_channel VARCHAR(20);
+ALTER TABLE life_support_device ADD COLUMN IF NOT EXISTS responsible_person_name VARCHAR(100);
+ALTER TABLE life_support_device ADD COLUMN IF NOT EXISTS create_channel VARCHAR(20);
+ALTER TABLE life_support_device ADD COLUMN IF NOT EXISTS update_channel VARCHAR(20);
+ALTER TABLE special_device ADD COLUMN IF NOT EXISTS create_channel VARCHAR(20);
+ALTER TABLE special_device ADD COLUMN IF NOT EXISTS update_channel VARCHAR(20);
+ALTER TABLE department ADD COLUMN IF NOT EXISTS contact_email VARCHAR(100);
+ALTER TABLE engineer ADD COLUMN IF NOT EXISTS cert_expiry DATE;
+ALTER TABLE metrology_org ADD COLUMN IF NOT EXISTS qualification_expiry DATE;
+UPDATE demo_his_charge_item SET created_by_name = COALESCE(NULLIF(TRIM(created_by_name), ''), '演示种子')
+ WHERE created_by_name IS NULL OR TRIM(created_by_name) = '';
+UPDATE demo_his_charge_item SET updated_by_name = COALESCE(NULLIF(TRIM(updated_by_name), ''), created_by_name, '演示种子')
+ WHERE updated_by IS NOT NULL AND (updated_by_name IS NULL OR TRIM(updated_by_name) = '');
+UPDATE emergency_device_allocation a
+   SET approved_by_name = u.real_name
+  FROM sys_user u
+ WHERE a.approved_by = u.id
+   AND (a.approved_by_name IS NULL OR TRIM(a.approved_by_name) = '');
+COMMENT ON COLUMN purchase_plan.demand_dept_contact IS '需求科室联系人';
+COMMENT ON COLUMN purchase_plan.demand_dept_phone IS '需求科室联系电话';
+COMMENT ON COLUMN purchase_contract.sign_place IS '签订地点';
+COMMENT ON COLUMN purchase_contract.our_signer_name IS '本院签订人';
+COMMENT ON COLUMN purchase_contract.supplier_signer_name IS '供应商签订人';
+COMMENT ON COLUMN purchase_acceptance.accept_place IS '验收地点';
+COMMENT ON COLUMN purchase_acceptance.unpack_result IS '开箱结果';
+COMMENT ON COLUMN repair_workorder.sla_due_at IS 'SLA到期时间';
+COMMENT ON COLUMN repair_workorder.cause_code IS '故障原因码';
+COMMENT ON COLUMN repair_workorder.vendor_ticket_no IS '厂家工单号';
+COMMENT ON COLUMN sys_user.job_title IS '职务';
+COMMENT ON COLUMN sys_user.password_changed_at IS '密码修改时间';
+
 
 
 

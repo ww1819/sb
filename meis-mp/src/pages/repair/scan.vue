@@ -63,6 +63,17 @@
         </view>
       </view>
       <view class="field">
+        <text class="label">故障原因</text>
+        <picker
+          :disabled="readonly"
+          :range="causeLabels"
+          :value="causeIndex"
+          @change="onCauseChange"
+        >
+          <view class="picker">{{ causeLabels[causeIndex] || '可选' }}</view>
+        </picker>
+      </view>
+      <view class="field">
         <text class="label">联系电话</text>
         <input
           v-model="contactPhone"
@@ -124,6 +135,7 @@ import { useAuthStore } from '@/stores/auth'
 import { requestSubscribe } from '@/utils/subscribe'
 import { resolveStatusLabel } from '@/utils/statusLabels'
 import { scanBarcode } from '@/utils/scanCode'
+import { warnDeviceExpiry } from '@/utils/deviceExpiryWarn'
 
 interface DeviceInfo {
   id: string
@@ -161,6 +173,20 @@ const urgencyIndex = ref(0)
 const faultTypes = ref<Record<string, unknown>[]>([])
 /** 0 = 未选择；其余对齐 faultTypes[i-1] */
 const faultTypeIndex = ref(0)
+const causeOptions = [
+  { value: '', label: '未选择' },
+  { value: 'mechanical', label: '机械故障' },
+  { value: 'electrical', label: '电气故障' },
+  { value: 'software', label: '软件故障' },
+  { value: 'human', label: '人为损坏' },
+  { value: 'consumable', label: '耗材/附件' },
+  { value: 'other', label: '其他' }
+]
+const causeLabels = causeOptions.map((o) => o.label)
+const causeIndex = ref(0)
+function onCauseChange(e: { detail: { value: string } }) {
+  causeIndex.value = Number(e.detail.value)
+}
 const faultTypeLabels = computed(() => [
   '未选择',
   ...faultTypes.value.map((t) => String(t.fault_name || t.fault_code || t.id || ''))
@@ -209,6 +235,8 @@ async function loadWorkorder(id: string) {
     remark.value = String(m.remark || '')
     const urg = String(m.urgency_level || 'normal')
     urgencyIndex.value = Math.max(0, urgencyOptions.findIndex((o) => o.value === urg))
+    const cause = String(m.cause_code || '')
+    causeIndex.value = Math.max(0, causeOptions.findIndex((o) => o.value === cause))
     const ftId = m.fault_type_id != null ? String(m.fault_type_id) : ''
     if (ftId && faultTypes.value.length) {
       const idx = faultTypes.value.findIndex((t) => String(t.id) === ftId)
@@ -270,6 +298,7 @@ function selectDevice(row: DeviceInfo) {
   if (row.can_report === false) {
     uni.showToast({ title: row.cannot_report_reason || '不可报修', icon: 'none' })
   }
+  void warnDeviceExpiry(row.id)
 }
 
 function lookupManual() {
@@ -317,6 +346,7 @@ function buildBody() {
     contact_phone: contactPhone.value.trim() || null,
     urgency_level: urgencyOptions[urgencyIndex.value].value,
     fault_type_id: ft?.id ?? null,
+    cause_code: causeOptions[causeIndex.value]?.value || null,
     remark: remark.value.trim() || null,
     fault_photos: photos.value
   }

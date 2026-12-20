@@ -141,6 +141,11 @@
           <span class="text-muted">{{ row.phone || '-' }}</span>
         </template>
       </el-table-column>
+      <el-table-column prop="job_title" label="职务" width="110">
+        <template #default="{ row }">
+          <span class="text-muted">{{ row.job_title || '-' }}</span>
+        </template>
+      </el-table-column>
       <el-table-column prop="dept_name" label="科室" min-width="120" show-overflow-tooltip>
         <template #default="{ row }">
           <span class="text-muted">{{ row.dept_name || '-' }}</span>
@@ -235,6 +240,12 @@
               </el-form-item>
               <el-form-item label="邮箱">
                 <el-input v-model="form.email" class="user-form__control" placeholder="电子邮箱" />
+              </el-form-item>
+              <el-form-item label="职务">
+                <el-input v-model="form.job_title" class="user-form__control" placeholder="职务" />
+              </el-form-item>
+              <el-form-item v-if="formMode !== 'create'" label="密码修改时间">
+                <el-input :model-value="formatTime(form.password_changed_at)" class="user-form__control" disabled />
               </el-form-item>
               <el-form-item label="科室">
                 <el-select v-model="form.dept_id" class="user-form__control" filterable clearable placeholder="选择科室">
@@ -651,10 +662,10 @@ function avatarStyle(name?: string) {
   }
 }
 
-function formatTime(v?: string) {
+function formatTime(v?: unknown) {
   if (!v) return '-'
   const d = new Date(v)
-  if (Number.isNaN(d.getTime())) return v
+  if (Number.isNaN(d.getTime())) return String(v)
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }

@@ -38,6 +38,7 @@ public final class ImportFieldRegistry {
                 f("parent_dept_code", "上级科室编码", "string", null, false, 40),
                 f("campus_name", "院区名称", "string", null, false, 50),
                 f("is_clinical", "临床科室", "boolean", "is_clinical", false, 60),
+                f("contact_email", "联系邮箱", "string", "contact_email", false, 65),
                 f("sort_order", "排序", "number", "sort_order", false, 70),
                 f("is_active", "启用", "boolean", "is_active", false, 80)
         ));
@@ -50,6 +51,8 @@ public final class ImportFieldRegistry {
                 f("legal_representative", "法人代表", "string", "legal_representative", false, 50),
                 f("contact_person", "联系人", "string", "contact_person", false, 60),
                 f("contact_phone", "联系电话", "string", "contact_phone", false, 70),
+                f("contact_email", "联系邮箱", "string", "contact_email", false, 72),
+                f("license_expiry", "许可证到期", "date", "license_expiry", false, 74),
                 f("address", "地址", "string", "address", false, 80),
                 f("bank_name", "开户行", "string", "bank_name", false, 90),
                 f("bank_account", "银行账号", "string", "bank_account", false, 100),
@@ -64,7 +67,9 @@ public final class ImportFieldRegistry {
                 f("pinyin_code", "拼音简码", "string", "pinyin_code", false, 30),
                 f("country", "国家/地区", "string", "country", false, 40),
                 f("is_domestic", "国产厂商", "boolean", "is_domestic", false, 50),
+                f("contact_person", "联系人", "string", "contact_person", false, 55),
                 f("contact_phone", "联系电话", "string", "contact_phone", false, 60),
+                f("contact_email", "联系邮箱", "string", "contact_email", false, 65),
                 f("website", "官网", "string", "website", false, 70),
                 f("is_active", "启用", "boolean", "is_active", false, 80)
         ));

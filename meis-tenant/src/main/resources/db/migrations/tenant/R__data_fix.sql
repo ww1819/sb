@@ -1324,6 +1324,51 @@ INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) 
 ('device_license_type', 'radiation', '放射许可', 'radiation', 6),
 ('device_license_type', 'other', '其他', 'other', 9);
 
+DELETE FROM sys_dict WHERE dict_type = 'unpack_result';
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('unpack_result', 'intact', '完好', 'intact', 1),
+('unpack_result', 'damaged', '破损', 'damaged', 2),
+('unpack_result', 'missing_parts', '缺件', 'missing_parts', 3),
+('unpack_result', 'other', '其他', 'other', 9);
+
+DELETE FROM sys_dict WHERE dict_type = 'repair_cause';
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('repair_cause', 'mechanical', '机械故障', 'mechanical', 1),
+('repair_cause', 'electrical', '电气故障', 'electrical', 2),
+('repair_cause', 'software', '软件故障', 'software', 3),
+('repair_cause', 'human', '人为损坏', 'human', 4),
+('repair_cause', 'consumable', '耗材/附件', 'consumable', 5),
+('repair_cause', 'other', '其他', 'other', 9);
+
+-- MEIS-NEXT-BATCH-01：验收结果字典与历史码对齐（pass/fail；兼容种子 passed）
+DELETE FROM sys_dict WHERE dict_type = 'verify_result';
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
+('verify_result', 'pass', '通过', 'pass', 1),
+('verify_result', 'fail', '不通过', 'fail', 2),
+('verify_result', 'passed', '通过', 'passed', 3),
+('verify_result', 'failed', '不通过', 'failed', 4);
+UPDATE repair_workorder SET verify_result = 'pass' WHERE verify_result = 'passed';
+UPDATE repair_workorder SET verify_result = 'fail' WHERE verify_result = 'failed';
+UPDATE repair_workorder_process SET verify_result = 'pass' WHERE verify_result = 'passed';
+UPDATE repair_workorder_process SET verify_result = 'fail' WHERE verify_result = 'failed';
+
+-- MEIS-NEXT-BATCH-01：历史行姓名快照回填
+UPDATE risk_assessment r
+   SET assessor_name = COALESCE(NULLIF(TRIM(u.real_name), ''), u.username)
+  FROM sys_user u
+ WHERE r.assessor_id = u.id
+   AND (r.assessor_name IS NULL OR TRIM(r.assessor_name) = '');
+UPDATE leased_device l
+   SET lessor_name = s.supplier_name
+  FROM supplier s
+ WHERE l.lessor_id = s.id
+   AND (l.lessor_name IS NULL OR TRIM(l.lessor_name) = '');
+UPDATE life_support_device d
+   SET responsible_person_name = COALESCE(NULLIF(TRIM(u.real_name), ''), u.username)
+  FROM sys_user u
+ WHERE d.responsible_person_id = u.id
+   AND (d.responsible_person_name IS NULL OR TRIM(d.responsible_person_name) = '');
+
 DELETE FROM sys_dict WHERE dict_type = 'device_archive_type';
 INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
 ('device_archive_type', 'certificate', '合格证', 'certificate', 1),

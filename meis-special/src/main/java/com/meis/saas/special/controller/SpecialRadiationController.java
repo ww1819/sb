@@ -115,6 +115,7 @@ public class SpecialRadiationController {
                     body.get("operator_cert_required"), body.get("safety_measures"),
                     body.get("last_inspection_date"), body.get("next_inspection_date"),
                     body.get("remark"), SoftDeleteSupport.currentUserId(), id);
+            SoftDeleteSupport.applyChannels(jdbc, "special_device", id, body, "update_channel");
             return get(id);
         }
         SoftDeleteSupport.applyInsertAudit(jdbc, "special_device", body);
@@ -146,6 +147,7 @@ public class SpecialRadiationController {
                     body.get("next_inspection_date"), body.get("remark"),
                     SoftDeleteSupport.currentUserId(), 0);
         }
+        SoftDeleteSupport.applyChannels(jdbc, "special_device", id, body, "create_channel");
         return get(id);
     }
 

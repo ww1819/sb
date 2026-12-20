@@ -310,6 +310,7 @@ public abstract class GenericTableController {
             com.meis.saas.common.asset.SerialNumberSupport.applyNormalized(body);
             com.meis.saas.common.asset.SerialNumberSupport.assertLedgerUnique(jdbc(), body.get("serial_number"), null);
         }
+        fillLinkedNameSnapshots(table, body);
         prepareInsertDefaults(table, body);
         applyOpsSystemDocNosOnCreate(table, body);
         normalizeUuidFields(body);
@@ -329,6 +330,7 @@ public abstract class GenericTableController {
             body.put("client", clientHint);
             executeUpdate(table, existingId, body);
             body.remove("client");
+            body.put("id", existingId);
             Map<String, Object> after = loadTracked(table, existingId);
             if (changeLogService != null) {
                 changeLogService.recordUpdate(table, existingId, before, after, clientHint);
@@ -362,6 +364,9 @@ public abstract class GenericTableController {
                     id).stream().findFirst().orElse(null);
             MedicalDeviceFieldHelper.applyDerivedFields(body, existingDevice);
             fillMedicalDeviceUserNames(body);
+        }
+        fillLinkedNameSnapshots(table, body);
+        if ("medical_device".equals(table)) {
             // 附录 P：设备编码创建后禁止修改
             body.remove("device_code");
             if (body.containsKey("serial_number")) {
@@ -745,6 +750,30 @@ public abstract class GenericTableController {
             case "medical_device_category" -> ImportFieldRegistry.DEVICE_CATEGORY;
             default -> null;
         };
+    }
+
+    /** W.5：评估人/出租方等关联姓名快照 */
+    private void fillLinkedNameSnapshots(String table, Map<String, Object> body) {
+        if (body == null) return;
+        if ("risk_assessment".equals(table)) {
+            fillUserNameSnapshot(body, "assessor_id", "assessor_name");
+        }
+        if ("leased_device".equals(table) && body.containsKey("lessor_id")) {
+            Object sid = body.get("lessor_id");
+            if (sid == null || String.valueOf(sid).isBlank()) {
+                body.put("lessor_name", null);
+            } else {
+                Object existing = body.get("lessor_name");
+                if (existing == null || String.valueOf(existing).isBlank()) {
+                    var rows = jdbc().queryForList(
+                            "SELECT supplier_name FROM supplier WHERE id = ?::uuid", sid);
+                    if (!rows.isEmpty()) body.put("lessor_name", rows.get(0).get("supplier_name"));
+                }
+            }
+        }
+        if ("life_support_device".equals(table)) {
+            fillUserNameSnapshot(body, "responsible_person_id", "responsible_person_name");
+        }
     }
 
     /** W.5：台账责任人 UUID 变更时同事务写姓名快照（前端 fillFromLink 兜底） */

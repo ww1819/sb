@@ -82,6 +82,7 @@ public class PmPlanController {
                 "SELECT p.* FROM pm_plan p" + where
                         + " ORDER BY p.created_at DESC NULLS LAST LIMIT ? OFFSET ?",
                 pageArgs.toArray());
+        com.meis.saas.common.persistence.ListAuditSupport.enrichAll(rows);
         return Result.ok(PageResult.of(rows, total != null ? total : 0, query.getPage(), query.getSize()));
     }
 
@@ -253,6 +254,7 @@ public class PmPlanController {
 
         upsertItems(id, planNo, itemsEarly, clientOf(body));
         refreshPlanDueCache(id);
+        SoftDeleteSupport.applyChannels(jdbc, "pm_plan", id, body, exists ? "update_channel" : "create_channel");
         docLog.event("pm", "plan", id, planNo, exists ? "update" : "create", clientOf(body), null);
         return get(id);
     }

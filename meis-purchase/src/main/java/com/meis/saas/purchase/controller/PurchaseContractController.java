@@ -178,6 +178,7 @@ public class PurchaseContractController {
                 core_parts_warranty_months=?, core_parts_warranty_note=?,
                 response_hours=?, response_sla_note=?,
                 approval_status=?, status=?, remark=?,
+                sign_place=?, our_signer_name=?, supplier_signer_name=?,
                 business_chain_no=COALESCE(NULLIF(TRIM(business_chain_no), ''), ?),
                 version=COALESCE(version,1)+1, updated_at=NOW()
                 WHERE id=?
@@ -199,6 +200,8 @@ public class PurchaseContractController {
                     toIntOrNull(body.get("response_hours")), blankToNull(body.get("response_sla_note")),
                     body.getOrDefault("approval_status", "draft"),
                     body.getOrDefault("status", "active"), blankToNull(body.get("remark")),
+                    blankToNull(body.get("sign_place")), blankToNull(body.get("our_signer_name")),
+                    blankToNull(body.get("supplier_signer_name")),
                     chainNo, id);
         } else {
             jdbc.update("""
@@ -209,8 +212,9 @@ public class PurchaseContractController {
                 parent_contract_id, amend_no, core_parts_warranty_months, core_parts_warranty_note,
                 response_hours, response_sla_note,
                 approval_status, status, acceptance_status,
-                invoice_summary, acceptance_report_url, remark, business_chain_no)
-                VALUES (?,?,?,?,?,?,?,?,?,'draft',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'draft','active','pending',?,?,?,?)
+                invoice_summary, acceptance_report_url, remark, business_chain_no,
+                sign_place, our_signer_name, supplier_signer_name)
+                VALUES (?,?,?,?,?,?,?,?,?,'draft',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'draft','active','pending',?,?,?,?,?,?,?)
                 """, id, body.getOrDefault("contract_code", "CT" + System.currentTimeMillis()),
                     body.get("contract_name"), projectId, supplierId,
                     writeBid != null ? writeBid.bidId : null,
@@ -229,7 +233,9 @@ public class PurchaseContractController {
                     toIntOrNull(body.get("core_parts_warranty_months")), blankToNull(body.get("core_parts_warranty_note")),
                     toIntOrNull(body.get("response_hours")), blankToNull(body.get("response_sla_note")),
                     blankToNull(body.get("invoice_summary")), blankToNull(body.get("acceptance_report_url")),
-                    blankToNull(body.get("remark")), chainNo);
+                    blankToNull(body.get("remark")), chainNo,
+                    blankToNull(body.get("sign_place")), blankToNull(body.get("our_signer_name")),
+                    blankToNull(body.get("supplier_signer_name")));
         }
         SoftDeleteSupport.applyChannels(jdbc, "purchase_contract", id, body,
                 exists ? "update_channel" : "create_channel");
@@ -522,7 +528,8 @@ public class PurchaseContractController {
                   parent_contract_id, amend_no, core_parts_warranty_months, core_parts_warranty_note,
                   response_hours, response_sla_note,
                   approval_status, status, acceptance_status,
-                  invoice_summary, acceptance_report_url, remark, business_chain_no
+                  invoice_summary, acceptance_report_url, remark, business_chain_no,
+                  sign_place, our_signer_name, supplier_signer_name
                 ) VALUES (
                   ?::uuid, ?, ?, ?::uuid, ?::uuid,
                   ?::uuid, ?, ?::uuid, ?, 'draft', ?,
@@ -531,7 +538,8 @@ public class PurchaseContractController {
                   ?::uuid, ?, ?, ?,
                   ?, ?,
                   'draft', 'active', 'pending',
-                  ?, ?, ?, ?
+                  ?, ?, ?, ?,
+                  ?, ?, ?
                 )
                 """,
                 newId, newCode, newName, src.get("project_id"), src.get("supplier_id"),
@@ -547,7 +555,8 @@ public class PurchaseContractController {
                 blankToNull(body != null ? body.get("remark") : null) != null
                         ? blankToNull(body.get("remark"))
                         : ("变更自 " + oldCode),
-                chainNo);
+                chainNo,
+                src.get("sign_place"), src.get("our_signer_name"), src.get("supplier_signer_name"));
         var items = jdbc.queryForList("""
                 SELECT * FROM purchase_contract_item WHERE contract_id = ?::uuid
                 """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_contract_item", null), id);

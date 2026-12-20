@@ -377,4 +377,235 @@ class DeviceLifecycleServiceProjectionTest {
         assertFalse(nodes.stream().anyMatch(n -> "bargain".equals(String.valueOf(n.get("stage")))),
                 "无议价时间/单号不应出现空单号议价点");
     }
+
+    @Test
+    void purchaseNodes_stampBoundSlot_andConvertUtcOccurredAt() {
+        UUID deviceId = UUID.fromString("a1000020-0000-4000-8000-000000000001");
+        UUID chainId = UUID.fromString("a1000020-0000-4000-8000-000000000030");
+        UUID planId = UUID.fromString("a1000020-0000-4000-8000-000000000010");
+        UUID fs = UUID.fromString("a1000020-0000-4000-8000-000000000042");
+
+        JdbcTemplate jdbc = LifecycleJdbcFixtures.mockJdbc(sql -> {
+            if (sql.contains("FROM medical_device")) {
+                return List.of(Map.of("id", deviceId, "device_code", "DEMO-HIST-004", "device_name", "x"));
+            }
+            if (sql.contains("FROM device_lifecycle_link")) {
+                return List.of(Map.of(
+                        "id", UUID.randomUUID(), "chain_id", chainId, "link_type", "formal",
+                        "chain_no", "CH-DEMO-004", "linked_at", "2025-07-20", "attempt_no", 2
+                ));
+            }
+            if (sql.contains("FROM purchase_unit_slot") && sql.contains("device_id")) {
+                return List.of(Map.of(
+                        "id", UUID.randomUUID(),
+                        "slot_no", "CH-DEMO-004-U01",
+                        "serial_number", "SN-DEMO-004",
+                        "status", "bound",
+                        "device_id", deviceId,
+                        "chain_no", "CH-DEMO-004"
+                ));
+            }
+            if (sql.contains("FROM purchase_biz_chain WHERE id")) {
+                return List.of(Map.of("id", chainId, "chain_no", "CH-DEMO-004", "plan_id", planId, "status", "closed"));
+            }
+            if (sql.contains("FROM purchase_plan WHERE id")) {
+                return List.of(Map.of(
+                        "id", planId, "plan_code", "PP-DEMO-LC-004",
+                        "approval_status", "approved", "created_at", "2025-03-01"
+                ));
+            }
+            if (sql.contains("FROM purchase_front_stage")) {
+                return List.of(Map.of(
+                        "id", fs, "stage_no", "FS-DEMO-004-3", "stage", "argumentation",
+                        "title", "论证", "result", "passed",
+                        "occurred_at", "2025-03-24T01:30:00Z", "created_at", "2025-03-24T01:30:00Z"
+                ));
+            }
+            return List.of();
+        });
+
+        DeviceLifecycleService svc = new DeviceLifecycleService(jdbc, Mockito.mock(EntityChangeLogService.class));
+        Map<String, Object> out = svc.lifecycle(deviceId);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> nodes = (List<Map<String, Object>>) out.get("nodes");
+        Map<String, Object> front = nodes.stream()
+                .filter(n -> "FS-DEMO-004-3".equals(String.valueOf(n.get("bizNo"))))
+                .findFirst()
+                .orElseThrow();
+        assertEquals("CH-DEMO-004-U01", String.valueOf(front.get("slotNo")));
+        assertEquals("SN-DEMO-004", String.valueOf(front.get("serialNumber")));
+        assertEquals("2025-03-24 09:30:00", String.valueOf(front.get("occurred_at")));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> slots = (List<Map<String, Object>>) out.get("unit_slots");
+        assertEquals(1, slots.size());
+        assertEquals("CH-DEMO-004-U01", String.valueOf(slots.get(0).get("slot_no")));
+    }
+
+    @Test
+    void purchaseNodes_attachPlanItemsAndSlotsByForeignKey() {
+        UUID deviceId = UUID.fromString("a1000020-0000-4000-8000-000000000001");
+        UUID chainId = UUID.fromString("a1000020-0000-4000-8000-000000000030");
+        UUID planId = UUID.fromString("a1000020-0000-4000-8000-000000000010");
+        UUID itemId = UUID.fromString("a1000020-0000-4000-8000-000000000011");
+
+        JdbcTemplate jdbc = LifecycleJdbcFixtures.mockJdbc(sql -> {
+            if (sql.contains("FROM medical_device")) {
+                return List.of(Map.of("id", deviceId, "device_code", "DEMO-HIST-004", "device_name", "x"));
+            }
+            if (sql.contains("FROM device_lifecycle_link")) {
+                return List.of(Map.of(
+                        "id", UUID.randomUUID(), "chain_id", chainId, "link_type", "formal",
+                        "chain_no", "CH-DEMO-004", "linked_at", "2025-07-20", "attempt_no", 2
+                ));
+            }
+            if (sql.contains("FROM purchase_unit_slot") && sql.contains("plan_item_id")) {
+                return List.of(Map.of(
+                        "id", UUID.randomUUID(),
+                        "slot_no", "CH-DEMO-004-U01",
+                        "serial_number", "SN-DEMO-004",
+                        "status", "bound",
+                        "device_code", "DEMO-HIST-004",
+                        "device_name", "x",
+                        "chain_no", "CH-DEMO-004",
+                        "plan_item_id", itemId
+                ));
+            }
+            if (sql.contains("FROM purchase_unit_slot") && sql.contains("device_id")) {
+                return List.of(Map.of(
+                        "id", UUID.randomUUID(),
+                        "slot_no", "CH-DEMO-004-U01",
+                        "serial_number", "SN-DEMO-004",
+                        "status", "bound",
+                        "device_id", deviceId,
+                        "chain_no", "CH-DEMO-004"
+                ));
+            }
+            if (sql.contains("FROM purchase_biz_chain WHERE id")) {
+                return List.of(Map.of("id", chainId, "chain_no", "CH-DEMO-004", "plan_id", planId, "status", "closed"));
+            }
+            if (sql.contains("FROM purchase_plan WHERE id")) {
+                return List.of(Map.of(
+                        "id", planId, "plan_code", "PP-DEMO-LC-004",
+                        "approval_status", "approved", "created_at", "2025-03-01"
+                ));
+            }
+            if (sql.contains("FROM purchase_plan_item WHERE plan_id")) {
+                return List.of(Map.of(
+                        "id", itemId, "order_no", "1", "device_name", "麻醉工作站",
+                        "specification", "WATO", "quantity", 1
+                ));
+            }
+            return List.of();
+        });
+
+        DeviceLifecycleService svc = new DeviceLifecycleService(jdbc, Mockito.mock(EntityChangeLogService.class));
+        Map<String, Object> out = svc.lifecycle(deviceId);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> nodes = (List<Map<String, Object>>) out.get("nodes");
+        Map<String, Object> planNode = nodes.stream()
+                .filter(n -> "purchase_plan".equals(String.valueOf(n.get("refTable"))))
+                .findFirst()
+                .orElseThrow();
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> items = (List<Map<String, Object>>) planNode.get("items");
+        assertEquals(1, items.size());
+        assertEquals("麻醉工作站", String.valueOf(items.get(0).get("item_name")));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> itemSlots = (List<Map<String, Object>>) items.get(0).get("slots");
+        assertEquals("CH-DEMO-004-U01", String.valueOf(itemSlots.get(0).get("slot_no")));
+        assertEquals("已绑定", String.valueOf(itemSlots.get(0).get("status_label")));
+    }
+
+    @Test
+    void acceptanceAndEntry_keepCurrentDeviceForeignKey() {
+        List<Map<String, Object>> nodes = projectAcceptanceEntry(
+                UUID.fromString("a1000020-0000-4000-8000-000000000001"));
+        assertTrue(nodes.stream().anyMatch(n -> "AC-DEMO-004".equals(String.valueOf(n.get("bizNo")))),
+                "本台验收应投影");
+        assertTrue(nodes.stream().anyMatch(n -> "EN-DEMO-004".equals(String.valueOf(n.get("bizNo")))),
+                "本台入库应投影");
+    }
+
+    @Test
+    void acceptanceAndEntry_hideOtherDeviceForeignKey() {
+        List<Map<String, Object>> nodes = projectAcceptanceEntry(
+                UUID.fromString("a1000020-0000-4000-8000-000000000099"));
+        assertFalse(nodes.stream().anyMatch(n -> "AC-DEMO-004".equals(String.valueOf(n.get("bizNo")))),
+                "他台验收不得进入本台采购轴");
+        assertFalse(nodes.stream().anyMatch(n -> "EN-DEMO-004".equals(String.valueOf(n.get("bizNo")))),
+                "他台入库不得进入本台采购轴");
+    }
+
+    private List<Map<String, Object>> projectAcceptanceEntry(UUID linkedDeviceId) {
+        UUID deviceId = UUID.fromString("a1000020-0000-4000-8000-000000000001");
+        UUID chainId = UUID.fromString("a1000020-0000-4000-8000-000000000030");
+        UUID planId = UUID.fromString("a1000020-0000-4000-8000-000000000010");
+        UUID contractId = UUID.fromString("a1000020-0000-4000-8000-000000000050");
+        UUID accId = UUID.fromString("a1000020-0000-4000-8000-000000000051");
+        UUID entryId = UUID.fromString("a1000020-0000-4000-8000-000000000052");
+
+        JdbcTemplate jdbc = LifecycleJdbcFixtures.mockJdbc(sql -> {
+            if (sql.contains("FROM medical_device")) {
+                return List.of(Map.of(
+                        "id", deviceId, "device_code", "DEMO-HIST-004",
+                        "device_name", "x", "contract_id", contractId
+                ));
+            }
+            if (sql.contains("FROM device_lifecycle_link")) {
+                return List.of(Map.of(
+                        "id", UUID.randomUUID(), "chain_id", chainId, "link_type", "formal",
+                        "chain_no", "CH-DEMO-004", "linked_at", "2025-07-20", "attempt_no", 2
+                ));
+            }
+            if (sql.contains("FROM purchase_biz_chain WHERE id")) {
+                return List.of(Map.of("id", chainId, "chain_no", "CH-DEMO-004", "plan_id", planId, "status", "closed"));
+            }
+            if (sql.contains("FROM purchase_plan WHERE id")) {
+                return List.of(Map.of(
+                        "id", planId, "plan_code", "PP-DEMO-LC-004",
+                        "approval_status", "approved", "created_at", "2025-03-01"
+                ));
+            }
+            if (sql.contains("FROM purchase_contract")) {
+                return List.of(Map.of(
+                        "id", contractId, "contract_code", "CT-DEMO-004",
+                        "approval_status", "approved", "status", "active",
+                        "created_at", "2025-06-01", "sign_date", "2025-06-01"
+                ));
+            }
+            if (sql.contains("FROM purchase_acceptance")) {
+                return List.of(Map.of(
+                        "id", accId, "acceptance_no", "AC-DEMO-004",
+                        "acceptance_status", "passed", "acceptance_result", "passed",
+                        "approval_status", "approved", "acceptance_date", "2025-07-15",
+                        "created_at", "2025-07-15"
+                ));
+            }
+            if (sql.contains("FROM purchase_pre_device") && sql.contains("acceptance_id")) {
+                return List.of(Map.of("device_id", linkedDeviceId));
+            }
+            if (sql.contains("FROM device_entry_item")) {
+                return List.of(Map.of("device_id", linkedDeviceId));
+            }
+            if (sql.contains("FROM device_entry")) {
+                return List.of(Map.of(
+                        "id", entryId, "entry_no", "EN-DEMO-004", "status", "completed",
+                        "created_at", "2025-07-20", "entry_date", "2025-07-20"
+                ));
+            }
+            return List.of();
+        });
+
+        DeviceLifecycleService svc = new DeviceLifecycleService(jdbc, Mockito.mock(EntityChangeLogService.class));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> nodes = (List<Map<String, Object>>) svc.lifecycle(deviceId).get("nodes");
+        return nodes;
+    }
+
+    @Test
+    void formatBizTime_convertsUtcInstantToShanghai() {
+        assertEquals("2025-03-24 09:30:00", DeviceLifecycleService.formatBizTime("2025-03-24T01:30:00Z"));
+        assertEquals("2025-03-24 09:30:00", DeviceLifecycleService.formatBizTime("2025-03-24T01:30:00+00:00"));
+        assertEquals("2025-03-24 09:30:00", DeviceLifecycleService.formatBizTime("2025-03-24 09:30:00"));
+    }
 }

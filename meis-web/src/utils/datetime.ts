@@ -24,8 +24,21 @@ export function formatDisplayDateTime(value: unknown): string {
   if (value === null || value === undefined || value === '') return '—'
   const s = String(value).trim()
   // 已是目标格式
-  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/.test(s)) return s.slice(0, 19)
-  // ISO：2026-07-30T14:32:01.123Z / +08:00
+  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/.test(s) && !/[zZ]|[+-]\d{2}:\d{2}$/.test(s)) return s.slice(0, 19)
+  // 带时区的瞬时值按本地墙钟展示，禁止把 UTC 切片当本地时间
+  if (/[zZ]$/.test(s) || /[+-]\d{2}:\d{2}$/.test(s)) {
+    const zoned = new Date(s)
+    if (!Number.isNaN(zoned.getTime())) {
+      const y = zoned.getFullYear()
+      const mo = String(zoned.getMonth() + 1).padStart(2, '0')
+      const day = String(zoned.getDate()).padStart(2, '0')
+      const h = String(zoned.getHours()).padStart(2, '0')
+      const mi = String(zoned.getMinutes()).padStart(2, '0')
+      const sec = String(zoned.getSeconds()).padStart(2, '0')
+      return `${y}-${mo}-${day} ${h}:${mi}:${sec}`
+    }
+  }
+  // ISO：2026-07-30T14:32:01.123
   const iso = s.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})/)
   if (iso) return `${iso[1]} ${iso[2]}`
   const d = new Date(s)
