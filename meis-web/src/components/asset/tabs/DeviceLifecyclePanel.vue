@@ -57,20 +57,20 @@
           :closable="false"
           show-icon
           class="swim-hint"
-          title="采购过程按本台台份与采购过程组装，时间只用于排布。悬停可看台份编号；点击节点查看详情；空白处拖拽平移"
+          :title="purchaseHint"
         />
         <div class="swim-toolbar">
           <el-radio-group v-model="purchaseViewMode" size="small">
             <el-radio-button value="timeline">时间轴</el-radio-button>
-            <el-radio-button value="oblique">斜视图</el-radio-button>
+            <el-radio-button value="sandbox">沙盘</el-radio-button>
             <el-radio-button value="matrix">过程对照</el-radio-button>
             <el-radio-button value="lattice">立体探索（实验）</el-radio-button>
           </el-radio-group>
           <el-button size="small" :loading="loading" @click="reloadPurchaseViews">刷新</el-button>
           <el-button
-            v-if="purchaseViewMode === 'timeline' || purchaseViewMode === 'oblique'"
+            v-if="purchaseViewMode === 'timeline' || purchaseViewMode === 'sandbox'"
             size="small"
-            @click="purchaseTimelineRef?.toggleChartFullscreen?.()"
+            @click="purchaseViewMode === 'sandbox' ? purchaseSandboxRef?.toggleChartFullscreen?.() : purchaseTimelineRef?.toggleChartFullscreen?.()"
           >全屏</el-button>
           <el-button size="small" type="primary" link @click="openHistNetwork">打开历程网</el-button>
           <el-dropdown
@@ -93,19 +93,30 @@
           </el-dropdown>
         </div>
         <PurchaseHistoryFreezeTimeline
-          v-if="purchaseViewMode === 'timeline' || purchaseViewMode === 'oblique'"
+          v-if="purchaseViewMode === 'timeline'"
           ref="purchaseTimelineRef"
           domain="purchase"
-          :layout-mode="purchaseViewMode === 'oblique' ? 'oblique' : 'flat'"
+          layout-mode="flat"
           :events="purchaseNodes"
           :edges="purchaseEdges"
           :highlight-id="purchaseHighlightId"
           :loading="loading"
           empty-text="暂无采购历程时间点；请先关联采购过程或到修改态补录"
+          @select="onPurchaseTimelineSelect"
+          @open-doc="openDoc"
+          @locate-slot="locateSlot"
+          @locate-node="locatePurchaseNode"
+        />
+        <PurchaseHistorySandboxCanvas
+          v-if="purchaseViewMode === 'sandbox'"
+          ref="purchaseSandboxRef"
+          :events="purchaseNodes"
+          :edges="purchaseEdges"
+          :highlight-id="purchaseHighlightId"
           @select="onTimelineSelect"
         />
         <div
-          v-if="purchaseViewMode === 'timeline' || purchaseViewMode === 'oblique'"
+          v-if="purchaseViewMode === 'sandbox'"
           class="slot-list"
         >
           <div class="slot-list__head">节点台份</div>
@@ -250,6 +261,7 @@ import http from '@/api/http'
 import AppModal from '@/components/AppModal.vue'
 import PurchaseChainDagPanel from '@/components/purchase/PurchaseChainDagPanel.vue'
 import PurchaseHistoryFreezeTimeline from '@/components/purchase/PurchaseHistoryFreezeTimeline.vue'
+import PurchaseHistorySandboxCanvas from '@/components/purchase/PurchaseHistorySandboxCanvas.vue'
 import DevicePurchaseBranchViews from '@/components/purchase/DevicePurchaseBranchViews.vue'
 import LifecycleDocDrawer, { type DrillConfig } from '@/components/asset/tabs/LifecycleDocDrawer.vue'
 import { resolveCodedLabel } from '@/i18n/resolveCodedLabel'
@@ -277,7 +289,16 @@ const exporting = ref(false)
 const needsFormalLink = ref(false)
 const discoveredChainNo = ref('')
 const mainTab = ref('ledger')
-const purchaseViewMode = ref<'timeline' | 'oblique' | 'matrix' | 'lattice'>('timeline')
+const purchaseViewMode = ref<'timeline' | 'sandbox' | 'matrix' | 'lattice'>('timeline')
+const purchaseHint = computed(() => {
+  if (purchaseViewMode.value === 'timeline') {
+    return '采购过程按本台台份与采购过程组装，时间只用于排布。单击节点只选中；点单号查看单据；悬停或单击连线看关系；空白处拖拽平移'
+  }
+  if (purchaseViewMode.value === 'sandbox') {
+    return '采购过程按本台台份与采购过程组装，时间只用于排布。沙盘单击节点查看详情；拖空白处旋转，右键平移'
+  }
+  return '采购过程按本台台份与采购过程组装，时间只用于排布。单击节点查看详情'
+})
 const selectedPurchaseNode = ref<Record<string, unknown> | null>(null)
 const purchaseHighlightId = ref('')
 const purchaseBranchRef = ref<{ reload: () => Promise<void> } | null>(null)
@@ -293,6 +314,7 @@ const purchaseTimelineRef = ref<{
   getExportSnapshot: () => TimelineExportSnapshot
   toggleChartFullscreen: () => void
 } | null>(null)
+const purchaseSandboxRef = ref<{ toggleChartFullscreen: () => void } | null>(null)
 const hospitalTimelineRef = ref<{
   getRootEl: () => HTMLElement | null
   getExportSnapshot: () => TimelineExportSnapshot
@@ -971,24 +993,38 @@ function isInterrupt(result: unknown) {
   return ['failed_bid', 'rejected', 'cancelled', 'repacked'].includes(String(result ?? ''))
 }
 
+function drillTable(row: Record<string, unknown>) {
+  const origin = String(row.originTable || row.origin_table || '')
+  if (origin && origin !== 'sys_doc_change_log') return origin
+  return String(row.refTable ?? '')
+}
+
+function drillId(row: Record<string, unknown>) {
+  const origin = String(row.originTable || row.origin_table || '')
+  if (origin && origin !== 'sys_doc_change_log' && row.originId != null && row.originId !== '') {
+    return row.originId
+  }
+  return row.refId
+}
+
 function resolveDrill(row: Record<string, unknown>): DrillConfig | undefined {
-  const table = String(row.refTable ?? '')
+  const table = drillTable(row)
   const stage = String(row.stage ?? '')
   if (table === 'purchase_plan_item' && stage === 'bargain') return BARGAIN_DRILL
   return DRILL_BY_TABLE[table]
 }
 
 function canDrill(row: Record<string, unknown>) {
-  const table = String(row.refTable ?? '')
-  const id = row.refId
+  const table = drillTable(row)
+  const id = drillId(row)
   if (table === 'purchase_biz_attempt') return false
   return !!resolveDrill(row) && id != null && id !== ''
 }
 
 function openDoc(row: Record<string, unknown>) {
-  const table = String(row.refTable ?? '')
+  const table = drillTable(row)
   const cfg = resolveDrill(row)
-  const id = row.refId
+  const id = drillId(row)
   if (!cfg || id == null || id === '') {
     ElMessage.info('该节点暂无详情')
     return
@@ -1034,7 +1070,7 @@ async function load() {
   }
 }
 
-/** AST-LC-TIMELINE-01：采购轴节点点击 → 有单据则下钻，否则打开历程网 */
+/** AST-LC-TIMELINE-01：沙盘节点点击 → 有单据则下钻，否则打开历程网 */
 function onTimelineSelect(row: Record<string, unknown>) {
   selectedPurchaseNode.value = row
   purchaseHighlightId.value = String(row.nodeKey || '')
@@ -1045,6 +1081,20 @@ function onTimelineSelect(row: Record<string, unknown>) {
   if (row.chainNo || links.value.length) {
     openHistNetwork()
   }
+}
+
+/** AST-LC-PUR-INTERACT-01：采购时间轴单击只选中，打开单据另走入口 */
+function onPurchaseTimelineSelect(row: Record<string, unknown>) {
+  selectedPurchaseNode.value = row
+  purchaseHighlightId.value = String(row.nodeKey || '')
+}
+
+function locatePurchaseNode(nodeKey: string) {
+  if (!nodeKey) return
+  const hit = purchaseNodes.value.find((n) => String(n.nodeKey || '') === nodeKey)
+  if (!hit) return
+  selectedPurchaseNode.value = hit
+  purchaseHighlightId.value = nodeKey
 }
 
 const selectedNodeItems = computed(() => {

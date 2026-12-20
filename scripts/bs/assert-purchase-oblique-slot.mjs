@@ -17,10 +17,11 @@ const svc = fs.readFileSync(
 )
 
 const checks = [
-  ['panel has 斜视图', panel.includes('value="oblique"') && panel.includes('斜视图')],
-  ['timeline default remains', panel.includes("purchaseViewMode = ref<'timeline' | 'oblique' | 'matrix' | 'lattice'>('timeline')")],
+  ['panel has 沙盘', panel.includes('value="sandbox"') && panel.includes('沙盘')],
+  ['timeline default remains', panel.includes("purchaseViewMode = ref<'timeline' | 'sandbox' | 'matrix' | 'lattice'>('timeline')")],
   ['timeline layoutMode oblique', timeline.includes("layoutMode?: 'flat' | 'oblique'") && timeline.includes("props.layoutMode === 'oblique'")],
   ['oblique fans early down later up', timeline.includes('(chainOrder.length - 1) / 2 - cIdx')],
+  ['oblique fan step 48', timeline.includes('oblique ? 48 : 36')],
   ['oblique raises later lines', timeline.includes('raisedPath')],
   ['slot list heading', panel.includes('节点台份')],
   ['slot locate', panel.includes('locateSlot') && panel.includes('firstSlotChain')],

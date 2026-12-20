@@ -233,6 +233,8 @@ public class DeviceLifecycleService {
             nodes.get(i).put("nodeKey", nodeKeyOf(nodes.get(i), i));
         }
         stampOriginChainNo(nodes);
+        stampOriginDocs(nodes);
+        stampDocNames(nodes);
         enrichPurchaseNodeItems(nodes, deviceId);
         List<Map<String, Object>> edges = buildReferenceEdges(nodes, chainIds);
         Map<String, Object> out = new LinkedHashMap<>();
@@ -1652,12 +1654,179 @@ public class DeviceLifecycleService {
         }
     }
 
+    /** AST-LC-PUR-INTERACT-01：单据变更日志回到所属业务单据，禁止按时间猜。 */
+    private void stampOriginDocs(List<Map<String, Object>> nodes) {
+        if (nodes == null || nodes.isEmpty()) return;
+        Map<String, Map<String, Object>> logs = new HashMap<>();
+        if (TableColumnCache.hasTable(jdbc, "sys_doc_change_log")) {
+            Set<String> ids = new LinkedHashSet<>();
+            for (Map<String, Object> n : nodes) {
+                if (!"sys_doc_change_log".equals(String.valueOf(n.get("refTable")))) continue;
+                if (n.get("refId") == null || String.valueOf(n.get("refId")).isBlank()) continue;
+                ids.add(String.valueOf(n.get("refId")));
+            }
+            for (String id : ids) {
+                try {
+                    var rows = jdbc.queryForList("""
+                            SELECT id, doc_type, doc_id
+                            FROM sys_doc_change_log
+                            WHERE id = ?::uuid
+                            """, id);
+                    if (!rows.isEmpty()) logs.put(id, rows.get(0));
+                } catch (Exception ignored) {
+                    // 投影只读，缺日志时保持原节点
+                }
+            }
+        }
+        for (Map<String, Object> n : nodes) {
+            String table = String.valueOf(n.getOrDefault("refTable", ""));
+            Object refId = n.get("refId");
+            if ("sys_doc_change_log".equals(table)) {
+                Map<String, Object> log = logs.get(String.valueOf(refId));
+                if (log != null && log.get("doc_type") != null && log.get("doc_id") != null) {
+                    n.put("originTable", log.get("doc_type"));
+                    n.put("originId", log.get("doc_id"));
+                }
+                continue;
+            }
+            if ("biz_manual_audit_process".equals(table) && refId != null
+                    && TableColumnCache.hasTable(jdbc, "biz_manual_audit_process")) {
+                try {
+                    var rows = jdbc.queryForList("""
+                            SELECT entity_type, entity_id
+                            FROM biz_manual_audit_process
+                            WHERE id = ?::uuid
+                            """ + SoftDeleteSupport.notDeletedClause(jdbc, "biz_manual_audit_process", null), refId);
+                    if (!rows.isEmpty() && rows.get(0).get("entity_type") != null && rows.get(0).get("entity_id") != null) {
+                        n.put("originTable", rows.get(0).get("entity_type"));
+                        n.put("originId", rows.get(0).get("entity_id"));
+                        continue;
+                    }
+                } catch (Exception ignored) {
+                    // 投影只读，缺会签进程时保持原节点
+                }
+            }
+            if (refId != null && !table.isBlank() && !"null".equals(table)) {
+                n.put("originTable", table);
+                n.put("originId", refId);
+            }
+        }
+    }
+
+    /** AST-LC-PUR-INTERACT-01：单据总表展示「编码 名称」，名称取业务单据正式字段。 */
+    private void stampDocNames(List<Map<String, Object>> nodes) {
+        if (nodes == null || nodes.isEmpty()) return;
+        Map<String, LinkedHashSet<UUID>> idsByTable = new LinkedHashMap<>();
+        for (Map<String, Object> n : nodes) {
+            String table = String.valueOf(n.getOrDefault("originTable", ""));
+            UUID id = asUuid(n.get("originId"));
+            if (id == null || table.isBlank() || "null".equals(table)) continue;
+            idsByTable.computeIfAbsent(table, k -> new LinkedHashSet<>()).add(id);
+        }
+        Map<String, String> names = new HashMap<>();
+        for (Map.Entry<String, LinkedHashSet<UUID>> e : idsByTable.entrySet()) {
+            loadDocNames(e.getKey(), e.getValue(), names);
+        }
+        for (Map<String, Object> n : nodes) {
+            String table = String.valueOf(n.getOrDefault("originTable", ""));
+            Object id = n.get("originId");
+            if (id == null) continue;
+            String name = names.get(table + ":" + id);
+            if (name != null && !name.isBlank()) n.put("docName", name);
+        }
+    }
+
+    private void loadDocNames(String table, Set<UUID> ids, Map<String, String> names) {
+        if (ids == null || ids.isEmpty() || !TableColumnCache.hasTable(jdbc, table)) return;
+        String nameExpr = switch (table) {
+            case "purchase_plan", "purchase_plan_item", "purchase_pre_device" ->
+                    TableColumnCache.hasColumn(jdbc, table, "device_name") ? "device_name" : null;
+            case "purchase_front_stage", "purchase_package", "purchase_bid" ->
+                    TableColumnCache.hasColumn(jdbc, table, "title") ? "title" : null;
+            case "purchase_project" ->
+                    TableColumnCache.hasColumn(jdbc, table, "project_name") ? "project_name" : null;
+            case "purchase_contract" ->
+                    TableColumnCache.hasColumn(jdbc, table, "contract_name") ? "contract_name" : null;
+            case "contract_payment" ->
+                    TableColumnCache.hasColumn(jdbc, table, "payment_stage") ? "payment_stage" : null;
+            case "purchase_acceptance" ->
+                    TableColumnCache.hasColumn(jdbc, table, "accept_kind") ? "accept_kind"
+                            : (TableColumnCache.hasColumn(jdbc, table, "accept_stage") ? "accept_stage" : null);
+            case "device_entry" ->
+                    TableColumnCache.hasColumn(jdbc, table, "entry_type") ? "entry_type" : null;
+            case "purchase_biz_attempt" ->
+                    TableColumnCache.hasColumn(jdbc, table, "attempt_no") ? "attempt_no" : null;
+            default -> null;
+        };
+        if (nameExpr == null) return;
+        String placeholders = ids.stream().map(id -> "?::uuid").collect(Collectors.joining(","));
+        try {
+            var rows = jdbc.queryForList(
+                    "SELECT id, " + nameExpr + " AS doc_name FROM " + table
+                            + " WHERE id IN (" + placeholders + ")"
+                            + SoftDeleteSupport.notDeletedClause(jdbc, table, null),
+                    ids.toArray());
+            for (Map<String, Object> row : rows) {
+                String label = docNameLabel(table, nameExpr, row.get("doc_name"));
+                if (label.isBlank() || row.get("id") == null) continue;
+                names.put(table + ":" + row.get("id"), label);
+            }
+        } catch (Exception ignored) {
+            // 投影只读，缺名称时总表只显示编码
+        }
+    }
+
+    private static String docNameLabel(String table, String column, Object raw) {
+        if (raw == null) return "";
+        String value = String.valueOf(raw).trim();
+        if (value.isBlank() || "null".equals(value)) return "";
+        if ("contract_payment".equals(table)) {
+            return switch (value) {
+                case "advance" -> "预付款";
+                case "delivery" -> "到货款";
+                case "acceptance" -> "验收款";
+                case "warranty" -> "质保金";
+                default -> "";
+            };
+        }
+        if ("purchase_acceptance".equals(table)) {
+            if ("accept_kind".equals(column)) {
+                return switch (value) {
+                    case "arrival" -> "到货验收";
+                    case "trial" -> "试运行验收";
+                    case "final" -> "终验";
+                    case "combined" -> "合并验收";
+                    case "reinspect" -> "整改再验";
+                    default -> "";
+                };
+            }
+            return switch (value) {
+                case "arrival" -> "到货初验";
+                case "trial" -> "安装试运行";
+                case "final" -> "终验办结";
+                default -> "";
+            };
+        }
+        if ("device_entry".equals(table)) {
+            return switch (value) {
+                case "purchase" -> "采购入库";
+                case "donation" -> "捐赠入库";
+                case "transfer_in" -> "调拨入库";
+                default -> "";
+            };
+        }
+        if ("purchase_biz_attempt".equals(table)) {
+            return "第" + value + "轮";
+        }
+        return value;
+    }
+
     /** AST-LC-PUR-SLOT-LIST-01：按单据/明细/台份外键补明细与台份，禁止按时间猜。 */
     private void enrichPurchaseNodeItems(List<Map<String, Object>> nodes, UUID deviceId) {
         if (nodes == null) return;
         for (Map<String, Object> n : nodes) {
-            String table = String.valueOf(n.getOrDefault("refTable", ""));
-            Object refId = n.get("refId");
+            String table = String.valueOf(n.getOrDefault("originTable", n.getOrDefault("refTable", "")));
+            Object refId = n.get("originId") != null ? n.get("originId") : n.get("refId");
             Object chainNo = n.get("chainNo");
             List<Map<String, Object>> items = loadDocItems(table, refId, chainNo, deviceId);
             if (items.isEmpty() && n.get("slot_no") != null) {

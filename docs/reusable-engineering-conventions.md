@@ -4,7 +4,7 @@
 > **来源**：`docs/meis-requirements.md` 附录 Q / C / D / E / F / G / H / I / R / S / T 等。  
 > **用法**：新系统可整份复制后，按「落地映射」改路径与模块名；MEIS 专属细节见文末附录。
 
-**版本**：1.82（2026-12-20）
+**版本**：1.93（2026-12-20）
 
 ---
 
@@ -794,8 +794,11 @@ USB 外设（如文档高拍仪）**勿**由浏览器直连硬件；经厂商本
 12. 立体点阵上，历程链节点常显编号；其余节点在悬停或选中时显示中文类型、名称、所属历程链。
 13. 单对象时间轴若分叉或回跳叠线，可另给斜视图：同一节点分出多条后续时加宽该阶段，早期分支在下、后期分支在上；早期分支回跳时，后期分支连线抬高从上方经过。斜视图仍是二维错位，不替代默认真时间轴，也不改成日常可旋转真三维。
 14. 选中时间轴节点后，列出该节点单据、明细和明细对应身份槽位，并允许按槽位定位到本轴节点。只认单据/明细/槽位外键，禁止按时间或检索键猜测归属。
+15. 单对象时间轴上，多条身份链或相邻阶段的节点、标签、连线若仍叠在一起，须加大行距和列距，并把同泳道节点与相邻阶段横段上下错开。分叉从节点先斜向射出，再弯折成沿时间轴平行的线。共用节点和共用前段可以重合；分叉后的非共用阶段必须平行，不能叠在同一高度。多条线汇入同一节点时，沿途各走各的平行轨道，只在节点处汇合。平行轨道按上中下排布：从上方来的线优先走上方轨道，从下方来的线优先走下方轨道，用来消除可避免的交叉。时间轴不再画电路式跳点。重排后仍交叉时，后来的线改走不相交折线绕开。跨多阶段的引用或重开长线走独立走廊，横段避开其他阶段节点所在行。默认视图适用；错位只按身份链与节点外键，禁止按画面邻近猜归属。
+16. 需要看清交叉时，可另给沙盘：横轴时间、纵轴阶段。旋转中心默认可在原点，也可在平面上点选任意点，确认后生效，并可回到原点。滚轮缩放时节点标记在画面上保持大小，拉近拉远都不再放大或缩小。节点贴在平面上，未抬高的连线接到节点中心；交叉线抬高后仍回到节点。多条身份链共用的前置节点走同一条路，阶段方向只做微小错开。分叉后先斜向散开，再沿时间轴平行延伸，各链在阶段方向错开。平面上仍重叠或交叉时，只把后来的线抬高。时间轴和阶段轴可分别拉伸。视角可平移、缩放；节点和连线位置固定，禁止靠拖节点改归属。沙盘不替代默认真时间轴。
+17. 单对象时间轴上，单击节点只选中；打开单据须另点单号或查看入口。连线可悬停查看关系，单击锁定并高亮两端。轴下按单据类型列出本对象经历过的单据，点单据定位到对应节点。选中节点、连线或身份链时淡化无关线。归组与定位只认正式外键，禁止按发生时间或画面邻近猜归属。
 
-落地映射：MEIS [AST-LC-PUR-SLOT-AXIS-01](meis-requirements.md#ast-lc-pur-slot-axis-01-设备采购轴按台份外键投影定稿2026-12-20)、[AST-LC-PUR-FANOUT-01](meis-requirements.md#ast-lc-pur-fanout-01-申请确认向多历程链分叉连线定稿2026-12-20)、[AST-LC-PUR-RESTART-01](meis-requirements.md#ast-lc-pur-restart-01-各阶段结束后从前序节点重开连线定稿2026-12-20)、[AST-LC-PUR-OVERLAY-01](meis-requirements.md#ast-lc-pur-overlay-01-采购轴跨段虚线默关与新开链实线接续定稿2026-12-20)、[AST-LC-PUR-BRANCH-VIEW-01](meis-requirements.md#ast-lc-pur-branch-view-01-设备采购轴过程对照与立体探索定稿2026-12-20)、[AST-LC-PUR-LATTICE-LABEL-01](meis-requirements.md#ast-lc-pur-lattice-label-01-立体探索节点类型名称与历程链定稿2026-12-20)、[AST-LC-PUR-OBLIQUE-01](meis-requirements.md#ast-lc-pur-oblique-01-设备采购轴斜视图定稿2026-12-20)、[AST-LC-PUR-SLOT-LIST-01](meis-requirements.md#ast-lc-pur-slot-list-01-采购时间轴节点台份槽位列表定稿2026-12-20)。
+落地映射：MEIS [AST-LC-PUR-SLOT-AXIS-01](meis-requirements.md#ast-lc-pur-slot-axis-01-设备采购轴按台份外键投影定稿2026-12-20)、[AST-LC-PUR-FANOUT-01](meis-requirements.md#ast-lc-pur-fanout-01-申请确认向多历程链分叉连线定稿2026-12-20)、[AST-LC-PUR-RESTART-01](meis-requirements.md#ast-lc-pur-restart-01-各阶段结束后从前序节点重开连线定稿2026-12-20)、[AST-LC-PUR-OVERLAY-01](meis-requirements.md#ast-lc-pur-overlay-01-采购轴跨段虚线默关与新开链实线接续定稿2026-12-20)、[AST-LC-PUR-BRANCH-VIEW-01](meis-requirements.md#ast-lc-pur-branch-view-01-设备采购轴过程对照与立体探索定稿2026-12-20)、[AST-LC-PUR-LATTICE-LABEL-01](meis-requirements.md#ast-lc-pur-lattice-label-01-立体探索节点类型名称与历程链定稿2026-12-20)、[AST-LC-PUR-OBLIQUE-01](meis-requirements.md#ast-lc-pur-oblique-01-设备采购轴斜视图定稿2026-12-20)、[AST-LC-PUR-SLOT-LIST-01](meis-requirements.md#ast-lc-pur-slot-list-01-采购时间轴节点台份槽位列表定稿2026-12-20)、[AST-LC-PUR-SPREAD-01](meis-requirements.md#ast-lc-pur-spread-01-设备采购轴时间轴与斜视图散开定稿2026-12-20)、[AST-LC-PUR-FAN-HOP-01](meis-requirements.md#ast-lc-pur-fan-hop-01-采购时间轴射线平行散开与电路式交叉弯折定稿2026-12-20)、[AST-LC-PUR-PARALLEL-01](meis-requirements.md#ast-lc-pur-parallel-01-采购时间轴非共用阶段平行不重合定稿2026-12-20)、[AST-LC-PUR-HOP-JOIN-01](meis-requirements.md#ast-lc-pur-hop-join-01-采购时间轴汇入线沿途交叉跳开定稿2026-12-20)、[AST-LC-PUR-TRACK-DETOUR-01](meis-requirements.md#ast-lc-pur-track-detour-01-采购时间轴轨道排布消交叉且不画跳点定稿2026-12-20)、[AST-LC-PUR-INTERACT-01](meis-requirements.md#ast-lc-pur-interact-01-采购时间轴选中连线单据总表与长跨段走廊定稿2026-12-20)、[AST-LC-PUR-SANDBOX-01](meis-requirements.md#ast-lc-pur-sandbox-01-设备采购轴沙盘定稿2026-12-20)、[AST-LC-PUR-SANDBOX-LAYER-01](meis-requirements.md#ast-lc-pur-sandbox-layer-01-采购沙盘按链分层并抬高重叠线定稿2026-12-20)、[AST-LC-PUR-SANDBOX-VIEW-01](meis-requirements.md#ast-lc-pur-sandbox-view-01-采购沙盘原点旋转共用前段与轴向拉伸定稿2026-12-20)、[AST-LC-PUR-SANDBOX-PLANE-01](meis-requirements.md#ast-lc-pur-sandbox-plane-01-采购沙盘可设旋转中心节点落平面与分叉平行线定稿2026-12-20)、[AST-LC-PUR-SANDBOX-PICK-01](meis-requirements.md#ast-lc-pur-sandbox-pick-01-采购沙盘画面节点连线贴合并平面点选旋转中心定稿2026-12-20)。
 
 ### 6.4 草稿保存后询问是否提交
 
@@ -1213,7 +1216,7 @@ USB 外设（如文档高拍仪）**勿**由浏览器直连硬件；经厂商本
 | 采购轴连线单测 / 扫描补生命周期断言 | **PLT-AUTOTEST-AXIS-01**、约定包 **§1.6** | 生命周期引用边单测；扫描断言 DEMO-HIST-004 |
 | 测试租户 API 写冒烟 | **PLT-AUTOTEST-WRITE-E2E-01**、约定包 **§1.6** | `scripts/bs/scan-write-e2e.ps1`；默认 `tenant_test` |
 | 扫描后确认加列 / 到期看板只提示 | **MEIS-NEXT-BATCH-01** | 结构版本 38；到期作业提示不硬拦 |
-| 单对象时间轴按身份外键组装 / 前序节点分叉与重开 | **AST-LC-PUR-SLOT-AXIS-01**、**AST-LC-PUR-FANOUT-01**、**AST-LC-PUR-RESTART-01**、**AST-LC-PUR-OVERLAY-01**、**AST-LC-PUR-BRANCH-VIEW-01**、**AST-LC-PUR-LATTICE-LABEL-01**、**AST-LC-PUR-OBLIQUE-01**、**AST-LC-PUR-SLOT-LIST-01**、约定包 **§6.0.5** | 设备采购轴按台份过滤；申请确认分到各链首组包；阶段结束后从前序节点重开；跨段虚线默关，新开链实线接续；过程对照与立体探索看分支；立体节点可识别类型、名称、历程链；斜视图错开分叉并抬线；选中节点可列单据明细与台份 |
+| 单对象时间轴按身份外键组装 / 前序节点分叉与重开 | **AST-LC-PUR-SLOT-AXIS-01**、**AST-LC-PUR-FANOUT-01**、**AST-LC-PUR-RESTART-01**、**AST-LC-PUR-OVERLAY-01**、**AST-LC-PUR-BRANCH-VIEW-01**、**AST-LC-PUR-LATTICE-LABEL-01**、**AST-LC-PUR-OBLIQUE-01**、**AST-LC-PUR-SLOT-LIST-01**、**AST-LC-PUR-SPREAD-01**、**AST-LC-PUR-FAN-HOP-01**、**AST-LC-PUR-PARALLEL-01**、**AST-LC-PUR-HOP-JOIN-01**、**AST-LC-PUR-TRACK-DETOUR-01**、**AST-LC-PUR-INTERACT-01**、**AST-LC-PUR-SANDBOX-01**、**AST-LC-PUR-SANDBOX-LAYER-01**、**AST-LC-PUR-SANDBOX-VIEW-01**、**AST-LC-PUR-SANDBOX-PLANE-01**、**AST-LC-PUR-SANDBOX-PICK-01**、约定包 **§6.0.5** | 设备采购轴按台份过滤；申请确认分到各链首组包；阶段结束后从前序节点重开；跨段虚线默关，新开链实线接续；过程对照与立体探索看分支；立体节点可识别类型、名称、历程链；选中节点可列单据明细与台份；时间轴加大行距列距并错开叠线，分叉先斜向射出再平行，非共用阶段平行不重合，汇入同一节点的线只在节点处汇合，平行轨道按上中下排布消交叉，剩余交叉由后来的线折线绕开且不画跳点；长跨段线走独立走廊；单击节点只选中，连线可查看，轴下单据总表可定位节点；沙盘按时间×阶段摆放，节点落平面，共用前段重合、分叉后平行散开，交叉只抬线，连线接到节点中心，滚轮缩放时节点画面大小不变，旋转中心可在平面上点选确认，并可分别拉伸时间轴和阶段轴 |
 
 ---
 

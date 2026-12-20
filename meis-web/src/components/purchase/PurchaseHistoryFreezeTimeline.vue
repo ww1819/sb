@@ -74,7 +74,11 @@
             </div>
           </el-popover>
         </template>
-        <span class="hint">悬停摘要卡可点「查看更多」· 点击节点才弹完整详情 · 底栏拖滑块</span>
+        <span class="hint">{{
+          domain === 'hospital'
+            ? '悬停摘要卡可点「查看更多」· 点击节点才弹完整详情 · 底栏拖滑块'
+            : '单击节点只选中 · 点单号查看单据 · 悬停或单击连线看关系 · 底栏拖滑块'
+        }}</span>
       </div>
 
       <!-- AST-LC-UX-CONCUR-01：院内日记矩阵（纵日 × 横类型） -->
@@ -338,22 +342,36 @@
                   stroke-width="1"
                 />
                   <path
+                    v-for="(ln, i) in layout.lines"
+                    :key="'ln-hit-' + i"
+                    class="ft-line-hit"
+                    :d="ln.d"
+                    fill="none"
+                    stroke="transparent"
+                    stroke-width="14"
+                    @mouseenter="onLineEnter(ln, $event)"
+                    @mouseleave="onLineLeave"
+                    @click.stop="onLinePick(ln)"
+                  />
+                  <path
                   v-for="(ln, i) in layout.lines"
                   :key="'ln-' + i"
                   :d="ln.d"
                   :stroke="ln.color"
                   :stroke-dasharray="ln.dash || undefined"
-                  :stroke-width="ln.rollback ? 2.4 : ln.wide ? 2 : 1.6"
+                  :stroke-width="ln.id === selectedEdgeId ? (ln.rollback ? 3.2 : 2.8) : ln.rollback ? 2.4 : ln.wide ? 2 : 1.6"
                   fill="none"
                   :marker-end="'url(#ft-arr-' + ln.marker + ')'"
-                  opacity="0.9"
+                  :opacity="lineOpacity(ln)"
+                  pointer-events="none"
                 />
                 <g
                   v-for="p in layout.points"
                   :key="p.id"
                   class="ft-node"
                   :class="{
-                    hl: p.id === highlightId || p.id === selectedId || aim?.colIdx === p._colIdx
+                    hl: p.id === highlightId || p.id === selectedId || edgeEndpoint(p.id) || aim?.colIdx === p._colIdx,
+                    dim: nodeDimmed(p)
                   }"
                   @click="onPick(p)"
                   @mouseenter="onNodeEnter(p, p._colIdx)"
@@ -362,7 +380,7 @@
                   <circle
                     :cx="p.x"
                     :cy="p.y"
-                    :r="p.id === highlightId || p.id === selectedId ? 9 : 8"
+                    :r="p.id === highlightId || p.id === selectedId || edgeEndpoint(p.id) ? 9 : 8"
                     :fill="p.hollow ? '#fff' : p.color"
                     :stroke="p.hollow ? p.color : '#fff'"
                     :stroke-width="p.hollow ? 2.2 : 2"
@@ -443,6 +461,17 @@
                   <circle :cx="aim.x" :cy="aim.y" r="3" fill="#2f6fed" />
                 </g>
               </svg>
+              <div
+                v-if="edgeAim"
+                class="ft-edge-card"
+                :style="{ left: edgeAim.x + 'px', top: edgeAim.y + 'px' }"
+                @pointerdown.stop
+              >
+                <div class="ft-edge-card__title">{{ edgeAim.label }}</div>
+                <div>起点 {{ edgeAim.fromTitle }}</div>
+                <div>终点 {{ edgeAim.toTitle }}</div>
+                <div v-if="edgeAim.chain">历程链 {{ edgeAim.chain }}</div>
+              </div>
               <!-- 悬停摘要卡：闭合漫画气泡尾挂在卡上；侧向错开准星 -->
               <div
                 v-if="aim"
@@ -452,6 +481,7 @@
                 :style="{
                   left: aim.cardX + 'px',
                   top: aim.cardY + 'px',
+                  width: (aim.cardW || 268) + 'px',
                   minHeight: aim.bodyH + 'px'
                 }"
                 @pointerdown.stop
@@ -486,10 +516,31 @@
                 <div class="ft-aim-card__grid">
                   <span class="k">结果</span>
                   <span class="v" :style="{ color: aim.resultFg }">{{ aim.result }}</span>
-                  <span v-if="aim.bizNo" class="k">单号</span><span v-if="aim.bizNo" class="v mono">{{ aim.bizNo }}</span>
+                  <span v-if="aim.bizNo" class="k">单号</span>
+                  <button
+                    v-if="aim.bizNo && inspectMode"
+                    type="button"
+                    class="v mono ft-aim-link"
+                    @click.stop="openAimDoc"
+                  >{{ aim.bizNo }}</button>
+                  <span v-else-if="aim.bizNo" class="v mono">{{ aim.bizNo }}</span>
                   <span v-if="aim.attempt" class="k">轮次</span><span v-if="aim.attempt" class="v">{{ aim.attempt }}</span>
-                  <span v-if="aim.chain" class="k">采购过程</span><span v-if="aim.chain" class="v mono">{{ aim.chain }}</span>
-                  <span v-if="aim.slotNo" class="k">台份编号</span><span v-if="aim.slotNo" class="v mono">{{ aim.slotNo }}</span>
+                  <span v-if="aim.chain" class="k">采购过程</span>
+                  <button
+                    v-if="aim.chain && inspectMode"
+                    type="button"
+                    class="v mono ft-aim-link"
+                    @click.stop="focusAimChain"
+                  >{{ aim.chain }}</button>
+                  <span v-else-if="aim.chain" class="v mono">{{ aim.chain }}</span>
+                  <span v-if="aim.slotNo" class="k">台份编号</span>
+                  <button
+                    v-if="aim.slotNo && inspectMode"
+                    type="button"
+                    class="v mono ft-aim-link"
+                    @click.stop="locateAimSlot"
+                  >{{ aim.slotNo }}</button>
+                  <span v-else-if="aim.slotNo" class="v mono">{{ aim.slotNo }}</span>
                   <span v-if="aim.serial" class="k">序列号</span><span v-if="aim.serial" class="v mono">{{ aim.serial }}</span>
                 </div>
                 <div v-if="aimExpanded" class="ft-aim-card__grid ft-aim-card__extra">
@@ -502,7 +553,13 @@
                   <button type="button" class="ft-aim-card__more" @click.stop="toggleAimMore">
                     {{ aimExpanded ? '收起' : '查看更多' }}
                   </button>
-                  <span class="ft-aim-card__hint">点击节点 → 完整详情弹窗</span>
+                  <button
+                    v-if="inspectMode"
+                    type="button"
+                    class="ft-aim-card__more"
+                    @click.stop="openAimDoc"
+                  >查看单据</button>
+                  <span class="ft-aim-card__hint">{{ inspectMode ? '点击节点只选中' : '点击节点 → 完整详情弹窗' }}</span>
                 </div>
               </div>
             </div>
@@ -543,6 +600,75 @@
           </div>
         </div>
       </div>
+      <div v-if="inspectMode" class="ft-dock">
+        <div class="ft-dock__block">
+          <div class="ft-dock__head">本设备采购单据</div>
+          <div class="ft-dock__types">
+            <button
+              v-for="tp in docTypes"
+              :key="tp.key"
+              type="button"
+              class="ft-dock__type"
+              :class="{ 'is-on': docTypeKey === tp.key }"
+              @click="docTypeKey = tp.key"
+            >{{ tp.label }} {{ tp.count }}</button>
+          </div>
+          <div v-if="!visibleDocs.length" class="ft-dock__empty">本类型暂无单据</div>
+          <button
+            v-for="doc in visibleDocs"
+            :key="doc.key"
+            type="button"
+            class="ft-dock__doc"
+            :class="{ 'is-on': selectedDocKey === doc.key }"
+            @click="locateDoc(doc)"
+          >
+            <span class="mono">{{ doc.caption }}</span>
+            <span class="muted">{{ doc.typeLabel }} · {{ doc.latestStage }}</span>
+          </button>
+          <div v-if="selectedDoc && selectedDoc.nodes.length > 1" class="ft-dock__nodes">
+            <span class="muted">同单节点</span>
+            <button
+              v-for="n in selectedDoc.nodes"
+              :key="String(n.nodeKey || n.id)"
+              type="button"
+              class="ft-dock__chip"
+              @click="locateNode(n)"
+            >{{ nodeChip(n) }}</button>
+          </div>
+          <button
+            v-if="selectedDoc"
+            type="button"
+            class="ft-dock__open"
+            @click="openDocRow(selectedDoc.latest)"
+          >查看单据</button>
+        </div>
+        <div class="ft-dock__block">
+          <div class="ft-dock__head">当前选中</div>
+          <div v-if="selectedEdge" class="ft-dock__edge">
+            <div>{{ selectedEdge.label }}</div>
+            <div>起点 {{ selectedEdge.fromTitle }}</div>
+            <div>终点 {{ selectedEdge.toTitle }}</div>
+            <div v-if="selectedEdge.chainNo">历程链 {{ selectedEdge.chainNo }}</div>
+          </div>
+          <div v-else-if="selected" class="ft-dock__edge">
+            <div>{{ selected.title || selected.stageLabel || '节点' }}</div>
+            <div v-if="selected.bizNo" class="mono">{{ selected.bizNo }}</div>
+            <div class="muted">{{ selected.stageLabel || '' }} · {{ selected.chainNo || selected.chain_no || '' }}</div>
+            <button type="button" class="ft-dock__open" @click="openDocRow(selected)">查看单据</button>
+            <div v-for="(item, idx) in selectedItems" :key="idx" class="ft-dock__item">
+              {{ itemCaption(item) }}
+              <span class="muted">{{ slotCaption(item) }}</span>
+              <button
+                v-if="firstSlotNo(item)"
+                type="button"
+                class="ft-dock__chip"
+                @click="emit('locate-slot', firstSlotNo(item), firstSlotChain(item))"
+              >定位台份</button>
+            </div>
+          </div>
+          <div v-else class="ft-dock__empty">请选择节点、连线或单据</div>
+        </div>
+      </div>
     </template>
   </div>
   </Teleport>
@@ -553,6 +679,14 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { resolveCodedLabel } from '@/i18n/resolveCodedLabel'
 import { formatDisplayDateTime } from '@/utils/datetime'
 import { purchaseOverlayStroke } from '@/utils/purchaseTimelineOverlay'
+import {
+  fanThenParallel,
+  corridorLongSpanRoutes,
+  detourLaterCrossings,
+  polylinePath,
+  separateParallelTracks,
+  type PurchasePolyRoute
+} from '@/utils/purchaseTimelineRoute'
 
 export type FreezeEvent = Record<string, unknown>
 
@@ -613,7 +747,7 @@ const props = withDefaults(
     domain?: 'purchase' | 'hospital'
     /** AST-LC-UX-HOSP-FLOW-01：院内流转链 flow:{deviceId} */
     deviceId?: string
-    /** AST-LC-PUR-OBLIQUE-01：flat 平面时间轴；oblique 斜视错位 */
+    /** AST-LC-PUR-OBLIQUE-01 / SPREAD-01：flat 平面时间轴；oblique 斜视错位 */
     layoutMode?: 'flat' | 'oblique'
   }>(),
   {
@@ -630,7 +764,12 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   (e: 'select', row: FreezeEvent): void
+  (e: 'open-doc', row: FreezeEvent): void
+  (e: 'locate-slot', slotNo: string, chainNo: string): void
+  (e: 'locate-node', nodeKey: string): void
 }>()
+
+const inspectMode = computed(() => props.domain !== 'hospital')
 
 const rootRef = ref<HTMLElement | null>(null)
 const viewportRef = ref<HTMLElement | null>(null)
@@ -809,6 +948,7 @@ function persistInstantSplit() {
 }
 
 type AimState = {
+  nodeId: string
   colIdx: number
   rowKey: string
   x: number
@@ -834,6 +974,7 @@ type AimState = {
   refTable: string
   cardX: number
   cardY: number
+  cardW: number
   /** 卡片内容区高度（须盖住「查看更多」等底部操作） */
   bodyH: number
   /** 一体对白气泡 path（圆角窗 + 角上粗三角尾） */
@@ -1114,8 +1255,14 @@ function alignBlankViewport() {
 /**
  * 卡片夹入可视区；贴四边时按剩余空间翻转方位（上/下/左/右），尾从最近角伸出。
  */
+function aimCardWidth() {
+  const hostW = viewW()
+  if (hostW >= AIM_CARD_W + 72) return AIM_CARD_W
+  return Math.max(196, hostW - 28)
+}
+
 function placeAimCard(nx: number, ny: number, cardH = AIM_CARD_H) {
-  const cardW = AIM_CARD_W
+  const cardW = aimCardWidth()
   const canvasW = layout.value.canvasW
   const canvasH = layout.value.canvasH
   const vLeft = scrollLeft.value
@@ -1185,6 +1332,7 @@ function placeAimCard(nx: number, ny: number, cardH = AIM_CARD_H) {
   return {
     cardX,
     cardY,
+    cardW,
     bodyH: cardH,
     bubblePad: padSvg,
     bubbleW: cardW + padSvg * 2,
@@ -1202,7 +1350,7 @@ function syncAimBubbleToContent() {
   if (!Number.isFinite(h) || h < 80) return
   if (Math.abs(h - a.bodyH) <= 1) return
   const padSvg = AIM_BUBBLE_PAD
-  const cardW = AIM_CARD_W
+  const cardW = a.cardW || aimCardWidth()
   const nearest = nearestBubbleCorner(a.x, a.y, a.cardX, a.cardY, cardW, h)
   const dx = a.x - nearest.x
   const dy = a.y - nearest.y
@@ -1232,6 +1380,7 @@ function syncAimBubbleToContent() {
   aim.value = {
     ...a,
     bodyH: h,
+    cardW,
     bubblePad: padSvg,
     bubbleW: cardW + padSvg * 2,
     bubbleH: h + padSvg * 2,
@@ -1265,6 +1414,7 @@ function setAimFromPoint(
   const catKey = (p.cat || resolveCat(r)) as CatKey
   const subFg = rowStyle?.fg || laneStatusStyle(catKey).fg
   aim.value = {
+    nodeId: p.id,
     colIdx,
     rowKey: subKey,
     x: p.x,
@@ -1625,7 +1775,7 @@ onBeforeUnmount(() => {
 function onPanStart(ev: PointerEvent) {
   if (ev.button !== 0) return
   const t = ev.target as Element | null
-  if (t?.closest?.('.ft-node') || t?.closest?.('.ft-aim-card') || t?.closest?.('.ft-pop')) return
+  if (t?.closest?.('.ft-node') || t?.closest?.('.ft-line-hit') || t?.closest?.('.ft-aim-card') || t?.closest?.('.ft-pop')) return
   const startX = ev.clientX
   const startY = ev.clientY
   const startLeft = scrollLeft.value
@@ -1660,6 +1810,18 @@ function onPanStart(ev: PointerEvent) {
 }
 const selected = ref<FreezeEvent | null>(null)
 const selectedId = ref('')
+const selectedEdgeId = ref('')
+const selectedChain = ref('')
+const selectedDocKey = ref('')
+const docTypeKey = ref('all')
+const edgeAim = ref<{
+  x: number
+  y: number
+  label: string
+  fromTitle: string
+  toTitle: string
+  chain: string
+} | null>(null)
 const rowH = 52
 const padL = 56
 const padR = 56
@@ -2011,8 +2173,295 @@ function onPick(p: { id: string; raw: FreezeEvent }) {
   if (suppressClick || panMoved) return
   selected.value = p.raw
   selectedId.value = p.id
-  detailOpen.value = true
+  selectedEdgeId.value = ''
+  selectedChain.value = String(p.raw.chainNo || p.raw.chain_no || '')
+  selectedDocKey.value = docKeyOfEvent(p.raw)
+  detailOpen.value = !inspectMode.value
   emit('select', p.raw)
+}
+
+type TimelineLine = {
+  id: string
+  d: string
+  dash: string | null
+  color: string
+  marker: string
+  rollback: boolean
+  wide: boolean
+  fromId: string
+  toId: string
+  fromTitle: string
+  toTitle: string
+  chainNo: string
+  edgeType: string
+  label: string
+}
+
+function lineOpacity(ln: TimelineLine) {
+  if (!inspectMode.value) return 0.9
+  if (selectedEdgeId.value) return ln.id === selectedEdgeId.value ? 1 : 0.16
+  if (selectedId.value) return ln.fromId === selectedId.value || ln.toId === selectedId.value ? 1 : 0.18
+  if (selectedChain.value) return !ln.chainNo || ln.chainNo === selectedChain.value ? 0.95 : 0.16
+  return 0.9
+}
+
+function edgeEndpoint(id: string) {
+  if (!selectedEdgeId.value) return false
+  const ln = layout.value.lines.find((x) => x.id === selectedEdgeId.value)
+  return !!ln && (ln.fromId === id || ln.toId === id)
+}
+
+function nodeDimmed(p: { id: string; raw: FreezeEvent }) {
+  if (!inspectMode.value) return false
+  if (selectedEdgeId.value) {
+    const ln = layout.value.lines.find((x) => x.id === selectedEdgeId.value)
+    return !!ln && p.id !== ln.fromId && p.id !== ln.toId
+  }
+  if (selectedChain.value && !selectedId.value) {
+    const chain = String(p.raw.chainNo || p.raw.chain_no || '')
+    return !!chain && chain !== selectedChain.value
+  }
+  return false
+}
+
+function onLineEnter(ln: TimelineLine, ev: MouseEvent) {
+  if (!inspectMode.value) return
+  const host = viewportRef.value
+  if (!host) return
+  const rect = host.getBoundingClientRect()
+  edgeAim.value = {
+    x: ev.clientX - rect.left + 12,
+    y: ev.clientY - rect.top + 12,
+    label: ln.label,
+    fromTitle: ln.fromTitle,
+    toTitle: ln.toTitle,
+    chain: ln.chainNo
+  }
+}
+
+function onLineLeave() {
+  edgeAim.value = null
+}
+
+function onLinePick(ln: TimelineLine) {
+  if (!inspectMode.value || suppressClick || panMoved) return
+  selectedEdgeId.value = ln.id
+  selectedId.value = ''
+  selected.value = null
+  selectedChain.value = ln.chainNo
+  detailOpen.value = false
+  edgeAim.value = {
+    x: 16,
+    y: 16,
+    label: ln.label,
+    fromTitle: ln.fromTitle,
+    toTitle: ln.toTitle,
+    chain: ln.chainNo
+  }
+}
+
+const DOC_TYPE_LABEL: Record<string, string> = {
+  purchase_plan: '采购申请',
+  purchase_plan_item: '议价/招标明细',
+  purchase_front_stage: '前期阶段',
+  purchase_package: '组包',
+  purchase_bid: '标包',
+  purchase_project: '采购项目',
+  purchase_contract: '合同',
+  contract_payment: '付款',
+  purchase_acceptance: '验收',
+  purchase_pre_device: '预台账',
+  device_entry: '入库',
+  purchase_biz_attempt: '招标轮次',
+  purchase_biz_chain: '采购过程'
+}
+
+function originTableOf(row: FreezeEvent) {
+  return String(row.originTable || row.origin_table || row.refTable || row.ref_table || '')
+}
+
+function originIdOf(row: FreezeEvent) {
+  return String(row.originId || row.origin_id || row.refId || row.ref_id || '')
+}
+
+function docKeyOfEvent(row: FreezeEvent) {
+  const table = originTableOf(row)
+  const id = originIdOf(row)
+  if (table && id && table !== 'sys_doc_change_log') return table + ':' + id
+  const no = String(row.bizNo || '')
+  if (no) return 'no:' + no
+  return String(row.nodeKey || '')
+}
+
+function docTypeOf(row: FreezeEvent) {
+  const table = originTableOf(row)
+  if (table && table !== 'sys_doc_change_log') return table
+  return 'other'
+}
+
+function docCaptionOf(row: FreezeEvent) {
+  const no = String(row.bizNo || '').trim()
+  const name = String(row.docName || row.doc_name || '').trim()
+  if (no && name && name !== no && !name.includes(no)) return `${no} ${name}`
+  const title = String(row.title || '').trim()
+  if (no && title && !title.includes(no)) return `${no} ${title}`
+  return no || name || title || '—'
+}
+
+const purchaseDocs = computed(() => {
+  const groups = new Map<
+    string,
+    { key: string; type: string; typeLabel: string; caption: string; latest: FreezeEvent; latestStage: string; nodes: FreezeEvent[] }
+  >()
+  for (const ev of props.events || []) {
+    const type = docTypeOf(ev)
+    if (!DOC_TYPE_LABEL[type]) continue
+    const key = docKeyOfEvent(ev)
+    if (!key) continue
+    const hit = groups.get(key)
+    if (!hit) {
+      groups.set(key, {
+        key,
+        type,
+        typeLabel: DOC_TYPE_LABEL[type] || '其他单据',
+        caption: docCaptionOf(ev),
+        latest: ev,
+        latestStage: String(ev.stageLabel || ev.stage || ''),
+        nodes: [ev]
+      })
+      continue
+    }
+    hit.nodes.push(ev)
+    const prev = String(hit.latest.occurred_at || '')
+    const next = String(ev.occurred_at || '')
+    if (next >= prev) {
+      hit.latest = ev
+      hit.latestStage = String(ev.stageLabel || ev.stage || '')
+      if (!hit.caption.includes(' ') || hit.caption === String(ev.bizNo || '')) {
+        hit.caption = docCaptionOf(ev)
+      }
+    }
+  }
+  return [...groups.values()]
+})
+
+const docTypes = computed(() => {
+  const counts = new Map<string, number>()
+  for (const doc of purchaseDocs.value) counts.set(doc.type, (counts.get(doc.type) || 0) + 1)
+  const rows = [{ key: 'all', label: '全部', count: purchaseDocs.value.length }]
+  for (const [key, count] of counts) {
+    rows.push({ key, label: DOC_TYPE_LABEL[key] || '其他单据', count })
+  }
+  return rows
+})
+
+const visibleDocs = computed(() =>
+  docTypeKey.value === 'all' ? purchaseDocs.value : purchaseDocs.value.filter((d) => d.type === docTypeKey.value)
+)
+
+const selectedDoc = computed(() => purchaseDocs.value.find((d) => d.key === selectedDocKey.value) || null)
+
+const selectedEdge = computed(() => layout.value.lines.find((ln) => ln.id === selectedEdgeId.value) || null)
+
+const selectedItems = computed(() => {
+  const items = selected.value?.items
+  return Array.isArray(items) ? (items as Record<string, unknown>[]) : []
+})
+
+function itemCaption(row: Record<string, unknown>) {
+  const no = String(row.item_no || '').trim()
+  const name = String(row.item_name || '').trim()
+  if (no && name) return `${no} ${name}`
+  return no || name || '—'
+}
+
+function itemSlots(row: Record<string, unknown>) {
+  return Array.isArray(row.slots) ? (row.slots as Record<string, unknown>[]) : []
+}
+
+function firstSlotNo(row: Record<string, unknown>) {
+  const hit = itemSlots(row)[0]
+  return hit?.slot_no ? String(hit.slot_no) : ''
+}
+
+function firstSlotChain(row: Record<string, unknown>) {
+  const hit = itemSlots(row)[0]
+  return hit?.chain_no ? String(hit.chain_no) : ''
+}
+
+function slotCaption(row: Record<string, unknown>) {
+  const nos = itemSlots(row).map((s) => String(s.slot_no || '')).filter(Boolean)
+  return nos.length ? nos.join('、') : '—'
+}
+
+function nodeChip(row: FreezeEvent) {
+  return String(row.stageLabel || row.title || row.bizNo || '节点')
+}
+
+function scrollNodeIntoView(key: string) {
+  const hit = layout.value.points.find((p) => p.id === key)
+  if (!hit) return
+  const vp = viewportRef.value
+  const vw = vp?.clientWidth || 400
+  const vh = vp?.clientHeight || 240
+  setScrollLeft(Math.max(0, hit.x - vw / 2))
+  const top = Math.max(0, hit.y - vh / 2)
+  scrollTop.value = top
+  if (vp) vp.scrollTop = top
+}
+
+function locateNode(row: FreezeEvent) {
+  const key = String(row.nodeKey || '')
+  selected.value = row
+  selectedId.value = key
+  selectedEdgeId.value = ''
+  selectedDocKey.value = docKeyOfEvent(row)
+  emit('select', row)
+  if (key) {
+    emit('locate-node', key)
+    nextTick(() => scrollNodeIntoView(key))
+  }
+}
+
+function locateDoc(doc: { key: string; latest: FreezeEvent }) {
+  selectedDocKey.value = doc.key
+  locateNode(doc.latest)
+}
+
+function openDocRow(row: FreezeEvent | null) {
+  if (!row) return
+  emit('open-doc', row)
+}
+
+function aimPoint() {
+  if (!aim.value) return null
+  return (
+    layout.value.points.find((p) => p.id === aim.value?.nodeId) ||
+    layout.value.points.find((p) => p._colIdx === aim.value?.colIdx && String(p.raw._subKey || '') === aim.value?.rowKey) ||
+    null
+  )
+}
+
+function openAimDoc() {
+  const p = aimPoint()
+  if (p) openDocRow(p.raw)
+}
+
+function focusAimChain() {
+  const p = aimPoint()
+  if (!p) return
+  selectedChain.value = String(p.raw.chainNo || p.raw.chain_no || '')
+  selectedId.value = ''
+  selected.value = null
+  selectedEdgeId.value = ''
+}
+
+function locateAimSlot() {
+  const p = aimPoint()
+  if (!p) return
+  const slotNo = String(p.raw.slotNo || p.raw.slot_no || '')
+  const chainNo = String(p.raw.chainNo || p.raw.chain_no || '')
+  if (slotNo) emit('locate-slot', slotNo, chainNo)
 }
 
 function closeDetail() {
@@ -2850,6 +3299,24 @@ function raisedPath(x1: number, y1: number, x2: number, y2: number, lift = 18) {
   return `M ${s.x} ${s.y} L ${s.x} ${top} L ${e.x} ${top} L ${e.x} ${e.y}`
 }
 
+/** AST-LC-PUR-SPREAD-01：离开节点后走错开高度的横段，避免相邻阶段/多链贴在同一高度 */
+function spreadOrthoPath(x1: number, y1: number, x2: number, y2: number, yOff = 0) {
+  if (!yOff) return orthoPath(x1, y1, x2, y2)
+  const sy = y1 + yOff
+  const ey = y2 + yOff
+  const dir = x2 >= x1 ? 1 : -1
+  const s = { x: x1 + dir * FLOW_START_CLEAR, y: sy }
+  const e = { x: x2 - dir * FLOW_END_CLEAR, y: ey }
+  if (Math.abs(x2 - x1) < FLOW_START_CLEAR + FLOW_END_CLEAR + 4) {
+    return `M ${x1} ${y1} L ${x1} ${sy} L ${x2} ${ey} L ${x2} ${y2}`
+  }
+  if (Math.abs(ey - sy) < 1) {
+    return `M ${x1} ${y1} L ${x1} ${sy} L ${e.x} ${ey} L ${x2} ${y2}`
+  }
+  const midX = (s.x + e.x) / 2
+  return `M ${x1} ${y1} L ${x1} ${sy} L ${midX} ${sy} L ${midX} ${ey} L ${e.x} ${ey} L ${x2} ${ey} L ${x2} ${y2}`
+}
+
 function rollbackPath(x1: number, y1: number, x2: number, y2: number) {
   const s = trimAlong(x1, y1, x2, y2, FLOW_START_CLEAR, true)
   const e = trimAlong(x1, y1, x2, y2, FLOW_END_CLEAR, false)
@@ -2968,8 +3435,19 @@ const layout = computed(() => {
     return (chainFirst.get(a) || 0) - (chainFirst.get(b) || 0) || a.localeCompare(b)
   })
   const chainIndex = new Map(chainOrder.map((c, i) => [c, i]))
-  const fanStep = 18
-  const layoutRowH = rowH + (oblique ? Math.max(0, chainOrder.length - 1) * fanStep : 0)
+  const purchaseSpread = props.domain !== 'hospital'
+  const fanStep =
+    purchaseSpread && chainOrder.length > 1 ? (oblique ? 48 : 36) : 0
+  const baseRowH = purchaseSpread ? (oblique ? 96 : 80) : rowH
+  const layoutRowH = Math.max(
+    baseRowH,
+    Math.max(0, chainOrder.length - 1) * fanStep + (purchaseSpread ? 56 : 0)
+  )
+  const purchaseColDay = purchaseSpread ? 136 : colWDay
+  const purchaseColTime = purchaseSpread ? 160 : colWTime
+  const fanWideExtra = oblique ? 48 : purchaseSpread ? 28 : 0
+  const lineChannel = purchaseSpread && chainOrder.length > 1 ? (oblique ? 10 : 8) : 0
+  const hopChannel = purchaseSpread ? 6 : 0
   const defs = activeSubDefs()
   // 采购/院内：有节点时默认折叠无事件子泳道；可勾选「显示空泳道」
   let rowsSrc: SubDef[] =
@@ -3123,19 +3601,12 @@ const layout = computed(() => {
       majors,
       ticks: [] as Tick[],
       points: [] as Pt[],
-      lines: [] as {
-        d: string
-        dash: string | null
-        color: string
-        marker: string
-        rollback: boolean
-        wide: boolean
-      }[],
+      lines: [] as TimelineLine[],
       spans: [] as SpanBar[],
       colEdges: [] as number[],
       canvasW: 480,
       canvasH: Math.max(layoutRowH, rows.length * layoutRowH),
-      colW: colWDay,
+      colW: purchaseColDay,
       rowH: layoutRowH
     }
   }
@@ -3186,7 +3657,7 @@ const layout = computed(() => {
     dayCount.set(d, (dayCount.get(d) || 0) + 1)
   }
   const anyMulti = [...dayCount.values()].some((c) => c > 1) || colGroups.some((g) => g.instant)
-  const baseColW = anyMulti ? colWTime : colWDay
+  const baseColW = anyMulti ? purchaseColTime : purchaseColDay
 
   const points: Pt[] = []
   const ticks: Tick[] = []
@@ -3199,12 +3670,12 @@ const layout = computed(() => {
     const day = dayOf(tickSrc)
     const showTime = (dayCount.get(dayOf(head.occurred_at)) || 0) > 1 || g.instant || g.evs.length > 1
     const fanWide =
-      oblique &&
+      purchaseSpread &&
       (new Set(g.evs.map((e) => String(e.chainNo || e.chain_no || e._chain || ''))).size > 1 ||
         (props.edges || []).some((edge) =>
           g.evs.some((e) => String(e.nodeKey || '') === String(edge.fromKey || ''))
         ))
-    const w = (g.wide ? INSTANT_COL_W : baseColW) + (fanWide ? 36 : 0)
+    const w = (g.wide ? INSTANT_COL_W : baseColW) + (fanWide ? fanWideExtra : 0)
     const xLeft = cursorX
     const xCenter = xLeft + w / 2
     ticks.push({
@@ -3245,7 +3716,9 @@ const layout = computed(() => {
       const chainKey = String(e.chainNo || e.chain_no || e._chain || '')
       const cIdx = chainIndex.get(chainKey) ?? 0
       const fanY =
-        oblique && chainOrder.length > 1 ? ((chainOrder.length - 1) / 2 - cIdx) * fanStep : 0
+        purchaseSpread && chainOrder.length > 1
+          ? ((chainOrder.length - 1) / 2 - cIdx) * fanStep
+          : 0
       points.push({
         id,
         x: xCenter + slotDx,
@@ -3288,12 +3761,12 @@ const layout = computed(() => {
     let cx = padL
     colGroups.forEach((g) => {
       const fanWide =
-        oblique &&
+        purchaseSpread &&
         (new Set(g.evs.map((e) => String(e.chainNo || e.chain_no || e._chain || ''))).size > 1 ||
           (props.edges || []).some((edge) =>
             g.evs.some((e) => String(e.nodeKey || '') === String(edge.fromKey || ''))
           ))
-      const w = (g.wide ? INSTANT_COL_W : baseColW) + (fanWide ? 36 : 0)
+      const w = (g.wide ? INSTANT_COL_W : baseColW) + (fanWide ? fanWideExtra : 0)
       const at = g.tickAt || String(g.evs[0]?.occurred_at || '')
       const t = ts(at)
       if (Number.isFinite(t)) timeXs.push({ t, x: cx + w / 2 })
@@ -3356,14 +3829,25 @@ const layout = computed(() => {
     }
   }
 
-  const lines: {
-    d: string
+  const lines: TimelineLine[] = []
+  const titleOf = (p: Pt) => String(p.raw.title || p.raw.stageLabel || p.name || '节点')
+  const chainOf = (p: Pt) => String(p.raw.chainNo || p.raw.chain_no || p._chain || '')
+  const pushLine = ( partial: Omit<TimelineLine, 'id'> ) => {
+    lines.push({ ...partial, id: 'ln-' + lines.length })
+  }
+  const useFanHop = purchaseSpread && !oblique
+  const fanRoutes: (PurchasePolyRoute & {
     dash: string | null
     color: string
     marker: string
     rollback: boolean
     wide: boolean
-  }[] = []
+    fromTitle: string
+    toTitle: string
+    chainNo: string
+    edgeType: string
+    label: string
+  })[] = []
 
   // 瞬时回落：圆滑肘形虚线（同列压缩横臂 / 分列加宽列间肘形）
   {
@@ -3381,13 +3865,20 @@ const layout = computed(() => {
       for (let k = 0; k < sorted.length - 1; k++) {
         const u = sorted[k]
         const v = sorted[k + 1]
-        lines.push({
+        pushLine({
           d: staggerElbowPath(u.x, u.y, v.x, v.y),
           dash: '4 3',
           color: CAT_CONFIG.fail.color,
           marker: 'fail',
           rollback: false,
-          wide: true
+          wide: true,
+          fromId: u.id,
+          toId: v.id,
+          fromTitle: titleOf(u),
+          toTitle: titleOf(v),
+          chainNo: chainOf(u) || chainOf(v),
+          edgeType: 'instant',
+          label: '瞬时回落'
         })
       }
     }
@@ -3398,13 +3889,20 @@ const layout = computed(() => {
         .sort((a, b) => a._t - b._t || a._colIdx - b._colIdx)[0]
       if (!v) continue
       usedTo.add(v.id)
-      lines.push({
+      pushLine({
         d: staggerElbowPath(u.x, u.y, v.x, v.y),
         dash: '4 3',
         color: CAT_CONFIG.fail.color,
         marker: 'fail',
         rollback: false,
-        wide: true
+        wide: true,
+        fromId: u.id,
+        toId: v.id,
+        fromTitle: titleOf(u),
+        toTitle: titleOf(v),
+        chainNo: chainOf(u) || chainOf(v),
+        edgeType: 'instant',
+        label: '瞬时回落'
       })
     }
   }
@@ -3454,12 +3952,56 @@ const layout = computed(() => {
       const x2 = Math.max(a.x, b.x)
       const overlapEarlier = earlierRollbackXs.some((seg) => x1 <= seg.x2 && x2 >= seg.x1)
       const raise = oblique && cIdx > 0 && (rollback || overlapEarlier)
-      const d = raise
-        ? raisedPath(a.x, a.y, b.x, b.y, 16 + cIdx * 8)
-        : rollback
-          ? rollbackPath(a.x, a.y, b.x, b.y)
-          : orthoPath(a.x, a.y, b.x, b.y)
-      lines.push({ d, dash, color, marker, rollback, wide })
+      const chainOff =
+        purchaseSpread && chainOrder.length > 1
+          ? ((chainOrder.length - 1) / 2 - cIdx) * lineChannel
+          : 0
+      const hopOff = purchaseSpread && oblique ? (k % 2 === 0 ? hopChannel : -hopChannel) : 0
+      const yOff = chainOff + hopOff
+      if (useFanHop && !rollback) {
+        fanRoutes.push({
+          pts: fanThenParallel(a.x, a.y, b.x, b.y),
+          fromId: a.id,
+          toId: b.id,
+          chainIndex: cIdx,
+          laterKey: k,
+          x1: a.x,
+          y1: a.y,
+          x2: b.x,
+          y2: b.y,
+          dash,
+          color,
+          marker,
+          rollback: false,
+          wide,
+          fromTitle: titleOf(a),
+          toTitle: titleOf(b),
+          chainNo: chainOf(a) || chainOf(b),
+          edgeType: 'seq',
+          label: '同链正常接续'
+        })
+      } else {
+        const d = raise
+          ? raisedPath(a.x, a.y, b.x, b.y, 16 + cIdx * 8)
+          : rollback
+            ? rollbackPath(a.x, a.y, b.x, b.y)
+            : spreadOrthoPath(a.x, a.y, b.x, b.y, yOff)
+        pushLine({
+          d,
+          dash,
+          color,
+          marker,
+          rollback,
+          wide,
+          fromId: a.id,
+          toId: b.id,
+          fromTitle: titleOf(a),
+          toTitle: titleOf(b),
+          chainNo: chainOf(a) || chainOf(b),
+          edgeType: rollback ? 'rollback' : 'seq',
+          label: rollback ? '回跳/重做' : '同链正常接续'
+        })
+      }
       if (rollback) earlierRollbackXs.push({ x1, x2 })
     }
   }
@@ -3484,26 +4026,93 @@ const layout = computed(() => {
     if (stroke === 'skip') continue
     if (stroke === 'solid-new-chain') {
       const later = (chainIndex.get(String(b.raw.chainNo || b.raw.chain_no || b._chain || '')) ?? 0) > 0
-      lines.push({
-        d: oblique && later ? raisedPath(a.x, a.y, b.x, b.y, 20) : orthoPath(a.x, a.y, b.x, b.y),
-        dash: null,
-        color: CAT_CONFIG.ok.color,
-        marker: 'ok',
-        rollback: false,
-        wide: true
-      })
+      const laterIdx = chainIndex.get(String(b.raw.chainNo || b.raw.chain_no || b._chain || '')) ?? 0
+      const laterOff =
+        purchaseSpread && chainOrder.length > 1
+          ? ((chainOrder.length - 1) / 2 - laterIdx) * lineChannel
+          : 0
+      if (useFanHop) {
+        fanRoutes.push({
+          pts: fanThenParallel(a.x, a.y, b.x, b.y),
+          fromId: a.id,
+          toId: b.id,
+          chainIndex: laterIdx,
+          laterKey: -1,
+          x1: a.x,
+          y1: a.y,
+          x2: b.x,
+          y2: b.y,
+          dash: null,
+          color: CAT_CONFIG.ok.color,
+          marker: 'ok',
+          rollback: false,
+          wide: true,
+          fromTitle: titleOf(a),
+          toTitle: titleOf(b),
+          chainNo: chainOf(b) || chainOf(a),
+          edgeType: et,
+          label: String(edge.label || '新链实线接续')
+        })
+      } else {
+        pushLine({
+          d:
+            oblique && later
+              ? raisedPath(a.x, a.y, b.x, b.y, 20)
+              : spreadOrthoPath(a.x, a.y, b.x, b.y, laterOff),
+          dash: null,
+          color: CAT_CONFIG.ok.color,
+          marker: 'ok',
+          rollback: false,
+          wide: true,
+          fromId: a.id,
+          toId: b.id,
+          fromTitle: titleOf(a),
+          toTitle: titleOf(b),
+          chainNo: chainOf(b) || chainOf(a),
+          edgeType: et,
+          label: String(edge.label || '新链实线接续')
+        })
+      }
       continue
     }
     const isRestart = stroke === 'dash-restart'
     const d = isRestart ? rollbackPath(a.x, a.y, b.x, b.y) : orthoPath(a.x, a.y, b.x, b.y)
-    lines.push({
+    pushLine({
       d,
       dash: isRestart ? '8 3 2 3' : '2 4',
       color: isRestart ? CAT_CONFIG.rollback.color : '#64748b',
       marker: isRestart ? 'rollback' : 'default',
       rollback: isRestart,
-      wide: true
+      wide: true,
+      fromId: a.id,
+      toId: b.id,
+      fromTitle: titleOf(a),
+      toTitle: titleOf(b),
+      chainNo: chainOf(b) || chainOf(a),
+      edgeType: et,
+      label: String(edge.label || (isRestart ? '前序节点重开' : '引用关联'))
     })
+  }
+
+  if (useFanHop && fanRoutes.length) {
+    const occupied = points.map((p) => ({ id: p.id, x: p.x, y: p.y }))
+    for (const r of detourLaterCrossings(corridorLongSpanRoutes(separateParallelTracks(fanRoutes), occupied))) {
+      pushLine({
+        d: polylinePath(r.pts),
+        dash: r.dash,
+        color: r.color,
+        marker: r.marker,
+        rollback: r.rollback,
+        wide: r.wide,
+        fromId: r.fromId,
+        toId: r.toId,
+        fromTitle: r.fromTitle,
+        toTitle: r.toTitle,
+        chainNo: r.chainNo,
+        edgeType: r.edgeType,
+        label: r.label
+      })
+    }
   }
 
   // 细分域按泳道事件状态着色（中断>失败>挂起>回跳>进行中>恢复>通过；无事件=闲置灰）
@@ -3560,6 +4169,9 @@ watch(
     if (!hit) return
     selected.value = hit.raw
     selectedId.value = hit.id
+    selectedEdgeId.value = ''
+    selectedChain.value = String(hit.raw.chainNo || hit.raw.chain_no || '')
+    selectedDocKey.value = docKeyOfEvent(hit.raw)
     const vp = viewportRef.value
     const vw = vp?.clientWidth || 400
     const vh = vp?.clientHeight || 240
@@ -3575,8 +4187,12 @@ watch(
   () => {
     selected.value = null
     selectedId.value = ''
+    selectedEdgeId.value = ''
+    selectedChain.value = ''
+    selectedDocKey.value = ''
     detailOpen.value = false
     aim.value = null
+    edgeAim.value = null
     aimExpanded.value = false
     aimCardHover.value = false
   },
@@ -3599,7 +4215,7 @@ watch(
   flex: 1 1 auto;
   height: auto;
   max-height: none;
-  min-height: 0;
+  min-height: min(46vh, 360px);
 }
 .ft.is-fs .ft-diary {
   flex: 1 1 auto;
@@ -4282,8 +4898,15 @@ watch(
 .ft-node {
   cursor: pointer;
 }
+.ft-node.dim {
+  opacity: 0.28;
+}
 .ft-node:hover circle {
   filter: brightness(1.06);
+}
+.ft-line-hit {
+  cursor: pointer;
+  pointer-events: stroke;
 }
 .ft-name {
   font-size: 9.5px;
@@ -4482,5 +5105,104 @@ watch(
 .muted {
   color: var(--el-text-color-secondary);
   font-size: 12px;
+}
+.ft-aim-link {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: #93c5fd;
+  cursor: pointer;
+  text-align: left;
+}
+.ft-edge-card {
+  position: absolute;
+  z-index: 6;
+  min-width: 180px;
+  max-width: 280px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.96);
+  color: #e2e8f0;
+  font-size: 12px;
+  line-height: 1.45;
+  pointer-events: none;
+}
+.ft-edge-card__title {
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+.ft-dock {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 12px;
+  margin-top: 10px;
+  max-height: 240px;
+}
+.ft.is-fs .ft-dock {
+  flex: 0 0 auto;
+  max-height: min(220px, 32vh);
+}
+.ft-dock__block {
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 8px 10px;
+  overflow: auto;
+  background: #fff;
+}
+.ft-dock__head {
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.ft-dock__types {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.ft-dock__type,
+.ft-dock__chip,
+.ft-dock__open {
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.ft-dock__type.is-on,
+.ft-dock__doc.is-on {
+  border-color: #2f6fed;
+  color: #1d4ed8;
+  background: #eff6ff;
+}
+.ft-dock__doc {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid #f1f5f9;
+  background: transparent;
+  padding: 6px 2px;
+  cursor: pointer;
+  text-align: left;
+}
+.ft-dock__nodes,
+.ft-dock__item,
+.ft-dock__edge {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-top: 6px;
+  font-size: 12px;
+}
+.ft-dock__empty {
+  color: #64748b;
+  font-size: 12px;
+}
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 </style>
