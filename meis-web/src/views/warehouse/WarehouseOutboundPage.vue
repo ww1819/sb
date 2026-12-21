@@ -8,9 +8,9 @@
     <template #row-actions="{ row }">
       <el-button link type="primary" @click.stop="printOutbound(row)">打印</el-button>
     </template>
-    <template #detail-header-actions="{ master, reload }">
+    <template #detail-header-actions="{ master, reload, editorMode }">
       <el-button
-        v-if="master?.id && canIssue(master)"
+        v-if="editorMode !== 'view' && master?.id && canIssue(master)"
         type="success"
         :icon="CircleCheck"
         @click="issue(master, reload)"

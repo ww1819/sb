@@ -230,7 +230,7 @@
             detail-title=""
             :show-add-button="false"
             :show-operations="false"
-            :show-row-selection="true"
+            :show-row-selection="false"
           >
             <template #detail-columns>
               <el-table-column

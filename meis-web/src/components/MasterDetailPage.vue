@@ -4,6 +4,7 @@
       ref="crudRef"
       :config="config"
       detail-mode
+      enable-view
       :hide-add="hideAdd"
       :can-edit="canEditRow"
       :can-delete="canDeleteRow"
@@ -80,7 +81,7 @@
       :document-status="progressDocumentStatus"
     />
 
-    <AppModal v-model="detailVisible" :title="detailModalTitle" size="xl">
+    <AppModal v-model="detailVisible" :title="detailModalTitle" size="xl" :before-close="confirmLeaveEditor">
       <template #header-actions>
         <slot
           name="detail-header-actions"
@@ -119,6 +120,7 @@
           :allow-delete="!isViewMode && !isHandleContentReadonly"
           :show-row-selection="showDetailRowSelection && !isViewMode && !isHandleContentReadonly"
           @add-item="addItem"
+          @selection-change="onDetailSelectionChange"
         >
           <template #row-actions="{ row }">
             <slot
@@ -221,6 +223,15 @@
         >
           添加明细
         </el-button>
+        <el-button
+          v-if="!isViewMode && !isHandleContentReadonly"
+          type="danger"
+          plain
+          :disabled="saving || selectedDetailRows.length === 0"
+          @click="removeSelectedItems"
+        >
+          删除所选
+        </el-button>
         <slot
           name="detail-toolbar-extra"
           :master="master"
@@ -231,7 +242,7 @@
           :creating="creating"
           :persisted="!!selectedId"
         />
-        <el-button :icon="isViewMode || isHandleContentReadonly ? Close : CircleClose" :disabled="saving" @click="detailVisible = false">
+        <el-button :icon="isViewMode || isHandleContentReadonly ? Close : CircleClose" :disabled="saving" @click="requestCloseDetail">
           {{ isViewMode || isHandleContentReadonly ? '关闭' : '取消' }}
         </el-button>
         <el-button
@@ -268,7 +279,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { CircleClose, Close, Plus, RefreshLeft, Select, Upload } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -344,6 +355,8 @@ const detailModalTitle = computed(() => {
 })
 const master = ref<Record<string, unknown> | null>(null)
 const items = ref<Record<string, unknown>[]>([])
+const selectedDetailRows = ref<Record<string, unknown>[]>([])
+const editorSnapshot = ref('')
 const selectedId = ref('')
 const approvalInstanceId = ref('')
 const saving = ref(false)
@@ -429,6 +442,7 @@ const canAcceptHandle = computed(() => {
   return isSubmittedUnacceptedMaster(master.value)
 })
 
+const isPurchasePlanDoc = computed(() => props.config.table === 'purchase_plan')
 const isGoodsReturn = computed(() => props.config.table === 'device_goods_return')
 const isOutbound = computed(() => props.config.table === 'device_outbound')
 const isDeviceReturn = computed(() => props.config.table === 'device_return')
@@ -738,7 +752,7 @@ function isBlank(v: unknown) {
 }
 
 function validateDetailItems(rows: Record<string, unknown>[]): string | null {
-  if (!rows.length) return null
+  if (!rows.length) return isPurchasePlanDoc.value ? '请至少保留一条明细' : null
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i]
     const line = i + 1
@@ -802,8 +816,10 @@ async function openDetail(row: Record<string, unknown>, mode: 'edit' | 'view' = 
       return rowItem
     })
     syncTotalBudget()
+    selectedDetailRows.value = []
     detailVisible.value = true
     await loadApprovalState()
+    await markEditorClean()
   } catch (e: unknown) {
     const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message
     ElMessage.error(msg || '加载单据失败')
@@ -926,9 +942,11 @@ async function openCreate() {
     }
   }
   master.value = defaults
-  items.value = []
+  items.value = isPurchasePlanDoc.value ? [defaultItem()] : []
+  selectedDetailRows.value = []
   syncTotalBudget()
   detailVisible.value = true
+  await markEditorClean()
 }
 
 function addItem() {
@@ -1011,6 +1029,10 @@ async function saveMaster() {
     ElMessage.warning('请填写明细资产名称，或删除空白明细行')
     return
   }
+  if (isPurchasePlanDoc.value && payloadItems.length === 0) {
+    ElMessage.warning('请至少保留一条明细')
+    return
+  }
   if (isWarehouseStockDoc.value) {
     const missingDevice = payloadItems.find((it) => !it.device_id)
     if (missingDevice) {
@@ -1077,6 +1099,7 @@ async function saveMaster() {
     } else {
       ElMessage.success('保存成功')
     }
+    editorSnapshot.value = serializeEditor()
     detailVisible.value = false
     crudRef.value?.load()
   } catch {
@@ -1219,7 +1242,9 @@ async function reloadMaster() {
     return rowItem
   })
   syncTotalBudget()
+  selectedDetailRows.value = []
   await loadApprovalState()
+  await markEditorClean()
 }
 
 function getSelectedRows(): Record<string, unknown>[] {
@@ -1232,8 +1257,16 @@ function reloadList() {
 }
 
 /** 从台账添加（未落库）：每台一条明细 qty=1，并暂存 linked_device_ids 供保存时写关联表 */
+function isBlankDetailRow(row: Record<string, unknown>) {
+  const name = row.device_name
+  return (name == null || String(name).trim() === '') && !row.id
+}
+
 function appendItemsFromDevices(devices: Record<string, unknown>[]) {
   if (!devices?.length) return { added: 0, skipped: 0 }
+  if (items.value.length > 0 && items.value.every((row) => isBlankDetailRow(row))) {
+    items.value = []
+  }
   const linked = new Set<string>()
   for (const it of items.value) {
     const ids = it.linked_device_ids
@@ -1281,6 +1314,62 @@ function appendItemsFromDevices(devices: Record<string, unknown>[]) {
 
 function removeRow(row: Record<string, unknown>) {
   return crudRef.value?.remove?.(row)
+}
+
+function onDetailSelectionChange(rows: Record<string, unknown>[]) {
+  selectedDetailRows.value = rows
+}
+
+async function removeSelectedItems() {
+  if (!selectedDetailRows.value.length || isViewMode.value || isHandleContentReadonly.value) return
+  try {
+    await ElMessageBox.confirm(
+      `确认删除已选 ${selectedDetailRows.value.length} 条明细？`,
+      '删除明细',
+      { type: 'warning' }
+    )
+  } catch {
+    return
+  }
+  const drop = new Set(selectedDetailRows.value)
+  items.value = items.value.filter((row) => !drop.has(row))
+  selectedDetailRows.value = []
+  syncTotalBudget()
+}
+
+function serializeEditor() {
+  return JSON.stringify({ master: master.value, items: items.value })
+}
+
+async function markEditorClean() {
+  await nextTick()
+  syncTotalBudget()
+  editorSnapshot.value = serializeEditor()
+}
+
+function isEditorDirty() {
+  if (!detailVisible.value || isViewMode.value || !master.value) return false
+  return serializeEditor() !== editorSnapshot.value
+}
+
+async function confirmLeaveEditor() {
+  if (saving.value) return false
+  if (!isEditorDirty()) return true
+  try {
+    await ElMessageBox.confirm('有未保存的修改，确认关闭？', '关闭确认', {
+      type: 'warning',
+      confirmButtonText: '关闭',
+      cancelButtonText: '继续编辑'
+    })
+    return true
+  } catch {
+    return false
+  }
+}
+
+async function requestCloseDetail() {
+  if (!(await confirmLeaveEditor())) return
+  detailVisible.value = false
 }
 
 /** 本单已关联/待关联台账 ID（选择器排除用） */

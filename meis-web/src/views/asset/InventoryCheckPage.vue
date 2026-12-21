@@ -4,12 +4,13 @@
       ref="crudRef"
       :config="config"
       detail-mode
+      enable-view
       delete-url="/asset/inventory"
       :can-edit="canModify"
       :can-delete="canModify"
-      :operation-column-width="360"
-      @detail="openDetail"
-      @view="openDetail"
+      :operation-column-width="400"
+      @detail="openEdit"
+      @view="openView"
       @add="createNew"
       @deleted="onDeleted"
     >
@@ -72,6 +73,7 @@
             :height="tablePixelHeight"
           >
             <el-table-column
+              v-if="editable"
               type="selection"
               width="48"
               align="center"
@@ -123,7 +125,7 @@
             </el-table-column>
             <el-table-column v-if="editable" label="操作" width="88" align="center" fixed="right">
               <template #default="{ $index }">
-                <el-button link type="danger" @click="items.splice($index, 1)">删除</el-button>
+                <el-button link type="danger" @click="removeItem($index)">删除</el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -242,11 +244,15 @@ const wrapRef = ref<HTMLElement | null>(null)
 const tablePixelHeight = ref(360)
 let resizeObserver: ResizeObserver | null = null
 
+const editorMode = ref<'edit' | 'view'>('edit')
 const modalTitle = computed(() => {
   if (!master.value?.id) return '资产盘点 新增'
-  return isApproved(master.value) ? '资产盘点 查看' : '资产盘点 编辑'
+  if (editorMode.value === 'view' || isApproved(master.value)) return '资产盘点 查看'
+  return '资产盘点 编辑'
 })
-const editable = computed(() => master.value != null && canModify(master.value))
+const editable = computed(
+  () => master.value != null && editorMode.value !== 'view' && canModify(master.value)
+)
 const deptId = computed(() => (master.value?.dept_id ? String(master.value.dept_id) : ''))
 const campusId = computed(() => (master.value?.campus_id ? String(master.value.campus_id) : ''))
 const checkId = computed(() => (master.value?.id ? String(master.value.id) : ''))
@@ -277,6 +283,7 @@ function canModify(row: Record<string, unknown>) {
 
 function createNew() {
   const defaultType = config.value.listParams?.check_type
+  editorMode.value = 'edit'
   master.value = {
     check_type: defaultType != null && defaultType !== '' ? String(defaultType) : 'annual',
     status: 'planning',
@@ -288,12 +295,30 @@ function createNew() {
   nextTick(syncTableHeight)
 }
 
-async function openDetail(row: Record<string, unknown>) {
+async function openDetail(row: Record<string, unknown>, mode: 'edit' | 'view' = 'edit') {
+  editorMode.value = mode
   const { data } = await http.get(`/asset/inventory/${row.id}`)
   master.value = data.data
   items.value = (data.data?.items as Record<string, unknown>[]) ?? []
   visible.value = true
   nextTick(syncTableHeight)
+}
+
+function openEdit(row: Record<string, unknown>) {
+  return openDetail(row, 'edit')
+}
+
+function openView(row: Record<string, unknown>) {
+  return openDetail(row, 'view')
+}
+
+async function removeItem(index: number) {
+  try {
+    await ElMessageBox.confirm('确认删除该明细？', '删除明细', { type: 'warning' })
+  } catch {
+    return
+  }
+  items.value.splice(index, 1)
 }
 
 function onDeleted(row: Record<string, unknown>) {

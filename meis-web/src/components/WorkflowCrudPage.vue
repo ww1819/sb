@@ -8,7 +8,7 @@
       :can-edit="canEdit"
       :can-delete="canDelete"
       :hide-operation-column="hideOperationColumn"
-      :enable-view="forceViewMode || !!config.enableView"
+      :enable-view="true"
       :delete-url="mergedConfig.deleteUrl"
       @detail="openDetail"
       @view="openView"
@@ -22,6 +22,9 @@
       </template>
       <template #extra-columns>
         <slot name="extra-columns" />
+      </template>
+      <template v-if="$slots['row-actions']" #row-actions="{ row }">
+        <slot name="row-actions" :row="row" />
       </template>
     </CrudPage>
 
@@ -74,9 +77,10 @@
         />
         <slot name="drawer-extra" :form="form" :reload="reloadForm" :editor-mode="editorMode" />
         <ApprovalPanel
-          v-if="businessType && form.id && (!headerReadonly || showApprovalWhenReadonly)"
+          v-if="businessType && form.id"
           :business-type="businessType"
           :business-id="String(form.id)"
+          :readonly="editorMode === 'view' && !reviewing && props.approvalOnView !== true"
           @changed="reloadForm"
         />
       </template>
@@ -139,6 +143,8 @@ const props = defineProps<{
   hideAdd?: boolean
   /** 点行默认只读打开（审核/查询） */
   forceViewMode?: boolean
+  /** 查看态仍展示审批写区；默认仅 forceViewMode 且未关此项时开启 */
+  approvalOnView?: boolean
 }>()
 
 const auth = useAuthStore()
@@ -170,11 +176,7 @@ const headerReadonly = computed(
     form.value?.status === 'disposed'
 )
 
-/** 审核页只读时仍展示审批操作区 */
-const showApprovalWhenReadonly = computed(() => {
-  const st = form.value?.approval_status ?? form.value?.status
-  return st === 'pending' || props.forceViewMode === true
-})
+const reviewing = ref(false)
 
 const showSave = computed(() => {
   if (!mergedConfig.value.saveUrl) return false
@@ -187,6 +189,7 @@ const showSave = computed(() => {
 
 const drawerTitle = computed(() => {
   const base = props.config.title
+  if (reviewing.value) return `审核${base}`
   if (editorMode.value === 'view') return `查看${base}`
   if (editorMode.value === 'items') return `${base} · 设备明细`
   if (!form.value?.id) return `新增${base}`
@@ -202,6 +205,7 @@ const changeLogApi = computed(() => {
 })
 
 function openCreate() {
+  reviewing.value = false
   editorMode.value = 'full'
   form.value = {
     approval_status: 'draft',
@@ -238,11 +242,19 @@ async function loadRow(row: Record<string, unknown>) {
 }
 
 async function openDetail(row: Record<string, unknown>) {
+  reviewing.value = false
   editorMode.value = props.forceViewMode ? 'view' : 'full'
   await loadRow(row)
 }
 
 async function openView(row: Record<string, unknown>) {
+  reviewing.value = false
+  editorMode.value = 'view'
+  await loadRow(row)
+}
+
+async function openReview(row: Record<string, unknown>) {
+  reviewing.value = true
   editorMode.value = 'view'
   await loadRow(row)
 }
@@ -321,6 +333,7 @@ function remove(row: Record<string, unknown>) {
 defineExpose({
   openDetail,
   openView,
+  openReview,
   openCreate,
   openItemsOnly,
   form,

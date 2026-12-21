@@ -39,7 +39,7 @@
       <el-table-column prop="plan_code" label="采购计划" min-width="150" show-overflow-tooltip>
         <template #default="{ row }">{{ row.plan_code || '—' }}</template>
       </el-table-column>
-      <el-table-column label="操作" width="420" fixed="right">
+      <el-table-column label="操作" width="500" fixed="right">
         <template #default="{ row }">
           <el-button link type="primary" @click="openExtras(row)">附件/齐套</el-button>
           <el-button link type="primary" @click="openView(row)">查看</el-button>
@@ -58,6 +58,14 @@
             @click="confirmRow(row)"
           >
             确认
+          </el-button>
+          <el-button
+            v-if="row.status !== 'confirmed'"
+            link
+            type="danger"
+            @click="removeRow(row)"
+          >
+            删除
           </el-button>
           <el-button
             v-if="row.status === 'confirmed'"
@@ -403,6 +411,23 @@ function openView(row: Row) {
   formReadonly.value = true
   formTitle.value = '查看高额维修申请'
   formVisible.value = true
+}
+
+async function removeRow(row: Row) {
+  try {
+    await ElMessageBox.confirm('确认删除该草稿申请？', '删除', { type: 'warning' })
+  } catch {
+    return
+  }
+  try {
+    await http.delete(`/repair/high-apply/${row.id}`, { data: { client: 'web' } })
+    ElMessage.success('已删除')
+    if (current.value?.id === row.id) current.value = null
+    await load()
+  } catch (e: unknown) {
+    const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message
+    ElMessage.error(msg || '删除失败')
+  }
 }
 
 async function save() {

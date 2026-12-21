@@ -1,9 +1,21 @@
 <template>
   <div class="workflow-crud">
-    <CrudPage ref="crudRef" :config="config" detail-mode hide-add @detail="openDetail" />
-    <AppModal v-model="visible" title="计量执行详情" size="xl">
+    <CrudPage
+      ref="crudRef"
+      :config="config"
+      detail-mode
+      hide-add
+      enable-view
+      :can-edit="canEditRow"
+      :can-delete="canDeleteRow"
+      @detail="openDetail"
+      @view="openView"
+    />
+    <AppModal v-model="visible" :title="viewOnly ? '计量执行 查看' : '计量执行详情'" size="xl">
       <template v-if="exec">
-        <GroupedFormFields :table="config.table" :model="exec" />
+        <el-form :disabled="viewOnly">
+          <GroupedFormFields :table="config.table" :model="exec" />
+        </el-form>
         <FormSection title="设备明细" class="items-section">
           <el-table :data="execItems" border size="small">
             <DeviceLedgerTableColumns code-label="资产编码" name-label="资产名称" />
@@ -16,7 +28,7 @@
             </el-table-column>
             <el-table-column label="操作" width="100" fixed="right">
               <template #default="{ row }">
-                <el-button v-if="row.status !== 'completed'" link type="primary" @click="openItem(row)">执行</el-button>
+                <el-button v-if="!viewOnly && row.status !== 'completed'" link type="primary" @click="openItem(row)">执行</el-button>
                 <el-button v-else link @click="openItem(row)">查看</el-button>
               </template>
             </el-table-column>
@@ -25,7 +37,7 @@
       </template>
       <template #footer>
         <el-button @click="visible = false">关闭</el-button>
-        <el-button v-if="exec?.status === 'pending'" type="primary" @click="startExec">开始执行</el-button>
+        <el-button v-if="!viewOnly && exec?.status === 'pending'" type="primary" @click="startExec">开始执行</el-button>
       </template>
     </AppModal>
     <AppModal v-model="itemVisible" title="设备计量执行" size="lg">
@@ -33,13 +45,13 @@
         <div class="item-header">{{ currentItem.device_code }} · {{ currentItem.device_name }}</div>
         <el-form label-width="100px" class="cert-form">
           <el-form-item label="证书编号">
-            <el-input v-model="certNo" :disabled="currentItem.status === 'completed'" />
+            <el-input v-model="certNo" :disabled="viewOnly || currentItem.status === 'completed'" />
           </el-form-item>
           <el-form-item label="证书地址">
-            <el-input v-model="certUrl" :disabled="currentItem.status === 'completed'" />
+            <el-input v-model="certUrl" :disabled="viewOnly || currentItem.status === 'completed'" />
           </el-form-item>
           <el-form-item label="检定费用">
-            <el-input-number v-model="cost" :min="0" :precision="2" :disabled="currentItem.status === 'completed'" />
+            <el-input-number v-model="cost" :min="0" :precision="2" :disabled="viewOnly || currentItem.status === 'completed'" />
           </el-form-item>
         </el-form>
         <el-table :data="itemResults" border size="small">
@@ -47,7 +59,7 @@
           <el-table-column prop="item_content" label="检定内容" min-width="160" show-overflow-tooltip />
           <el-table-column label="结果" width="120">
             <template #default="{ row }">
-              <el-select v-model="row.result_status" size="small" :disabled="currentItem.status === 'completed'">
+              <el-select v-model="row.result_status" size="small" :disabled="viewOnly || currentItem.status === 'completed'">
                 <el-option label="合格" value="pass" />
                 <el-option label="不合格" value="fail" />
                 <el-option label="限用" value="limited" />
@@ -56,14 +68,14 @@
           </el-table-column>
           <el-table-column label="实测值" width="140">
             <template #default="{ row }">
-              <el-input v-model="row.result_value" size="small" :disabled="currentItem.status === 'completed'" />
+              <el-input v-model="row.result_value" size="small" :disabled="viewOnly || currentItem.status === 'completed'" />
             </template>
           </el-table-column>
         </el-table>
       </template>
       <template #footer>
         <el-button @click="itemVisible = false">关闭</el-button>
-        <el-button v-if="currentItem?.status !== 'completed'" type="primary" @click="completeItem">完成</el-button>
+        <el-button v-if="!viewOnly && currentItem?.status !== 'completed'" type="primary" @click="completeItem">完成</el-button>
       </template>
     </AppModal>
   </div>
@@ -84,6 +96,7 @@ import { getPageConfig } from '@/config/pageRegistry'
 const config = getPageConfig('/metrology/execution')!
 const crudRef = ref<InstanceType<typeof CrudPage> | null>(null)
 const visible = ref(false)
+const viewOnly = ref(false)
 const exec = ref<Record<string, unknown> | null>(null)
 const execItems = ref<Record<string, unknown>[]>([])
 const itemVisible = ref(false)
@@ -93,11 +106,28 @@ const certNo = ref('')
 const certUrl = ref('')
 const cost = ref<number | null>(null)
 
+function canEditRow(row: Record<string, unknown>) {
+  const st = String(row.status ?? '')
+  return st === 'draft' || st === 'pending' || st === 'in_progress'
+}
+
+function canDeleteRow(row: Record<string, unknown>) {
+  const st = String(row.status ?? '')
+  return st === 'draft' || st === 'pending'
+}
+
 async function openDetail(row: Record<string, unknown>) {
+  viewOnly.value = false
   const { data } = await http.get(`/metrology/execution/${row.id}`)
   exec.value = data.data ?? { ...row }
   execItems.value = (data.data?.items as Record<string, unknown>[]) ?? []
   visible.value = true
+}
+
+async function openView(row: Record<string, unknown>) {
+  viewOnly.value = true
+  await openDetail(row)
+  viewOnly.value = true
 }
 
 function openItem(row: Record<string, unknown>) {

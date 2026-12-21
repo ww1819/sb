@@ -4,7 +4,7 @@
       <div v-for="(url, idx) in urls" :key="url + idx" class="thumb">
         <el-image :src="resolveUrl(url)" fit="cover" :preview-src-list="previewList" :initial-index="idx" />
         <el-button
-          v-if="!disabled"
+          v-if="!isDisabled"
           class="remove"
           type="danger"
           link
@@ -14,7 +14,7 @@
         </el-button>
       </div>
       <el-upload
-        v-if="!disabled && urls.length < max"
+        v-if="!isDisabled && urls.length < max"
         :show-file-list="false"
         accept="image/*"
         :http-request="onUpload"
@@ -26,7 +26,7 @@
         </div>
       </el-upload>
       <div
-        v-if="!disabled && enableEloam && urls.length < max"
+        v-if="!isDisabled && enableEloam && urls.length < max"
         class="add eloam-add"
         @click="eloamVisible = true"
       >
@@ -39,8 +39,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { computed, inject, ref } from 'vue'
+import { ElMessage, formContextKey } from 'element-plus'
 import http from '@/api/http'
 import EloamCaptureDialog from '@/components/form/EloamCaptureDialog.vue'
 
@@ -54,6 +54,8 @@ const props = withDefaults(
   { max: 3, enableEloam: true }
 )
 const emit = defineEmits<{ 'update:modelValue': [v: string[]] }>()
+const form = inject(formContextKey, undefined)
+const isDisabled = computed(() => !!props.disabled || !!form?.disabled)
 const uploading = ref(false)
 const eloamVisible = ref(false)
 

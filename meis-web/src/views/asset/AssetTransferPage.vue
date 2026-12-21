@@ -1,8 +1,8 @@
 <template>
   <WorkflowCrudPage :config="config" save-url="/asset/transfer" business-type="asset_transfer">
-    <template #toolbar-extra="{ form, reload }">
+    <template #toolbar-extra="{ form, reload, editorMode }">
       <el-button
-        v-if="form?.id && canExecute(form)"
+        v-if="editorMode !== 'view' && form?.id && canExecute(form)"
         type="success"
         @click="execute(form, reload)"
       >

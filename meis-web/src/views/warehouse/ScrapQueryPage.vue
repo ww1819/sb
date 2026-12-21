@@ -8,6 +8,7 @@
         business-type="device_scrap"
         hide-add
         force-view-mode
+        :approval-on-view="false"
         :can-edit="() => false"
         :can-delete="() => false"
       >
@@ -17,14 +18,19 @@
             <el-radio-button value="summary">报废汇总查询</el-radio-button>
           </el-radio-group>
         </template>
-        <template #toolbar-extra="{ form, reload }">
-          <el-button
-            v-if="form?.id && form.status === 'approved'"
-            type="warning"
-            @click="openDispose(form, reload)"
-          >
-            处置归档
-          </el-button>
+        <template #extra-columns>
+          <el-table-column label="处置归档" width="88" align="center" fixed="right">
+            <template #default="{ row }">
+              <el-button
+                v-if="row.status === 'approved'"
+                link
+                type="warning"
+                @click.stop="openDispose(row)"
+              >
+                处置归档
+              </el-button>
+            </template>
+          </el-table-column>
         </template>
       </WorkflowCrudPage>
     </div>

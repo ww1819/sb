@@ -931,6 +931,7 @@ export const pageRegistry: Record<string, PageConfig> = {
     showRowIndex: true,
     showRowSelection: true,
     hideKeywordSearch: true,
+    enableView: true,
     columns: [
       'transfer_no',
       'transfer_type',
@@ -1206,6 +1207,7 @@ export const pageRegistry: Record<string, PageConfig> = {
     showRowIndex: true,
     showRowSelection: true,
     hideKeywordSearch: true,
+    enableView: true,
     columns: [
       'transfer_no',
       'transfer_type',
@@ -1432,7 +1434,8 @@ export const pageRegistry: Record<string, PageConfig> = {
     listMode: 'apply',
     showRowIndex: true,
     showRowSelection: true,
-    hideKeywordSearch: true
+    hideKeywordSearch: true,
+    enableView: true
   },
   '/repair/handle': {
     title: '维修处理',

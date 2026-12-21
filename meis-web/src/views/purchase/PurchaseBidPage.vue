@@ -208,7 +208,7 @@
       </template>
     </AppModal>
 
-    <AppModal v-model="viewVisible" title="标包详情" size="md">
+    <AppModal v-model="viewVisible" title="标包详情" size="lg">
       <el-descriptions v-if="viewRow" :column="2" border size="small">
         <el-descriptions-item label="标包号">{{ viewRow.bid_no }}</el-descriptions-item>
         <el-descriptions-item label="组包号">{{ viewRow.package_no }}</el-descriptions-item>
@@ -228,6 +228,12 @@
         <el-descriptions-item label="轮次">{{ viewRow.attempt_no }}</el-descriptions-item>
         <el-descriptions-item label="备注" :span="2">{{ viewRow.remark || '-' }}</el-descriptions-item>
       </el-descriptions>
+      <el-table :data="viewItems" size="small" style="margin-top: 12px" v-loading="viewItemsLoading">
+        <el-table-column prop="plan_code" label="申请单号" min-width="120" />
+        <el-table-column prop="device_name" label="设备" min-width="140" />
+        <el-table-column prop="specification" label="规格" min-width="120" show-overflow-tooltip />
+        <el-table-column prop="quantity" label="数量" width="70" />
+      </el-table>
       <template #footer>
         <el-button @click="viewVisible = false">关闭</el-button>
       </template>
@@ -290,6 +296,8 @@ const packages = ref<Record<string, unknown>[]>([])
 
 const viewVisible = ref(false)
 const viewRow = ref<Record<string, unknown> | null>(null)
+const viewItems = ref<Record<string, unknown>[]>([])
+const viewItemsLoading = ref(false)
 
 function onPageSizeChange() {
   page.value = 1
@@ -388,9 +396,21 @@ async function saveForm() {
   }
 }
 
-function openView(row: Record<string, unknown>) {
+async function openView(row: Record<string, unknown>) {
   viewRow.value = row
+  viewItems.value = []
   viewVisible.value = true
+  const packageId = row.package_id ? String(row.package_id) : ''
+  if (!packageId) return
+  viewItemsLoading.value = true
+  try {
+    const { data } = await http.get(`/purchase/package/${packageId}`)
+    viewItems.value = Array.isArray(data.data?.items) ? data.data.items : []
+  } catch {
+    viewItems.value = []
+  } finally {
+    viewItemsLoading.value = false
+  }
 }
 
 async function actSelf(row: Record<string, unknown>, action: string) {

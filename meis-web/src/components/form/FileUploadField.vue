@@ -1,11 +1,11 @@
 <template>
   <div class="file-upload-field">
-    <el-input v-model="model" :placeholder="placeholder" :disabled="disabled" />
-    <el-upload :show-file-list="false" :http-request="onUpload" :disabled="disabled">
+    <el-input v-model="model" :placeholder="placeholder" :disabled="isDisabled" />
+    <el-upload v-if="!isDisabled" :show-file-list="false" :http-request="onUpload" :disabled="isDisabled">
       <el-button type="primary" link :loading="uploading">上传</el-button>
     </el-upload>
     <el-button
-      v-if="!disabled && enableEloam"
+      v-if="!isDisabled && enableEloam"
       type="primary"
       link
       @click="eloamVisible = true"
@@ -19,8 +19,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { computed, inject, ref } from 'vue'
+import { ElMessage, formContextKey } from 'element-plus'
 import http from '@/api/http'
 import EloamCaptureDialog from '@/components/form/EloamCaptureDialog.vue'
 import { openFilePreview } from '@/composables/useFilePreview'
@@ -41,6 +41,9 @@ const props = withDefaults(
   { enableEloam: true, rotateAngle: 0 }
 )
 const emit = defineEmits<{ 'update:modelValue': [v: string] }>()
+const form = inject(formContextKey, undefined)
+/** 查看态父表单 disabled 时，也隐藏上传/高拍仪（字段本身未必标 readonly） */
+const isDisabled = computed(() => !!props.disabled || !!form?.disabled)
 const uploading = ref(false)
 const downloading = ref(false)
 const eloamVisible = ref(false)
@@ -57,6 +60,7 @@ const fileUrl = computed(() => {
 })
 
 async function onUpload(options: { file: File }) {
+  if (isDisabled.value) return
   uploading.value = true
   try {
     const form = new FormData()

@@ -180,9 +180,10 @@
         <el-table-column prop="plan_remark" label="备注" min-width="140" show-overflow-tooltip header-align="center">
           <template #default="{ row }">{{ row.plan_remark || '-' }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="300" fixed="right" align="center" header-align="center" class-name="col-operations">
+        <el-table-column label="操作" width="360" fixed="right" align="center" header-align="center" class-name="col-operations">
           <template #default="{ row }">
             <div class="table-actions">
+              <el-button link type="primary" @click="openProjectView(row)">查看</el-button>
               <el-button v-if="!isOrderReviewed(row)" link type="primary" @click="openReview(row)">审核</el-button>
               <el-button
                 v-if="row.bargain_lock_status !== 'locked'"
@@ -258,7 +259,7 @@
       </template>
     </AppModal>
 
-    <AppModal v-model="bargainVisible" title="询价议价" size="xl">
+    <AppModal v-model="bargainVisible" :title="bargainFormReadonly ? '询价议价 查看' : '询价议价'" size="xl">
       <template #header-actions>
         <el-button plain :disabled="!bargainItemId" @click="exportBargainWord">导出 Word</el-button>
         <el-button plain @click="downloadBargainTemplate">本机模板</el-button>
@@ -312,7 +313,7 @@
                 <tr>
                   <th>会议地点</th>
                   <td>
-                    <el-input v-model="bargainForm.bargain_meeting_location" placeholder="会议地点" />
+                    <el-input v-model="bargainForm.bargain_meeting_location" placeholder="会议地点" :disabled="bargainFormReadonly" />
                   </td>
                   <th>会议时间</th>
                   <td>
@@ -322,6 +323,7 @@
                       value-format="YYYY-MM-DD"
                       placeholder="选择日期"
                       style="width: 100%"
+                      :disabled="bargainFormReadonly"
                     />
                   </td>
                 </tr>
@@ -334,7 +336,7 @@
                 <tr>
                   <th>参与部门</th>
                   <td colspan="3">
-                    <el-input v-model="bargainForm.bargain_participant_depts" placeholder="参与部门" />
+                    <el-input v-model="bargainForm.bargain_participant_depts" placeholder="参与部门" :disabled="bargainFormReadonly" />
                   </td>
                 </tr>
                 <tr class="bargain-tall">
@@ -345,6 +347,7 @@
                       type="textarea"
                       :rows="6"
                       placeholder="请填写设备科意见"
+                      :disabled="bargainFormReadonly"
                     />
                   </td>
                 </tr>
@@ -356,6 +359,7 @@
                       type="textarea"
                       :rows="8"
                       placeholder="请填写会议内容"
+                      :disabled="bargainFormReadonly"
                     />
                   </td>
                 </tr>
@@ -367,6 +371,7 @@
                       type="textarea"
                       :rows="8"
                       placeholder="请填写会议结论"
+                      :disabled="bargainFormReadonly"
                     />
                   </td>
                 </tr>
@@ -384,41 +389,42 @@
                       <el-table :data="bargainSuppliers" size="small" border>
                         <el-table-column label="供应商" min-width="120">
                           <template #default="{ row }">
-                            <el-input v-model="row.supplier_name" placeholder="名称" />
+                            <el-input v-model="row.supplier_name" placeholder="名称" :disabled="bargainFormReadonly" />
                           </template>
                         </el-table-column>
                         <el-table-column label="品牌型号" min-width="110">
                           <template #default="{ row }">
-                            <el-input v-model="row.brand_model" />
+                            <el-input v-model="row.brand_model" :disabled="bargainFormReadonly" />
                           </template>
                         </el-table-column>
                         <el-table-column label="报价" width="110">
                           <template #default="{ row }">
-                            <el-input v-model="row.quoted_price" placeholder="元" />
+                            <el-input v-model="row.quoted_price" placeholder="元" :disabled="bargainFormReadonly" />
                           </template>
                         </el-table-column>
                         <el-table-column label="联系人" width="90">
                           <template #default="{ row }">
-                            <el-input v-model="row.contact_name" />
+                            <el-input v-model="row.contact_name" :disabled="bargainFormReadonly" />
                           </template>
                         </el-table-column>
                         <el-table-column label="电话" width="110">
                           <template #default="{ row }">
-                            <el-input v-model="row.contact_phone" />
+                            <el-input v-model="row.contact_phone" :disabled="bargainFormReadonly" />
                           </template>
                         </el-table-column>
                         <el-table-column label="备注" min-width="100">
                           <template #default="{ row }">
-                            <el-input v-model="row.remark" />
+                            <el-input v-model="row.remark" :disabled="bargainFormReadonly" />
                           </template>
                         </el-table-column>
-                        <el-table-column label="操作" width="60" fixed="right">
+                        <el-table-column v-if="!bargainFormReadonly" label="操作" width="60" fixed="right">
                           <template #default="{ $index }">
                             <el-button link type="danger" @click="bargainSuppliers.splice($index, 1)">删</el-button>
                           </template>
                         </el-table-column>
                       </el-table>
                       <el-button
+                        v-if="!bargainFormReadonly"
                         class="bargain-sup-add"
                         size="small"
                         :disabled="bargainSuppliers.length >= 5"
@@ -494,11 +500,11 @@
         </div>
       </div>
       <template #footer>
-        <el-button @click="bargainVisible = false">取消</el-button>
+        <el-button @click="bargainVisible = false">{{ bargainFormReadonly ? '关闭' : '取消' }}</el-button>
         <el-button
+          v-if="!bargainFormReadonly"
           type="primary"
           :loading="bargainSubmitting"
-          :disabled="bargainItems[0]?.bargain_lock_status === 'locked'"
           @click="submitBargain"
         >保存</el-button>
       </template>
@@ -570,6 +576,10 @@ const reviewRow = ref<Record<string, unknown> | null>(null)
 const reviewComment = ref('同意审核')
 
 const bargainVisible = ref(false)
+const bargainViewOnly = ref(false)
+const bargainFormReadonly = computed(
+  () => bargainViewOnly.value || bargainItems.value[0]?.bargain_lock_status === 'locked'
+)
 const bargainSubmitting = ref(false)
 const bargainItemId = ref('')
 const bargainDeptName = ref('')
@@ -1042,12 +1052,18 @@ async function exportBargainWord() {
   }
 }
 
-async function openBargain(row: Record<string, unknown>) {
-  if (!isOrderReviewed(row)) {
+async function openProjectView(row: Record<string, unknown>) {
+  bargainViewOnly.value = true
+  await openBargain(row, true)
+}
+
+async function openBargain(row: Record<string, unknown>, viewOnly = false) {
+  bargainViewOnly.value = viewOnly
+  if (!viewOnly && !isOrderReviewed(row)) {
     ElMessage.warning('请先完成订单审核后再议价')
     return
   }
-  if (row.bargain_lock_status === 'locked') {
+  if (!viewOnly && row.bargain_lock_status === 'locked') {
     ElMessage.info('议价已办结，打开为只读查看')
   }
   bargainDeptName.value = String(row.dept_name ?? '')

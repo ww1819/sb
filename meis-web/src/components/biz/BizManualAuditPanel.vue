@@ -1,12 +1,12 @@
 <template>
   <div class="biz-manual-audit">
     <div class="biz-manual-audit__toolbar">
-      <el-button type="primary" size="small" :disabled="readonly || !entityId || adding" @click="openAdd">
+      <el-button v-if="!readonly" type="primary" size="small" :disabled="!entityId || adding" @click="openAdd">
         添加审核进程
       </el-button>
       <el-button size="small" :disabled="!entityId" @click="load">刷新</el-button>
       <el-button
-        v-if="showCompleteAudit"
+        v-if="showCompleteAudit && !readonly"
         type="success"
         size="small"
         :disabled="auditCompleted || auditRejected || !canCompleteAudit || completing"
@@ -27,7 +27,7 @@
         {{ auditCompleted ? '已审核完成' : '审核完成' }}
       </el-button>
       <el-button
-        v-if="showCompleteAudit && rejectAuditUrl"
+        v-if="showCompleteAudit && rejectAuditUrl && !readonly"
         type="danger"
         plain
         size="small"

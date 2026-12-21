@@ -4,11 +4,12 @@
       ref="crudRef"
       :config="config"
       enable-view
-      :can-view="isContractApproved"
+      :operation-column-width="420"
       :can-edit="canEditContract"
       :can-delete="canEditContract"
       :before-save="onBeforeSave"
       @saved="onSaved"
+      @view="onContractViewOpen"
     >
       <template #form-header-actions="{ form, mode }">
         <el-button
@@ -31,7 +32,7 @@
           提交审批
         </el-button>
         <el-button
-          v-if="form.id && effectActionOf(form) === 'sent'"
+          v-if="form.id && contractHandle && effectActionOf(form) === 'sent'"
           type="warning"
           plain
           :loading="effecting"
@@ -40,7 +41,7 @@
           标记送签
         </el-button>
         <el-button
-          v-if="form.id && effectActionOf(form) === 'seal'"
+          v-if="form.id && contractHandle && effectActionOf(form) === 'seal'"
           type="warning"
           plain
           :loading="effecting"
@@ -49,7 +50,7 @@
           标记盖章
         </el-button>
         <el-button
-          v-if="form.id && effectActionOf(form) === 'effect'"
+          v-if="form.id && contractHandle && effectActionOf(form) === 'effect'"
           type="success"
           plain
           :loading="effecting"
@@ -58,7 +59,7 @@
           生效落实
         </el-button>
         <el-button
-          v-if="form.id && !isContractClosed(form)"
+          v-if="form.id && contractHandle && !isContractClosed(form)"
           type="warning"
           plain
           :loading="breaking"
@@ -67,7 +68,7 @@
           记录挂起
         </el-button>
         <el-button
-          v-if="form.id && !isContractClosed(form)"
+          v-if="form.id && contractHandle && !isContractClosed(form)"
           type="info"
           plain
           :loading="breaking"
@@ -76,7 +77,7 @@
           记录恢复
         </el-button>
         <el-button
-          v-if="form.id && isContractApproved(form) && !isContractClosed(form)"
+          v-if="form.id && contractHandle && isContractApproved(form) && !isContractClosed(form)"
           type="success"
           plain
           @click="completeContract(form)"
@@ -111,7 +112,7 @@
                 生成变更版本
               </el-dropdown-item>
               <el-dropdown-item
-                v-if="isContractApproved(form) && !isContractClosed(form)"
+                v-if="contractHandle && isContractApproved(form) && !isContractClosed(form)"
                 command="terminate"
               >
                 终止
@@ -403,16 +404,34 @@
               entity-type="purchase_contract"
               :entity-id="String(form.id)"
               :biz-no="String(form.contract_no || '')"
-              :readonly="mode === 'view'"
+              :readonly="mode === 'view' && !contractHandle"
             />
           </div>
           <ApprovalPanel
             v-if="form.id"
             business-type="purchase_contract"
             :business-id="String(form.id)"
-            :readonly="mode === 'view'"
+            :readonly="mode === 'view' && !contractHandle"
             @changed="() => crudRef?.load()"
           />
+      </template>
+      <template #row-actions="{ row }">
+        <el-button
+          v-if="row.id && !isContractClosed(row) && (isContractApproved(row) || isContractEffective(row))"
+          link
+          type="primary"
+          @click.stop="openContractHandle(row)"
+        >
+          办理
+        </el-button>
+        <el-button
+          v-if="row.id && isContractApproved(row) && !isContractClosed(row)"
+          link
+          type="primary"
+          @click.stop="openContractPay(row)"
+        >
+          付款
+        </el-button>
       </template>
       <template #table-bar-after-add>
         <el-button type="primary" :icon="CircleCheck" @click="reviewSelected">审核</el-button>
@@ -453,7 +472,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { CircleCheck } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import http from '@/api/http'
@@ -515,6 +534,19 @@ const MAIN_COLS = 4
 const auth = useAuthStore()
 const config = getPageConfig('/purchase/contract')!
 const crudRef = ref<InstanceType<typeof CrudPage> | null>(null)
+const contractPay = ref(false)
+const contractHandle = ref(false)
+let openingContractSurface = false
+
+watch(
+  () => crudRef.value?.formVisible,
+  (visible) => {
+    if (!visible) {
+      contractPay.value = false
+      contractHandle.value = false
+    }
+  }
+)
 const manufacturerCache = ref<Map<string, string>>(new Map())
 
 const biddingRefVisible = ref(false)
@@ -716,7 +748,12 @@ function addItem(form: Record<string, unknown>) {
   ensureItems(form).push(emptyItem())
 }
 
-function removeItem(form: Record<string, unknown>, index: number) {
+async function removeItem(form: Record<string, unknown>, index: number) {
+  try {
+    await ElMessageBox.confirm('确认删除该明细？', '删除明细', { type: 'warning' })
+  } catch {
+    return
+  }
   const list = ensureItems(form)
   list.splice(index, 1)
   if (!list.length) list.push(emptyItem())
@@ -834,11 +871,34 @@ function canEditContract(row: Record<string, unknown>) {
   return !isContractApproved(row) && !isContractClosed(row) && !isContractEffective(row)
 }
 
-/** 已审批未完结：允许登记付款；草稿编辑态也可改付款 */
+/** 草稿编辑态可改付款；已审批付款走独立「付款」入口 */
 function canEditPayments(form: Record<string, unknown>, mode: string) {
   if (isContractClosed(form)) return false
+  if (contractPay.value) return true
   if (mode !== 'view') return true
-  return isContractApproved(form)
+  return false
+}
+
+function onContractViewOpen() {
+  if (openingContractSurface) return
+  contractPay.value = false
+  contractHandle.value = false
+}
+
+function openContractPay(row: Record<string, unknown>) {
+  openingContractSurface = true
+  contractPay.value = true
+  contractHandle.value = false
+  crudRef.value?.openView?.(row)
+  openingContractSurface = false
+}
+
+function openContractHandle(row: Record<string, unknown>) {
+  openingContractSurface = true
+  contractPay.value = false
+  contractHandle.value = true
+  crudRef.value?.openView?.(row)
+  openingContractSurface = false
 }
 
 function canEditPaymentRow(

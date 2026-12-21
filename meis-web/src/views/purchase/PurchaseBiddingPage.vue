@@ -104,9 +104,10 @@
             {{ resolveCodedLabel({ dictType: 'execution_channel', value: row.create_channel }) }}
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="180" fixed="right" align="center" header-align="center" class-name="col-operations">
+        <el-table-column label="操作" width="240" fixed="right" align="center" header-align="center" class-name="col-operations">
           <template #default="{ row }">
             <div class="table-actions">
+              <el-button link type="primary" @click="openBidView(row)">查看</el-button>
               <el-button link type="primary" @click="openBid(row)">招标</el-button>
               <el-button
                 v-if="!isBiddingReviewed(row)"
@@ -122,7 +123,7 @@
       </el-table>
     </SystemPageCard>
 
-    <AppModal v-model="bidVisible" :title="bidReadonly ? '招标（只读）' : '招标'" size="xl">
+    <AppModal v-model="bidVisible" :title="bidReadonly ? '招标 查看' : '招标'" size="xl">
       <div class="bid-split">
         <div class="bid-left">
           <div class="bid-panel-title">产品明细</div>
@@ -430,7 +431,8 @@ function listQueryParams(extra?: Record<string, unknown>) {
 }
 
 const bidLeftRows = computed(() => (bidRow.value ? [bidRow.value] : []))
-const bidReadonly = computed(() => isBiddingReviewed(bidRow.value))
+const bidViewOnly = ref(false)
+const bidReadonly = computed(() => bidViewOnly.value || isBiddingReviewed(bidRow.value))
 
 function isBiddingReviewed(row: Record<string, unknown> | null | undefined) {
   if (!row) return false
@@ -628,8 +630,13 @@ async function showApiWarnings(data: { warnings?: string[] }) {
   await ElMessageBox.alert(warnings.join('\n'), '配置许可预警', { type: 'warning' })
 }
 
-async function openBid(row: Record<string, unknown>) {
+async function openBidView(row: Record<string, unknown>) {
+  await openBid(row, true)
+}
+
+async function openBid(row: Record<string, unknown>, viewOnly = false) {
   if (!row.id) return
+  bidViewOnly.value = viewOnly
   const gap = licenseGapText(row)
   if (gap) ElMessage.warning(gap)
   bidRow.value = row

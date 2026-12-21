@@ -4,7 +4,6 @@
       ref="crudRef"
       :config="config"
       enable-view
-      :can-view="isAcceptancePassed"
       :can-edit="canEditAcceptance"
       :can-delete="canEditAcceptance"
       delete-url="/purchase/acceptance"
@@ -809,7 +808,12 @@ async function createPreDevice(row: DeviceRow) {
   }
 }
 
-function removeDevice(form: Record<string, unknown>, index: number) {
+async function removeDevice(form: Record<string, unknown>, index: number) {
+  try {
+    await ElMessageBox.confirm('确认删除该明细？', '删除明细', { type: 'warning' })
+  } catch {
+    return
+  }
   const list = ensureDevices(form)
   list.splice(index, 1)
   if (!list.length) list.push(emptyDevice())

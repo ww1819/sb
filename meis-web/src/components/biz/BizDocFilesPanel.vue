@@ -1,8 +1,8 @@
 <template>
   <div class="biz-doc-files">
     <div class="biz-doc-files__toolbar">
-      <el-upload :show-file-list="false" :http-request="onUpload" :disabled="readonly || !entityId">
-        <el-button type="primary" size="small" :disabled="readonly || !entityId" :loading="uploading">
+      <el-upload v-if="!readonly" :show-file-list="false" :http-request="onUpload" :disabled="!entityId">
+        <el-button type="primary" size="small" :disabled="!entityId" :loading="uploading">
           上传附件
         </el-button>
       </el-upload>

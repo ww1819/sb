@@ -9,9 +9,9 @@
       <template #row-actions="{ row }">
         <el-button link type="primary" @click.stop="printEntry(row)">打印</el-button>
       </template>
-      <template #detail-header-actions="{ master, replaceItems }">
+      <template #detail-header-actions="{ master, replaceItems, editorMode }">
         <el-button
-          v-if="master"
+          v-if="master && editorMode !== 'view'"
           type="primary"
           plain
           :icon="Document"

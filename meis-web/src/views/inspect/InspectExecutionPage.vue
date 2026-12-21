@@ -236,7 +236,7 @@ const formReadonly = computed(() => openMode.value === 'view')
 
 const modalTitle = computed(() => {
   if (openMode.value === 'execute') return '巡检执行'
-  if (openMode.value === 'view') return '巡检执行详情'
+  if (openMode.value === 'view') return '巡检执行 查看'
   return '巡检执行编辑'
 })
 

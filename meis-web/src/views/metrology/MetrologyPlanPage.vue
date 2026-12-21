@@ -10,16 +10,16 @@
     <template #list-toolbar-extra>
       <el-button @click="loadDue">到期提醒(30天)</el-button>
     </template>
-    <template #toolbar-extra="{ form, reload }">
+    <template #toolbar-extra="{ form, reload, editorMode }">
       <el-button
-        v-if="form?.id && form.approval_status === 'draft'"
+        v-if="editorMode !== 'view' && form?.id && form.approval_status === 'draft'"
         type="primary"
         @click="approve(form, reload)"
       >
         审核通过
       </el-button>
       <el-button
-        v-if="form?.id && form.approval_status === 'approved'"
+        v-if="editorMode !== 'view' && form?.id && form.approval_status === 'approved'"
         type="success"
         @click="genExec(form, reload)"
       >

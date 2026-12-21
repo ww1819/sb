@@ -38,21 +38,25 @@
           <el-table-column
             v-if="showOperations || $slots['row-actions']"
             label="操作"
-            :min-width="$slots['row-actions'] ? 150 : 88"
+            :min-width="$slots['row-actions'] ? 280 : 88"
             align="center"
             fixed="right"
+            class-name="col-detail-op"
+            label-class-name="col-detail-op"
           >
             <template #default="{ row, $index }">
-              <slot name="row-actions" :row="row" :index="$index" />
-              <el-button
-                v-if="showOperations"
-                link
-                type="danger"
-                :disabled="!allowDelete"
-                @click="items.splice($index, 1)"
-              >
-                删除
-              </el-button>
+              <span class="detail-op-actions">
+                <slot name="row-actions" :row="row" :index="$index" />
+                <el-button
+                  v-if="showOperations"
+                  link
+                  type="danger"
+                  :disabled="!allowDelete"
+                  @click="confirmRemove($index)"
+                >
+                  删除
+                </el-button>
+              </span>
             </template>
           </el-table-column>
         </el-table>
@@ -65,6 +69,7 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Plus } from '@element-plus/icons-vue'
+import { ElMessageBox } from 'element-plus'
 import FormSection from '@/components/form/FormSection.vue'
 
 const props = withDefaults(
@@ -96,6 +101,16 @@ const emit = defineEmits<{
 
 function onSelectionChange(rows: Record<string, unknown>[]) {
   emit('selection-change', rows)
+}
+
+async function confirmRemove(index: number) {
+  if (!props.allowDelete) return
+  try {
+    await ElMessageBox.confirm('确认删除该明细？', '删除明细', { type: 'warning' })
+  } catch {
+    return
+  }
+  props.items.splice(index, 1)
 }
 
 const wrapRef = ref<HTMLElement | null>(null)
@@ -221,6 +236,20 @@ watch(
   align-items: center;
   overflow: visible;
   padding: 0 !important;
+}
+.detail-table-wrap :deep(.el-table th.el-table__cell.col-detail-op .cell),
+.detail-table-wrap :deep(.el-table td.el-table__cell.col-detail-op .cell) {
+  overflow: visible !important;
+  white-space: nowrap !important;
+  text-overflow: clip;
+}
+.detail-op-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: nowrap;
+  gap: 4px;
+  white-space: nowrap;
 }
 .detail-table {
   width: 100%;

@@ -8,6 +8,7 @@
       delete-url="/repair/workorder"
       :operation-column-width="pageMode === 'handle' || pageMode === 'verify' ? 100 : 400"
       :hide-operation-column="pageMode === 'handle' || pageMode === 'verify'"
+      :enable-view="pageMode === 'apply' || pageMode === 'all'"
       :can-edit="canEditRow"
       :can-delete="canDeleteRow"
       @detail="openDetail"
@@ -20,7 +21,7 @@
       <template v-if="pageMode === 'verify'" #extra-columns>
         <el-table-column label="查看" width="72" align="center" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" @click.stop="openDetail(row)">查看</el-button>
+            <el-button link type="primary" @click.stop="openView(row)">查看</el-button>
           </template>
         </el-table-column>
         <el-table-column label="验收" width="72" align="center">
@@ -42,7 +43,7 @@
       <template v-else-if="pageMode === 'handle'" #extra-columns>
         <el-table-column label="查看" width="72" align="center" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" @click.stop="openDetail(row)">查看</el-button>
+            <el-button link type="primary" @click.stop="openView(row)">查看</el-button>
           </template>
         </el-table-column>
         <el-table-column label="派工" width="72" align="center">
@@ -829,7 +830,7 @@ const subOptions = [
 ]
 
 const status = computed(() => String(wo.value?.status ?? ''))
-/** 列表「查看」打开时强制只读（报修申请非草稿等）；处理/验收分列「查看」仍走 openDetail 工作台 */
+/** 列表「查看」打开时强制只读；处理/验收办理走派工、验收等单独入口 */
 const detailReadonly = ref(false)
 const editable = computed(
   () => !detailReadonly.value && (!wo.value?.id || status.value === 'draft')
@@ -895,6 +896,7 @@ const APPLY_FORM_GROUPS = new Set(['basic', 'remark'])
 
 const canWithdraw = computed(() => canWithdrawRow(wo.value ?? {}))
 const modalTitle = computed(() => {
+  if (detailReadonly.value) return '维修工单 查看'
   if (!wo.value?.id) return '维修工单 新增'
   if (status.value === 'draft') return '维修工单 草稿'
   return editable.value ? '维修工单 编辑' : '维修工单 详情'

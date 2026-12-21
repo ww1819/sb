@@ -21,6 +21,7 @@ import com.meis.saas.purchase.support.PurchasePlanAcceptSupport;
 import com.meis.saas.purchase.support.PurchasePlanBackfillService;
 import com.meis.saas.purchase.support.PurchasePlanBudgetSupport;
 import com.meis.saas.purchase.support.PurchasePlanSuspendSupport;
+import com.meis.saas.purchase.support.PurchasePlanItemRules;
 import com.meis.saas.purchase.support.PurchasePlanTimelineSupport;
 import com.meis.saas.purchase.support.PurchaseValidators;
 import lombok.RequiredArgsConstructor;
@@ -876,6 +877,10 @@ public class PurchasePlanController {
         Map<String, Object> plan = get(id).getData();
         assertNotVoided(plan);
         assertNotApplyConfirmed(plan);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> submitItems = plan.get("items") instanceof List<?> list
+                ? (List<Map<String, Object>>) list : List.of();
+        PurchasePlanItemRules.requireNamedItems(submitItems);
         approvalService.submit("purchase_plan", id,
                 plan.get("plan_code") != null ? plan.get("plan_code").toString() : id.toString(),
                 "采购计划 " + plan.get("plan_code"),
@@ -1110,6 +1115,7 @@ public class PurchasePlanController {
     }
 
     private static void validateAndNormalizeItems(List<Map<String, Object>> items) {
+        PurchasePlanItemRules.requireNamedItems(items);
         int line = 0;
         for (Map<String, Object> item : items) {
             if (isBlank(item.get("device_name"))) continue;

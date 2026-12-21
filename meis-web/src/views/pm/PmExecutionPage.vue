@@ -236,7 +236,7 @@ const formReadonly = computed(() => openMode.value === 'view')
 
 const modalTitle = computed(() => {
   if (openMode.value === 'execute') return '预防性维护执行'
-  if (openMode.value === 'view') return '预防性维护执行详情'
+  if (openMode.value === 'view') return '预防性维护执行 查看'
   return '预防性维护执行编辑'
 })
 

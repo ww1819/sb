@@ -508,7 +508,7 @@ const operationWidth = computed(() => {
   const hasRowPrint = !!slots['row-actions']
   const hasBefore = !!slots['row-actions-before']
   // 查看+修改+删除+变更记录 约需 300（同一行不换行）；另有自定义槽再加宽
-  if (viewEnabled.value) return hasRowPrint || hasBefore ? 340 : 300
+  if (viewEnabled.value) return hasRowPrint || hasBefore ? 400 : 340
   return hasRowPrint || hasBefore ? 220 : 168
 })
 
@@ -680,8 +680,8 @@ const listFields = computed(() => {
 const formFields = computed(() => {
   if (formMode.value === 'view') {
     const all = schema.value.filter((f) => f.form !== false)
-    if (all.length) return all
-    return listFields.value
+    const src = all.length ? all : listFields.value
+    return src.map((f) => ({ ...f, readonly: true }))
   }
   // readonly 默认不进新建/编辑；显式 form:true 的只读字段（如派生周期天数）仍展示
   const s = schema.value.filter((f) => {
@@ -934,8 +934,8 @@ function onEdit(row: Record<string, unknown>) {
 }
 
 function onView(row: Record<string, unknown>) {
-  if (props.detailMode) emit('view', row)
-  else openForm(row, 'view')
+  emit('view', row)
+  if (!props.detailMode) openForm(row, 'view')
 }
 
 function openChangeLog() {
@@ -1128,6 +1128,10 @@ function getSelectedRows() {
 
 defineExpose({
   load,
+  openView: onView,
+  openEdit: onEdit,
+  formVisible,
+  formMode,
   remove,
   getSelectedRows,
   selectedCount,

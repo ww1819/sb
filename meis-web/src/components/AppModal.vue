@@ -7,6 +7,7 @@
     :destroy-on-close="shouldDestroyOnClose"
     :show-close="false"
     :close-on-click-modal="closeOnClickModal"
+    :before-close="onBeforeClose"
     :append-to="appendTarget"
     :z-index="layoutModalZIndex"
     :modal-class="modalClass"
@@ -60,6 +61,8 @@ const props = withDefaults(
     variant?: 'default' | 'report'
     /** 额外挂到 el-dialog 根节点的 class（用于页面级尺寸覆盖） */
     dialogClass?: string
+    /** 返回 false 则保持打开。顶栏切页签失活不走这里。 */
+    beforeClose?: () => boolean | Promise<boolean>
   }>(),
   { size: 'md', placement: 'center', closeOnClickModal: false, variant: 'report' }
 )
@@ -125,6 +128,18 @@ function onDialogUpdate(v: boolean) {
   // 失活导致的关显不要回写 false，否则顶栏切回无法恢复
   if (!v && !hostActive.value && props.modelValue) return
   emit('update:modelValue', v)
+}
+
+function onBeforeClose(done: () => void) {
+  if (!props.beforeClose) {
+    done()
+    return
+  }
+  Promise.resolve(props.beforeClose())
+    .then((ok) => {
+      if (ok) done()
+    })
+    .catch(() => undefined)
 }
 
 const modalClass = computed(() => {

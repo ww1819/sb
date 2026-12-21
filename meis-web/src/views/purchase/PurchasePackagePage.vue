@@ -170,7 +170,7 @@
             </el-table-column>
             <el-table-column label="操作" width="70">
               <template #default="{ $index }">
-                <el-button link type="danger" @click="form.items.splice($index, 1)">移除</el-button>
+                <el-button link type="danger" @click="removeItem($index)">移除</el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -356,6 +356,15 @@ async function loadCandidates() {
     }
   })
   candidates.value = data.data?.records ?? []
+}
+
+async function removeItem(index: number) {
+  try {
+    await ElMessageBox.confirm('确认删除该明细？', '删除明细', { type: 'warning' })
+  } catch {
+    return
+  }
+  form.items.splice(index, 1)
 }
 
 function confirmPick() {
