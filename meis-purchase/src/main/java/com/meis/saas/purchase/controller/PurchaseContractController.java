@@ -10,8 +10,10 @@ import com.meis.saas.common.persistence.TableColumnCache;
 import com.meis.saas.common.result.Result;
 import com.meis.saas.common.tenant.TenantContext;
 import com.meis.saas.common.workflow.ApprovalInstanceService;
+import com.meis.saas.common.master.SupplierResolveSupport;
 import com.meis.saas.common.ops.OpsClientChannel;
 import com.meis.saas.purchase.support.PurchaseBizChainService;
+import com.meis.saas.purchase.support.PurchaseDownstreamRefSupport;
 import com.meis.saas.purchase.support.PurchaseChainService;
 import com.meis.saas.purchase.support.PurchaseComplianceSupport;
 import com.meis.saas.purchase.support.PurchasePageQueries;
@@ -34,6 +36,8 @@ public class PurchaseContractController {
     private final PurchasePlanPhaseSupport planPhaseSupport;
     private final DocChangeLogService docChangeLog;
     private final com.meis.saas.purchase.support.PurchaseUnitSlotService unitSlotService;
+    private final SupplierResolveSupport supplierResolveSupport;
+    private final PurchaseDownstreamRefSupport downstreamRefSupport;
 
     @GetMapping("/page")
     public Result<PageResult<Map<String, Object>>> page(PageQuery query,
@@ -101,7 +105,6 @@ public class PurchaseContractController {
         UUID id = body.containsKey("id") && body.get("id") != null && !body.get("id").toString().isBlank()
                 ? UUID.fromString(body.get("id").toString()) : UUID.randomUUID();
         UUID projectId = parseUuid(body.get("project_id"));
-        UUID supplierId = parseUuid(body.get("supplier_id"));
         boolean bidProvided = body.containsKey("bid_id");
         BidLink bidLink = bidProvided ? resolveBidLink(parseUuid(body.get("bid_id"))) : null;
         PurchaseValidators.validateContractAmount(jdbc, projectId, body.get("contract_amount"), id);
@@ -165,6 +168,10 @@ public class PurchaseContractController {
         if (chainNo == null && planId != null) {
             chainNo = PurchaseChainService.resolvePlanChainNo(jdbc, planId);
         }
+        SupplierResolveSupport.Resolved supplier = supplierResolveSupport.resolveOrCreate(
+                body.get("supplier_id"), body.get("supplier_name"),
+                blankToNull(body.get("supplier_signer_name")), null, OpsClientChannel.of(body));
+        UUID supplierId = supplier == null ? null : supplier.id();
         if (exists) {
             PurchaseValidators.checkVersion(jdbc, "purchase_contract", id, body.get("version"));
             // PUR-STATUS-ORTHO-01：停写头 acceptance_status；挂标包 + 冗余；落实轴仅专用接口推进
@@ -1052,6 +1059,7 @@ public class PurchaseContractController {
         if (reason == null) {
             throw new BizException(400, "终止合同须填写原因");
         }
+        downstreamRefSupport.assertContractNotReferenced(id);
         return closeContract(id, "terminated", reason, body);
     }
 

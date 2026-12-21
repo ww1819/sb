@@ -32,6 +32,8 @@ export interface FieldSchema {
   linkValueKey?: string
   /** 外键下拉标签不拼编码，只显示名称（如申报人只显示姓名） */
   linkHideCode?: boolean
+  /** 产品定稿允许现场录入列表中没有的名称（约定包 §5.25） */
+  linkAllowCreate?: boolean
   /**
    * 外键变更时从关联实体详情回填表单字段（约定包 §5.6）。
    * key=表单 prop，value=关联实体字段名。

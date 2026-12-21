@@ -10,6 +10,8 @@
     :disabled="disabled"
     :placeholder="placeholder"
     :loading="loading"
+    :allow-create="allowCreate"
+    :default-first-option="allowCreate"
     :no-data-text="loading ? '加载中…' : '暂无用户'"
     popper-class="meis-ref-select-popper"
     :style="selectStyle"
@@ -42,8 +44,10 @@ const props = withDefaults(
     fallbackLabel?: string
     /** 不出现在选项中的值（如编辑时排除自身及子孙，避免成环） */
     excludeValues?: string[]
+    /** 产品定稿允许时，可录入列表中没有的名称（约定包 §5.25） */
+    allowCreate?: boolean
   }>(),
-  { multiple: false, excludeValues: () => [], hideCode: false, fallbackLabel: '', controlStyle: '' }
+  { multiple: false, excludeValues: () => [], hideCode: false, fallbackLabel: '', controlStyle: '', allowCreate: false }
 )
 const emit = defineEmits<{ 'update:modelValue': [v: unknown] }>()
 
@@ -59,8 +63,8 @@ const options = computed(() => {
   if (ban.size) list = list.filter((o) => !ban.has(o.value))
   const cur = props.modelValue == null || props.modelValue === '' ? '' : String(props.modelValue)
   const label = (props.fallbackLabel ?? '').trim()
-  if (cur && label && !list.some((o) => o.value === cur)) {
-    return [{ value: cur, label }, ...list]
+  if (cur && !list.some((o) => o.value === cur)) {
+    return [{ value: cur, label: label || cur }, ...list]
   }
   return list
 })

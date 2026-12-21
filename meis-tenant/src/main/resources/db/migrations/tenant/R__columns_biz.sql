@@ -5434,6 +5434,7 @@ CREATE TABLE IF NOT EXISTS purchase_plan_item_bargain_supplier (
     plan_code VARCHAR(50),
     order_no VARCHAR(50),
     sort_order INTEGER NOT NULL DEFAULT 0,
+    supplier_id UUID,
     supplier_name VARCHAR(200) NOT NULL,
     contact_name VARCHAR(100),
     contact_phone VARCHAR(50),
@@ -5458,6 +5459,8 @@ CREATE INDEX IF NOT EXISTS idx_plan_item_bargain_supplier_item ON purchase_plan_
 COMMENT ON TABLE purchase_plan_item_bargain_supplier IS '议价供应商补录（PUR-BARGAIN-TPL-01；院方录入）';
 COMMENT ON COLUMN purchase_plan_item_bargain_supplier.plan_code IS '采购申请/计划单号冗余';
 COMMENT ON COLUMN purchase_plan_item_bargain_supplier.order_no IS '明细订单号冗余';
+COMMENT ON COLUMN purchase_plan_item_bargain_supplier.supplier_id IS '供应商主数据（PUR-BARGAIN-SUP-01）';
+COMMENT ON COLUMN purchase_plan_item_bargain_supplier.supplier_name IS '供应商名称快照';
 COMMENT ON COLUMN purchase_plan_item_bargain_supplier.quoted_price IS '报价';
 COMMENT ON COLUMN purchase_plan_item_bargain_supplier.brand_model IS '品牌型号';
 COMMENT ON COLUMN biz_word_template.biz_type IS '业务类型 purchase_plan|repair_high_apply|purchase_param|purchase_bargain';
@@ -6223,6 +6226,23 @@ COMMENT ON COLUMN repair_workorder.cause_code IS '故障原因码';
 COMMENT ON COLUMN repair_workorder.vendor_ticket_no IS '厂家工单号';
 COMMENT ON COLUMN sys_user.job_title IS '职务';
 COMMENT ON COLUMN sys_user.password_changed_at IS '密码修改时间';
+
+-- PUR-BARGAIN-SUP-01：议价供应商补录挂主数据
+ALTER TABLE purchase_plan_item_bargain_supplier ADD COLUMN IF NOT EXISTS supplier_id UUID;
+COMMENT ON COLUMN purchase_plan_item_bargain_supplier.supplier_id IS '供应商主数据（PUR-BARGAIN-SUP-01）';
+COMMENT ON COLUMN purchase_plan_item_bargain_supplier.supplier_name IS '供应商名称快照';
+UPDATE purchase_plan_item_bargain_supplier b
+   SET supplier_id = s.id
+  FROM (
+        SELECT DISTINCT ON (TRIM(supplier_name)) id, TRIM(supplier_name) AS n
+          FROM supplier
+         WHERE COALESCE(is_deleted, 0) = 0
+         ORDER BY TRIM(supplier_name), COALESCE(is_active, TRUE) DESC, created_at ASC NULLS LAST
+       ) s
+ WHERE b.supplier_id IS NULL
+   AND COALESCE(b.is_deleted, 0) = 0
+   AND TRIM(b.supplier_name) = s.n;
+
 
 
 

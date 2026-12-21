@@ -31,6 +31,7 @@ public class PurchasePackageService {
     private final JdbcTemplate jdbc;
     private final PurchaseBizChainService bizChainService;
     private final DocChangeLogService docChangeLog;
+    private final PurchaseDownstreamRefSupport downstreamRefSupport;
 
     /** 可选入组包的已确认申请明细（含剩余可引用量）。 */
     public PageResult<Map<String, Object>> candidateItems(PageQuery query, UUID excludePackageId) {
@@ -209,6 +210,7 @@ public class PurchasePackageService {
     public Map<String, Object> voidPackage(UUID id, Map<String, Object> body) {
         Map<String, Object> row = load(id);
         if ("voided".equals(str(row.get("void_status")))) throw new BizException(400, "已作废");
+        downstreamRefSupport.assertPackageNotReferenced(id);
         touchStatus(id, "void_status", "voided", body);
         SoftDeleteSupport.applyChannels(jdbc, TABLE, id, body != null ? body : Map.of(),
                 "update_channel", "void_channel");
@@ -324,6 +326,7 @@ public class PurchasePackageService {
         if ("locked".equals(str(row.get("package_lock_status")))) {
             throw new BizException(400, "已锁定不可删除，请作废以释放占用");
         }
+        downstreamRefSupport.assertPackageNotReferenced(id);
         String client = OpsClientChannel.of(body != null ? body : Map.of());
         // 含已软删过滤外的有效明细；再兜底按 package_id 未删行全清，避免漏行占用量
         for (Map<String, Object> item : listItems(id)) {

@@ -2,6 +2,7 @@ package com.meis.saas.purchase.support;
 
 import com.meis.saas.common.doc.BizWordTemplateSupport;
 import com.meis.saas.common.exception.BizException;
+import com.meis.saas.common.master.SupplierResolveSupport;
 import com.meis.saas.common.ops.OpsClientChannel;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
 import lombok.RequiredArgsConstructor;
@@ -11,20 +12,29 @@ import org.springframework.stereotype.Component;
 import java.math.BigDecimal;
 import java.util.*;
 
-/** PUR-BARGAIN-TPL-01：议价供应商补录 + Word 套打。 */
+/** PUR-BARGAIN-TPL-01 / PUR-BARGAIN-SUP-01：议价供应商补录 + Word 套打。 */
 @Component
 @RequiredArgsConstructor
 public class PurchaseBargainTemplateSupport {
     private static final String SUP_TABLE = "purchase_plan_item_bargain_supplier";
 
     private final JdbcTemplate jdbc;
+    private final SupplierResolveSupport supplierResolveSupport;
 
     public List<Map<String, Object>> listSuppliers(UUID planItemId) {
-        return jdbc.queryForList("""
+        List<Map<String, Object>> rows = jdbc.queryForList("""
                 SELECT * FROM purchase_plan_item_bargain_supplier
                 WHERE plan_item_id = ?::uuid
                 """ + SoftDeleteSupport.notDeletedClause(jdbc, SUP_TABLE, null)
                 + " ORDER BY sort_order ASC, created_at ASC", planItemId);
+        for (Map<String, Object> row : rows) {
+            if (row.get("supplier_id") != null) continue;
+            String name = PurchaseBargainSupplierRules.normalizeName(row.get("supplier_name"));
+            if (name == null) continue;
+            Map<String, Object> hit = supplierResolveSupport.findActiveSupplierByName(name);
+            if (hit != null) row.put("supplier_id", hit.get("id"));
+        }
+        return rows;
     }
 
     public Map<String, Object> loadBargainBundle(UUID planItemId) {
@@ -67,28 +77,39 @@ public class PurchaseBargainTemplateSupport {
         UUID planId = uuidOrNull(itemMeta.get("plan_id"));
         int order = 1;
         int kept = 0;
+        Map<String, SupplierResolveSupport.Resolved> cache = new LinkedHashMap<>();
         for (Object raw : list) {
             if (!(raw instanceof Map<?, ?> m)) continue;
             Map<String, Object> row = (Map<String, Object>) m;
-            String name = str(row.get("supplier_name"));
-            if (name == null || name.isBlank()) continue;
+            String name = PurchaseBargainSupplierRules.normalizeName(row.get("supplier_name"));
+            if (name == null) continue;
+            if (name.length() > 200) throw new BizException(400, "供应商名称不能超过 200 字");
             if (kept >= 5) throw new BizException(400, "供应商补录最多 5 家");
+            SupplierResolveSupport.Resolved cached = cache.get(name);
+            SupplierResolveSupport.Resolved resolved = cached != null ? cached : supplierResolveSupport.resolveOrCreate(
+                    uuidOrNullQuiet(row.get("supplier_id")),
+                    name,
+                    str(row.get("contact_name")),
+                    str(row.get("contact_phone")),
+                    ch);
+            cache.put(name, resolved);
             UUID id = UUID.randomUUID();
             Map<String, Object> audit = new LinkedHashMap<>();
             SoftDeleteSupport.applyInsertAudit(jdbc, SUP_TABLE, audit);
             jdbc.update("""
                     INSERT INTO purchase_plan_item_bargain_supplier (
                       id, plan_item_id, plan_id, plan_code, order_no, sort_order,
-                      supplier_name, contact_name, contact_phone, quoted_price, brand_model, remark,
+                      supplier_id, supplier_name, contact_name, contact_phone, quoted_price, brand_model, remark,
                       created_by, created_by_name, is_deleted
                     ) VALUES (
                       ?::uuid, ?::uuid, ?::uuid, ?, ?, ?,
-                      ?, ?, ?, ?, ?, ?,
+                      ?::uuid, ?, ?, ?, ?, ?, ?,
                       ?::uuid, ?, 0
                     )
                     """,
                     id, planItemId, planId, planCode, orderNo, order++,
-                    name.trim(),
+                    resolved.id(),
+                    resolved.name(),
                     str(row.get("contact_name")),
                     str(row.get("contact_phone")),
                     toDecimal(row.get("quoted_price")),
@@ -160,6 +181,17 @@ public class PurchaseBargainTemplateSupport {
         String s = String.valueOf(v).trim();
         if (s.isEmpty() || "null".equalsIgnoreCase(s)) return null;
         return UUID.fromString(s);
+    }
+
+    private static UUID uuidOrNullQuiet(Object v) {
+        if (v == null) return null;
+        String s = String.valueOf(v).trim();
+        if (s.isEmpty() || "null".equalsIgnoreCase(s)) return null;
+        try {
+            return UUID.fromString(s);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     private static String str(Object v) {

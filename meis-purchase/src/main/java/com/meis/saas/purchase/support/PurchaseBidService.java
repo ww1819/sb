@@ -35,6 +35,7 @@ public class PurchaseBidService {
     private final JdbcTemplate jdbc;
     private final PurchaseBizChainService bizChainService;
     private final DocChangeLogService docChangeLog;
+    private final PurchaseDownstreamRefSupport downstreamRefSupport;
 
     public PageResult<Map<String, Object>> page(PageQuery query, String method, String publish,
                                                 String selfCheck, String exec) {
@@ -188,6 +189,7 @@ public class PurchaseBidService {
     public Map<String, Object> voidBid(UUID id, Map<String, Object> body) {
         Map<String, Object> row = load(id);
         if ("voided".equals(str(row.get("void_status")))) throw new BizException(400, "已作废");
+        downstreamRefSupport.assertBidNotReferenced(id);
         touch(id, "void_status", "voided", body);
         SoftDeleteSupport.applyChannels(jdbc, TABLE, id, body != null ? body : Map.of(),
                 "update_channel", "void_channel");
@@ -469,6 +471,7 @@ public class PurchaseBidService {
         if ("published".equals(str(row.get("bid_publish_status")))) {
             throw new BizException(400, "已发布不可删除，请作废以释放占用");
         }
+        downstreamRefSupport.assertBidNotReferenced(id);
         SoftDeleteSupport.softDelete(jdbc, TABLE, id.toString(),
                 OpsClientChannel.of(body != null ? body : Map.of()));
     }

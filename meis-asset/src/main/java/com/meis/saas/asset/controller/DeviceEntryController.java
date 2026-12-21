@@ -5,6 +5,7 @@ import com.meis.saas.asset.service.DeviceOwnershipPeriodService;
 import com.meis.saas.common.audit.OperationLog;
 import com.meis.saas.common.code.DeviceCodeGenerator;
 import com.meis.saas.common.exception.BizException;
+import com.meis.saas.common.master.SupplierResolveSupport;
 import com.meis.saas.common.ops.OpsClientChannel;
 import com.meis.saas.common.page.FilterCsvSupport;
 import com.meis.saas.common.page.PageQuery;
@@ -31,6 +32,7 @@ public class DeviceEntryController {
     private final DeviceCodeGenerator codeGenerator;
     private final DeviceOwnershipPeriodService ownershipService;
     private final DeviceLifecycleService lifecycleService;
+    private final SupplierResolveSupport supplierResolveSupport;
 
     @GetMapping("/page")
     public Result<PageResult<Map<String, Object>>> page(PageQuery query,
@@ -134,7 +136,10 @@ public class DeviceEntryController {
                 "SELECT 1 FROM device_entry WHERE id = ?"
                         + SoftDeleteSupport.notDeletedClause(jdbc, "device_entry", null), id).isEmpty();
         UUID contractId = parseUuid(body.get("contract_id"));
-        UUID supplierId = parseUuid(body.get("supplier_id"));
+        SupplierResolveSupport.Resolved supplier = supplierResolveSupport.resolveOrCreate(
+                body.get("supplier_id"), body.get("supplier_name"),
+                null, null, OpsClientChannel.of(body));
+        UUID supplierId = supplier == null ? null : supplier.id();
         UUID warehouseId = parseUuid(body.get("warehouse_id"));
         if (warehouseId == null) {
             throw new BizException(400, "请选择仓库");

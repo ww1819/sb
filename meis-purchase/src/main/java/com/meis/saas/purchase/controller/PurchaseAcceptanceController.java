@@ -7,9 +7,11 @@ import com.meis.saas.common.page.PageResult;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
 import com.meis.saas.common.result.Result;
 import com.meis.saas.common.workflow.ApprovalInstanceService;
+import com.meis.saas.common.master.SupplierResolveSupport;
 import com.meis.saas.common.ops.OpsClientChannel;
 import com.meis.saas.common.rbac.PermissionSupport;
 import com.meis.saas.purchase.support.AcceptanceChecklistService;
+import com.meis.saas.purchase.support.PurchaseDownstreamRefSupport;
 import com.meis.saas.purchase.support.PurchaseAcceptanceDurationSupport;
 import com.meis.saas.purchase.support.PurchaseBizChainService;
 import com.meis.saas.purchase.support.PurchaseChainService;
@@ -34,6 +36,8 @@ public class PurchaseAcceptanceController {
     private final PurchaseBizChainService bizChainService;
     private final PurchasePlanPhaseSupport planPhaseSupport;
     private final PurchaseAcceptanceDurationSupport durationSupport;
+    private final SupplierResolveSupport supplierResolveSupport;
+    private final PurchaseDownstreamRefSupport downstreamRefSupport;
 
     @GetMapping("/page")
     public Result<PageResult<Map<String, Object>>> page(PageQuery query,
@@ -264,7 +268,10 @@ public class PurchaseAcceptanceController {
                 ? UUID.fromString(body.get("id").toString()) : UUID.randomUUID();
         UUID contractId = parseUuid(body.get("contract_id"));
         UUID projectId = parseUuid(body.get("project_id"));
-        UUID supplierId = parseUuid(body.get("supplier_id"));
+        SupplierResolveSupport.Resolved supplier = supplierResolveSupport.resolveOrCreate(
+                body.get("supplier_id"), body.get("supplier_name"),
+                null, null, OpsClientChannel.of(body));
+        UUID supplierId = supplier == null ? null : supplier.id();
         if (supplierId == null && contractId != null) {
             var c = jdbc.queryForList(
                     "SELECT supplier_id, project_id, business_chain_no FROM purchase_contract WHERE id = ?"
@@ -516,6 +523,7 @@ public class PurchaseAcceptanceController {
         if ("approved".equals(String.valueOf(rows.get(0).get("approval_status")))) {
             throw new BizException(400, "已审核的验收单不可删除");
         }
+        downstreamRefSupport.assertAcceptanceNotReferenced(id);
         UUID contractId = parseUuid(rows.get(0).get("contract_id"));
         var linked = jdbc.queryForList("""
                 SELECT DISTINCT contract_item_id FROM purchase_acceptance_device

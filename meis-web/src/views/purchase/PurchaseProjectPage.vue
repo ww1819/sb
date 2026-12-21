@@ -387,9 +387,26 @@
                     </div>
                     <template v-if="bargainSupView === 'edit'">
                       <el-table :data="bargainSuppliers" size="small" border>
-                        <el-table-column label="供应商" min-width="120">
+                        <el-table-column label="供应商" min-width="200">
                           <template #default="{ row }">
-                            <el-input v-model="row.supplier_name" placeholder="名称" :disabled="bargainFormReadonly" />
+                            <el-select
+                              :model-value="bargainSupplierSelectValue(row)"
+                              filterable
+                              allow-create
+                              default-first-option
+                              clearable
+                              :placeholder="bargainFormReadonly ? '供应商' : '编码 名称，可录入'"
+                              :disabled="bargainFormReadonly"
+                              style="width: 100%"
+                              @change="(v: string | number | boolean | undefined) => onBargainSupplierChange(row, v)"
+                            >
+                              <el-option
+                                v-for="s in bargainSupplierOptionsFor(row)"
+                                :key="s.id"
+                                :label="s.label"
+                                :value="s.id"
+                              />
+                            </el-select>
                           </template>
                         </el-table-column>
                         <el-table-column label="品牌型号" min-width="110">
@@ -586,12 +603,20 @@ const bargainDeptName = ref('')
 const bargainItems = ref<Record<string, unknown>[]>([])
 const bargainTableRef = ref<TableInstance | null>(null)
 type BargainSupplierRow = {
+  supplier_id: string
   supplier_name: string
   brand_model: string
   quoted_price: string
   contact_name: string
   contact_phone: string
   remark: string
+}
+type BargainSupplierOption = {
+  id: string
+  label: string
+  supplier_name: string
+  contact_person: string
+  contact_phone: string
 }
 
 const bargainForm = reactive({
@@ -605,6 +630,7 @@ const bargainForm = reactive({
   bargain_meeting_conclusion: ''
 })
 const bargainSuppliers = ref<BargainSupplierRow[]>([])
+const bargainSupplierOptions = ref<BargainSupplierOption[]>([])
 /** PUR-OSS-LEARN-01：录入 | 比价 */
 const bargainSupView = ref<'edit' | 'compare'>('edit')
 const bargainEstimatePrice = ref<number | null>(null)
@@ -953,32 +979,99 @@ async function submitBargainReview() {
   }
 }
 
-function addBargainSupplier() {
-  if (bargainSuppliers.value.length >= 5) return
-  bargainSuppliers.value.push({
+function emptyBargainSupplier(): BargainSupplierRow {
+  return {
+    supplier_id: '',
     supplier_name: '',
     brand_model: '',
     quoted_price: '',
     contact_name: '',
     contact_phone: '',
     remark: ''
-  })
+  }
+}
+
+function addBargainSupplier() {
+  if (bargainSuppliers.value.length >= 5) return
+  bargainSuppliers.value.push(emptyBargainSupplier())
+}
+
+function bargainSupplierSelectValue(row: BargainSupplierRow) {
+  return row.supplier_id || row.supplier_name || undefined
+}
+
+function bargainSupplierOptionsFor(row: BargainSupplierRow) {
+  const name = row.supplier_name.trim()
+  if (!row.supplier_id && name && !bargainSupplierOptions.value.some((s) => s.supplier_name.trim() === name)) {
+    return [
+      ...bargainSupplierOptions.value,
+      {
+        id: name,
+        label: name,
+        supplier_name: name,
+        contact_person: '',
+        contact_phone: ''
+      }
+    ]
+  }
+  return bargainSupplierOptions.value
+}
+
+function onBargainSupplierChange(row: BargainSupplierRow, raw: string | number | boolean | undefined) {
+  const value = raw == null || raw === false ? '' : String(raw).trim()
+  const found = bargainSupplierOptions.value.find((s) => s.id === value)
+  if (found) {
+    row.supplier_id = found.id
+    row.supplier_name = found.supplier_name
+    if (!row.contact_name) row.contact_name = found.contact_person
+    if (!row.contact_phone) row.contact_phone = found.contact_phone
+    return
+  }
+  row.supplier_id = ''
+  row.supplier_name = value
+}
+
+async function loadBargainSupplierOptions() {
+  const { data } = await http.get('/system/supplier/list', { params: { limit: 500 } })
+  const list = (data.data?.records ?? data.data ?? []) as Record<string, unknown>[]
+  bargainSupplierOptions.value = list
+    .filter((r) => r.id != null)
+    .map((r) => {
+      const name = String(r.supplier_name ?? '')
+      const code = r.supplier_code != null ? String(r.supplier_code) : ''
+      return {
+        id: String(r.id),
+        label: code ? `${code} ${name}` : name,
+        supplier_name: name,
+        contact_person: String(r.contact_person ?? ''),
+        contact_phone: String(r.contact_phone ?? '')
+      }
+    })
+}
+
+function bindBargainSupplierIdsFromNames() {
+  for (const row of bargainSuppliers.value) {
+    if (row.supplier_id) {
+      const found = bargainSupplierOptions.value.find((s) => s.id === row.supplier_id)
+      if (found) row.supplier_name = found.supplier_name || row.supplier_name
+      continue
+    }
+    const name = row.supplier_name.trim()
+    if (!name) continue
+    const found = bargainSupplierOptions.value.find((s) => s.supplier_name.trim() === name)
+    if (found) {
+      row.supplier_id = found.id
+      row.supplier_name = found.supplier_name
+    }
+  }
 }
 
 function mapSuppliers(raw: unknown): BargainSupplierRow[] {
   if (!Array.isArray(raw) || raw.length === 0) {
-    return [
-      {
-        supplier_name: '',
-        brand_model: '',
-        quoted_price: '',
-        contact_name: '',
-        contact_phone: '',
-        remark: ''
-      }
-    ]
+    return [emptyBargainSupplier()]
   }
   return raw.map((it: Record<string, unknown>) => ({
+    supplier_id: it.supplier_id != null ? String(it.supplier_id) : '',
     supplier_name: String(it.supplier_name || ''),
     brand_model: String(it.brand_model || ''),
     quoted_price: it.quoted_price == null ? '' : String(it.quoted_price),
@@ -1006,6 +1099,7 @@ function fillBargainForm(row: Record<string, unknown>) {
   )
   bargainForm.bargain_meeting_conclusion = String(row.bargain_meeting_conclusion || '')
   bargainSuppliers.value = mapSuppliers(row.suppliers)
+  bindBargainSupplierIdsFromNames()
   bargainEstimatePrice.value = parseMoney(row.estimated_price)
   bargainSupView.value = 'edit'
   nextTick(() => {
@@ -1071,6 +1165,12 @@ async function openBargain(row: Record<string, unknown>, viewOnly = false) {
   bargainItems.value = [{ ...row, dept_name: bargainDeptName.value }]
   fillBargainForm(bargainItems.value[0])
   try {
+    await loadBargainSupplierOptions()
+  } catch {
+    bargainSupplierOptions.value = []
+  }
+  bindBargainSupplierIdsFromNames()
+  try {
     const { data } = await http.get(`/purchase/project/approved-items/${row.id}/bargain`)
     const detail = data.data as Record<string, unknown>
     if (detail) {
@@ -1096,7 +1196,13 @@ async function submitBargain() {
     ElMessage.warning('请选择会议时间')
     return
   }
-  const suppliers = bargainSuppliers.value.filter((s) => s.supplier_name.trim())
+  const suppliers = bargainSuppliers.value
+    .filter((s) => s.supplier_name.trim())
+    .map((s) => ({
+      ...s,
+      supplier_id: s.supplier_id || null,
+      supplier_name: s.supplier_name.trim()
+    }))
   bargainSubmitting.value = true
   try {
     const { data } = await http.post(`/purchase/project/approved-items/${bargainItemId.value}/bargain`, {
@@ -1120,7 +1226,13 @@ async function submitBargain() {
         device_name: bargainForm.device_name
       }
     }
+    try {
+      await loadBargainSupplierOptions()
+    } catch {
+      /* 保存后刷新下拉失败不影响已保存结果 */
+    }
     bargainSuppliers.value = mapSuppliers(saved.suppliers)
+    bindBargainSupplierIdsFromNames()
     ElMessage.success('议价记录已保存')
     load()
   } catch (e: unknown) {

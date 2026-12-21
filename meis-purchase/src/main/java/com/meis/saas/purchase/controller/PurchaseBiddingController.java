@@ -5,12 +5,14 @@ import com.meis.saas.common.exception.BizException;
 import com.meis.saas.common.ops.OpsClientChannel;
 import com.meis.saas.common.page.PageQuery;
 import com.meis.saas.common.page.PageResult;
+import com.meis.saas.common.master.SupplierResolveSupport;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
 import com.meis.saas.common.rbac.PermissionContext;
 import com.meis.saas.common.rbac.PermissionInterceptor;
 import com.meis.saas.common.result.Result;
 import com.meis.saas.purchase.support.PurchaseBizChainService;
 import com.meis.saas.purchase.support.PurchaseComplianceSupport;
+import com.meis.saas.purchase.support.PurchaseDownstreamRefSupport;
 import com.meis.saas.purchase.support.PurchasePageQueries;
 import com.meis.saas.purchase.support.PurchasePlanPhaseSupport;
 import lombok.RequiredArgsConstructor;
@@ -29,6 +31,8 @@ public class PurchaseBiddingController {
     private final JdbcTemplate jdbc;
     private final PurchaseBizChainService bizChainService;
     private final PurchasePlanPhaseSupport planPhaseSupport;
+    private final SupplierResolveSupport supplierResolveSupport;
+    private final PurchaseDownstreamRefSupport downstreamRefSupport;
 
     @GetMapping("/page")
     public Result<PageResult<Map<String, Object>>> page(PageQuery query,
@@ -132,24 +136,23 @@ public class PurchaseBiddingController {
             if (!(o instanceof Map<?, ?> m)) continue;
             @SuppressWarnings("unchecked")
             Map<String, Object> row = (Map<String, Object>) m;
-            UUID supplierId = parseUuid(row.get("supplier_id"));
-            String name = blankToNull(row.get("supplier_name"));
             String contactPerson = blankToNull(row.get("contact_person"));
             String contactPhone = blankToNull(row.get("contact_phone"));
-            if (supplierId != null) {
-                var suppliers = jdbc.queryForList("""
-                        SELECT supplier_name, contact_person, contact_phone
-                        FROM supplier WHERE id = ?::uuid
-                        """ + SoftDeleteSupport.notDeletedClause(jdbc, "supplier", null), supplierId);
-                if (suppliers.isEmpty()) {
-                    throw new BizException(400, "供应商不存在或已删除");
-                }
+            SupplierResolveSupport.Resolved resolved = supplierResolveSupport.resolveOrCreate(
+                    row.get("supplier_id"), row.get("supplier_name"),
+                    contactPerson, contactPhone, OpsClientChannel.of(body));
+            if (resolved == null) continue;
+            UUID supplierId = resolved.id();
+            String name = resolved.name();
+            var suppliers = jdbc.queryForList("""
+                    SELECT supplier_name, contact_person, contact_phone
+                    FROM supplier WHERE id = ?::uuid
+                    """ + SoftDeleteSupport.notDeletedClause(jdbc, "supplier", null), supplierId);
+            if (!suppliers.isEmpty()) {
                 Map<String, Object> s = suppliers.get(0);
-                name = blankToNull(s.get("supplier_name"));
-                contactPerson = blankToNull(s.get("contact_person"));
-                contactPhone = blankToNull(s.get("contact_phone"));
+                if (contactPerson == null) contactPerson = blankToNull(s.get("contact_person"));
+                if (contactPhone == null) contactPhone = blankToNull(s.get("contact_phone"));
             }
-            if (name == null) continue;
             boolean winner = truthy(row.get("is_winner"));
             jdbc.update("""
                     INSERT INTO purchase_plan_item_bid_supplier (
@@ -198,6 +201,9 @@ public class PurchaseBiddingController {
         String comment = blankToNull(body.get("comment"));
         if (comment == null) {
             throw new BizException(400, "请填写招标建议");
+        }
+        if (!"passed".equals(result)) {
+            downstreamRefSupport.assertPlanItemNotReferencedByContract(itemId);
         }
         List<String> licenseWarnings = PurchaseComplianceSupport.applyLicenseBiddingGateForItem(jdbc, itemId);
         if ("passed".equals(result)) {
@@ -303,17 +309,6 @@ public class PurchaseBiddingController {
         if (v instanceof Boolean b) return b;
         String s = v.toString().trim();
         return "true".equalsIgnoreCase(s) || "1".equals(s) || "yes".equalsIgnoreCase(s);
-    }
-
-    private static UUID parseUuid(Object v) {
-        if (v == null) return null;
-        String s = v.toString().trim();
-        if (s.isEmpty()) return null;
-        try {
-            return UUID.fromString(s);
-        } catch (IllegalArgumentException e) {
-            throw new BizException(400, "供应商ID格式不正确");
-        }
     }
 
     private static String blankToNull(Object v) {

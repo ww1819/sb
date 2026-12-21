@@ -177,16 +177,18 @@
               <el-table-column label="供应商名称" min-width="180">
                 <template #default="{ row }">
                   <el-select
-                    v-model="row.supplier_id"
+                    :model-value="supplierSelectValue(row)"
                     filterable
+                    allow-create
+                    default-first-option
                     clearable
                     :disabled="bidReadonly"
-                    placeholder="请选择供应商"
+                    placeholder="编码 名称，可录入"
                     style="width: 100%"
-                    @change="(v: string | number | boolean | undefined) => onSupplierChange(row, v ? String(v) : null)"
+                    @change="(v: string | number | boolean | undefined) => onSupplierChange(row, v)"
                   >
                     <el-option
-                      v-for="s in supplierOptions"
+                      v-for="s in supplierOptionsFor(row)"
                       :key="s.id"
                       :label="s.label"
                       :value="s.id"
@@ -480,16 +482,40 @@ function setWinner(key: string) {
   }
 }
 
-function onSupplierChange(row: SupplierRow, supplierId: string | null) {
-  const id = supplierId || ''
-  row.supplier_id = id
-  const found = supplierOptions.value.find((s) => s.id === id)
+function supplierSelectValue(row: SupplierRow) {
+  return row.supplier_id || row.supplier_name || undefined
+}
+
+function supplierOptionsFor(row: SupplierRow) {
+  const name = row.supplier_name.trim()
+  if (!row.supplier_id && name && !supplierOptions.value.some((s) => s.supplier_name.trim() === name)) {
+    return [
+      ...supplierOptions.value,
+      {
+        id: name,
+        label: name,
+        supplier_name: name,
+        contact_person: '',
+        contact_phone: ''
+      }
+    ]
+  }
+  return supplierOptions.value
+}
+
+function onSupplierChange(row: SupplierRow, raw: string | number | boolean | undefined) {
+  const value = raw == null || raw === false ? '' : String(raw).trim()
+  const found = supplierOptions.value.find((s) => s.id === value)
   if (found) {
+    row.supplier_id = found.id
     row.supplier_name = found.supplier_name
     row.contact_person = found.contact_person
     row.contact_phone = found.contact_phone
-  } else {
-    row.supplier_name = ''
+    return
+  }
+  row.supplier_id = ''
+  row.supplier_name = value
+  if (!value) {
     row.contact_person = ''
     row.contact_phone = ''
   }
@@ -714,8 +740,8 @@ async function submitBid() {
       is_winner: r._key === winnerKey.value
     }))
     .filter((r) => r.supplier_id || r.supplier_name)
-  if (items.some((r) => !r.supplier_id)) {
-    ElMessage.warning('请选择供应商')
+  if (items.some((r) => !r.supplier_id && !r.supplier_name)) {
+    ElMessage.warning('请选择或录入供应商')
     return
   }
   for (const it of items) {

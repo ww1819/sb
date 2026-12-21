@@ -10,6 +10,7 @@ import com.meis.saas.common.rbac.PermissionContext;
 import com.meis.saas.common.rbac.PermissionInterceptor;
 import com.meis.saas.common.result.Result;
 import com.meis.saas.common.workflow.ApprovalInstanceService;
+import com.meis.saas.common.master.SupplierResolveSupport;
 import com.meis.saas.common.ops.OpsClientChannel;
 import com.meis.saas.purchase.support.PurchaseBargainTemplateSupport;
 import com.meis.saas.purchase.support.PurchaseBizChainService;
@@ -39,6 +40,7 @@ public class PurchaseProjectController {
     private final PurchaseBargainTemplateSupport bargainTemplateSupport;
     private final PurchaseBizChainService bizChainService;
     private final PurchasePlanPhaseSupport planPhaseSupport;
+    private final SupplierResolveSupport supplierResolveSupport;
     private static final Map<String, Set<String>> TRANSITIONS = Map.of(
             "draft", Set.of("bidding"), "bidding", Set.of("awarded"), "awarded", Set.of("closed"));
 
@@ -405,6 +407,9 @@ public class PurchaseProjectController {
                 "SELECT 1 FROM purchase_project WHERE id = ?::uuid"
                         + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_project", null), id).isEmpty();
         String chainNo = PurchaseChainService.resolvePlanChainNo(jdbc, body.get("plan_id"));
+        SupplierResolveSupport.Resolved supplier = supplierResolveSupport.resolveOrCreate(
+                body.get("supplier_id"), body.get("supplier_name"), null, null, OpsClientChannel.of(body));
+        Object supplierId = supplier == null ? null : supplier.id();
         if (exists) {
             PurchaseValidators.checkVersion(jdbc, "purchase_project", id, body.get("version"));
             jdbc.update("""
@@ -418,7 +423,7 @@ public class PurchaseProjectController {
                 version=COALESCE(version,1)+1, updated_at=NOW()
                 WHERE id=?::uuid
                 """,
-                    body.get("project_name"), body.get("plan_id"), body.get("purchase_method"), body.get("supplier_id"),
+                    body.get("project_name"), body.get("plan_id"), body.get("purchase_method"), supplierId,
                     body.get("total_amount"), body.get("budget_amount"), body.get("bid_open_date"), body.get("award_date"),
                     body.get("bid_sections"), body.get("bid_evaluation"), body.get("argument_report_url"),
                     body.get("bid_agency"), body.get("notice_date"), body.get("control_price"),
@@ -435,7 +440,7 @@ public class PurchaseProjectController {
                 """,
                     id, body.getOrDefault("project_code", "PJ" + System.currentTimeMillis()),
                     body.get("project_name"), body.get("plan_id"), body.get("purchase_method"),
-                    body.get("supplier_id"), body.get("total_amount"), body.get("budget_amount"),
+                    supplierId, body.get("total_amount"), body.get("budget_amount"),
                     body.get("argument_report_url"), body.get("bid_agency"), body.get("notice_date"),
                     body.get("control_price"),
                     body.get("announcement_media"), body.get("bid_deadline"), body.get("open_time"),

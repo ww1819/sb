@@ -28,6 +28,7 @@
     :disabled="field.readonly"
     :exclude-values="linkExcludeValues"
     :control-style="controlStyle"
+    :allow-create="!!field.linkAllowCreate"
   />
   <el-switch
     v-else-if="field.type === 'boolean'"
@@ -120,6 +121,7 @@ watch(
     const next = v == null || v === '' ? '' : String(v)
     const prev = oldV == null || oldV === '' ? '' : String(oldV)
     if (!next || next === prev) return
+    if (!/^[0-9a-fA-F-]{36}$/.test(next)) return
     void applyFillFromLink(next)
   }
 )

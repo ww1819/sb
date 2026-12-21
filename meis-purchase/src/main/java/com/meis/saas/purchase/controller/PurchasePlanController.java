@@ -19,6 +19,7 @@ import com.meis.saas.purchase.support.PurchaseDocItemDeviceService;
 import com.meis.saas.purchase.support.PurchasePageQueries;
 import com.meis.saas.purchase.support.PurchasePlanAcceptSupport;
 import com.meis.saas.purchase.support.PurchasePlanBackfillService;
+import com.meis.saas.purchase.support.PurchaseDownstreamRefSupport;
 import com.meis.saas.purchase.support.PurchasePlanBudgetSupport;
 import com.meis.saas.purchase.support.PurchasePlanSuspendSupport;
 import com.meis.saas.purchase.support.PurchasePlanItemRules;
@@ -51,6 +52,7 @@ public class PurchasePlanController {
     private final PurchasePlanBackfillService backfillService;
     private final PurchasePlanBudgetSupport budgetSupport;
     private final com.meis.saas.purchase.support.PurchaseUnitSlotService unitSlotService;
+    private final PurchaseDownstreamRefSupport downstreamRefSupport;
 
     @GetMapping("/page")
     public Result<PageResult<Map<String, Object>>> page(PageQuery query,
@@ -846,9 +848,7 @@ public class PurchasePlanController {
         if ("rejected".equals(String.valueOf(existing.get("approval_status")))) {
             throw new BizException(400, "已驳回不可作废");
         }
-        if (hasDownstream(id)) {
-            throw new BizException(400, "已进入下游采购流程，不可作废");
-        }
+        downstreamRefSupport.assertApplyNotReferenced(id);
         UUID userId = currentUserUuid();
         List<String> sets = new ArrayList<>();
         List<Object> args = new ArrayList<>();
@@ -1348,14 +1348,9 @@ public class PurchasePlanController {
         return n == null ? 0 : n;
     }
 
-    /** 已进入下游：存在关联采购项目（plan_id） */
+    /** 已进入下游：正式外键有效引用（PUR-DOC-REF-GATE-01） */
     private boolean hasDownstream(UUID planId) {
-        Integer n = jdbc.queryForObject("""
-                SELECT COUNT(*)::int FROM purchase_project pj
-                WHERE pj.plan_id = ?::uuid
-                """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_project", "pj"),
-                Integer.class, planId);
-        return n != null && n > 0;
+        return downstreamRefSupport.applyHasLiveDownstream(planId);
     }
 
     /**

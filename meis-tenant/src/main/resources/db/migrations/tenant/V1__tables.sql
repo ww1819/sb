@@ -6277,6 +6277,7 @@ CREATE TABLE IF NOT EXISTS purchase_plan_item_bargain_supplier (
     plan_code VARCHAR(50),
     order_no VARCHAR(50),
     sort_order INTEGER NOT NULL DEFAULT 0,
+    supplier_id UUID,
     supplier_name VARCHAR(200) NOT NULL,
     contact_name VARCHAR(100),
     contact_phone VARCHAR(50),
@@ -6301,6 +6302,8 @@ CREATE INDEX IF NOT EXISTS idx_plan_item_bargain_supplier_item ON purchase_plan_
 COMMENT ON TABLE purchase_plan_item_bargain_supplier IS '议价供应商补录（PUR-BARGAIN-TPL-01；院方录入）';
 COMMENT ON COLUMN purchase_plan_item_bargain_supplier.plan_code IS '采购申请/计划单号冗余';
 COMMENT ON COLUMN purchase_plan_item_bargain_supplier.order_no IS '明细订单号冗余';
+COMMENT ON COLUMN purchase_plan_item_bargain_supplier.supplier_id IS '供应商主数据（PUR-BARGAIN-SUP-01）';
+COMMENT ON COLUMN purchase_plan_item_bargain_supplier.supplier_name IS '供应商名称快照';
 COMMENT ON COLUMN purchase_plan_item_bargain_supplier.quoted_price IS '报价';
 COMMENT ON COLUMN purchase_plan_item_bargain_supplier.brand_model IS '品牌型号';
 -- ---------- PUR-CH-01：采购从表/单据途径列 ----------
