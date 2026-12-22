@@ -709,6 +709,7 @@ const ZH: Record<string, Record<string, string>> = {
     manual_backfill: '手工补录',
     system: '系统生成',
     manual_transfer: '手工真变更',
+    manual_correct: '手工纠错',
     external: '外部/财务',
     from_workorder: '维修工单',
     excel_import: 'Excel导入',

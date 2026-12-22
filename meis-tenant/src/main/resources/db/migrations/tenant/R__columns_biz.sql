@@ -6243,6 +6243,44 @@ UPDATE purchase_plan_item_bargain_supplier b
    AND COALESCE(b.is_deleted, 0) = 0
    AND TRIM(b.supplier_name) = s.n;
 
+-- SYS-USER-DEPT-PERIOD-01：老租户缺表时补建（与 V1 对齐）
+CREATE TABLE IF NOT EXISTS sys_user_dept_period (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    user_id UUID NOT NULL,
+    username VARCHAR(50),
+    real_name VARCHAR(50),
+    dept_id UUID,
+    dept_code VARCHAR(50),
+    dept_name VARCHAR(100),
+    effective_from TIMESTAMPTZ NOT NULL,
+    effective_to TIMESTAMPTZ,
+    change_reason VARCHAR(40),
+    source_mode VARCHAR(40),
+    confirm_status VARCHAR(20) NOT NULL DEFAULT 'confirmed',
+    confirmed_at TIMESTAMPTZ,
+    confirmed_by UUID,
+    confirmed_by_name VARCHAR(100),
+    remark TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_by UUID,
+    created_by_name VARCHAR(100),
+    updated_by_name VARCHAR(100),
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    deleted_by UUID,
+    deleted_by_name VARCHAR(100),
+    create_channel VARCHAR(20),
+    update_channel VARCHAR(20),
+    confirm_channel VARCHAR(20),
+    delete_channel VARCHAR(20)
+);
+CREATE INDEX IF NOT EXISTS idx_user_dept_period_user ON sys_user_dept_period(user_id);
+CREATE INDEX IF NOT EXISTS idx_user_dept_period_from ON sys_user_dept_period(effective_from);
+CREATE INDEX IF NOT EXISTS idx_user_dept_period_confirm ON sys_user_dept_period(confirm_status);
+CREATE INDEX IF NOT EXISTS idx_user_dept_period_dept ON sys_user_dept_period(dept_id);
+
 
 
 

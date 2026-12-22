@@ -11,12 +11,14 @@ import com.meis.saas.common.rbac.DataScopeHelper;
 import com.meis.saas.common.rbac.PermissionService;
 import com.meis.saas.common.result.Result;
 import com.meis.saas.common.tenant.TenantContext;
+import com.meis.saas.system.service.UserDeptPeriodService;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.postgresql.util.PGobject;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.sql.Array;
@@ -32,6 +34,7 @@ public class UserController {
     private final PermissionService permissionService;
     private final MeisCacheEviction cacheEviction;
     private final EntityChangeLogService changeLog;
+    private final UserDeptPeriodService deptPeriodService;
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -42,7 +45,7 @@ public class UserController {
             "u.id, u.username, u.real_name, u.employee_no, u.phone, u.email, u.job_title, u.password_changed_at, u.dept_id, u.warehouse_id,"
                     + " u.role_ids::text AS role_ids,"
                     + " u.is_active, u.is_repair_engineer, u.permission_mode, u.last_login_at, u.created_at,"
-                    + " d.dept_name, w.warehouse_name";
+                    + " d.dept_code, d.dept_name, w.warehouse_name";
 
     @GetMapping
     public Result<List<Map<String, Object>>> list() {
@@ -164,7 +167,7 @@ public class UserController {
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT u.id, u.username, u.real_name, u.employee_no, u.phone, u.email, u.job_title, u.password_changed_at, u.dept_id, u.warehouse_id,"
                         + " u.role_ids::text AS role_ids, u.is_active, u.is_repair_engineer, u.permission_mode,"
-                        + " u.last_login_at, u.created_at, u.updated_at, d.dept_name, w.warehouse_name"
+                        + " u.last_login_at, u.created_at, u.updated_at, d.dept_code, d.dept_name, w.warehouse_name"
                         + " FROM sys_user u LEFT JOIN department d ON u.dept_id = d.id"
                         + SoftDeleteSupport.notDeletedClause(jdbc, "department", "d")
                         + " LEFT JOIN warehouse w ON u.warehouse_id = w.id"
@@ -178,7 +181,60 @@ public class UserController {
         return Result.ok(rows.get(0));
     }
 
+    @GetMapping("/{id:" + UUID_PATH + "}/dept-periods")
+    public Result<List<Map<String, Object>>> listDeptPeriods(
+            @PathVariable UUID id,
+            @RequestParam(value = "include_draft", required = false, defaultValue = "false") boolean includeDraft) {
+        return Result.ok(deptPeriodService.listByUser(id, includeDraft));
+    }
+
+    @PostMapping("/{id:" + UUID_PATH + "}/change-dept")
+    @Transactional
+    @OperationLog(module = "system", description = "变更所属科室")
+    public Result<Map<String, Object>> changeDept(@PathVariable UUID id, @RequestBody Map<String, Object> body) {
+        String mode = body == null || body.get("mode") == null ? null : String.valueOf(body.get("mode"));
+        Object deptId = body == null ? null : body.get("dept_id");
+        deptPeriodService.changeDept(id, deptId, mode, body);
+        evictUserPerm(id);
+        return get(id);
+    }
+
+    @PostMapping("/{id:" + UUID_PATH + "}/dept-periods/backfill")
+    @Transactional
+    @OperationLog(module = "system", description = "补录科室历史")
+    public Result<Map<String, Object>> backfillDeptPeriod(@PathVariable UUID id, @RequestBody Map<String, Object> body) {
+        return Result.ok(deptPeriodService.createBackfill(id, body == null ? Map.of() : body));
+    }
+
+    @PutMapping("/{id:" + UUID_PATH + "}/dept-periods/{periodId:" + UUID_PATH + "}")
+    @Transactional
+    @OperationLog(module = "system", description = "修改补录科室草稿")
+    public Result<Map<String, Object>> updateDeptPeriodDraft(
+            @PathVariable UUID id, @PathVariable UUID periodId, @RequestBody Map<String, Object> body) {
+        return Result.ok(deptPeriodService.updateDraft(id, periodId, body == null ? Map.of() : body));
+    }
+
+    @DeleteMapping("/{id:" + UUID_PATH + "}/dept-periods/{periodId:" + UUID_PATH + "}")
+    @Transactional
+    @OperationLog(module = "system", description = "删除补录科室草稿")
+    public Result<Void> deleteDeptPeriodDraft(
+            @PathVariable UUID id,
+            @PathVariable UUID periodId,
+            @RequestParam(value = "client", required = false, defaultValue = "web") String client) {
+        deptPeriodService.deleteDraft(id, periodId, client);
+        return Result.ok();
+    }
+
+    @PostMapping("/{id:" + UUID_PATH + "}/dept-periods/{periodId:" + UUID_PATH + "}/confirm")
+    @Transactional
+    @OperationLog(module = "system", description = "确认补录科室历史")
+    public Result<Map<String, Object>> confirmDeptPeriod(
+            @PathVariable UUID id, @PathVariable UUID periodId, @RequestBody(required = false) Map<String, Object> body) {
+        return Result.ok(deptPeriodService.confirm(id, periodId, body == null ? Map.of("client", "web") : body));
+    }
+
     @PostMapping
+    @Transactional
     @OperationLog(module = "system", description = "创建用户")
     public Result<Map<String, Object>> create(@RequestBody Map<String, Object> body) {
         UUID id = UUID.randomUUID();
@@ -186,7 +242,7 @@ public class UserController {
         UUID roleId = parseRoleId(body.get("role_id"));
         boolean repairEngineer = Boolean.TRUE.equals(body.get("is_repair_engineer"));
         Object isActive = body.getOrDefault("is_active", true);
-        Object deptId = blankToNull(body.get("dept_id"));
+        Object deptId = requireExistingDeptId(blankToNull(body.get("dept_id")));
         Object warehouseId = requireExistingWarehouseId(blankToNull(body.get("warehouse_id")));
         if (roleId == null) {
             jdbc.update(
@@ -202,6 +258,7 @@ public class UserController {
                     isActive, repairEngineer);
             copyRolePermissions(id, roleId);
         }
+        deptPeriodService.ensureInitialPeriodIfMissing(id);
         Result<Map<String, Object>> created = get(id);
         changeLog.recordCreate("sys_user", id, created.getData());
         return created;
@@ -215,9 +272,8 @@ public class UserController {
             throw new BizException(404, "user not found");
         }
         jdbc.update(
-                "UPDATE sys_user SET real_name=?, employee_no=?, phone=?, email=?, job_title=?, dept_id=?::uuid, warehouse_id=?::uuid, is_active=?, is_repair_engineer=?, updated_at=NOW() WHERE id=?::uuid",
+                "UPDATE sys_user SET real_name=?, employee_no=?, phone=?, email=?, job_title=?, warehouse_id=?::uuid, is_active=?, is_repair_engineer=?, updated_at=NOW() WHERE id=?::uuid",
                 body.get("real_name"), body.get("employee_no"), body.get("phone"), body.get("email"), body.get("job_title"),
-                blankToNull(body.get("dept_id")),
                 requireExistingWarehouseId(blankToNull(body.get("warehouse_id"))),
                 body.getOrDefault("is_active", true),
                 Boolean.TRUE.equals(body.get("is_repair_engineer")), id);
@@ -240,6 +296,7 @@ public class UserController {
     }
 
     @PostMapping("/batch-update")
+    @Transactional
     @OperationLog(module = "system", description = "批量更新用户")
     public Result<Map<String, Object>> batchUpdate(@RequestBody Map<String, Object> body) {
         List<String> ids = Boolean.TRUE.equals(body.get("all"))
@@ -257,6 +314,10 @@ public class UserController {
         if (!setDept && !setActive && !setRepairEngineer) {
             throw new BizException(400, "请至少勾选一项要修改的字段");
         }
+        String deptMode = null;
+        if (setDept) {
+            deptMode = UserDeptPeriodService.resolveMode(body.get("mode") == null ? null : String.valueOf(body.get("mode")));
+        }
 
         int updated = 0;
         for (String idStr : ids) {
@@ -264,12 +325,24 @@ public class UserController {
             Map<String, Object> before = changeLog.loadRow("sys_user", id.toString());
             if (before == null) continue;
 
+            if (setDept) {
+                Object current = before.get("dept_id");
+                Object target = body.get("dept_id");
+                String cur = current == null || String.valueOf(current).isBlank() ? null : String.valueOf(current);
+                String tgt = target == null || String.valueOf(target).isBlank() ? null : String.valueOf(target);
+                if ((cur == null && tgt == null) || (cur != null && cur.equals(tgt))) {
+                    // 科室未变化：仍继续处理其它勾选字段
+                } else {
+                    deptPeriodService.changeDept(id, tgt, deptMode, body);
+                    evictUserPerm(id);
+                }
+            }
+
             List<String> sets = new ArrayList<>();
             List<Object> args = new ArrayList<>();
-            if (setDept) {
-                sets.add("dept_id = ?::uuid");
-                Object deptId = body.get("dept_id");
-                args.add(deptId == null || String.valueOf(deptId).isBlank() ? null : String.valueOf(deptId));
+            if (!setActive && !setRepairEngineer) {
+                if (setDept) updated++;
+                continue;
             }
             if (setActive) {
                 sets.add("is_active = ?");
@@ -640,6 +713,21 @@ public class UserController {
         if (v == null) return null;
         String s = String.valueOf(v).trim();
         return s.isEmpty() ? null : s;
+    }
+
+    /** 所属科室可空；非空须存在且未软删 */
+    private Object requireExistingDeptId(Object deptId) {
+        if (deptId == null) return null;
+        String id = String.valueOf(deptId).trim();
+        if (id.isEmpty()) return null;
+        StringBuilder sql = new StringBuilder(
+                "SELECT COUNT(*) FROM department WHERE id = ?::uuid AND COALESCE(is_active, TRUE) = TRUE");
+        sql.append(SoftDeleteSupport.notDeletedClause(jdbc, "department", null));
+        Long n = jdbc.queryForObject(sql.toString(), Long.class, id);
+        if (n == null || n == 0L) {
+            throw new BizException(400, "科室不存在或已停用");
+        }
+        return id;
     }
 
     /** 所属仓库可空；非空须存在且未软删 */

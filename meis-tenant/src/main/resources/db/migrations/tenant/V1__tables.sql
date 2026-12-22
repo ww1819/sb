@@ -6547,4 +6547,58 @@ COMMENT ON COLUMN purchase_unit_slot.serial_number IS '序列号';
 COMMENT ON COLUMN purchase_unit_slot.origin_slot_id IS '折返来源台份';
 COMMENT ON COLUMN purchase_unit_slot.superseded_by_slot_id IS '被哪一台份取代';
 
+-- SYS-USER-DEPT-PERIOD-01：工作人员所属科室区间
+CREATE TABLE sys_user_dept_period (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    user_id UUID NOT NULL REFERENCES sys_user(id),
+    username VARCHAR(50),
+    real_name VARCHAR(50),
+    dept_id UUID,
+    dept_code VARCHAR(50),
+    dept_name VARCHAR(100),
+    effective_from TIMESTAMPTZ NOT NULL,
+    effective_to TIMESTAMPTZ,
+    change_reason VARCHAR(40),
+    source_mode VARCHAR(40),
+    confirm_status VARCHAR(20) NOT NULL DEFAULT 'confirmed',
+    confirmed_at TIMESTAMPTZ,
+    confirmed_by UUID,
+    confirmed_by_name VARCHAR(100),
+    remark TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_by UUID,
+    created_by_name VARCHAR(100),
+    updated_by_name VARCHAR(100),
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    deleted_by UUID,
+    deleted_by_name VARCHAR(100),
+    create_channel VARCHAR(20),
+    update_channel VARCHAR(20),
+    confirm_channel VARCHAR(20),
+    delete_channel VARCHAR(20)
+);
+COMMENT ON TABLE sys_user_dept_period IS '工作人员所属科室区间（SYS-USER-DEPT-PERIOD-01）';
+COMMENT ON COLUMN sys_user_dept_period.user_id IS '工作人员';
+COMMENT ON COLUMN sys_user_dept_period.username IS '用户名快照';
+COMMENT ON COLUMN sys_user_dept_period.real_name IS '姓名快照';
+COMMENT ON COLUMN sys_user_dept_period.dept_id IS '所属科室（可空=无科室）';
+COMMENT ON COLUMN sys_user_dept_period.dept_code IS '科室编码快照';
+COMMENT ON COLUMN sys_user_dept_period.dept_name IS '科室名称快照';
+COMMENT ON COLUMN sys_user_dept_period.effective_from IS '生效起';
+COMMENT ON COLUMN sys_user_dept_period.effective_to IS '生效止（空=当前开放段）';
+COMMENT ON COLUMN sys_user_dept_period.change_reason IS '变更原因';
+COMMENT ON COLUMN sys_user_dept_period.source_mode IS '生成方式';
+COMMENT ON COLUMN sys_user_dept_period.confirm_status IS '确认状态 draft|confirmed';
+COMMENT ON COLUMN sys_user_dept_period.confirmed_at IS '确认时间';
+COMMENT ON COLUMN sys_user_dept_period.confirmed_by IS '确认人';
+COMMENT ON COLUMN sys_user_dept_period.confirmed_by_name IS '确认人姓名快照';
+COMMENT ON COLUMN sys_user_dept_period.remark IS '备注';
+COMMENT ON COLUMN sys_user_dept_period.create_channel IS '制单途径 web/app/mp';
+COMMENT ON COLUMN sys_user_dept_period.update_channel IS '修改途径 web/app/mp';
+COMMENT ON COLUMN sys_user_dept_period.confirm_channel IS '确认途径 web/app/mp';
+COMMENT ON COLUMN sys_user_dept_period.delete_channel IS '删除途径 web/app/mp';
+
 

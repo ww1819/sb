@@ -300,3 +300,13 @@ CREATE INDEX IF NOT EXISTS idx_purchase_unit_slot_device ON purchase_unit_slot(d
 CREATE INDEX IF NOT EXISTS idx_purchase_unit_slot_pre ON purchase_unit_slot(pre_device_id) WHERE is_deleted = 0;
 CREATE INDEX IF NOT EXISTS idx_purchase_unit_slot_serial ON purchase_unit_slot(serial_number) WHERE is_deleted = 0;
 
+-- SYS-USER-DEPT-PERIOD-01
+CREATE INDEX IF NOT EXISTS idx_user_dept_period_user ON sys_user_dept_period(user_id);
+COMMENT ON INDEX idx_user_dept_period_user IS '索引：人员科室区间.工作人员';
+CREATE INDEX IF NOT EXISTS idx_user_dept_period_from ON sys_user_dept_period(effective_from);
+COMMENT ON INDEX idx_user_dept_period_from IS '索引：人员科室区间.生效起';
+CREATE INDEX IF NOT EXISTS idx_user_dept_period_confirm ON sys_user_dept_period(confirm_status);
+COMMENT ON INDEX idx_user_dept_period_confirm IS '索引：人员科室区间.确认状态';
+CREATE INDEX IF NOT EXISTS idx_user_dept_period_dept ON sys_user_dept_period(dept_id);
+COMMENT ON INDEX idx_user_dept_period_dept IS '索引：人员科室区间.科室';
+

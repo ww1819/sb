@@ -54,10 +54,10 @@
             clearable
             filterable
             placeholder="科室"
-            style="width: 160px"
+            style="width: 180px"
             @change="onSearch"
           >
-            <el-option v-for="d in flatDepts" :key="d.id" :label="d.dept_name" :value="d.id" />
+            <el-option v-for="d in flatDepts" :key="d.id" :label="deptLabel(d)" :value="d.id" />
           </el-select>
           <el-select
             v-model="filterRepairEngineer"
@@ -146,9 +146,9 @@
           <span class="text-muted">{{ row.job_title || '-' }}</span>
         </template>
       </el-table-column>
-      <el-table-column prop="dept_name" label="科室" min-width="120" show-overflow-tooltip>
+      <el-table-column prop="dept_name" label="科室" min-width="140" show-overflow-tooltip>
         <template #default="{ row }">
-          <span class="text-muted">{{ row.dept_name || '-' }}</span>
+          <span class="text-muted">{{ deptLabel(row) }}</span>
         </template>
       </el-table-column>
       <el-table-column prop="role_name" label="工作组" min-width="120" show-overflow-tooltip>
@@ -216,7 +216,7 @@
       v-model="formVisible"
       dialog-class="user-form-modal"
       :title="formTitle"
-      size="sm"
+      size="md"
       variant="report"
     >
       <el-tabs v-model="formTab" class="user-form-tabs" @tab-change="onFormTabChange">
@@ -248,9 +248,25 @@
                 <el-input :model-value="formatTime(form.password_changed_at)" class="user-form__control" disabled />
               </el-form-item>
               <el-form-item label="科室">
-                <el-select v-model="form.dept_id" class="user-form__control" filterable clearable placeholder="选择科室">
-                  <el-option v-for="d in flatDepts" :key="d.id" :label="d.dept_name" :value="d.id" />
+                <el-select
+                  v-if="formMode === 'create'"
+                  v-model="form.dept_id"
+                  class="user-form__control"
+                  filterable
+                  clearable
+                  placeholder="选择科室"
+                >
+                  <el-option v-for="d in flatDepts" :key="d.id" :label="deptLabel(d)" :value="d.id" />
                 </el-select>
+                <div v-else class="user-form__dept-readonly">
+                  <el-input :model-value="deptLabel(form)" class="user-form__control" disabled />
+                  <el-button
+                    v-if="formMode === 'edit'"
+                    type="primary"
+                    plain
+                    @click="openChangeDept"
+                  >变更所属科室</el-button>
+                </div>
               </el-form-item>
               <el-form-item v-if="formMode === 'create'" label="工作组">
                 <el-select v-model="form.role_id" class="user-form__control" filterable clearable placeholder="可选">
@@ -275,7 +291,80 @@
               </el-form-item>
             </div>
             <p v-if="formMode === 'create'" class="permission-hint">选择工作组后将自动同步该工作组的权限到用户</p>
+            <p v-if="formMode === 'edit'" class="permission-hint">所属科室请用「变更所属科室」；修改=纠错当前值，变更=真变更并生成历史。</p>
           </el-form>
+        </el-tab-pane>
+        <el-tab-pane v-if="form.id && formMode === 'view'" label="科室历史" name="dept_history">
+          <el-table v-loading="deptPeriodLoading" :data="deptPeriodRows" border stripe size="small" max-height="360">
+            <el-table-column label="科室" min-width="140" show-overflow-tooltip>
+              <template #default="{ row }">{{ deptLabel(row) }}</template>
+            </el-table-column>
+            <el-table-column label="开始" min-width="150">
+              <template #default="{ row }">{{ formatTime(row.effective_from) }}</template>
+            </el-table-column>
+            <el-table-column label="结束" min-width="150">
+              <template #default="{ row }">{{ row.effective_to ? formatTime(row.effective_to) : '当前' }}</template>
+            </el-table-column>
+            <el-table-column label="原因" width="110">
+              <template #default="{ row }">
+                <StatusTag v-if="row.change_reason" :value="row.change_reason" dict-type="ownership_change_reason" />
+                <span v-else>—</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="确认状态" width="100">
+              <template #default="{ row }">
+                <StatusTag :value="row.confirm_status" dict-type="confirm_status" />
+              </template>
+            </el-table-column>
+            <el-table-column label="生成方式" width="110">
+              <template #default="{ row }">
+                <StatusTag :value="row.source_mode" dict-type="source_mode" />
+              </template>
+            </el-table-column>
+          </el-table>
+        </el-tab-pane>
+        <el-tab-pane v-if="form.id && formMode === 'edit'" label="补录科室历史" name="dept_backfill">
+          <div class="batch-field" style="margin-bottom: 12px">
+            <el-button type="primary" @click="openBackfillCreate">新增补录</el-button>
+            <span class="permission-hint">保存为待确认；确认后生效且不可改删。默认不改写当前所属科室。</span>
+          </div>
+          <el-table v-loading="deptPeriodLoading" :data="deptPeriodRows" border stripe size="small" max-height="360">
+            <el-table-column label="科室" min-width="140" show-overflow-tooltip>
+              <template #default="{ row }">{{ deptLabel(row) }}</template>
+            </el-table-column>
+            <el-table-column label="开始" min-width="150">
+              <template #default="{ row }">{{ formatTime(row.effective_from) }}</template>
+            </el-table-column>
+            <el-table-column label="结束" min-width="150">
+              <template #default="{ row }">{{ row.effective_to ? formatTime(row.effective_to) : '当前' }}</template>
+            </el-table-column>
+            <el-table-column label="原因" width="110">
+              <template #default="{ row }">
+                <StatusTag v-if="row.change_reason" :value="row.change_reason" dict-type="ownership_change_reason" />
+                <span v-else>—</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="确认状态" width="100">
+              <template #default="{ row }">
+                <StatusTag :value="row.confirm_status" dict-type="confirm_status" />
+              </template>
+            </el-table-column>
+            <el-table-column label="生成方式" width="110">
+              <template #default="{ row }">
+                <StatusTag :value="row.source_mode" dict-type="source_mode" />
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="200" fixed="right">
+              <template #default="{ row }">
+                <template v-if="row.confirm_status === 'draft'">
+                  <el-button link type="primary" @click="openBackfillEdit(row)">修改</el-button>
+                  <el-button link type="success" @click="confirmBackfill(row)">确认</el-button>
+                  <el-button link type="danger" @click="deleteBackfill(row)">删除</el-button>
+                </template>
+                <span v-else class="permission-hint">已生效</span>
+              </template>
+            </el-table-column>
+          </el-table>
         </el-tab-pane>
         <el-tab-pane label="微信账号" name="wx">
           <template v-if="!form.id">
@@ -359,8 +448,12 @@
             placeholder="选择科室（可清空表示无科室）"
             class="batch-field-control"
           >
-            <el-option v-for="d in flatDepts" :key="d.id" :label="d.dept_name" :value="d.id" />
+            <el-option v-for="d in flatDepts" :key="d.id" :label="deptLabel(d)" :value="d.id" />
           </el-select>
+          <el-radio-group v-if="batchForm.setDept" v-model="batchForm.mode">
+            <el-radio value="correct">修改（纠错，不新开历史段）</el-radio>
+            <el-radio value="transfer">变更（真变更，生成历史）</el-radio>
+          </el-radio-group>
         </div>
         <div class="batch-field">
           <el-checkbox v-model="batchForm.setActive">修改启用状态</el-checkbox>
@@ -425,6 +518,53 @@
         <el-button type="primary" :loading="savingPerm" @click="savePerm">保存权限</el-button>
       </template>
     </AppModal>
+
+    <AppModal v-model="deptDialogVisible" title="变更所属科室" size="sm">
+      <el-form label-width="96px">
+        <el-form-item label="所属科室">
+          <el-select v-model="deptForm.dept_id" filterable clearable placeholder="选择科室（可清空表示无科室）" style="width: 100%">
+            <el-option v-for="d in flatDepts" :key="d.id" :label="deptLabel(d)" :value="d.id" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="deptDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="deptSaving" @click="submitChangeDept">确定</el-button>
+      </template>
+    </AppModal>
+
+    <AppModal v-model="backfillVisible" :title="backfillForm.id ? '编辑补录科室' : '新增补录科室'" size="md">
+      <el-form label-width="110px">
+        <el-form-item label="科室">
+          <el-select v-model="backfillForm.dept_id" filterable clearable placeholder="选择科室（可清空表示无科室）" style="width: 100%">
+            <el-option v-for="d in flatDepts" :key="d.id" :label="deptLabel(d)" :value="d.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="开始时间" required>
+          <el-date-picker
+            v-model="backfillForm.effective_from"
+            type="datetime"
+            value-format="YYYY-MM-DDTHH:mm:ss"
+            style="width: 100%"
+          />
+        </el-form-item>
+        <el-form-item label="结束时间" required>
+          <el-date-picker
+            v-model="backfillForm.effective_to"
+            type="datetime"
+            value-format="YYYY-MM-DDTHH:mm:ss"
+            style="width: 100%"
+          />
+        </el-form-item>
+        <el-form-item label="备注">
+          <el-input v-model="backfillForm.remark" type="textarea" :rows="2" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="backfillVisible = false">取消</el-button>
+        <el-button type="primary" :loading="deptSaving" @click="saveBackfill">保存草稿</el-button>
+      </template>
+    </AppModal>
   </SystemPageCard>
     </div>
   </div>
@@ -442,6 +582,7 @@ import { fetchPage, usePagedList } from '@/composables/usePagedList'
 import PermissionEditor, { type PermissionModel } from '@/components/PermissionEditor.vue'
 import AppModal from '@/components/AppModal.vue'
 import EntityChangeHistoryDrawer from '@/components/EntityChangeHistoryDrawer.vue'
+import StatusTag from '@/components/table/StatusTag.vue'
 import { useSystemTableHeight } from '@/composables/useSystemTableHeight'
 import { useCrossPageSelection } from '@/composables/useCrossPageSelection'
 import { promptListActionScope, assertScopeSelection, type ListActionScope } from '@/composables/useListActionScope'
@@ -492,7 +633,20 @@ watch(treeKeyword, (val) => {
 })
 const formVisible = ref(false)
 const formMode = ref<'create' | 'edit' | 'view'>('create')
-const formTab = ref<'basic' | 'wx' | 'changelog'>('basic')
+const formTab = ref<'basic' | 'wx' | 'changelog' | 'dept_history' | 'dept_backfill'>('basic')
+const deptPeriodRows = ref<any[]>([])
+const deptPeriodLoading = ref(false)
+const deptDialogVisible = ref(false)
+const deptSaving = ref(false)
+const deptForm = reactive({ dept_id: '' as string })
+const backfillVisible = ref(false)
+const backfillForm = reactive({
+  id: '' as string,
+  dept_id: '' as string,
+  effective_from: '' as string,
+  effective_to: '' as string,
+  remark: '' as string
+})
 const wxRows = ref<any[]>([])
 const wxSaving = ref(false)
 const wxLoading = ref(false)
@@ -505,6 +659,7 @@ const currentUser = ref<any>(null)
 const batchForm = reactive({
   setDept: false,
   dept_id: '' as string,
+  mode: 'correct' as 'correct' | 'transfer',
   setActive: false,
   is_active: true,
   setRepairEngineer: false,
@@ -517,8 +672,25 @@ function maskOpenid(v: unknown) {
   return `${s.slice(0, 3)}***${s.slice(-3)}`
 }
 
+function deptLabel(row: any) {
+  if (!row) return '-'
+  let code = row.dept_code ? String(row.dept_code).trim() : ''
+  let name = row.dept_name ? String(row.dept_name).trim() : ''
+  if (!code && !name && row.dept_id) {
+    const hit = flatDepts.value.find((d: any) => String(d.id) === String(row.dept_id))
+    if (hit) {
+      code = hit.dept_code ? String(hit.dept_code).trim() : ''
+      name = hit.dept_name ? String(hit.dept_name).trim() : ''
+    }
+  }
+  const text = `${code} ${name}`.trim()
+  return text || '-'
+}
+
 async function onFormTabChange(name: string | number) {
   if (name === 'wx') await loadWxBinds()
+  if (name === 'dept_history') await loadDeptPeriods(false)
+  if (name === 'dept_backfill') await loadDeptPeriods(true)
 }
 
 async function loadWxBinds() {
@@ -700,6 +872,7 @@ function openCreate() {
   formMode.value = 'create'
   formTitle.value = '新增用户'
   formTab.value = 'basic'
+  deptPeriodRows.value = []
   wxRows.value = []
   wxForm.wx_openid = ''
   wxForm.remark = ''
@@ -718,6 +891,7 @@ function openView(row: any) {
   formMode.value = 'view'
   formTitle.value = '查看用户'
   formTab.value = 'basic'
+  deptPeriodRows.value = []
   wxRows.value = []
   wxForm.wx_openid = ''
   wxForm.remark = ''
@@ -733,6 +907,7 @@ function openEdit(row: any) {
   formMode.value = 'edit'
   formTitle.value = '编辑用户'
   formTab.value = 'basic'
+  deptPeriodRows.value = []
   wxRows.value = []
   wxForm.wx_openid = ''
   wxForm.remark = ''
@@ -769,6 +944,7 @@ async function openBatch() {
   batchScope.value = scope
   batchForm.setDept = false
   batchForm.dept_id = ''
+  batchForm.mode = 'correct'
   batchForm.setActive = false
   batchForm.is_active = true
   batchForm.setRepairEngineer = false
@@ -779,6 +955,10 @@ async function openBatch() {
 async function saveBatch() {
   if (!batchForm.setDept && !batchForm.setActive && !batchForm.setRepairEngineer) {
     ElMessage.warning('请至少勾选一项要修改的字段')
+    return
+  }
+  if (batchForm.setDept && batchForm.mode !== 'correct' && batchForm.mode !== 'transfer') {
+    ElMessage.warning('请选择修改或变更')
     return
   }
   const scopeHint =
@@ -793,6 +973,8 @@ async function saveBatch() {
     const payload: Record<string, unknown> = {
       setDept: batchForm.setDept,
       dept_id: batchForm.setDept ? (batchForm.dept_id || null) : undefined,
+      mode: batchForm.setDept ? batchForm.mode : undefined,
+      client: 'web',
       setActive: batchForm.setActive,
       is_active: batchForm.setActive ? batchForm.is_active : undefined,
       setRepairEngineer: batchForm.setRepairEngineer,
@@ -861,6 +1043,177 @@ async function saveForm() {
     ElMessage.error(e?.response?.data?.message || '保存失败')
   } finally {
     savingForm.value = false
+  }
+}
+
+async function loadDeptPeriods(includeDraft: boolean) {
+  if (!form.value?.id) {
+    deptPeriodRows.value = []
+    return
+  }
+  deptPeriodLoading.value = true
+  try {
+    const { data } = await http.get(`/system/users/${form.value.id}/dept-periods`, {
+      params: { include_draft: includeDraft }
+    })
+    if (data.code !== 0 && data.code !== 200) {
+      ElMessage.error(data.message || '加载科室历史失败')
+      deptPeriodRows.value = []
+      return
+    }
+    deptPeriodRows.value = Array.isArray(data.data) ? data.data : []
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.message || '加载科室历史失败')
+    deptPeriodRows.value = []
+  } finally {
+    deptPeriodLoading.value = false
+  }
+}
+
+function openChangeDept() {
+  deptForm.dept_id = form.value?.dept_id ? String(form.value.dept_id) : ''
+  deptDialogVisible.value = true
+}
+
+async function pickChangeMode(): Promise<'transfer' | 'correct' | null> {
+  try {
+    await ElMessageBox.confirm(
+      '请选择变更性质：「变更」将生成历史记录；「修改」仅修正当前值，不新开历史段。',
+      '确认变更性质',
+      {
+        distinguishCancelAndClose: true,
+        confirmButtonText: '变更（生成历史）',
+        cancelButtonText: '修改（纠错）',
+        type: 'warning'
+      }
+    )
+    return 'transfer'
+  } catch (action) {
+    if (action === 'cancel') return 'correct'
+    return null
+  }
+}
+
+async function submitChangeDept() {
+  if (!form.value?.id) return
+  const mode = await pickChangeMode()
+  if (!mode) return
+  deptSaving.value = true
+  try {
+    const { data } = await http.post(`/system/users/${form.value.id}/change-dept`, {
+      dept_id: deptForm.dept_id || null,
+      mode,
+      client: 'web'
+    })
+    if (data.code !== 0 && data.code !== 200) {
+      ElMessage.error(data.message || '变更所属科室失败')
+      return
+    }
+    form.value = {
+      ...form.value,
+      ...data.data,
+      is_active: data.data?.is_active ?? form.value.is_active,
+      is_repair_engineer: !!data.data?.is_repair_engineer
+    }
+    ElMessage.success(mode === 'transfer' ? '已变更所属科室' : '已修改所属科室')
+    deptDialogVisible.value = false
+    await load()
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.message || '变更所属科室失败')
+  } finally {
+    deptSaving.value = false
+  }
+}
+
+function openBackfillCreate() {
+  backfillForm.id = ''
+  backfillForm.dept_id = ''
+  backfillForm.effective_from = ''
+  backfillForm.effective_to = ''
+  backfillForm.remark = ''
+  backfillVisible.value = true
+}
+
+function openBackfillEdit(row: any) {
+  backfillForm.id = String(row.id)
+  backfillForm.dept_id = row.dept_id ? String(row.dept_id) : ''
+  backfillForm.effective_from = toPickerValue(row.effective_from)
+  backfillForm.effective_to = toPickerValue(row.effective_to)
+  backfillForm.remark = row.remark ? String(row.remark) : ''
+  backfillVisible.value = true
+}
+
+function toPickerValue(v: unknown) {
+  if (!v) return ''
+  const s = String(v)
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(s)) return s.slice(0, 19)
+  const d = new Date(s)
+  if (Number.isNaN(d.getTime())) return ''
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
+}
+
+async function saveBackfill() {
+  if (!form.value?.id) return
+  if (!backfillForm.effective_from || !backfillForm.effective_to) {
+    ElMessage.warning('请填写闭合起止时间')
+    return
+  }
+  deptSaving.value = true
+  try {
+    const payload = {
+      dept_id: backfillForm.dept_id || null,
+      effective_from: backfillForm.effective_from,
+      effective_to: backfillForm.effective_to,
+      remark: backfillForm.remark || null,
+      client: 'web'
+    }
+    const { data } = backfillForm.id
+      ? await http.put(`/system/users/${form.value.id}/dept-periods/${backfillForm.id}`, payload)
+      : await http.post(`/system/users/${form.value.id}/dept-periods/backfill`, payload)
+    if (data.code !== 0 && data.code !== 200) {
+      ElMessage.error(data.message || '保存补录失败')
+      return
+    }
+    ElMessage.success('已保存为待确认')
+    backfillVisible.value = false
+    await loadDeptPeriods(true)
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.message || '保存补录失败')
+  } finally {
+    deptSaving.value = false
+  }
+}
+
+async function confirmBackfill(row: any) {
+  await ElMessageBox.confirm('确认后该区间生效且不可修改或删除，是否继续？', '确认补录', { type: 'warning' })
+  try {
+    const { data } = await http.post(`/system/users/${form.value.id}/dept-periods/${row.id}/confirm`, { client: 'web' })
+    if (data.code !== 0 && data.code !== 200) {
+      ElMessage.error(data.message || '确认失败')
+      return
+    }
+    ElMessage.success('已确认生效')
+    await loadDeptPeriods(true)
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.message || '确认失败')
+  }
+}
+
+async function deleteBackfill(row: any) {
+  await ElMessageBox.confirm('确认删除该待确认补录？', '删除补录', { type: 'warning' })
+  try {
+    const { data } = await http.delete(`/system/users/${form.value.id}/dept-periods/${row.id}`, {
+      params: { client: 'web' }
+    })
+    if (data.code !== 0 && data.code !== 200) {
+      ElMessage.error(data.message || '删除失败')
+      return
+    }
+    ElMessage.success('已删除')
+    await loadDeptPeriods(true)
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.message || '删除失败')
   }
 }
 
@@ -977,6 +1330,13 @@ async function savePerm() {
 
 .user-form__control {
   width: 160px;
+}
+
+.user-form__dept-readonly {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .user-form :deep(.user-form__control.el-select),

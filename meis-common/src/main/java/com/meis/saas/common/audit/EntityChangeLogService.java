@@ -22,6 +22,7 @@ public class EntityChangeLogService {
             "device_warranty", "device_warranty_device",
             "device_license", "device_training_auth", "device_archive_file", "device_udi_history",
             "device_ownership_period", "device_location_period", "device_person_period", "device_part_replacement",
+            "sys_user_dept_period",
             "device_accessory", "external_asset_disposition", "device_shared_period",
             "device_lifecycle_link", "purchase_biz_chain", "purchase_biz_attempt",
             "device_lock_pair", "device_lock_bind_period",
@@ -188,7 +189,12 @@ public class EntityChangeLogService {
             Map.entry("device_lock_bind_period", List.of(
                     "lock_pair_id", "lock_pair_no", "host_code",
                     "device_id", "device_code", "device_name",
-                    "effective_from", "effective_to", "source_mode", "remark"))
+                    "effective_from", "effective_to", "source_mode", "remark")),
+            Map.entry("sys_user_dept_period", List.of(
+                    "user_id", "username", "real_name",
+                    "dept_id", "dept_code", "dept_name",
+                    "effective_from", "effective_to", "change_reason", "source_mode",
+                    "confirm_status", "remark"))
     );
 
     private static final Set<String> SENSITIVE = Set.of(

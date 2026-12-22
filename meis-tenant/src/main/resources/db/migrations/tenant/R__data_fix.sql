@@ -1229,7 +1229,8 @@ INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) 
 ('source_mode', 'biz_op', '业务操作写回', 'biz_op', 2),
 ('source_mode', 'manual_backfill', '手工补录', 'manual_backfill', 3),
 ('source_mode', 'system', '系统生成', 'system', 4),
-('source_mode', 'manual_transfer', '手工真变更', 'manual_transfer', 5);
+('source_mode', 'manual_transfer', '手工真变更', 'manual_transfer', 5),
+('source_mode', 'manual_correct', '手工纠错', 'manual_correct', 10);
 
 DELETE FROM sys_dict WHERE dict_type = 'owner_type';
 INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
@@ -2348,6 +2349,25 @@ WHERE neu.slot_no = 'CH-DEMO-004-U01'
   AND COALESCE(neu.is_deleted, 0) = 0
   AND COALESCE(old.is_deleted, 0) = 0
   AND neu.origin_slot_id IS DISTINCT FROM old.id;
+
+-- SYS-USER-DEPT-PERIOD-01：无已确认段的未删用户按当前科室回填开放段
+INSERT INTO sys_user_dept_period (
+  id, user_id, username, real_name, dept_id, dept_code, dept_name,
+  effective_from, effective_to, change_reason, source_mode, confirm_status,
+  confirmed_at, confirmed_by_name, create_channel, created_by_name, is_deleted
+)
+SELECT uuid_generate_v4(), u.id, u.username, u.real_name, u.dept_id, d.dept_code, d.dept_name,
+       COALESCE(u.created_at, NOW()), NULL, NULL, 'system', 'confirmed',
+       NOW(), 'system', 'web', 'system', 0
+FROM sys_user u
+LEFT JOIN department d ON d.id = u.dept_id AND COALESCE(d.is_deleted, 0) = 0
+WHERE COALESCE(u.is_deleted, 0) = 0
+  AND NOT EXISTS (
+      SELECT 1 FROM sys_user_dept_period p
+      WHERE p.user_id = u.id
+        AND p.confirm_status = 'confirmed'
+        AND COALESCE(p.is_deleted, 0) = 0
+  );
 
 
 
