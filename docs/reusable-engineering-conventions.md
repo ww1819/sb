@@ -4,7 +4,7 @@
 > **来源**：`docs/meis-requirements.md` 附录 Q / C / D / E / F / G / H / I / R / S / T 等。  
 > **用法**：新系统可整份复制后，按「落地映射」改路径与模块名；MEIS 专属细节见文末附录。
 
-**版本**：2.00（2026-12-23）
+**版本**：2.01（2026-12-23）
 
 ---
 
@@ -561,8 +561,9 @@ USB 外设（如文档高拍仪）**勿**由浏览器直连硬件；经厂商本
 | **不适用** | 常规主数据编辑、运维配置、自有审批流的业务单据，勿套用「补录确认锁定」 |
 | **展示** | 查看态以已确认段为准；补录 Sheet 另展示待确认草稿；混合来源须「生成方式」列（§5.16） |
 | **从表选型** | 同一业务轴、经常一起变的字段：扩已有区间从表并加快照列。同一对象、同一类值、多角色并行：复用一张从表，加角色/类型列。新的独立时间线：新建专用从表。禁止万能区间表（如按字段名存新旧值）；字段级改动仍走实体变更记录 |
+| **业务写回** | 业务单据或业务操作改写已纳入区间的当前值时，按真变更闭合旧段并开已确认新段；值未变则不开新段。生成方式记业务来源 |
 
-落地映射：MEIS [AST-BF-01 / PART-01 / UI-23 / OWN / LOC](meis-requirements.md#ast-bf-01-台账历史补录确认生效定稿2026-08-01)、[SYS-USER-DEPT-PERIOD-01](meis-requirements.md#sys-user-dept-period-01-工作人员所属科室区间定稿2026-12-22)、[SYS-USER-WH-PERIOD-01](meis-requirements.md#sys-user-wh-period-01-工作人员所属仓库区间定稿2026-12-23)、[PLT-PERIOD-SCAN-01](meis-requirements.md#plt-period-scan-01-主数据历史区间扫描与从表选型定稿2026-12-23)、[AST-MANAGE-DEPT-PERIOD-01](meis-requirements.md#ast-manage-dept-period-01-设备管理科室区间定稿2026-12-23)、[AST-OWN-LOC-LOCK-01](meis-requirements.md#ast-own-loc-lock-01-台账锁住院区仓库楼宇并纳入变更定稿2026-12-23)、[SYS-MASTER-ORG-PERIOD-01](meis-requirements.md#sys-master-org-period-01-科室仓库主数据组织区间定稿2026-12-23)；附录 Q.16–Q.18、Q.50–Q.52。人员主数据所属科室、所属仓库，以及设备管理科室、科室/仓库主数据的院区/上级/负责人，同样禁止静默改，走修改（纠错）/变更（真变更）与补录确认。院区等同轴字段变更时，同步已有从表上的院区快照。
+落地映射：MEIS [AST-BF-01 / PART-01 / UI-23 / OWN / LOC](meis-requirements.md#ast-bf-01-台账历史补录确认生效定稿2026-08-01)、[SYS-USER-DEPT-PERIOD-01](meis-requirements.md#sys-user-dept-period-01-工作人员所属科室区间定稿2026-12-22)、[SYS-USER-WH-PERIOD-01](meis-requirements.md#sys-user-wh-period-01-工作人员所属仓库区间定稿2026-12-23)、[PLT-PERIOD-SCAN-01](meis-requirements.md#plt-period-scan-01-主数据历史区间扫描与从表选型定稿2026-12-23)、[AST-MANAGE-DEPT-PERIOD-01](meis-requirements.md#ast-manage-dept-period-01-设备管理科室区间定稿2026-12-23)、[AST-OWN-LOC-LOCK-01](meis-requirements.md#ast-own-loc-lock-01-台账锁住院区仓库楼宇并纳入变更定稿2026-12-23)、[SYS-MASTER-ORG-PERIOD-01](meis-requirements.md#sys-master-org-period-01-科室仓库主数据组织区间定稿2026-12-23)、[AST-DEVICE-STATUS-PERIOD-01](meis-requirements.md#ast-device-status-period-01-设备状态区间定稿2026-12-23)；附录 Q.16–Q.18、Q.50–Q.53。人员主数据所属科室、所属仓库，以及设备管理科室、设备状态、科室/仓库主数据的院区/上级/负责人，同样禁止静默改，走修改（纠错）/变更（真变更）与补录确认。院区等同轴字段变更时，同步已有从表上的院区快照。业务单据写回状态类字段时，按真变更闭合旧段并开新段。
 
 ### 5.18 多端已有功能演进：Web 与移动端同批（强制）
 
@@ -1244,7 +1245,7 @@ USB 外设（如文档高拍仪）**勿**由浏览器直连硬件；经厂商本
 | 列表筛选多选 / 分类模糊 | PLT-UI-02、约定包 §5.5 | `FilterCsvSupport`；`listFilters`/`moreSearchFields.multiple`；一期五页 |
 | 外键选择回填 | OPS.15、约定包 §5.6 | `FieldSchema.fillFromLink`、`FieldRenderer`；运维三模板→计划 |
 | 主数据业务 Sheet 表头/下钻/生成方式 | PLT-DEV-SHEET-01、AST-SRC-01、约定包 **§5.16** | 混合来源靠后加「生成方式」；配件见 AST-PART-01 |
-| 主数据真变更/纠错 / 补录确认 / 区间从表选型 | AST-BF-01 / UI-23 / OWN / LOC、SYS-USER-DEPT-PERIOD-01、SYS-USER-WH-PERIOD-01、PLT-PERIOD-SCAN-01、AST-MANAGE-DEPT-PERIOD-01、AST-OWN-LOC-LOCK-01、SYS-MASTER-ORG-PERIOD-01、约定包 **§5.17** | 补录：草稿→确认→不可改删；按钮真变更即时已确认；人员所属科室/仓库、设备管理科室、主数据组织字段同口径；同轴扩表、同类型角色列、新语义新建表 |
+| 主数据真变更/纠错 / 补录确认 / 区间从表选型 | AST-BF-01 / UI-23 / OWN / LOC、SYS-USER-DEPT-PERIOD-01、SYS-USER-WH-PERIOD-01、PLT-PERIOD-SCAN-01、AST-MANAGE-DEPT-PERIOD-01、AST-OWN-LOC-LOCK-01、SYS-MASTER-ORG-PERIOD-01、AST-DEVICE-STATUS-PERIOD-01、约定包 **§5.17** | 补录：草稿→确认→不可改删；按钮真变更即时已确认；人员所属科室/仓库、设备管理科室、设备状态、主数据组织字段同口径；同轴扩表、同类型角色列、新语义新建表；业务写回按真变更开段 |
 | 列表「查看」真只读 / 单据增删改查看完整性 | **PLT-UI-VIEW-01**、**PLT-DOC-CRUD-VIEW-01**、约定包 **§5.22** / **§6.1** | `CrudPage` 假查看改发 `view`；`MasterDetailPage` 查看态；办理审批不占用查看 |
 | 顶栏页签保活 / 侧栏再开刷新 | **PLT-TAB-01**、约定包 **§5.23** | `ModulePage` 冻结 path；`tabs.menuEpoch`；`CrudPage` 勿 activated 重查 |
 | 序列号定位键 / 列表发生方式与审计列 | **PUR-SN-LOCATOR-01**、**PLT-LIST-AUDIT-01**、约定包 **§6.0.4** / **§5.24** | `SerialNumberSupport`；`record_mode` / `has_backfill`；列表审计列 |

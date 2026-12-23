@@ -97,7 +97,8 @@ public final class OpsAutoRepairSupport {
             }
 
             jdbc.update("UPDATE repair_workorder SET status='reported', updated_at=NOW() WHERE id=?::uuid", woId);
-            jdbc.update("UPDATE medical_device SET device_status='maintenance', updated_at=NOW() WHERE id=?::uuid", deviceId);
+            com.meis.saas.common.asset.DeviceStatusPeriodService.jdbcOnly(jdbc)
+                    .applyBizStatus(deviceId, "maintenance", "biz_op", "ops_auto_repair", "web");
 
             if (docLog != null) {
                 docLog.event(module, "execution", executionId, executionNo, "auto_repair",

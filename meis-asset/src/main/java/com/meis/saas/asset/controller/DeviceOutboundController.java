@@ -2,6 +2,7 @@ package com.meis.saas.asset.controller;
 
 import com.meis.saas.asset.service.DeviceOwnershipPeriodService;
 import com.meis.saas.common.asset.DeviceSnapshotSupport;
+import com.meis.saas.common.asset.DeviceStatusPeriodService;
 import com.meis.saas.common.audit.OperationLog;
 import com.meis.saas.common.exception.BizException;
 import com.meis.saas.common.page.FilterCsvSupport;
@@ -29,6 +30,7 @@ public class DeviceOutboundController {
     private final JdbcTemplate jdbc;
     private final ApprovalInstanceService approvalService;
     private final DeviceOwnershipPeriodService ownershipService;
+    private final DeviceStatusPeriodService statusPeriodService;
 
     /** 预览下一出库单号：CK-yyyyMMdd + 4 位当日流水 */
     @GetMapping("/next-no")
@@ -350,12 +352,13 @@ public class DeviceOutboundController {
                 UUID deviceId = parseUuid(item.get("device_id"));
                 jdbc.update("""
                     UPDATE medical_device
-                    SET device_status = 'in_use', warehouse_id = NULL, dept_id = COALESCE(?, dept_id),
+                    SET warehouse_id = NULL, dept_id = COALESCE(?, dept_id),
                         updated_at = NOW()
                     WHERE id = ?
                     """ + SoftDeleteSupport.notDeletedClause(jdbc, "medical_device", null),
                         deptId, item.get("device_id"));
                 if (deviceId != null) {
+                    statusPeriodService.applyBizStatus(deviceId, "in_use", "biz_doc", "device_outbound", "web");
                     ownershipService.openPeriodFromLedger(
                             deviceId, "biz_doc", "biz_doc", "device_outbound", id, outboundNo);
                 }

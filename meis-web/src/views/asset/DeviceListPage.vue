@@ -30,21 +30,9 @@
     <el-dialog v-model="batchVisible" title="批量修改设备" width="560px" destroy-on-close>
       <p class="batch-hint">
         仅更新下方<strong>勾选</strong>的字段；未勾选保持不变。作用域：{{ scopeHint }}。
-        科室/管理科室/院区/楼宇/仓库请在台账详情用「改科室」「改位置」（真变更/纠错），不可批量静默改。
+        科室/管理科室/设备状态/院区/楼宇/仓库请在台账详情用变更按钮（真变更/纠错），不可批量静默改。
       </p>
       <div class="batch-fields">
-        <div class="batch-field">
-          <el-checkbox v-model="batchForm.setStatus">修改设备状态</el-checkbox>
-          <el-select
-            v-model="batchForm.device_status"
-            :disabled="!batchForm.setStatus"
-            clearable
-            placeholder="设备状态"
-            class="batch-field-control"
-          >
-            <el-option v-for="o in statusOptions" :key="o.value" :label="o.label" :value="o.value" />
-          </el-select>
-        </div>
         <div class="batch-field">
           <el-checkbox v-model="batchForm.setRisk">修改风险等级</el-checkbox>
           <el-select
@@ -102,7 +90,6 @@ function onSelectionCount(count: number) {
   selectedCount.value = count
 }
 
-const statusOptions = ref<{ label: string; value: string }[]>([])
 const riskOptions = ref<{ label: string; value: string }[]>([])
 
 const boolFlags = [
@@ -116,8 +103,6 @@ const boolFlags = [
 ] as const
 
 const batchForm = reactive({
-  setStatus: false,
-  device_status: '' as string,
   setRisk: false,
   risk_level: '' as string,
   boolSet: Object.fromEntries(boolFlags.map((f) => [f.key, false])) as Record<string, boolean>,
@@ -131,9 +116,7 @@ const scopeHint = computed(() =>
 )
 
 onMounted(async () => {
-  const [st, rk] = await Promise.all([loadDict('device_status'), loadDict('risk_level')])
-  statusOptions.value = st.filter((o: { value: string }) => o.value !== 'returned')
-  riskOptions.value = rk
+  riskOptions.value = await loadDict('risk_level')
 })
 
 async function onSelectAllQuery() {
@@ -215,8 +198,6 @@ async function onBatchPrint() {
 }
 
 function resetBatchForm() {
-  batchForm.setStatus = false
-  batchForm.device_status = ''
   batchForm.setRisk = false
   batchForm.risk_level = ''
   for (const f of boolFlags) {
@@ -236,7 +217,6 @@ async function openBatch() {
 
 async function saveBatch() {
   const fields: Record<string, unknown> = {}
-  if (batchForm.setStatus) fields.device_status = batchForm.device_status || null
   if (batchForm.setRisk) fields.risk_level = batchForm.risk_level || null
   for (const f of boolFlags) {
     if (batchForm.boolSet[f.key]) fields[f.key] = batchForm.boolVal[f.key]

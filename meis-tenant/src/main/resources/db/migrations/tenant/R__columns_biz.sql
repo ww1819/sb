@@ -6355,6 +6355,40 @@ CREATE INDEX IF NOT EXISTS idx_dev_mgr_dept_period_dev ON device_manage_dept_per
 CREATE INDEX IF NOT EXISTS idx_dev_mgr_dept_period_from ON device_manage_dept_period(effective_from);
 CREATE INDEX IF NOT EXISTS idx_dev_mgr_dept_period_confirm ON device_manage_dept_period(confirm_status);
 
+CREATE TABLE IF NOT EXISTS device_status_period (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    device_id UUID NOT NULL,
+    device_code VARCHAR(50),
+    device_name VARCHAR(200),
+    device_status VARCHAR(40),
+    effective_from TIMESTAMPTZ NOT NULL,
+    effective_to TIMESTAMPTZ,
+    change_reason VARCHAR(40),
+    source_mode VARCHAR(40),
+    confirm_status VARCHAR(20) NOT NULL DEFAULT 'confirmed',
+    confirmed_at TIMESTAMPTZ,
+    confirmed_by UUID,
+    confirmed_by_name VARCHAR(100),
+    remark TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_by UUID,
+    created_by_name VARCHAR(100),
+    updated_by_name VARCHAR(100),
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    deleted_by UUID,
+    deleted_by_name VARCHAR(100),
+    create_channel VARCHAR(20),
+    update_channel VARCHAR(20),
+    confirm_channel VARCHAR(20),
+    delete_channel VARCHAR(20)
+);
+CREATE INDEX IF NOT EXISTS idx_dev_status_period_dev ON device_status_period(device_id);
+CREATE INDEX IF NOT EXISTS idx_dev_status_period_from ON device_status_period(effective_from);
+CREATE INDEX IF NOT EXISTS idx_dev_status_period_confirm ON device_status_period(confirm_status);
+
 CREATE TABLE IF NOT EXISTS department_campus_period (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     dept_id UUID NOT NULL,

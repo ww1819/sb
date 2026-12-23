@@ -23,7 +23,7 @@ public class EntityChangeLogService {
             "device_license", "device_training_auth", "device_archive_file", "device_udi_history",
             "device_ownership_period", "device_location_period", "device_person_period", "device_part_replacement",
             "sys_user_dept_period", "sys_user_warehouse_period",
-            "device_manage_dept_period",
+            "device_manage_dept_period", "device_status_period",
             "department_campus_period", "department_parent_period", "department_manager_period",
             "warehouse_campus_period", "warehouse_dept_period", "warehouse_manager_period",
             "device_accessory", "external_asset_disposition", "device_shared_period",
@@ -206,6 +206,10 @@ public class EntityChangeLogService {
             Map.entry("device_manage_dept_period", List.of(
                     "device_id", "device_code", "device_name",
                     "manage_dept_id", "manage_dept_code", "manage_dept_name",
+                    "effective_from", "effective_to", "change_reason", "source_mode",
+                    "confirm_status", "remark")),
+            Map.entry("device_status_period", List.of(
+                    "device_id", "device_code", "device_name", "device_status",
                     "effective_from", "effective_to", "change_reason", "source_mode",
                     "confirm_status", "remark")),
             Map.entry("department_campus_period", List.of(

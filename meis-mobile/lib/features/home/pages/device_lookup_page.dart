@@ -312,6 +312,7 @@ class _DeviceLookupDetailPageState extends ConsumerState<_DeviceLookupDetailPage
   List<Map<String, dynamic>> locations = [];
   List<Map<String, dynamic>> persons = [];
   List<Map<String, dynamic>> manageDepts = [];
+  List<Map<String, dynamic>> statusPeriods = [];
   List<Map<String, dynamic>> accessories = [];
   List<Map<String, dynamic>> spareReplacements = [];
   List<Map<String, dynamic>> changes = [];
@@ -341,6 +342,7 @@ class _DeviceLookupDetailPageState extends ConsumerState<_DeviceLookupDetailPage
       final loc = await api.getData('/asset/ownership-period/location/by-device/$id');
       final person = await api.getData('/asset/person-period/by-device/$id');
       final manageDept = await api.getData('/asset/ownership-period/manage-dept/by-device/$id');
+      final statusHist = await api.getData('/asset/ownership-period/status/by-device/$id');
       final acc = await api.getData('/asset/device-accessory/by-device/$id');
       final spare = await api.getData('/asset/device/$id/spare-replacements');
       final ch = await api.getData('/system/entity-change-log', query: {
@@ -378,6 +380,9 @@ class _DeviceLookupDetailPageState extends ConsumerState<_DeviceLookupDetailPage
             : <Map<String, dynamic>>[];
         manageDepts = manageDept is List
             ? manageDept.map((e) => Map<String, dynamic>.from(e as Map)).toList()
+            : <Map<String, dynamic>>[];
+        statusPeriods = statusHist is List
+            ? statusHist.map((e) => Map<String, dynamic>.from(e as Map)).toList()
             : <Map<String, dynamic>>[];
         accessories = acc is List
             ? acc.map((e) => Map<String, dynamic>.from(e as Map)).toList()
@@ -655,6 +660,20 @@ class _DeviceLookupDetailPageState extends ConsumerState<_DeviceLookupDetailPage
                               padding: const EdgeInsets.only(bottom: 10),
                               child: Text(
                                 '${_text(r['manage_dept_name'])}\n${_fmtRange(r['effective_from'], r['effective_to'])}',
+                                style: const TextStyle(fontSize: 13, height: 1.4),
+                              ),
+                            ),
+                          ),
+                        const SizedBox(height: AppSpacing.md),
+                        const MeisSectionLabel('设备状态历史（只读）'),
+                        if (statusPeriods.isEmpty)
+                          const Text('暂无设备状态区间', style: TextStyle(color: AppColors.textMuted))
+                        else
+                          ...statusPeriods.map(
+                            (r) => Padding(
+                              padding: const EdgeInsets.only(bottom: 10),
+                              child: Text(
+                                '${resolveStatusLabel('device_status', r['device_status'])}\n${_fmtRange(r['effective_from'], r['effective_to'])}',
                                 style: const TextStyle(fontSize: 13, height: 1.4),
                               ),
                             ),

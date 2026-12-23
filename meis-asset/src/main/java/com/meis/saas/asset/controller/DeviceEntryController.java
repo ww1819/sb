@@ -2,6 +2,7 @@ package com.meis.saas.asset.controller;
 
 import com.meis.saas.asset.service.DeviceLifecycleService;
 import com.meis.saas.asset.service.DeviceOwnershipPeriodService;
+import com.meis.saas.common.asset.DeviceStatusPeriodService;
 import com.meis.saas.common.audit.OperationLog;
 import com.meis.saas.common.code.DeviceCodeGenerator;
 import com.meis.saas.common.exception.BizException;
@@ -31,6 +32,7 @@ public class DeviceEntryController {
     private final JdbcTemplate jdbc;
     private final DeviceCodeGenerator codeGenerator;
     private final DeviceOwnershipPeriodService ownershipService;
+    private final DeviceStatusPeriodService statusPeriodService;
     private final DeviceLifecycleService lifecycleService;
     private final SupplierResolveSupport supplierResolveSupport;
 
@@ -439,6 +441,7 @@ public class DeviceEntryController {
                 deviceIds.add(deviceId);
                 ownershipService.openPeriodFromLedger(
                         deviceId, "biz_doc", "biz_doc", "device_entry", id, entryNo);
+                statusPeriodService.ensureInitialPeriodIfMissing(deviceId);
                 Object chainNo = entry.get("business_chain_no");
                 if (chainNo == null && entry.get("contract_id") != null) {
                     var c = jdbc.queryForList(

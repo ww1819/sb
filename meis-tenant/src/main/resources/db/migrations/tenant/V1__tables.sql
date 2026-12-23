@@ -6690,6 +6690,39 @@ CREATE TABLE device_manage_dept_period (
 );
 COMMENT ON TABLE device_manage_dept_period IS '设备管理科室区间（AST-MANAGE-DEPT-PERIOD-01）';
 
+-- AST-DEVICE-STATUS-PERIOD-01
+CREATE TABLE device_status_period (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    device_id UUID NOT NULL REFERENCES medical_device(id),
+    device_code VARCHAR(50),
+    device_name VARCHAR(200),
+    device_status VARCHAR(40),
+    effective_from TIMESTAMPTZ NOT NULL,
+    effective_to TIMESTAMPTZ,
+    change_reason VARCHAR(40),
+    source_mode VARCHAR(40),
+    confirm_status VARCHAR(20) NOT NULL DEFAULT 'confirmed',
+    confirmed_at TIMESTAMPTZ,
+    confirmed_by UUID,
+    confirmed_by_name VARCHAR(100),
+    remark TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_by UUID,
+    created_by_name VARCHAR(100),
+    updated_by_name VARCHAR(100),
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    deleted_by UUID,
+    deleted_by_name VARCHAR(100),
+    create_channel VARCHAR(20),
+    update_channel VARCHAR(20),
+    confirm_channel VARCHAR(20),
+    delete_channel VARCHAR(20)
+);
+COMMENT ON TABLE device_status_period IS '设备状态区间（AST-DEVICE-STATUS-PERIOD-01）';
+
 -- SYS-MASTER-ORG-PERIOD-01
 CREATE TABLE department_campus_period (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),

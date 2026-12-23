@@ -1,6 +1,7 @@
 package com.meis.saas.asset.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.meis.saas.common.asset.DeviceStatusPeriodService;
 import com.meis.saas.common.exception.BizException;
 import com.meis.saas.common.page.PageQuery;
 import com.meis.saas.common.page.PageResult;
@@ -25,6 +26,7 @@ public class FinanceAssetSyncService {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private final JdbcTemplate jdbc;
+    private final DeviceStatusPeriodService statusPeriodService;
 
     public PageResult<Map<String, Object>> page(PageQuery query) {
         StringBuilder where = new StringBuilder(" WHERE 1=1 ");
@@ -194,6 +196,7 @@ public class FinanceAssetSyncService {
                 "财务同步建档 " + Objects.toString(row.get("external_ref"), ""),
                 audit.get("created_by"), audit.get("created_by_name"),
                 client == null ? "web" : client);
+        statusPeriodService.ensureInitialPeriodIfMissing(id);
         return id;
     }
 

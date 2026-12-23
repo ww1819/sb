@@ -1252,7 +1252,15 @@ INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) 
 ('ownership_change_reason', 'inbound', '入库', 'inbound', 6),
 ('ownership_change_reason', 'issue', '发放', 'issue', 7),
 ('ownership_change_reason', 'outbound', '出库', 'outbound', 8),
-('ownership_change_reason', 'transfer', '调拨', 'transfer', 9);
+('ownership_change_reason', 'transfer', '调拨', 'transfer', 9),
+('ownership_change_reason', 'device_outbound', '出库', 'device_outbound', 10),
+('ownership_change_reason', 'device_return', '退库', 'device_return', 11),
+('ownership_change_reason', 'device_goods_return', '退货', 'device_goods_return', 12),
+('ownership_change_reason', 'device_scrap', '报废', 'device_scrap', 13),
+('ownership_change_reason', 'repair_workorder', '维修工单', 'repair_workorder', 14),
+('ownership_change_reason', 'ops_auto_repair', '运维自动报修', 'ops_auto_repair', 15),
+('ownership_change_reason', 'external_disposition', '外部处置', 'external_disposition', 16),
+('ownership_change_reason', 'biz_op', '业务操作写回', 'biz_op', 17);
 
 DELETE FROM sys_dict WHERE dict_type = 'ownership_source_biz_type';
 INSERT INTO sys_dict (dict_type, dict_code, dict_label, dict_value, sort_order) VALUES
@@ -2402,6 +2410,22 @@ LEFT JOIN department mgr ON mgr.id = d.manage_dept_id AND COALESCE(mgr.is_delete
 WHERE COALESCE(d.is_deleted, 0) = 0
   AND NOT EXISTS (
       SELECT 1 FROM device_manage_dept_period p
+      WHERE p.device_id = d.id AND p.confirm_status = 'confirmed' AND COALESCE(p.is_deleted, 0) = 0
+  );
+
+-- AST-DEVICE-STATUS-PERIOD-01
+INSERT INTO device_status_period (
+  id, device_id, device_code, device_name, device_status,
+  effective_from, effective_to, change_reason, source_mode, confirm_status,
+  confirmed_at, confirmed_by_name, create_channel, created_by_name, is_deleted
+)
+SELECT uuid_generate_v4(), d.id, d.device_code, d.device_name, d.device_status,
+       COALESCE(d.created_at, NOW()), NULL, NULL, 'system', 'confirmed',
+       NOW(), 'system', 'web', 'system', 0
+FROM medical_device d
+WHERE COALESCE(d.is_deleted, 0) = 0
+  AND NOT EXISTS (
+      SELECT 1 FROM device_status_period p
       WHERE p.device_id = d.id AND p.confirm_status = 'confirmed' AND COALESCE(p.is_deleted, 0) = 0
   );
 

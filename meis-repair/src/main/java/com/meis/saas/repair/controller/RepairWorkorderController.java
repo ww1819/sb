@@ -1,5 +1,6 @@
 package com.meis.saas.repair.controller;
 
+import com.meis.saas.common.asset.DeviceStatusPeriodService;
 import com.meis.saas.common.audit.EntityChangeLogService;
 import com.meis.saas.common.audit.OperationLog;
 import com.meis.saas.common.exception.BizException;
@@ -72,6 +73,7 @@ public class RepairWorkorderController {
     private final RepairWorkorderProcessService processService;
     private final RepairWorkorderSegmentService segmentService;
     private final SparePartStockService sparePartStockService;
+    private final DeviceStatusPeriodService statusPeriodService;
 
     @GetMapping("/devices/candidates")
     public Result<List<Map<String, Object>>> deviceCandidates(
@@ -1365,7 +1367,7 @@ public class RepairWorkorderController {
 
     private void syncDeviceStatus(Object deviceId, String status) {
         if (deviceId == null || String.valueOf(deviceId).isBlank()) return;
-        jdbc.update("UPDATE medical_device SET device_status = ?, updated_at = NOW() WHERE id = ?::uuid", status, deviceId);
+        statusPeriodService.applyBizStatus(deviceId, status, "biz_doc", "repair_workorder", "web");
     }
 
     private void addEvent(UUID woId, String type, String fromStatus, String toStatus,

@@ -363,6 +363,25 @@ const ZH: Record<string, Record<string, string>> = {
     asset_manager: '资产管理员',
     receiver: '领用人'
   },
+  ownership_change_reason: {
+    biz_doc: '业务单据',
+    manual_transfer: '手工真变更',
+    manual_correct: '手工纠错',
+    manual_backfill: '手工补录',
+    import: '导入',
+    inbound: '入库',
+    issue: '发放',
+    outbound: '出库',
+    transfer: '调拨',
+    device_outbound: '出库',
+    device_return: '退库',
+    device_goods_return: '退货',
+    device_scrap: '报废',
+    repair_workorder: '维修工单',
+    ops_auto_repair: '运维自动报修',
+    external_disposition: '外部处置',
+    biz_op: '业务操作写回'
+  },
   service_expiry_basis: {
     enable: '启用日期+年限',
     production: '生产日期+年限',

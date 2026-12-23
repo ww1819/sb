@@ -1,5 +1,6 @@
 package com.meis.saas.repair.service;
 
+import com.meis.saas.common.asset.DeviceStatusPeriodService;
 import com.meis.saas.common.exception.BizException;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
 import com.meis.saas.common.persistence.TableColumnCache;
@@ -31,6 +32,7 @@ public class RepairWorkorderSegmentService {
     private final JdbcTemplate jdbc;
     private final RepairWorkorderProcessService processService;
     private final SparePartStockService sparePartStockService;
+    private final DeviceStatusPeriodService statusPeriodService;
 
     private boolean segmentTableReady() {
         return TableColumnCache.hasTable(jdbc, "repair_workorder_segment");
@@ -1093,7 +1095,7 @@ public class RepairWorkorderSegmentService {
 
     private void syncDeviceStatus(Object deviceId, String status) {
         if (deviceId == null || String.valueOf(deviceId).isBlank()) return;
-        jdbc.update("UPDATE medical_device SET device_status = ?, updated_at = NOW() WHERE id = ?::uuid", status, deviceId);
+        statusPeriodService.applyBizStatus(deviceId, status, "biz_doc", "repair_workorder", "web");
     }
 
     private static BigDecimal calcTotal(Object qty, Object unitPrice) {

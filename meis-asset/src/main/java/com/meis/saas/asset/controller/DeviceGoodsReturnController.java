@@ -1,6 +1,7 @@
 package com.meis.saas.asset.controller;
 
 import com.meis.saas.common.asset.DeviceSnapshotSupport;
+import com.meis.saas.common.asset.DeviceStatusPeriodService;
 import com.meis.saas.common.audit.OperationLog;
 import com.meis.saas.common.exception.BizException;
 import com.meis.saas.common.page.FilterCsvSupport;
@@ -27,6 +28,7 @@ import java.util.*;
 public class DeviceGoodsReturnController {
     private final JdbcTemplate jdbc;
     private final ApprovalInstanceService approvalService;
+    private final DeviceStatusPeriodService statusPeriodService;
 
     /** 预览下一退货单号：TH-yyyyMMdd + 4 位当日流水 */
     @GetMapping("/next-no")
@@ -355,10 +357,11 @@ public class DeviceGoodsReturnController {
             if (item.get("device_id") != null) {
                 jdbc.update("""
                     UPDATE medical_device
-                    SET device_status = 'returned', warehouse_id = NULL, updated_at = NOW()
+                    SET warehouse_id = NULL, updated_at = NOW()
                     WHERE id = ?
                     """ + SoftDeleteSupport.notDeletedClause(jdbc, "medical_device", null),
                         item.get("device_id"));
+                statusPeriodService.applyBizStatus(item.get("device_id"), "returned", "biz_doc", "device_goods_return", "web");
             }
         }
         return get(id);

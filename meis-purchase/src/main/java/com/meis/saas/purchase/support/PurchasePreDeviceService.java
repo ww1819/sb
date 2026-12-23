@@ -1,5 +1,6 @@
 package com.meis.saas.purchase.support;
 
+import com.meis.saas.common.asset.DeviceStatusPeriodService;
 import com.meis.saas.common.audit.EntityChangeLogService;
 import com.meis.saas.common.code.DeviceCodeGenerator;
 import com.meis.saas.common.exception.BizException;
@@ -29,6 +30,7 @@ public class PurchasePreDeviceService {
     private final DeviceCodeGenerator codeGenerator;
     private final EntityChangeLogService changeLog;
     private final PurchaseUnitSlotService unitSlotService;
+    private final DeviceStatusPeriodService statusPeriodService;
 
     public PageResult<Map<String, Object>> page(PageQuery query, String status, String acceptanceId) {
         StringBuilder where = new StringBuilder(" WHERE 1=1 ");
@@ -275,6 +277,7 @@ public class PurchasePreDeviceService {
         Map<String, Object> device = jdbc.queryForList(
                 "SELECT * FROM medical_device WHERE id = ?::uuid", deviceId).get(0);
         changeLog.recordCreate("medical_device", deviceId, device, client);
+        statusPeriodService.ensureInitialPeriodIfMissing(deviceId);
 
         jdbc.update("""
                 UPDATE purchase_pre_device SET

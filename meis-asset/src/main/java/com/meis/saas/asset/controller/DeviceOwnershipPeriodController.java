@@ -2,6 +2,7 @@ package com.meis.saas.asset.controller;
 
 import com.meis.saas.asset.service.DeviceManageDeptPeriodService;
 import com.meis.saas.asset.service.DeviceOwnershipPeriodService;
+import com.meis.saas.common.asset.DeviceStatusPeriodService;
 import com.meis.saas.common.audit.OperationLog;
 import com.meis.saas.common.exception.BizException;
 import com.meis.saas.common.result.Result;
@@ -14,7 +15,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * AST-OWN-01/02 + AST-UI-23 + AST-LOC-01 + AST-MANAGE-DEPT-PERIOD-01：归属/位置/管理科室区间。
+ * AST-OWN-01/02 + AST-UI-23 + AST-LOC-01 + AST-MANAGE-DEPT-PERIOD-01 + AST-DEVICE-STATUS-PERIOD-01：归属/位置/管理科室/设备状态区间。
  */
 @RestController
 @RequestMapping("/api/asset/ownership-period")
@@ -22,6 +23,7 @@ import java.util.UUID;
 public class DeviceOwnershipPeriodController {
     private final DeviceOwnershipPeriodService ownershipService;
     private final DeviceManageDeptPeriodService manageDeptPeriodService;
+    private final DeviceStatusPeriodService statusPeriodService;
 
     @GetMapping("/by-device/{deviceId}")
     public Result<List<Map<String, Object>>> byDevice(
@@ -197,6 +199,55 @@ public class DeviceOwnershipPeriodController {
     public Result<Map<String, Object>> confirmManageDept(
             @PathVariable UUID id, @RequestBody(required = false) Map<String, Object> body) {
         return Result.ok(manageDeptPeriodService.confirm(id, body == null ? Map.of("client", "web") : body));
+    }
+
+    @GetMapping("/status/by-device/{deviceId}")
+    public Result<List<Map<String, Object>>> statusByDevice(
+            @PathVariable UUID deviceId,
+            @RequestParam(value = "include_draft", required = false, defaultValue = "false") boolean includeDraft) {
+        return Result.ok(statusPeriodService.listByDevice(deviceId, includeDraft));
+    }
+
+    @PostMapping("/device/{deviceId}/change-status")
+    @Transactional
+    @OperationLog(module = "asset", description = "变更设备状态")
+    public Result<List<Map<String, Object>>> changeStatus(
+            @PathVariable UUID deviceId, @RequestBody Map<String, Object> body) {
+        String mode = body.get("mode") == null ? "" : String.valueOf(body.get("mode")).trim();
+        statusPeriodService.changeStatus(deviceId, body.get("device_status"), mode, body);
+        return Result.ok(statusPeriodService.listByDevice(deviceId, true));
+    }
+
+    @PostMapping("/status/backfill")
+    @Transactional
+    @OperationLog(module = "asset", description = "补录设备状态历史")
+    public Result<Map<String, Object>> statusBackfill(@RequestBody Map<String, Object> body) {
+        return Result.ok(statusPeriodService.createBackfill(body));
+    }
+
+    @PutMapping("/status/{id}")
+    @Transactional
+    @OperationLog(module = "asset", description = "修改补录设备状态草稿")
+    public Result<Map<String, Object>> updateStatus(@PathVariable UUID id, @RequestBody Map<String, Object> body) {
+        return Result.ok(statusPeriodService.updateDraft(id, body));
+    }
+
+    @DeleteMapping("/status/{id}")
+    @Transactional
+    @OperationLog(module = "asset", description = "删除补录设备状态草稿")
+    public Result<Void> deleteStatus(
+            @PathVariable UUID id,
+            @RequestParam(value = "client", required = false, defaultValue = "web") String client) {
+        statusPeriodService.deleteDraft(id, client);
+        return Result.ok();
+    }
+
+    @PostMapping("/status/{id}/confirm")
+    @Transactional
+    @OperationLog(module = "asset", description = "确认设备状态补录生效")
+    public Result<Map<String, Object>> confirmStatus(
+            @PathVariable UUID id, @RequestBody(required = false) Map<String, Object> body) {
+        return Result.ok(statusPeriodService.confirm(id, body == null ? Map.of("client", "web") : body));
     }
 
     private static UUID parseUuid(Object v) {

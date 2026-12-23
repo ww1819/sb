@@ -2,6 +2,7 @@ package com.meis.saas.common.web;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.meis.saas.common.asset.DeviceStatusPeriodService;
 import com.meis.saas.common.asset.MedicalDeviceDeleteGuard;
 import com.meis.saas.common.asset.SparePartDeleteGuard;
 import com.meis.saas.common.audit.EntityChangeLogService;
@@ -46,6 +47,9 @@ public abstract class GenericTableController {
 
     @Autowired(required = false)
     private EntityChangeLogService changeLogService;
+
+    @Autowired(required = false)
+    private DeviceStatusPeriodService statusPeriodService;
 
     protected void setImportProfileService(ImportProfileService service) {
         this.importProfileService = service;
@@ -335,6 +339,7 @@ public abstract class GenericTableController {
             if (changeLogService != null) {
                 changeLogService.recordUpdate(table, existingId, before, after, clientHint);
             }
+            ensureDeviceStatusPeriod(table, existingId);
             return Result.ok(body);
         }
         if (!body.containsKey("id") || isBlank(body.get("id"))) {
@@ -346,6 +351,7 @@ public abstract class GenericTableController {
         if (changeLogService != null) {
             changeLogService.recordCreate(table, body.get("id"), body, clientHint);
         }
+        ensureDeviceStatusPeriod(table, body.get("id"));
         return Result.ok(body);
     }
 
@@ -372,6 +378,7 @@ public abstract class GenericTableController {
             // AST-UI-23 / AST-OWN-LOC-LOCK-01 / AST-MANAGE-DEPT-PERIOD-01：区间字段禁止普通保存静默改
             body.remove("dept_id");
             body.remove("manage_dept_id");
+            body.remove("device_status");
             body.remove("campus_id");
             body.remove("warehouse_id");
             body.remove("building_id");
@@ -788,6 +795,17 @@ public abstract class GenericTableController {
         }
         if ("life_support_device".equals(table)) {
             fillUserNameSnapshot(body, "responsible_person_id", "responsible_person_name");
+        }
+    }
+
+    private void ensureDeviceStatusPeriod(String table, Object id) {
+        if (!"medical_device".equals(table) || id == null) return;
+        DeviceStatusPeriodService svc = statusPeriodService != null
+                ? statusPeriodService
+                : DeviceStatusPeriodService.jdbcOnly(jdbc());
+        try {
+            svc.ensureInitialPeriodIfMissing(UUID.fromString(String.valueOf(id)));
+        } catch (Exception ignored) {
         }
     }
 

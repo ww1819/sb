@@ -19,10 +19,10 @@ public final class MedicalDeviceImporter {
             "id", "category_id", "asset_category_id", "finance_category_id", "manufacturer_id", "supplier_id",
             "dept_id", "manage_dept_id", "campus_id", "building_id", "warehouse_id", "contract_id", "created_by", "updated_by"
     );
-    /** 已建档设备导入更新忽略区间字段（AST-OWN-LOC-LOCK-01 / AST-MANAGE-DEPT-PERIOD-01） */
+    /** 已建档设备导入更新忽略区间字段（AST-OWN-LOC-LOCK-01 / AST-MANAGE-DEPT-PERIOD-01 / AST-DEVICE-STATUS-PERIOD-01） */
     private static final Set<String> UPDATE_IGNORE_INTERVAL = Set.of(
             "dept_id", "manage_dept_id", "campus_id", "warehouse_id", "building_id",
-            "location_floor", "room_number", "location_detail"
+            "location_floor", "room_number", "location_detail", "device_status"
     );
     private static final Set<String> DATE_COLUMNS = Set.of(
             "purchase_date", "acceptance_date", "enable_date", "production_date", "warranty_end_date",
@@ -190,16 +190,22 @@ public final class MedicalDeviceImporter {
                     com.meis.saas.common.asset.SerialNumberSupport.assertLedgerUnique(
                             jdbc, row.get("serial_number"), liveId);
                     updateRow(jdbc, liveId.toString(), row, dbColumns, true);
+                    ensureStatusPeriod(jdbc, liveId);
                 } else if (softDeletedId.isPresent()) {
                     String existingId = softDeletedId.get();
                     com.meis.saas.common.asset.SerialNumberSupport.assertLedgerUnique(
                             jdbc, row.get("serial_number"), UUID.fromString(existingId));
                     SoftDeleteSupport.prepareRestore(row, dbColumns);
                     updateRow(jdbc, existingId, row, dbColumns, false);
+                    ensureStatusPeriod(jdbc, UUID.fromString(existingId));
                 } else {
                     com.meis.saas.common.asset.SerialNumberSupport.assertLedgerUnique(
                             jdbc, row.get("serial_number"), null);
                     insertRow(jdbc, dbColumns, row);
+                    Object insertedId = row.get("id");
+                    if (insertedId != null) {
+                        ensureStatusPeriod(jdbc, insertedId instanceof UUID u ? u : UUID.fromString(String.valueOf(insertedId)));
+                    }
                 }
                 result.addSuccess();
             } catch (DataIntegrityViolationException e) {
@@ -218,6 +224,14 @@ public final class MedicalDeviceImporter {
             row.put(column, value);
         } else {
             extension.put(column, value);
+        }
+    }
+
+    private static void ensureStatusPeriod(JdbcTemplate jdbc, UUID deviceId) {
+        try {
+            com.meis.saas.common.asset.DeviceStatusPeriodService.jdbcOnly(jdbc)
+                    .ensureInitialPeriodIfMissing(deviceId);
+        } catch (Exception ignored) {
         }
     }
 

@@ -1,6 +1,7 @@
 package com.meis.saas.common.workflow;
 
 import com.meis.saas.common.asset.DeviceOwnershipWriteback;
+import com.meis.saas.common.asset.DeviceStatusPeriodService;
 import com.meis.saas.common.exception.BizException;
 import com.meis.saas.common.notify.NotificationHelper;
 import com.meis.saas.common.persistence.SoftDeleteSupport;
@@ -18,6 +19,7 @@ public class ApprovalInstanceService {
     private final JdbcTemplate jdbc;
     private final ApprovalFlowService flowService;
     private final ObjectProvider<DeviceOwnershipWriteback> ownershipWriteback;
+    private final DeviceStatusPeriodService statusPeriodService;
 
     @Transactional
     public Map<String, Object> submit(String businessType, UUID businessId, String businessNo,
@@ -395,9 +397,10 @@ public class ApprovalInstanceService {
             UUID deviceId = toUuidOrNull(item.get("device_id"));
             if (deviceId != null) {
                 jdbc.update("""
-                    UPDATE medical_device SET device_status = 'normal', warehouse_id = ?::uuid, updated_at = NOW()
+                    UPDATE medical_device SET warehouse_id = ?::uuid, updated_at = NOW()
                     WHERE id = ?::uuid
                     """, warehouseId, deviceId);
+                statusPeriodService.applyBizStatus(deviceId, "normal", "biz_doc", "device_return", "web");
                 openOwnershipPeriod(deviceId, "biz_doc", "biz_doc", "device_return", id, returnNo);
             }
         }
@@ -416,9 +419,10 @@ public class ApprovalInstanceService {
         for (Map<String, Object> item : items) {
             if (item.get("device_id") != null) {
                 jdbc.update("""
-                    UPDATE medical_device SET device_status = 'returned', warehouse_id = NULL, updated_at = NOW()
+                    UPDATE medical_device SET warehouse_id = NULL, updated_at = NOW()
                     WHERE id = ?
                     """, item.get("device_id"));
+                statusPeriodService.applyBizStatus(item.get("device_id"), "returned", "biz_doc", "device_goods_return", "web");
             }
         }
         jdbc.update("""
@@ -489,10 +493,11 @@ public class ApprovalInstanceService {
             if (deviceId != null) {
                 jdbc.update("""
                     UPDATE medical_device
-                    SET device_status = 'in_use', warehouse_id = NULL, dept_id = COALESCE(?::uuid, dept_id),
+                    SET warehouse_id = NULL, dept_id = COALESCE(?::uuid, dept_id),
                         updated_at = NOW()
                     WHERE id = ?::uuid
                     """, deptId, deviceId);
+                statusPeriodService.applyBizStatus(deviceId, "in_use", "biz_doc", "device_outbound", "web");
                 openOwnershipPeriod(deviceId, "biz_doc", "biz_doc", "device_outbound", id, outboundNo);
             }
         }
@@ -532,10 +537,7 @@ public class ApprovalInstanceService {
             deviceIds.add(row.get(0).get("device_id"));
         }
         for (Object deviceId : deviceIds) {
-            jdbc.update(
-                    "UPDATE medical_device SET device_status = 'scrap', updated_at = NOW() WHERE id = ?::uuid"
-                            + SoftDeleteSupport.notDeletedClause(jdbc, "medical_device", null),
-                    deviceId);
+            statusPeriodService.applyBizStatus(deviceId, "scrap", "biz_doc", "device_scrap", "web");
         }
         // 审批通过：设备置报废；物理处置归档仍走 dispose 接口写去向/证明
         jdbc.update("""

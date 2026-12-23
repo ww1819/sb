@@ -1,5 +1,6 @@
 package com.meis.saas.asset.controller;
 
+import com.meis.saas.common.asset.DeviceStatusPeriodService;
 import com.meis.saas.common.audit.EntityChangeLogService;
 import com.meis.saas.common.audit.OperationLog;
 import com.meis.saas.common.exception.BizException;
@@ -30,6 +31,7 @@ public class ExternalAssetDispositionController {
 
     private final JdbcTemplate jdbc;
     private final EntityChangeLogService changeLog;
+    private final DeviceStatusPeriodService statusPeriodService;
 
     /** AST-UI-29：设备编码/报废单号/科室/处置时间筛选 */
     @GetMapping("/page")
@@ -224,24 +226,7 @@ public class ExternalAssetDispositionController {
         String current = Objects.toString(before.get("device_status"), "");
         if (target.equals(current)) return;
 
-        String userId = TenantContext.getUserId();
-        if (userId != null) {
-            jdbc.update("""
-                    UPDATE medical_device
-                    SET device_status = ?, updated_by = ?::uuid, updated_at = NOW()
-                    WHERE id = ?::uuid
-                    """ + SoftDeleteSupport.notDeletedClause(jdbc, "medical_device", null),
-                    target, UUID.fromString(userId), deviceId);
-        } else {
-            jdbc.update("""
-                    UPDATE medical_device
-                    SET device_status = ?, updated_at = NOW()
-                    WHERE id = ?::uuid
-                    """ + SoftDeleteSupport.notDeletedClause(jdbc, "medical_device", null),
-                    target, deviceId);
-        }
-        Map<String, Object> after = changeLog.loadRow("medical_device", deviceId);
-        changeLog.recordUpdate("medical_device", deviceId, before, after, client);
+        statusPeriodService.applyBizStatus(deviceId, target, "biz_doc", "external_disposition", client);
     }
 
     private static String resolveTypeLabel(String type, Object rawLabel) {

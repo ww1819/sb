@@ -1,5 +1,6 @@
 package com.meis.saas.asset.controller;
 
+import com.meis.saas.common.asset.DeviceStatusPeriodService;
 import com.meis.saas.common.audit.OperationLog;
 import com.meis.saas.common.exception.BizException;
 import com.meis.saas.common.page.FilterCsvSupport;
@@ -25,6 +26,7 @@ import java.util.*;
 public class DeviceScrapController {
     private final JdbcTemplate jdbc;
     private final ApprovalInstanceService approvalService;
+    private final DeviceStatusPeriodService statusPeriodService;
 
     /** WH-UI-32：报废申请列表筛选（单号/科室/编码/申请日期） */
     @GetMapping("/page")
@@ -513,9 +515,7 @@ public class DeviceScrapController {
             deviceIds.add(row.get("device_id"));
         }
         for (Object deviceId : deviceIds) {
-            jdbc.update("UPDATE medical_device SET device_status = 'scrap', updated_at = NOW() WHERE id = ?::uuid"
-                            + SoftDeleteSupport.notDeletedClause(jdbc, "medical_device", null),
-                    deviceId);
+            statusPeriodService.applyBizStatus(deviceId, "scrap", "biz_doc", "device_scrap", "web");
         }
         jdbc.update("""
                 UPDATE device_scrap SET disposal_method=?, disposal_destination=?, disposal_proof_url=?,

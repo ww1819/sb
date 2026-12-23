@@ -242,10 +242,12 @@ body {
 
 #layout-content-root .layout-content-modal .app-modal--sm.el-dialog:not(.app-modal--right),
 #layout-content-root .layout-content-modal .app-modal--md.el-dialog:not(.app-modal--right) {
-  width: auto !important;
+  width: var(--el-dialog-width) !important;
+  max-width: calc(100% - 32px);
   height: auto !important;
   max-height: calc(100% - 32px);
   align-self: center;
+  flex-shrink: 0;
   margin: 16px auto !important;
   border-radius: var(--el-dialog-border-radius, 8px);
 }

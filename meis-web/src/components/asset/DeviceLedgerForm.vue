@@ -11,6 +11,7 @@
         <div v-if="!isCreate && !isView" class="device-ledger-form__own-actions">
           <el-button type="primary" plain @click="openChangeDept">变更所属科室</el-button>
           <el-button type="primary" plain @click="openChangeManageDept">变更管理科室</el-button>
+          <el-button type="primary" plain @click="openChangeStatus">变更设备状态</el-button>
           <el-button type="primary" plain @click="openChangeLocation">变更安装/存放位置</el-button>
           <el-button type="primary" plain @click="openChangePerson('clinical_owner')">变更临床责任人</el-button>
           <el-button type="primary" plain @click="openChangePerson('asset_manager')">变更资产管理员</el-button>
@@ -27,7 +28,7 @@
             plain
             @click="cancelShared"
           >取消公用设备</el-button>
-          <p class="device-ledger-form__own-hint">院区、仓库、使用科室、管理科室、楼宇位置、责任人与公用标志请用上方按钮变更；勿在表单中静默修改。</p>
+          <p class="device-ledger-form__own-hint">院区、仓库、使用科室、管理科室、设备状态、楼宇位置、责任人与公用标志请用上方按钮变更；勿在表单中静默修改。</p>
         </div>
         <GroupedFormFields
           table="medical_device"
@@ -77,6 +78,10 @@
       />
       <DeviceManageDeptBackfillPanel
         v-show="activeTab === 'manage_dept_backfill'"
+        :device-id="deviceId"
+      />
+      <DeviceStatusBackfillPanel
+        v-show="activeTab === 'status_backfill'"
         :device-id="deviceId"
       />
       <DevicePurchaseHistoryBackfillPanel
@@ -308,6 +313,15 @@
         :extra-params="{ include_draft: false }"
       />
       <DeviceRecordTablePanel
+        v-show="activeTab === 'status_hist'"
+        :columns="statusHistColumns"
+        empty-text="暂无设备状态历史"
+        filter-placeholder="状态"
+        load-url="/asset/ownership-period/status/by-device/{deviceId}"
+        :device-id="deviceId"
+        :extra-params="{ include_draft: false }"
+      />
+      <DeviceRecordTablePanel
         v-show="activeTab === 'disposition'"
         :columns="dispositionColumns"
         empty-text="暂无处置记录"
@@ -369,6 +383,20 @@
       <template #footer>
         <el-button @click="manageDeptDialogVisible = false">取消</el-button>
         <el-button type="primary" :loading="ownSaving" @click="submitChangeManageDept">确定</el-button>
+      </template>
+    </AppModal>
+
+    <AppModal v-model="statusDialogVisible" title="变更设备状态" size="sm">
+      <el-form label-width="96px">
+        <el-form-item label="设备状态" required>
+          <el-select v-model="statusForm.device_status" placeholder="选择设备状态" style="width: 100%">
+            <el-option v-for="o in statusOptions" :key="o.value" :label="o.label" :value="o.value" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="statusDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="ownSaving" @click="submitChangeStatus">确定</el-button>
       </template>
     </AppModal>
 
@@ -451,6 +479,7 @@ import DevicePurchaseHistoryBackfillPanel from '@/components/asset/tabs/DevicePu
 import DeviceLocationBackfillPanel from '@/components/asset/tabs/DeviceLocationBackfillPanel.vue'
 import DevicePersonBackfillPanel from '@/components/asset/tabs/DevicePersonBackfillPanel.vue'
 import DeviceManageDeptBackfillPanel from '@/components/asset/tabs/DeviceManageDeptBackfillPanel.vue'
+import DeviceStatusBackfillPanel from '@/components/asset/tabs/DeviceStatusBackfillPanel.vue'
 import DeviceLicensePanel from '@/components/asset/tabs/DeviceLicensePanel.vue'
 import DeviceAccessoryPanel from '@/components/asset/tabs/DeviceAccessoryPanel.vue'
 import DeviceTrainingAuthPanel from '@/components/asset/tabs/DeviceTrainingAuthPanel.vue'
@@ -464,6 +493,7 @@ import type {
 } from '@/components/asset/tabs/DeviceRecordTablePanel.vue'
 import { getSchema, type FieldSchema } from '@/config/pageSchemas'
 import { toPinyinShortCode } from '@/utils/pinyinCode'
+import { useDict } from '@/composables/useDict'
 
 const props = withDefaults(
   defineProps<{
@@ -500,6 +530,7 @@ const editTabs = [
   { key: 'location_backfill', label: '补录位置历史' },
   { key: 'person_backfill', label: '补录责任人历史' },
   { key: 'manage_dept_backfill', label: '补录管理科室历史' },
+  { key: 'status_backfill', label: '补录设备状态历史' },
   { key: 'purchase_hist_backfill', label: '采购历程补录' },
   { key: 'part_replace_edit', label: '非维修配件更换' }
 ]
@@ -534,6 +565,7 @@ const viewTabs = [
   { key: 'location_hist', label: '位置历史' },
   { key: 'person_hist', label: '责任人历史' },
   { key: 'manage_dept_hist', label: '管理科室历史' },
+  { key: 'status_hist', label: '设备状态历史' },
   { key: 'disposition', label: '处置记录' },
   { key: 'shared_hist', label: '公用标志历史' },
   { key: 'lock_bind', label: '绑锁历史' },
@@ -756,6 +788,7 @@ defineExpose({ prepareBeforeSave })
 const ownershipLockedProps = new Set([
   'dept_id',
   'manage_dept_id',
+  'device_status',
   'campus_id',
   'warehouse_id',
   'building_id',
@@ -1074,6 +1107,15 @@ const manageDeptHistColumns: RecordColumn[] = [
   { prop: 'source_mode', label: '生成方式', minWidth: 110, dictType: 'source_mode' }
 ]
 
+const statusHistColumns: RecordColumn[] = [
+  { prop: 'device_status', label: '设备状态', minWidth: 120, dictType: 'device_status' },
+  { prop: 'effective_from', label: '开始', minWidth: 160 },
+  { prop: 'effective_to', label: '结束', minWidth: 160 },
+  { prop: 'change_reason', label: '原因', minWidth: 110, dictType: 'ownership_change_reason' },
+  { prop: 'confirm_status', label: '确认状态', minWidth: 100, dictType: 'confirm_status' },
+  { prop: 'source_mode', label: '生成方式', minWidth: 110, dictType: 'source_mode' }
+]
+
 const locationHistColumns: RecordColumn[] = [
   { prop: 'building_name', label: '楼宇', minWidth: 110 },
   { prop: 'location_floor', label: '楼层', minWidth: 90 },
@@ -1134,12 +1176,16 @@ const currentBindColumns: RecordColumn[] = [
 
 const deptDialogVisible = ref(false)
 const manageDeptDialogVisible = ref(false)
+const statusDialogVisible = ref(false)
+const { loadDict } = useDict()
+const statusOptions = ref<{ label: string; value: string }[]>([])
 const locDialogVisible = ref(false)
 const personDialogVisible = ref(false)
 const sharedDialogVisible = ref(false)
 const ownSaving = ref(false)
 const deptForm = reactive({ campus_id: '', warehouse_id: '', dept_id: '' })
 const manageDeptForm = reactive({ manage_dept_id: '' as string | null })
+const statusForm = reactive({ device_status: '' })
 const locForm = reactive({ building_id: '', location_floor: '', room_number: '', location_detail: '' })
 const personForm = reactive({ person_role: 'clinical_owner', user_id: '' as string | null })
 const sharedForm = reactive({
@@ -1164,6 +1210,14 @@ function openChangeDept() {
 function openChangeManageDept() {
   manageDeptForm.manage_dept_id = props.model.manage_dept_id ? String(props.model.manage_dept_id) : ''
   manageDeptDialogVisible.value = true
+}
+
+async function openChangeStatus() {
+  if (!statusOptions.value.length) {
+    statusOptions.value = await loadDict('device_status')
+  }
+  statusForm.device_status = props.model.device_status ? String(props.model.device_status) : ''
+  statusDialogVisible.value = true
 }
 
 function openChangeLocation() {
@@ -1246,6 +1300,29 @@ async function submitChangeManageDept() {
     props.model.manage_dept_id = manageDeptForm.manage_dept_id || null
     ElMessage.success(mode === 'transfer' ? '已真变更管理科室' : '已纠错管理科室')
     manageDeptDialogVisible.value = false
+  } finally {
+    ownSaving.value = false
+  }
+}
+
+async function submitChangeStatus() {
+  if (!deviceId.value) return
+  if (!statusForm.device_status) {
+    ElMessage.warning('请选择设备状态')
+    return
+  }
+  const mode = await pickChangeMode()
+  if (!mode) return
+  ownSaving.value = true
+  try {
+    await http.post(`/asset/ownership-period/device/${deviceId.value}/change-status`, {
+      device_status: statusForm.device_status,
+      mode,
+      client: 'web'
+    })
+    props.model.device_status = statusForm.device_status
+    ElMessage.success(mode === 'transfer' ? '已真变更设备状态' : '已纠错设备状态')
+    statusDialogVisible.value = false
   } finally {
     ownSaving.value = false
   }
