@@ -22,7 +22,10 @@ public class EntityChangeLogService {
             "device_warranty", "device_warranty_device",
             "device_license", "device_training_auth", "device_archive_file", "device_udi_history",
             "device_ownership_period", "device_location_period", "device_person_period", "device_part_replacement",
-            "sys_user_dept_period",
+            "sys_user_dept_period", "sys_user_warehouse_period",
+            "device_manage_dept_period",
+            "department_campus_period", "department_parent_period", "department_manager_period",
+            "warehouse_campus_period", "warehouse_dept_period", "warehouse_manager_period",
             "device_accessory", "external_asset_disposition", "device_shared_period",
             "device_lifecycle_link", "purchase_biz_chain", "purchase_biz_attempt",
             "device_lock_pair", "device_lock_bind_period",
@@ -56,7 +59,7 @@ public class EntityChangeLogService {
                     "contact_phone", "contact_email", "license_expiry",
                     "unified_social_credit_code", "is_authorized", "is_active")),
             Map.entry("department", List.of(
-                    "dept_code", "dept_name", "pinyin_code", "campus_id", "parent_id",
+                    "dept_code", "dept_name", "pinyin_code", "campus_id", "parent_id", "manager_id",
                     "contact_email", "is_clinical", "sort_order", "is_active")),
             Map.entry("sys_user", List.of(
                     "username", "real_name", "employee_no", "phone", "email", "job_title",
@@ -193,6 +196,40 @@ public class EntityChangeLogService {
             Map.entry("sys_user_dept_period", List.of(
                     "user_id", "username", "real_name",
                     "dept_id", "dept_code", "dept_name",
+                    "effective_from", "effective_to", "change_reason", "source_mode",
+                    "confirm_status", "remark")),
+            Map.entry("sys_user_warehouse_period", List.of(
+                    "user_id", "username", "real_name",
+                    "warehouse_id", "warehouse_code", "warehouse_name",
+                    "effective_from", "effective_to", "change_reason", "source_mode",
+                    "confirm_status", "remark")),
+            Map.entry("device_manage_dept_period", List.of(
+                    "device_id", "device_code", "device_name",
+                    "manage_dept_id", "manage_dept_code", "manage_dept_name",
+                    "effective_from", "effective_to", "change_reason", "source_mode",
+                    "confirm_status", "remark")),
+            Map.entry("department_campus_period", List.of(
+                    "dept_id", "dept_code", "dept_name", "campus_id", "campus_code", "campus_name",
+                    "effective_from", "effective_to", "change_reason", "source_mode",
+                    "confirm_status", "remark")),
+            Map.entry("department_parent_period", List.of(
+                    "dept_id", "dept_code", "dept_name", "parent_id", "parent_code", "parent_name",
+                    "effective_from", "effective_to", "change_reason", "source_mode",
+                    "confirm_status", "remark")),
+            Map.entry("department_manager_period", List.of(
+                    "dept_id", "dept_code", "dept_name", "manager_id", "manager_name",
+                    "effective_from", "effective_to", "change_reason", "source_mode",
+                    "confirm_status", "remark")),
+            Map.entry("warehouse_campus_period", List.of(
+                    "warehouse_id", "warehouse_code", "warehouse_name", "campus_id", "campus_code", "campus_name",
+                    "effective_from", "effective_to", "change_reason", "source_mode",
+                    "confirm_status", "remark")),
+            Map.entry("warehouse_dept_period", List.of(
+                    "warehouse_id", "warehouse_code", "warehouse_name", "dept_id", "dept_code", "dept_name",
+                    "effective_from", "effective_to", "change_reason", "source_mode",
+                    "confirm_status", "remark")),
+            Map.entry("warehouse_manager_period", List.of(
+                    "warehouse_id", "warehouse_code", "warehouse_name", "manager_id", "manager_name",
                     "effective_from", "effective_to", "change_reason", "source_mode",
                     "confirm_status", "remark"))
     );

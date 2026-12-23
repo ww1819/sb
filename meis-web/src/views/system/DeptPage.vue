@@ -85,6 +85,7 @@
       <el-table-column prop="dept_name" label="科室名称" min-width="140" show-overflow-tooltip header-align="center" />
       <el-table-column prop="pinyin_code" label="拼音简码" width="110" align="center" header-align="center" show-overflow-tooltip />
       <el-table-column prop="campus_name" label="院区" width="120" align="center" header-align="center" show-overflow-tooltip />
+      <el-table-column prop="manager_name" label="负责人" width="110" align="center" header-align="center" show-overflow-tooltip />
       <el-table-column prop="contact_email" label="联系邮箱" min-width="160" show-overflow-tooltip header-align="center" />
       <el-table-column prop="is_clinical" label="临床科室" width="100" align="center" header-align="center">
         <template #default="{ row }">{{ row.is_clinical ? '是' : '否' }}</template>
@@ -118,49 +119,169 @@
     <AppModal
       v-model="visible"
       :title="modalTitle"
-      size="sm"
+      size="md"
       placement="right"
       variant="report"
     >
-      <el-form :model="form" class="filter-form" label-width="100px" :disabled="formMode === 'view'">
-        <el-form-item label="科室编码" required>
-          <el-input v-model="form.dept_code" maxlength="3" />
-        </el-form-item>
-        <el-form-item label="科室名称" required>
-          <el-input v-model="form.dept_name" />
-        </el-form-item>
-        <el-form-item label="拼音简码">
-          <el-input v-model="form.pinyin_code" placeholder="留空则按名称自动生成" />
-        </el-form-item>
-        <el-form-item label="上级科室">
-          <el-select v-model="form.parent_id" clearable filterable style="width: 100%">
-            <el-option v-for="d in list" :key="d.id" :label="d.dept_name" :value="d.id" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="所属院区">
-          <el-select v-model="form.campus_id" clearable filterable style="width: 100%">
-            <el-option v-for="c in campuses" :key="c.id" :label="c.campus_name" :value="c.id" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="联系邮箱">
-          <el-input v-model="form.contact_email" placeholder="科室联系邮箱" />
-        </el-form-item>
-        <el-form-item label="临床科室">
-          <el-switch v-model="form.is_clinical" />
-        </el-form-item>
-        <el-form-item label="排序">
-          <el-input-number v-model="form.sort_order" :min="0" />
-        </el-form-item>
-        <el-form-item label="启用">
-          <el-switch v-model="form.is_active" />
-        </el-form-item>
-      </el-form>
+      <el-tabs v-model="deptTab">
+        <el-tab-pane label="基本信息" name="basic">
+          <el-form :model="form" class="filter-form" label-width="100px" :disabled="formMode === 'view'">
+            <el-form-item label="科室编码" required>
+              <el-input v-model="form.dept_code" maxlength="3" />
+            </el-form-item>
+            <el-form-item label="科室名称" required>
+              <el-input v-model="form.dept_name" />
+            </el-form-item>
+            <el-form-item label="拼音简码">
+              <el-input v-model="form.pinyin_code" placeholder="留空则按名称自动生成" />
+            </el-form-item>
+            <el-form-item label="上级科室">
+              <template v-if="formMode === 'create'">
+                <el-select v-model="form.parent_id" clearable filterable style="width: 100%">
+                  <el-option v-for="d in list" :key="String(d.id)" :label="deptOptionLabel(d)" :value="d.id" />
+                </el-select>
+              </template>
+              <div v-else class="org-readonly">
+                <el-input :model-value="parentLabel" disabled />
+                <el-button v-if="formMode === 'edit'" type="primary" plain @click="openOrgChange('parent')">变更上级科室</el-button>
+              </div>
+            </el-form-item>
+            <el-form-item label="所属院区">
+              <template v-if="formMode === 'create'">
+                <el-select v-model="form.campus_id" clearable filterable style="width: 100%">
+                  <el-option v-for="c in campuses" :key="String(c.id)" :label="campusOptionLabel(c)" :value="c.id" />
+                </el-select>
+              </template>
+              <div v-else class="org-readonly">
+                <el-input :model-value="campusLabel" disabled />
+                <el-button v-if="formMode === 'edit'" type="primary" plain @click="openOrgChange('campus')">变更所属院区</el-button>
+              </div>
+            </el-form-item>
+            <el-form-item label="负责人">
+              <template v-if="formMode === 'create'">
+                <RefSelect v-model="form.manager_id" link-table="sys_user" placeholder="选择负责人（可清空）" />
+              </template>
+              <div v-else class="org-readonly">
+                <el-input :model-value="String(form.manager_name || '—')" disabled />
+                <el-button v-if="formMode === 'edit'" type="primary" plain @click="openOrgChange('manager')">变更负责人</el-button>
+              </div>
+            </el-form-item>
+            <el-form-item label="联系邮箱">
+              <el-input v-model="form.contact_email" placeholder="科室联系邮箱" />
+            </el-form-item>
+            <el-form-item label="临床科室">
+              <el-switch v-model="form.is_clinical" />
+            </el-form-item>
+            <el-form-item label="排序">
+              <el-input-number v-model="form.sort_order" :min="0" />
+            </el-form-item>
+            <el-form-item label="启用">
+              <el-switch v-model="form.is_active" />
+            </el-form-item>
+          </el-form>
+          <p v-if="formMode === 'edit'" class="org-hint">院区、上级科室、负责人请用变更按钮；修改=纠错当前值，变更=真变更并生成历史。</p>
+        </el-tab-pane>
+        <el-tab-pane v-if="form.id && formMode === 'view'" label="院区历史" name="campus_hist">
+          <MasterOrgPeriodPanel
+            :owner-id="String(form.id)"
+            target-label="所属院区"
+            target-id-prop="campus_id"
+            target-name-prop="campus_name"
+            target-code-prop="campus_code"
+            link-table="campus"
+            :list-url="`/system/departments/${form.id}/campus-periods`"
+            :backfill-url="`/system/departments/${form.id}/campus-periods/backfill`"
+            :item-url-prefix="`/system/departments/${form.id}/campus-periods`"
+          />
+        </el-tab-pane>
+        <el-tab-pane v-if="form.id && formMode === 'view'" label="上级历史" name="parent_hist">
+          <MasterOrgPeriodPanel
+            :owner-id="String(form.id)"
+            target-label="上级科室"
+            target-id-prop="parent_id"
+            target-name-prop="parent_name"
+            target-code-prop="parent_code"
+            link-table="department"
+            :list-url="`/system/departments/${form.id}/parent-periods`"
+            :backfill-url="`/system/departments/${form.id}/parent-periods/backfill`"
+            :item-url-prefix="`/system/departments/${form.id}/parent-periods`"
+          />
+        </el-tab-pane>
+        <el-tab-pane v-if="form.id && formMode === 'view'" label="负责人历史" name="manager_hist">
+          <MasterOrgPeriodPanel
+            :owner-id="String(form.id)"
+            target-label="负责人"
+            target-id-prop="manager_id"
+            target-name-prop="manager_name"
+            link-table="sys_user"
+            :list-url="`/system/departments/${form.id}/manager-periods`"
+            :backfill-url="`/system/departments/${form.id}/manager-periods/backfill`"
+            :item-url-prefix="`/system/departments/${form.id}/manager-periods`"
+          />
+        </el-tab-pane>
+        <el-tab-pane v-if="form.id && formMode === 'edit'" label="补录院区历史" name="campus_bf">
+          <MasterOrgPeriodPanel
+            editable
+            include-draft
+            :owner-id="String(form.id)"
+            target-label="所属院区"
+            target-id-prop="campus_id"
+            target-name-prop="campus_name"
+            target-code-prop="campus_code"
+            link-table="campus"
+            :list-url="`/system/departments/${form.id}/campus-periods`"
+            :backfill-url="`/system/departments/${form.id}/campus-periods/backfill`"
+            :item-url-prefix="`/system/departments/${form.id}/campus-periods`"
+          />
+        </el-tab-pane>
+        <el-tab-pane v-if="form.id && formMode === 'edit'" label="补录上级历史" name="parent_bf">
+          <MasterOrgPeriodPanel
+            editable
+            include-draft
+            :owner-id="String(form.id)"
+            target-label="上级科室"
+            target-id-prop="parent_id"
+            target-name-prop="parent_name"
+            target-code-prop="parent_code"
+            link-table="department"
+            :list-url="`/system/departments/${form.id}/parent-periods`"
+            :backfill-url="`/system/departments/${form.id}/parent-periods/backfill`"
+            :item-url-prefix="`/system/departments/${form.id}/parent-periods`"
+          />
+        </el-tab-pane>
+        <el-tab-pane v-if="form.id && formMode === 'edit'" label="补录负责人历史" name="manager_bf">
+          <MasterOrgPeriodPanel
+            editable
+            include-draft
+            :owner-id="String(form.id)"
+            target-label="负责人"
+            target-id-prop="manager_id"
+            target-name-prop="manager_name"
+            link-table="sys_user"
+            :list-url="`/system/departments/${form.id}/manager-periods`"
+            :backfill-url="`/system/departments/${form.id}/manager-periods/backfill`"
+            :item-url-prefix="`/system/departments/${form.id}/manager-periods`"
+          />
+        </el-tab-pane>
+      </el-tabs>
       <template #footer>
         <el-button v-if="formMode === 'view' && form.id" type="primary" link @click="openChangeLog(form)">
           变更记录
         </el-button>
         <el-button @click="visible = false">{{ formMode === 'view' ? '关闭' : '取消' }}</el-button>
         <el-button v-if="formMode !== 'view'" type="primary" @click="save">保存</el-button>
+      </template>
+    </AppModal>
+
+    <AppModal v-model="orgDialogVisible" :title="orgDialogTitle" size="sm">
+      <el-form label-width="100px">
+        <el-form-item :label="orgDialogTitle.replace('变更', '')">
+          <RefSelect v-model="orgChangeId" :link-table="orgLinkTable" placeholder="可清空" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="orgDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="orgSaving" @click="submitOrgChange">确定</el-button>
       </template>
     </AppModal>
 
@@ -186,6 +307,8 @@ import PageFilterBar from '@/components/system/PageFilterBar.vue'
 import AppModal from '@/components/AppModal.vue'
 import ImportDialog from '@/components/ImportDialog.vue'
 import EntityChangeHistoryDrawer from '@/components/EntityChangeHistoryDrawer.vue'
+import RefSelect from '@/components/form/RefSelect.vue'
+import MasterOrgPeriodPanel from '@/components/system/MasterOrgPeriodPanel.vue'
 import { useSystemTableHeight } from '@/composables/useSystemTableHeight'
 import { downloadApiFile } from '@/utils/fileDownload'
 import { useCrossPageSelection } from '@/composables/useCrossPageSelection'
@@ -206,6 +329,11 @@ const importVisible = ref(false)
 const changeLogVisible = ref(false)
 const changeLogId = ref('')
 const form = ref<Record<string, unknown>>({ is_active: true, is_clinical: false, sort_order: 0 })
+const deptTab = ref('basic')
+const orgDialogVisible = ref(false)
+const orgSaving = ref(false)
+const orgAxis = ref<'campus' | 'parent' | 'manager'>('campus')
+const orgChangeId = ref<string | null>('')
 const tableRef = ref()
 const page = ref(1)
 const size = ref(10)
@@ -292,7 +420,45 @@ function resetFilter() {
   clearAll(tableRef.value)
 }
 
+function deptOptionLabel(d: Record<string, unknown>) {
+  const code = String(d.dept_code ?? '').trim()
+  const name = String(d.dept_name ?? '').trim()
+  return code && name ? `${code} ${name}` : name || code
+}
+
+function campusOptionLabel(c: Record<string, unknown>) {
+  const code = String(c.campus_code ?? '').trim()
+  const name = String(c.campus_name ?? '').trim()
+  return code && name ? `${code} ${name}` : name || code
+}
+
+const parentLabel = computed(() => {
+  const pid = form.value.parent_id
+  const hit = list.value.find((d) => String(d.id) === String(pid ?? ''))
+  return hit ? deptOptionLabel(hit) : '—'
+})
+
+const campusLabel = computed(() => {
+  const cid = form.value.campus_id
+  const hit = campuses.value.find((c) => String(c.id) === String(cid ?? ''))
+  if (hit) return campusOptionLabel(hit)
+  return String(form.value.campus_name || '—')
+})
+
+const orgDialogTitle = computed(() => {
+  if (orgAxis.value === 'parent') return '变更上级科室'
+  if (orgAxis.value === 'manager') return '变更负责人'
+  return '变更所属院区'
+})
+
+const orgLinkTable = computed(() => {
+  if (orgAxis.value === 'parent') return 'department'
+  if (orgAxis.value === 'manager') return 'sys_user'
+  return 'campus'
+})
+
 function openForm(row?: Record<string, unknown>, mode: 'create' | 'edit' | 'view' = 'create') {
+  deptTab.value = 'basic'
   if (row) {
     formMode.value = mode === 'view' ? 'view' : 'edit'
     form.value = { ...row }
@@ -301,6 +467,68 @@ function openForm(row?: Record<string, unknown>, mode: 'create' | 'edit' | 'view
     form.value = { dept_code: '', dept_name: '', is_active: true, is_clinical: false, sort_order: 0 }
   }
   visible.value = true
+}
+
+function openOrgChange(axis: 'campus' | 'parent' | 'manager') {
+  orgAxis.value = axis
+  const key = axis === 'campus' ? 'campus_id' : axis === 'parent' ? 'parent_id' : 'manager_id'
+  orgChangeId.value = form.value[key] ? String(form.value[key]) : ''
+  orgDialogVisible.value = true
+}
+
+async function pickChangeMode(): Promise<'transfer' | 'correct' | null> {
+  try {
+    await ElMessageBox.confirm(
+      '请选择变更性质：「真变更」将生成历史记录；「纠错」仅修正当前值，不新开历史段。',
+      '确认变更性质',
+      {
+        distinguishCancelAndClose: true,
+        confirmButtonText: '真变更（生成历史）',
+        cancelButtonText: '纠错（不生成历史）',
+        type: 'warning'
+      }
+    )
+    return 'transfer'
+  } catch (action) {
+    if (action === 'cancel') return 'correct'
+    return null
+  }
+}
+
+async function submitOrgChange() {
+  if (!form.value.id) return
+  const mode = await pickChangeMode()
+  if (!mode) return
+  orgSaving.value = true
+  try {
+    const id = String(form.value.id)
+    const payload: Record<string, unknown> = { mode, client: 'web' }
+    let url = ''
+    if (orgAxis.value === 'campus') {
+      url = `/system/departments/${id}/change-campus`
+      payload.campus_id = orgChangeId.value || null
+    } else if (orgAxis.value === 'parent') {
+      url = `/system/departments/${id}/change-parent`
+      payload.parent_id = orgChangeId.value || null
+    } else {
+      url = `/system/departments/${id}/change-manager`
+      payload.manager_id = orgChangeId.value || null
+    }
+    const { data } = await http.post(url, payload)
+    if (data.code !== 0) {
+      ElMessage.error(data.message || '变更失败')
+      return
+    }
+    ElMessage.success(mode === 'transfer' ? '已真变更' : '已纠错')
+    orgDialogVisible.value = false
+    await load()
+    const fresh = list.value.find((r) => String(r.id) === id)
+    if (fresh) form.value = { ...fresh }
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.message || '变更失败')
+  } finally {
+    orgSaving.value = false
+  }
 }
 
 async function save() {
@@ -385,5 +613,15 @@ async function openPinyinDialog() {
   padding-left: 0;
   padding-right: 0;
   justify-content: center;
+}
+.org-readonly {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+}
+.org-hint {
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  margin: 0 0 8px;
 }
 </style>

@@ -10,6 +10,7 @@
       <div v-show="activeTab === 'basic'">
         <div v-if="!isCreate && !isView" class="device-ledger-form__own-actions">
           <el-button type="primary" plain @click="openChangeDept">变更所属科室</el-button>
+          <el-button type="primary" plain @click="openChangeManageDept">变更管理科室</el-button>
           <el-button type="primary" plain @click="openChangeLocation">变更安装/存放位置</el-button>
           <el-button type="primary" plain @click="openChangePerson('clinical_owner')">变更临床责任人</el-button>
           <el-button type="primary" plain @click="openChangePerson('asset_manager')">变更资产管理员</el-button>
@@ -26,7 +27,7 @@
             plain
             @click="cancelShared"
           >取消公用设备</el-button>
-          <p class="device-ledger-form__own-hint">科室、位置、责任人与公用标志请用上方按钮变更；勿在表单中静默修改。</p>
+          <p class="device-ledger-form__own-hint">院区、仓库、使用科室、管理科室、楼宇位置、责任人与公用标志请用上方按钮变更；勿在表单中静默修改。</p>
         </div>
         <GroupedFormFields
           table="medical_device"
@@ -72,6 +73,10 @@
       />
       <DevicePersonBackfillPanel
         v-show="activeTab === 'person_backfill'"
+        :device-id="deviceId"
+      />
+      <DeviceManageDeptBackfillPanel
+        v-show="activeTab === 'manage_dept_backfill'"
         :device-id="deviceId"
       />
       <DevicePurchaseHistoryBackfillPanel
@@ -294,6 +299,15 @@
         :extra-params="{ include_draft: false }"
       />
       <DeviceRecordTablePanel
+        v-show="activeTab === 'manage_dept_hist'"
+        :columns="manageDeptHistColumns"
+        empty-text="暂无管理科室历史"
+        filter-placeholder="科室编码 / 名称"
+        load-url="/asset/ownership-period/manage-dept/by-device/{deviceId}"
+        :device-id="deviceId"
+        :extra-params="{ include_draft: false }"
+      />
+      <DeviceRecordTablePanel
         v-show="activeTab === 'disposition'"
         :columns="dispositionColumns"
         empty-text="暂无处置记录"
@@ -330,8 +344,14 @@
 
     <AppModal v-model="deptDialogVisible" title="变更所属科室" size="sm">
       <el-form label-width="96px">
-        <el-form-item label="所属科室" required>
-          <RefSelect v-model="deptForm.dept_id" link-table="department" placeholder="选择科室" />
+        <el-form-item label="院区">
+          <RefSelect v-model="deptForm.campus_id" link-table="campus" placeholder="选择院区" />
+        </el-form-item>
+        <el-form-item label="仓库">
+          <RefSelect v-model="deptForm.warehouse_id" link-table="warehouse" placeholder="选择仓库（与科室互斥）" />
+        </el-form-item>
+        <el-form-item label="所属科室">
+          <RefSelect v-model="deptForm.dept_id" link-table="department" placeholder="选择科室（与仓库互斥）" />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -340,8 +360,23 @@
       </template>
     </AppModal>
 
+    <AppModal v-model="manageDeptDialogVisible" title="变更管理科室" size="sm">
+      <el-form label-width="96px">
+        <el-form-item label="管理科室">
+          <RefSelect v-model="manageDeptForm.manage_dept_id" link-table="department" placeholder="选择科室（可清空）" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="manageDeptDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="ownSaving" @click="submitChangeManageDept">确定</el-button>
+      </template>
+    </AppModal>
+
     <AppModal v-model="locDialogVisible" title="变更安装/存放位置" size="sm">
       <el-form label-width="96px">
+        <el-form-item label="楼宇">
+          <RefSelect v-model="locForm.building_id" link-table="building" placeholder="选择楼宇" />
+        </el-form-item>
         <el-form-item label="楼层">
           <el-input v-model="locForm.location_floor" clearable />
         </el-form-item>
@@ -415,6 +450,7 @@ import DeviceLifecyclePanel from '@/components/asset/tabs/DeviceLifecyclePanel.v
 import DevicePurchaseHistoryBackfillPanel from '@/components/asset/tabs/DevicePurchaseHistoryBackfillPanel.vue'
 import DeviceLocationBackfillPanel from '@/components/asset/tabs/DeviceLocationBackfillPanel.vue'
 import DevicePersonBackfillPanel from '@/components/asset/tabs/DevicePersonBackfillPanel.vue'
+import DeviceManageDeptBackfillPanel from '@/components/asset/tabs/DeviceManageDeptBackfillPanel.vue'
 import DeviceLicensePanel from '@/components/asset/tabs/DeviceLicensePanel.vue'
 import DeviceAccessoryPanel from '@/components/asset/tabs/DeviceAccessoryPanel.vue'
 import DeviceTrainingAuthPanel from '@/components/asset/tabs/DeviceTrainingAuthPanel.vue'
@@ -463,6 +499,7 @@ const editTabs = [
   { key: 'ownership_backfill', label: '补录归属历史' },
   { key: 'location_backfill', label: '补录位置历史' },
   { key: 'person_backfill', label: '补录责任人历史' },
+  { key: 'manage_dept_backfill', label: '补录管理科室历史' },
   { key: 'purchase_hist_backfill', label: '采购历程补录' },
   { key: 'part_replace_edit', label: '非维修配件更换' }
 ]
@@ -496,6 +533,7 @@ const viewTabs = [
   { key: 'ownership', label: '归属历史' },
   { key: 'location_hist', label: '位置历史' },
   { key: 'person_hist', label: '责任人历史' },
+  { key: 'manage_dept_hist', label: '管理科室历史' },
   { key: 'disposition', label: '处置记录' },
   { key: 'shared_hist', label: '公用标志历史' },
   { key: 'lock_bind', label: '绑锁历史' },
@@ -717,6 +755,10 @@ defineExpose({ prepareBeforeSave })
 
 const ownershipLockedProps = new Set([
   'dept_id',
+  'manage_dept_id',
+  'campus_id',
+  'warehouse_id',
+  'building_id',
   'location_floor',
   'room_number',
   'location_detail',
@@ -1022,7 +1064,18 @@ const ownershipColumns: RecordColumn[] = [
   { prop: 'source_mode', label: '生成方式', minWidth: 110, dictType: 'source_mode' }
 ]
 
+const manageDeptHistColumns: RecordColumn[] = [
+  { prop: 'manage_dept_code', label: '科室编码', minWidth: 110 },
+  { prop: 'manage_dept_name', label: '管理科室', minWidth: 140 },
+  { prop: 'effective_from', label: '开始', minWidth: 160 },
+  { prop: 'effective_to', label: '结束', minWidth: 160 },
+  { prop: 'change_reason', label: '原因', minWidth: 110, dictType: 'ownership_change_reason' },
+  { prop: 'confirm_status', label: '确认状态', minWidth: 100, dictType: 'confirm_status' },
+  { prop: 'source_mode', label: '生成方式', minWidth: 110, dictType: 'source_mode' }
+]
+
 const locationHistColumns: RecordColumn[] = [
+  { prop: 'building_name', label: '楼宇', minWidth: 110 },
   { prop: 'location_floor', label: '楼层', minWidth: 90 },
   { prop: 'room_number', label: '房间', minWidth: 90 },
   { prop: 'location_detail', label: '位置详情', minWidth: 140 },
@@ -1080,12 +1133,14 @@ const currentBindColumns: RecordColumn[] = [
 ]
 
 const deptDialogVisible = ref(false)
+const manageDeptDialogVisible = ref(false)
 const locDialogVisible = ref(false)
 const personDialogVisible = ref(false)
 const sharedDialogVisible = ref(false)
 const ownSaving = ref(false)
-const deptForm = reactive({ dept_id: '' })
-const locForm = reactive({ location_floor: '', room_number: '', location_detail: '' })
+const deptForm = reactive({ campus_id: '', warehouse_id: '', dept_id: '' })
+const manageDeptForm = reactive({ manage_dept_id: '' as string | null })
+const locForm = reactive({ building_id: '', location_floor: '', room_number: '', location_detail: '' })
 const personForm = reactive({ person_role: 'clinical_owner', user_id: '' as string | null })
 const sharedForm = reactive({
   shared_fee_mode: 'time',
@@ -1100,11 +1155,19 @@ const personDialogTitle = computed(() => {
 })
 
 function openChangeDept() {
+  deptForm.campus_id = props.model.campus_id ? String(props.model.campus_id) : ''
+  deptForm.warehouse_id = props.model.warehouse_id ? String(props.model.warehouse_id) : ''
   deptForm.dept_id = props.model.dept_id ? String(props.model.dept_id) : ''
   deptDialogVisible.value = true
 }
 
+function openChangeManageDept() {
+  manageDeptForm.manage_dept_id = props.model.manage_dept_id ? String(props.model.manage_dept_id) : ''
+  manageDeptDialogVisible.value = true
+}
+
 function openChangeLocation() {
+  locForm.building_id = props.model.building_id ? String(props.model.building_id) : ''
   locForm.location_floor = String(props.model.location_floor ?? '')
   locForm.room_number = String(props.model.room_number ?? '')
   locForm.location_detail = String(props.model.location_detail ?? '')
@@ -1143,8 +1206,9 @@ async function pickChangeMode(): Promise<'transfer' | 'correct' | null> {
 }
 
 async function submitChangeDept() {
-  if (!deviceId.value || !deptForm.dept_id) {
-    ElMessage.warning('请选择所属科室')
+  if (!deviceId.value) return
+  if (deptForm.warehouse_id && deptForm.dept_id) {
+    ElMessage.warning('仓库与使用科室不能同时指定')
     return
   }
   const mode = await pickChangeMode()
@@ -1152,13 +1216,36 @@ async function submitChangeDept() {
   ownSaving.value = true
   try {
     await http.post(`/asset/ownership-period/device/${deviceId.value}/change-dept`, {
-      dept_id: deptForm.dept_id,
+      campus_id: deptForm.campus_id || null,
+      warehouse_id: deptForm.warehouse_id || null,
+      dept_id: deptForm.dept_id || null,
       mode
     })
-    props.model.dept_id = deptForm.dept_id
-    props.model.warehouse_id = mode === 'transfer' ? null : props.model.warehouse_id
-    ElMessage.success(mode === 'transfer' ? '已真变更所属科室' : '已纠错所属科室')
+    props.model.campus_id = deptForm.campus_id || null
+    props.model.warehouse_id = deptForm.warehouse_id || null
+    props.model.dept_id = deptForm.warehouse_id ? null : deptForm.dept_id || null
+    if (deptForm.dept_id) props.model.warehouse_id = null
+    ElMessage.success(mode === 'transfer' ? '已真变更归属' : '已纠错归属')
     deptDialogVisible.value = false
+  } finally {
+    ownSaving.value = false
+  }
+}
+
+async function submitChangeManageDept() {
+  if (!deviceId.value) return
+  const mode = await pickChangeMode()
+  if (!mode) return
+  ownSaving.value = true
+  try {
+    await http.post(`/asset/ownership-period/device/${deviceId.value}/change-manage-dept`, {
+      manage_dept_id: manageDeptForm.manage_dept_id || null,
+      mode,
+      client: 'web'
+    })
+    props.model.manage_dept_id = manageDeptForm.manage_dept_id || null
+    ElMessage.success(mode === 'transfer' ? '已真变更管理科室' : '已纠错管理科室')
+    manageDeptDialogVisible.value = false
   } finally {
     ownSaving.value = false
   }
@@ -1171,11 +1258,13 @@ async function submitChangeLocation() {
   ownSaving.value = true
   try {
     await http.post(`/asset/ownership-period/device/${deviceId.value}/change-location`, {
+      building_id: locForm.building_id || null,
       location_floor: locForm.location_floor,
       room_number: locForm.room_number,
       location_detail: locForm.location_detail,
       mode
     })
+    props.model.building_id = locForm.building_id || null
     props.model.location_floor = locForm.location_floor
     props.model.room_number = locForm.room_number
     props.model.location_detail = locForm.location_detail

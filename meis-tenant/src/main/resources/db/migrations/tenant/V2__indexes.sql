@@ -310,3 +310,25 @@ COMMENT ON INDEX idx_user_dept_period_confirm IS '索引：人员科室区间.�
 CREATE INDEX IF NOT EXISTS idx_user_dept_period_dept ON sys_user_dept_period(dept_id);
 COMMENT ON INDEX idx_user_dept_period_dept IS '索引：人员科室区间.科室';
 
+-- SYS-USER-WH-PERIOD-01
+CREATE INDEX IF NOT EXISTS idx_user_wh_period_user ON sys_user_warehouse_period(user_id);
+COMMENT ON INDEX idx_user_wh_period_user IS '索引：人员仓库区间.工作人员';
+CREATE INDEX IF NOT EXISTS idx_user_wh_period_from ON sys_user_warehouse_period(effective_from);
+COMMENT ON INDEX idx_user_wh_period_from IS '索引：人员仓库区间.生效起';
+CREATE INDEX IF NOT EXISTS idx_user_wh_period_confirm ON sys_user_warehouse_period(confirm_status);
+COMMENT ON INDEX idx_user_wh_period_confirm IS '索引：人员仓库区间.确认状态';
+CREATE INDEX IF NOT EXISTS idx_user_wh_period_wh ON sys_user_warehouse_period(warehouse_id);
+COMMENT ON INDEX idx_user_wh_period_wh IS '索引：人员仓库区间.仓库';
+
+-- AST-MANAGE-DEPT-PERIOD-01 / SYS-MASTER-ORG-PERIOD-01
+CREATE INDEX IF NOT EXISTS idx_dev_mgr_dept_period_dev ON device_manage_dept_period(device_id);
+CREATE INDEX IF NOT EXISTS idx_dev_mgr_dept_period_from ON device_manage_dept_period(effective_from);
+CREATE INDEX IF NOT EXISTS idx_dev_mgr_dept_period_confirm ON device_manage_dept_period(confirm_status);
+CREATE INDEX IF NOT EXISTS idx_dept_campus_period_dept ON department_campus_period(dept_id);
+CREATE INDEX IF NOT EXISTS idx_dept_parent_period_dept ON department_parent_period(dept_id);
+CREATE INDEX IF NOT EXISTS idx_dept_manager_period_dept ON department_manager_period(dept_id);
+CREATE INDEX IF NOT EXISTS idx_wh_campus_period_wh ON warehouse_campus_period(warehouse_id);
+CREATE INDEX IF NOT EXISTS idx_wh_dept_period_wh ON warehouse_dept_period(warehouse_id);
+CREATE INDEX IF NOT EXISTS idx_wh_manager_period_wh ON warehouse_manager_period(warehouse_id);
+
+

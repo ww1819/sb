@@ -12,6 +12,7 @@ import com.meis.saas.common.rbac.PermissionService;
 import com.meis.saas.common.result.Result;
 import com.meis.saas.common.tenant.TenantContext;
 import com.meis.saas.system.service.UserDeptPeriodService;
+import com.meis.saas.system.service.UserWarehousePeriodService;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -35,6 +36,7 @@ public class UserController {
     private final MeisCacheEviction cacheEviction;
     private final EntityChangeLogService changeLog;
     private final UserDeptPeriodService deptPeriodService;
+    private final UserWarehousePeriodService warehousePeriodService;
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -45,7 +47,7 @@ public class UserController {
             "u.id, u.username, u.real_name, u.employee_no, u.phone, u.email, u.job_title, u.password_changed_at, u.dept_id, u.warehouse_id,"
                     + " u.role_ids::text AS role_ids,"
                     + " u.is_active, u.is_repair_engineer, u.permission_mode, u.last_login_at, u.created_at,"
-                    + " d.dept_code, d.dept_name, w.warehouse_name";
+                    + " d.dept_code, d.dept_name, w.warehouse_code, w.warehouse_name";
 
     @GetMapping
     public Result<List<Map<String, Object>>> list() {
@@ -167,7 +169,7 @@ public class UserController {
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT u.id, u.username, u.real_name, u.employee_no, u.phone, u.email, u.job_title, u.password_changed_at, u.dept_id, u.warehouse_id,"
                         + " u.role_ids::text AS role_ids, u.is_active, u.is_repair_engineer, u.permission_mode,"
-                        + " u.last_login_at, u.created_at, u.updated_at, d.dept_code, d.dept_name, w.warehouse_name"
+                        + " u.last_login_at, u.created_at, u.updated_at, d.dept_code, d.dept_name, w.warehouse_code, w.warehouse_name"
                         + " FROM sys_user u LEFT JOIN department d ON u.dept_id = d.id"
                         + SoftDeleteSupport.notDeletedClause(jdbc, "department", "d")
                         + " LEFT JOIN warehouse w ON u.warehouse_id = w.id"
@@ -233,6 +235,58 @@ public class UserController {
         return Result.ok(deptPeriodService.confirm(id, periodId, body == null ? Map.of("client", "web") : body));
     }
 
+    @GetMapping("/{id:" + UUID_PATH + "}/warehouse-periods")
+    public Result<List<Map<String, Object>>> listWarehousePeriods(
+            @PathVariable UUID id,
+            @RequestParam(value = "include_draft", required = false, defaultValue = "false") boolean includeDraft) {
+        return Result.ok(warehousePeriodService.listByUser(id, includeDraft));
+    }
+
+    @PostMapping("/{id:" + UUID_PATH + "}/change-warehouse")
+    @Transactional
+    @OperationLog(module = "system", description = "变更所属仓库")
+    public Result<Map<String, Object>> changeWarehouse(@PathVariable UUID id, @RequestBody Map<String, Object> body) {
+        String mode = body == null || body.get("mode") == null ? null : String.valueOf(body.get("mode"));
+        Object warehouseId = body == null ? null : body.get("warehouse_id");
+        warehousePeriodService.changeWarehouse(id, warehouseId, mode, body);
+        evictUserPerm(id);
+        return get(id);
+    }
+
+    @PostMapping("/{id:" + UUID_PATH + "}/warehouse-periods/backfill")
+    @Transactional
+    @OperationLog(module = "system", description = "补录仓库历史")
+    public Result<Map<String, Object>> backfillWarehousePeriod(@PathVariable UUID id, @RequestBody Map<String, Object> body) {
+        return Result.ok(warehousePeriodService.createBackfill(id, body == null ? Map.of() : body));
+    }
+
+    @PutMapping("/{id:" + UUID_PATH + "}/warehouse-periods/{periodId:" + UUID_PATH + "}")
+    @Transactional
+    @OperationLog(module = "system", description = "修改补录仓库草稿")
+    public Result<Map<String, Object>> updateWarehousePeriodDraft(
+            @PathVariable UUID id, @PathVariable UUID periodId, @RequestBody Map<String, Object> body) {
+        return Result.ok(warehousePeriodService.updateDraft(id, periodId, body == null ? Map.of() : body));
+    }
+
+    @DeleteMapping("/{id:" + UUID_PATH + "}/warehouse-periods/{periodId:" + UUID_PATH + "}")
+    @Transactional
+    @OperationLog(module = "system", description = "删除补录仓库草稿")
+    public Result<Void> deleteWarehousePeriodDraft(
+            @PathVariable UUID id,
+            @PathVariable UUID periodId,
+            @RequestParam(value = "client", required = false, defaultValue = "web") String client) {
+        warehousePeriodService.deleteDraft(id, periodId, client);
+        return Result.ok();
+    }
+
+    @PostMapping("/{id:" + UUID_PATH + "}/warehouse-periods/{periodId:" + UUID_PATH + "}/confirm")
+    @Transactional
+    @OperationLog(module = "system", description = "确认补录仓库历史")
+    public Result<Map<String, Object>> confirmWarehousePeriod(
+            @PathVariable UUID id, @PathVariable UUID periodId, @RequestBody(required = false) Map<String, Object> body) {
+        return Result.ok(warehousePeriodService.confirm(id, periodId, body == null ? Map.of("client", "web") : body));
+    }
+
     @PostMapping
     @Transactional
     @OperationLog(module = "system", description = "创建用户")
@@ -259,6 +313,7 @@ public class UserController {
             copyRolePermissions(id, roleId);
         }
         deptPeriodService.ensureInitialPeriodIfMissing(id);
+        warehousePeriodService.ensureInitialPeriodIfMissing(id);
         Result<Map<String, Object>> created = get(id);
         changeLog.recordCreate("sys_user", id, created.getData());
         return created;
@@ -272,9 +327,8 @@ public class UserController {
             throw new BizException(404, "user not found");
         }
         jdbc.update(
-                "UPDATE sys_user SET real_name=?, employee_no=?, phone=?, email=?, job_title=?, warehouse_id=?::uuid, is_active=?, is_repair_engineer=?, updated_at=NOW() WHERE id=?::uuid",
+                "UPDATE sys_user SET real_name=?, employee_no=?, phone=?, email=?, job_title=?, is_active=?, is_repair_engineer=?, updated_at=NOW() WHERE id=?::uuid",
                 body.get("real_name"), body.get("employee_no"), body.get("phone"), body.get("email"), body.get("job_title"),
-                requireExistingWarehouseId(blankToNull(body.get("warehouse_id"))),
                 body.getOrDefault("is_active", true),
                 Boolean.TRUE.equals(body.get("is_repair_engineer")), id);
         Result<Map<String, Object>> after = get(id);

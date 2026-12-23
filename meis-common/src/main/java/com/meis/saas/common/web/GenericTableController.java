@@ -369,6 +369,21 @@ public abstract class GenericTableController {
         if ("medical_device".equals(table)) {
             // 附录 P：设备编码创建后禁止修改
             body.remove("device_code");
+            // AST-UI-23 / AST-OWN-LOC-LOCK-01 / AST-MANAGE-DEPT-PERIOD-01：区间字段禁止普通保存静默改
+            body.remove("dept_id");
+            body.remove("manage_dept_id");
+            body.remove("campus_id");
+            body.remove("warehouse_id");
+            body.remove("building_id");
+            body.remove("location_floor");
+            body.remove("room_number");
+            body.remove("location_detail");
+            body.remove("clinical_owner_user_id");
+            body.remove("asset_manager_user_id");
+            body.remove("receiver_user_id");
+            body.remove("clinical_owner_name");
+            body.remove("asset_manager_name");
+            body.remove("receiver_name");
             if (body.containsKey("serial_number")) {
                 com.meis.saas.common.asset.SerialNumberSupport.applyNormalized(body);
                 com.meis.saas.common.asset.SerialNumberSupport.assertLedgerUnique(

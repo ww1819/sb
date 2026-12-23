@@ -2369,5 +2369,126 @@ WHERE COALESCE(u.is_deleted, 0) = 0
         AND COALESCE(p.is_deleted, 0) = 0
   );
 
+-- SYS-USER-WH-PERIOD-01：无已确认段的未删用户按当前仓库回填开放段
+INSERT INTO sys_user_warehouse_period (
+  id, user_id, username, real_name, warehouse_id, warehouse_code, warehouse_name,
+  effective_from, effective_to, change_reason, source_mode, confirm_status,
+  confirmed_at, confirmed_by_name, create_channel, created_by_name, is_deleted
+)
+SELECT uuid_generate_v4(), u.id, u.username, u.real_name, u.warehouse_id, w.warehouse_code, w.warehouse_name,
+       COALESCE(u.created_at, NOW()), NULL, NULL, 'system', 'confirmed',
+       NOW(), 'system', 'web', 'system', 0
+FROM sys_user u
+LEFT JOIN warehouse w ON w.id = u.warehouse_id AND COALESCE(w.is_deleted, 0) = 0
+WHERE COALESCE(u.is_deleted, 0) = 0
+  AND NOT EXISTS (
+      SELECT 1 FROM sys_user_warehouse_period p
+      WHERE p.user_id = u.id
+        AND p.confirm_status = 'confirmed'
+        AND COALESCE(p.is_deleted, 0) = 0
+  );
+
+-- AST-MANAGE-DEPT-PERIOD-01
+INSERT INTO device_manage_dept_period (
+  id, device_id, device_code, device_name, manage_dept_id, manage_dept_code, manage_dept_name,
+  effective_from, effective_to, change_reason, source_mode, confirm_status,
+  confirmed_at, confirmed_by_name, create_channel, created_by_name, is_deleted
+)
+SELECT uuid_generate_v4(), d.id, d.device_code, d.device_name, d.manage_dept_id, mgr.dept_code, mgr.dept_name,
+       COALESCE(d.created_at, NOW()), NULL, NULL, 'system', 'confirmed',
+       NOW(), 'system', 'web', 'system', 0
+FROM medical_device d
+LEFT JOIN department mgr ON mgr.id = d.manage_dept_id AND COALESCE(mgr.is_deleted, 0) = 0
+WHERE COALESCE(d.is_deleted, 0) = 0
+  AND NOT EXISTS (
+      SELECT 1 FROM device_manage_dept_period p
+      WHERE p.device_id = d.id AND p.confirm_status = 'confirmed' AND COALESCE(p.is_deleted, 0) = 0
+  );
+
+INSERT INTO department_campus_period (
+  id, dept_id, dept_code, dept_name, campus_id, campus_code, campus_name,
+  effective_from, effective_to, source_mode, confirm_status, confirmed_at, confirmed_by_name, create_channel, created_by_name, is_deleted
+)
+SELECT uuid_generate_v4(), d.id, d.dept_code, d.dept_name, d.campus_id, c.campus_code, c.campus_name,
+       COALESCE(d.created_at, NOW()), NULL, 'system', 'confirmed', NOW(), 'system', 'web', 'system', 0
+FROM department d
+LEFT JOIN campus c ON c.id = d.campus_id
+WHERE COALESCE(d.is_deleted, 0) = 0
+  AND NOT EXISTS (
+      SELECT 1 FROM department_campus_period p
+      WHERE p.dept_id = d.id AND p.confirm_status = 'confirmed' AND COALESCE(p.is_deleted, 0) = 0
+  );
+
+INSERT INTO department_parent_period (
+  id, dept_id, dept_code, dept_name, parent_id, parent_code, parent_name,
+  effective_from, effective_to, source_mode, confirm_status, confirmed_at, confirmed_by_name, create_channel, created_by_name, is_deleted
+)
+SELECT uuid_generate_v4(), d.id, d.dept_code, d.dept_name, d.parent_id, pdept.dept_code, pdept.dept_name,
+       COALESCE(d.created_at, NOW()), NULL, 'system', 'confirmed', NOW(), 'system', 'web', 'system', 0
+FROM department d
+LEFT JOIN department pdept ON pdept.id = d.parent_id AND COALESCE(pdept.is_deleted, 0) = 0
+WHERE COALESCE(d.is_deleted, 0) = 0
+  AND NOT EXISTS (
+      SELECT 1 FROM department_parent_period p
+      WHERE p.dept_id = d.id AND p.confirm_status = 'confirmed' AND COALESCE(p.is_deleted, 0) = 0
+  );
+
+INSERT INTO department_manager_period (
+  id, dept_id, dept_code, dept_name, manager_id, manager_name,
+  effective_from, effective_to, source_mode, confirm_status, confirmed_at, confirmed_by_name, create_channel, created_by_name, is_deleted
+)
+SELECT uuid_generate_v4(), d.id, d.dept_code, d.dept_name, d.manager_id, u.real_name,
+       COALESCE(d.created_at, NOW()), NULL, 'system', 'confirmed', NOW(), 'system', 'web', 'system', 0
+FROM department d
+LEFT JOIN sys_user u ON u.id = d.manager_id AND COALESCE(u.is_deleted, 0) = 0
+WHERE COALESCE(d.is_deleted, 0) = 0
+  AND NOT EXISTS (
+      SELECT 1 FROM department_manager_period p
+      WHERE p.dept_id = d.id AND p.confirm_status = 'confirmed' AND COALESCE(p.is_deleted, 0) = 0
+  );
+
+INSERT INTO warehouse_campus_period (
+  id, warehouse_id, warehouse_code, warehouse_name, campus_id, campus_code, campus_name,
+  effective_from, effective_to, source_mode, confirm_status, confirmed_at, confirmed_by_name, create_channel, created_by_name, is_deleted
+)
+SELECT uuid_generate_v4(), w.id, w.warehouse_code, w.warehouse_name, w.campus_id, c.campus_code, c.campus_name,
+       COALESCE(w.created_at, NOW()), NULL, 'system', 'confirmed', NOW(), 'system', 'web', 'system', 0
+FROM warehouse w
+LEFT JOIN campus c ON c.id = w.campus_id
+WHERE COALESCE(w.is_deleted, 0) = 0
+  AND NOT EXISTS (
+      SELECT 1 FROM warehouse_campus_period p
+      WHERE p.warehouse_id = w.id AND p.confirm_status = 'confirmed' AND COALESCE(p.is_deleted, 0) = 0
+  );
+
+INSERT INTO warehouse_dept_period (
+  id, warehouse_id, warehouse_code, warehouse_name, dept_id, dept_code, dept_name,
+  effective_from, effective_to, source_mode, confirm_status, confirmed_at, confirmed_by_name, create_channel, created_by_name, is_deleted
+)
+SELECT uuid_generate_v4(), w.id, w.warehouse_code, w.warehouse_name, w.dept_id, d.dept_code, d.dept_name,
+       COALESCE(w.created_at, NOW()), NULL, 'system', 'confirmed', NOW(), 'system', 'web', 'system', 0
+FROM warehouse w
+LEFT JOIN department d ON d.id = w.dept_id AND COALESCE(d.is_deleted, 0) = 0
+WHERE COALESCE(w.is_deleted, 0) = 0
+  AND NOT EXISTS (
+      SELECT 1 FROM warehouse_dept_period p
+      WHERE p.warehouse_id = w.id AND p.confirm_status = 'confirmed' AND COALESCE(p.is_deleted, 0) = 0
+  );
+
+INSERT INTO warehouse_manager_period (
+  id, warehouse_id, warehouse_code, warehouse_name, manager_id, manager_name,
+  effective_from, effective_to, source_mode, confirm_status, confirmed_at, confirmed_by_name, create_channel, created_by_name, is_deleted
+)
+SELECT uuid_generate_v4(), w.id, w.warehouse_code, w.warehouse_name, w.manager_id, u.real_name,
+       COALESCE(w.created_at, NOW()), NULL, 'system', 'confirmed', NOW(), 'system', 'web', 'system', 0
+FROM warehouse w
+LEFT JOIN sys_user u ON u.id = w.manager_id AND COALESCE(u.is_deleted, 0) = 0
+WHERE COALESCE(w.is_deleted, 0) = 0
+  AND NOT EXISTS (
+      SELECT 1 FROM warehouse_manager_period p
+      WHERE p.warehouse_id = w.id AND p.confirm_status = 'confirmed' AND COALESCE(p.is_deleted, 0) = 0
+  );
+
+
 
 

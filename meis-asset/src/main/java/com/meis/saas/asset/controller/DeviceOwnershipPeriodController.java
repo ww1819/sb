@@ -1,5 +1,6 @@
 package com.meis.saas.asset.controller;
 
+import com.meis.saas.asset.service.DeviceManageDeptPeriodService;
 import com.meis.saas.asset.service.DeviceOwnershipPeriodService;
 import com.meis.saas.common.audit.OperationLog;
 import com.meis.saas.common.exception.BizException;
@@ -13,13 +14,14 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * AST-OWN-01/02 + AST-UI-23 + AST-LOC-01：归属区间 / 补录 / 变更科室与位置。
+ * AST-OWN-01/02 + AST-UI-23 + AST-LOC-01 + AST-MANAGE-DEPT-PERIOD-01：归属/位置/管理科室区间。
  */
 @RestController
 @RequestMapping("/api/asset/ownership-period")
 @RequiredArgsConstructor
 public class DeviceOwnershipPeriodController {
     private final DeviceOwnershipPeriodService ownershipService;
+    private final DeviceManageDeptPeriodService manageDeptPeriodService;
 
     @GetMapping("/by-device/{deviceId}")
     public Result<List<Map<String, Object>>> byDevice(
@@ -103,8 +105,6 @@ public class DeviceOwnershipPeriodController {
     @OperationLog(module = "asset", description = "变更所属科室")
     public Result<List<Map<String, Object>>> changeDept(
             @PathVariable UUID deviceId, @RequestBody Map<String, Object> body) {
-        UUID deptId = parseUuid(body.get("dept_id"));
-        if (deptId == null) throw new BizException(400, "请选择所属科室");
         String mode = body.get("mode") == null ? "" : String.valueOf(body.get("mode")).trim();
         boolean realTransfer = "transfer".equalsIgnoreCase(mode) || "real".equalsIgnoreCase(mode)
                 || "manual_transfer".equalsIgnoreCase(mode);
@@ -112,7 +112,18 @@ public class DeviceOwnershipPeriodController {
         if (!realTransfer && !correct) {
             throw new BizException(400, "mode 须为 transfer（真变更）或 correct（纠错）");
         }
-        ownershipService.changeDept(deviceId, deptId, realTransfer);
+        boolean campusPresent = body.containsKey("campus_id");
+        boolean warehousePresent = body.containsKey("warehouse_id");
+        boolean deptPresent = body.containsKey("dept_id");
+        if (!campusPresent && !warehousePresent && !deptPresent) {
+            throw new BizException(400, "请至少指定院区、仓库或科室之一");
+        }
+        ownershipService.changeOwnership(
+                deviceId,
+                parseUuid(body.get("campus_id")),
+                parseUuid(body.get("warehouse_id")),
+                parseUuid(body.get("dept_id")),
+                realTransfer, campusPresent, warehousePresent, deptPresent);
         return Result.ok(ownershipService.listByDevice(deviceId, true));
     }
 
@@ -133,8 +144,59 @@ public class DeviceOwnershipPeriodController {
         String detail = body.containsKey("location_detail")
                 ? (body.get("location_detail") == null ? null : String.valueOf(body.get("location_detail")))
                 : null;
-        ownershipService.changeLocation(deviceId, floor, room, detail, realTransfer);
+        boolean buildingPresent = body.containsKey("building_id");
+        ownershipService.changeLocation(deviceId, parseUuid(body.get("building_id")),
+                floor, room, detail, realTransfer, buildingPresent);
         return Result.ok(ownershipService.listLocationByDevice(deviceId, true));
+    }
+
+    @GetMapping("/manage-dept/by-device/{deviceId}")
+    public Result<List<Map<String, Object>>> manageDeptByDevice(
+            @PathVariable UUID deviceId,
+            @RequestParam(value = "include_draft", required = false, defaultValue = "false") boolean includeDraft) {
+        return Result.ok(manageDeptPeriodService.listByDevice(deviceId, includeDraft));
+    }
+
+    @PostMapping("/device/{deviceId}/change-manage-dept")
+    @Transactional
+    @OperationLog(module = "asset", description = "变更管理科室")
+    public Result<List<Map<String, Object>>> changeManageDept(
+            @PathVariable UUID deviceId, @RequestBody Map<String, Object> body) {
+        String mode = body.get("mode") == null ? "" : String.valueOf(body.get("mode")).trim();
+        manageDeptPeriodService.changeManageDept(deviceId, body.get("manage_dept_id"), mode, body);
+        return Result.ok(manageDeptPeriodService.listByDevice(deviceId, true));
+    }
+
+    @PostMapping("/manage-dept/backfill")
+    @Transactional
+    @OperationLog(module = "asset", description = "补录管理科室历史")
+    public Result<Map<String, Object>> manageDeptBackfill(@RequestBody Map<String, Object> body) {
+        return Result.ok(manageDeptPeriodService.createBackfill(body));
+    }
+
+    @PutMapping("/manage-dept/{id}")
+    @Transactional
+    @OperationLog(module = "asset", description = "修改补录管理科室草稿")
+    public Result<Map<String, Object>> updateManageDept(@PathVariable UUID id, @RequestBody Map<String, Object> body) {
+        return Result.ok(manageDeptPeriodService.updateDraft(id, body));
+    }
+
+    @DeleteMapping("/manage-dept/{id}")
+    @Transactional
+    @OperationLog(module = "asset", description = "删除补录管理科室草稿")
+    public Result<Void> deleteManageDept(
+            @PathVariable UUID id,
+            @RequestParam(value = "client", required = false, defaultValue = "web") String client) {
+        manageDeptPeriodService.deleteDraft(id, client);
+        return Result.ok();
+    }
+
+    @PostMapping("/manage-dept/{id}/confirm")
+    @Transactional
+    @OperationLog(module = "asset", description = "确认管理科室补录生效")
+    public Result<Map<String, Object>> confirmManageDept(
+            @PathVariable UUID id, @RequestBody(required = false) Map<String, Object> body) {
+        return Result.ok(manageDeptPeriodService.confirm(id, body == null ? Map.of("client", "web") : body));
     }
 
     private static UUID parseUuid(Object v) {

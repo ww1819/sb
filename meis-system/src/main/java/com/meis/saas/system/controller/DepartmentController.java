@@ -18,8 +18,10 @@ import com.meis.saas.common.result.Result;
 import com.meis.saas.common.util.PinyinCodeUtil;
 import com.meis.saas.common.web.PinyinCodeBatchUpdater;
 import com.meis.saas.common.tenant.TenantContext;
+import com.meis.saas.system.service.MasterOrgPeriodService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -37,6 +39,7 @@ public class DepartmentController {
     private final MeisCacheEviction cacheEviction;
     private final ImportProfileService importProfileService;
     private final EntityChangeLogService changeLog;
+    private final MasterOrgPeriodService orgPeriodService;
 
     @GetMapping
     public Result<List<Map<String, Object>>> list() {
@@ -46,7 +49,7 @@ public class DepartmentController {
                 cacheProps.getOrgTtl(),
                 new TypeReference<List<Map<String, Object>>>() {},
                 () -> jdbc.queryForList(
-                        "SELECT d.*, c.campus_name FROM department d LEFT JOIN campus c ON d.campus_id = c.id WHERE 1=1 "
+                        "SELECT d.*, c.campus_name, u.real_name AS manager_name FROM department d LEFT JOIN campus c ON d.campus_id = c.id LEFT JOIN sys_user u ON d.manager_id = u.id WHERE 1=1 "
                                 + SoftDeleteSupport.notDeletedClause(jdbc, "department", "d")
                                 + " ORDER BY d.sort_order, d.dept_code")));
     }
@@ -101,30 +104,32 @@ public class DepartmentController {
             Map<String, Object> before = changeLog.loadRow("department", existingId);
             jdbc.update("""
                     UPDATE department SET dept_code=?, dept_name=?, pinyin_code=?, parent_id=?::uuid, campus_id=?::uuid,
-                    floor_number=?, room_number=?, contact_email=?, is_clinical=?, sort_order=?, is_active=?,
+                    manager_id=?::uuid, floor_number=?, room_number=?, contact_email=?, is_clinical=?, sort_order=?, is_active=?,
                     is_deleted=0, deleted_at=NULL, deleted_by=NULL, updated_at=NOW(), updated_by=?::uuid
                     WHERE id=?::uuid
                     """, body.get("dept_code"), body.get("dept_name"), pinyin, body.get("parent_id"),
-                    body.get("campus_id"), body.get("floor_number"), body.get("room_number"),
+                    body.get("campus_id"), body.get("manager_id"), body.get("floor_number"), body.get("room_number"),
                     body.get("contact_email"),
                     body.getOrDefault("is_clinical", false), body.getOrDefault("sort_order", 0),
                     body.getOrDefault("is_active", true), TenantContext.getUserId(), existingId);
             cacheEviction.evictSchemaOrg(schema());
             Map<String, Object> after = changeLog.loadRow("department", existingId);
             changeLog.recordUpdate("department", existingId, before, after);
+            orgPeriodService.ensureInitialPeriodsIfMissing("department", existingId);
             return Result.ok(jdbc.queryForList("SELECT * FROM department WHERE id = ?::uuid", existingId).get(0));
         }
         UUID id = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO department (id, dept_code, dept_name, pinyin_code, parent_id, campus_id, floor_number, room_number, contact_email, is_clinical, sort_order, is_active, created_by, is_deleted) VALUES (?::uuid,?,?,?,?::uuid,?::uuid,?,?,?,?,?,?,?::uuid,?)",
+                "INSERT INTO department (id, dept_code, dept_name, pinyin_code, parent_id, campus_id, manager_id, floor_number, room_number, contact_email, is_clinical, sort_order, is_active, created_by, is_deleted) VALUES (?::uuid,?,?,?,?::uuid,?::uuid,?::uuid,?,?,?,?,?,?,?::uuid,?)",
                 id, body.get("dept_code"), body.get("dept_name"), pinyin, body.get("parent_id"),
-                body.get("campus_id"), body.get("floor_number"), body.get("room_number"),
+                body.get("campus_id"), body.get("manager_id"), body.get("floor_number"), body.get("room_number"),
                 body.get("contact_email"),
                 body.getOrDefault("is_clinical", false), body.getOrDefault("sort_order", 0),
                 body.getOrDefault("is_active", true), SoftDeleteSupport.currentUserId(), 0);
         cacheEviction.evictSchemaOrg(schema());
         Map<String, Object> created = jdbc.queryForList("SELECT * FROM department WHERE id = ?::uuid", id).get(0);
         changeLog.recordCreate("department", id, created);
+        orgPeriodService.ensureInitialPeriodsIfMissing("department", id);
         return Result.ok(created);
     }
 
@@ -134,9 +139,8 @@ public class DepartmentController {
         Map<String, Object> before = changeLog.loadRow("department", id);
         String pinyin = resolvePinyin(body);
         jdbc.update(
-                "UPDATE department SET dept_code=?, dept_name=?, pinyin_code=?, parent_id=?::uuid, campus_id=?::uuid, floor_number=?, room_number=?, contact_email=?, is_clinical=?, sort_order=?, is_active=?, updated_at=NOW(), updated_by=?::uuid WHERE id=?::uuid",
-                body.get("dept_code"), body.get("dept_name"), pinyin, body.get("parent_id"),
-                body.get("campus_id"), body.get("floor_number"), body.get("room_number"),
+                "UPDATE department SET dept_code=?, dept_name=?, pinyin_code=?, floor_number=?, room_number=?, contact_email=?, is_clinical=?, sort_order=?, is_active=?, updated_at=NOW(), updated_by=?::uuid WHERE id=?::uuid",
+                body.get("dept_code"), body.get("dept_name"), pinyin, body.get("floor_number"), body.get("room_number"),
                 body.get("contact_email"),
                 body.getOrDefault("is_clinical", false), body.getOrDefault("sort_order", 0),
                 body.getOrDefault("is_active", true), SoftDeleteSupport.currentUserId(), id);
@@ -279,6 +283,7 @@ public class DepartmentController {
                             """, code, name, pinyin, parentId, campusId, clinical, sortOrder, active,
                             SoftDeleteSupport.currentUserId(), existingId);
                     deptByCode.put(code, existingId);
+                    orgPeriodService.ensureInitialPeriodsIfMissing("department", existingId);
                 } else {
                     UUID id = UUID.randomUUID();
                     jdbc.update(
@@ -286,6 +291,7 @@ public class DepartmentController {
                             id, code, name, pinyin, parentId, campusId, clinical, sortOrder, active,
                             SoftDeleteSupport.currentUserId(), 0);
                     deptByCode.put(code, id);
+                    orgPeriodService.ensureInitialPeriodsIfMissing("department", id);
                 }
                 result.addSuccess();
             } catch (Exception e) {
@@ -294,6 +300,154 @@ public class DepartmentController {
         }
         cacheEviction.evictSchemaOrg(schema());
         return Result.ok(result);
+    }
+
+    @GetMapping("/{id}/campus-periods")
+    public Result<List<Map<String, Object>>> campusPeriods(
+            @PathVariable UUID id,
+            @RequestParam(value = "include_draft", required = false, defaultValue = "false") boolean includeDraft) {
+        return Result.ok(orgPeriodService.list(MasterOrgPeriodService.Axis.DEPT_CAMPUS, id, includeDraft));
+    }
+
+    @GetMapping("/{id}/parent-periods")
+    public Result<List<Map<String, Object>>> parentPeriods(
+            @PathVariable UUID id,
+            @RequestParam(value = "include_draft", required = false, defaultValue = "false") boolean includeDraft) {
+        return Result.ok(orgPeriodService.list(MasterOrgPeriodService.Axis.DEPT_PARENT, id, includeDraft));
+    }
+
+    @GetMapping("/{id}/manager-periods")
+    public Result<List<Map<String, Object>>> managerPeriods(
+            @PathVariable UUID id,
+            @RequestParam(value = "include_draft", required = false, defaultValue = "false") boolean includeDraft) {
+        return Result.ok(orgPeriodService.list(MasterOrgPeriodService.Axis.DEPT_MANAGER, id, includeDraft));
+    }
+
+    @PostMapping("/{id}/change-campus")
+    @Transactional
+    @OperationLog(module = "system", description = "变更科室所属院区")
+    public Result<Map<String, Object>> changeCampus(@PathVariable UUID id, @RequestBody Map<String, Object> body) {
+        orgPeriodService.change(MasterOrgPeriodService.Axis.DEPT_CAMPUS, id, body.get("campus_id"),
+                str(body.get("mode")), body);
+        cacheEviction.evictSchemaOrg(schema());
+        return Result.ok(jdbc.queryForList("SELECT * FROM department WHERE id = ?::uuid", id).get(0));
+    }
+
+    @PostMapping("/{id}/change-parent")
+    @Transactional
+    @OperationLog(module = "system", description = "变更科室上级")
+    public Result<Map<String, Object>> changeParent(@PathVariable UUID id, @RequestBody Map<String, Object> body) {
+        orgPeriodService.change(MasterOrgPeriodService.Axis.DEPT_PARENT, id, body.get("parent_id"),
+                str(body.get("mode")), body);
+        cacheEviction.evictSchemaOrg(schema());
+        return Result.ok(jdbc.queryForList("SELECT * FROM department WHERE id = ?::uuid", id).get(0));
+    }
+
+    @PostMapping("/{id}/change-manager")
+    @Transactional
+    @OperationLog(module = "system", description = "变更科室负责人")
+    public Result<Map<String, Object>> changeManager(@PathVariable UUID id, @RequestBody Map<String, Object> body) {
+        orgPeriodService.change(MasterOrgPeriodService.Axis.DEPT_MANAGER, id, body.get("manager_id"),
+                str(body.get("mode")), body);
+        cacheEviction.evictSchemaOrg(schema());
+        return Result.ok(jdbc.queryForList("SELECT * FROM department WHERE id = ?::uuid", id).get(0));
+    }
+
+    @PostMapping("/{id}/campus-periods/backfill")
+    @Transactional
+    @OperationLog(module = "system", description = "补录科室院区历史")
+    public Result<Map<String, Object>> backfillCampus(@PathVariable UUID id, @RequestBody Map<String, Object> body) {
+        return Result.ok(orgPeriodService.createBackfill(MasterOrgPeriodService.Axis.DEPT_CAMPUS, id, body));
+    }
+
+    @PostMapping("/{id}/parent-periods/backfill")
+    @Transactional
+    @OperationLog(module = "system", description = "补录科室上级历史")
+    public Result<Map<String, Object>> backfillParent(@PathVariable UUID id, @RequestBody Map<String, Object> body) {
+        return Result.ok(orgPeriodService.createBackfill(MasterOrgPeriodService.Axis.DEPT_PARENT, id, body));
+    }
+
+    @PostMapping("/{id}/manager-periods/backfill")
+    @Transactional
+    @OperationLog(module = "system", description = "补录科室负责人历史")
+    public Result<Map<String, Object>> backfillManager(@PathVariable UUID id, @RequestBody Map<String, Object> body) {
+        return Result.ok(orgPeriodService.createBackfill(MasterOrgPeriodService.Axis.DEPT_MANAGER, id, body));
+    }
+
+    @PutMapping("/{id}/campus-periods/{periodId}")
+    @Transactional
+    public Result<Map<String, Object>> updateCampusDraft(
+            @PathVariable UUID id, @PathVariable UUID periodId, @RequestBody Map<String, Object> body) {
+        return Result.ok(orgPeriodService.updateDraft(MasterOrgPeriodService.Axis.DEPT_CAMPUS, id, periodId, body));
+    }
+
+    @PutMapping("/{id}/parent-periods/{periodId}")
+    @Transactional
+    public Result<Map<String, Object>> updateParentDraft(
+            @PathVariable UUID id, @PathVariable UUID periodId, @RequestBody Map<String, Object> body) {
+        return Result.ok(orgPeriodService.updateDraft(MasterOrgPeriodService.Axis.DEPT_PARENT, id, periodId, body));
+    }
+
+    @PutMapping("/{id}/manager-periods/{periodId}")
+    @Transactional
+    public Result<Map<String, Object>> updateManagerDraft(
+            @PathVariable UUID id, @PathVariable UUID periodId, @RequestBody Map<String, Object> body) {
+        return Result.ok(orgPeriodService.updateDraft(MasterOrgPeriodService.Axis.DEPT_MANAGER, id, periodId, body));
+    }
+
+    @DeleteMapping("/{id}/campus-periods/{periodId}")
+    @Transactional
+    public Result<Void> deleteCampusDraft(
+            @PathVariable UUID id, @PathVariable UUID periodId,
+            @RequestParam(value = "client", required = false, defaultValue = "web") String client) {
+        orgPeriodService.deleteDraft(MasterOrgPeriodService.Axis.DEPT_CAMPUS, id, periodId, client);
+        return Result.ok();
+    }
+
+    @DeleteMapping("/{id}/parent-periods/{periodId}")
+    @Transactional
+    public Result<Void> deleteParentDraft(
+            @PathVariable UUID id, @PathVariable UUID periodId,
+            @RequestParam(value = "client", required = false, defaultValue = "web") String client) {
+        orgPeriodService.deleteDraft(MasterOrgPeriodService.Axis.DEPT_PARENT, id, periodId, client);
+        return Result.ok();
+    }
+
+    @DeleteMapping("/{id}/manager-periods/{periodId}")
+    @Transactional
+    public Result<Void> deleteManagerDraft(
+            @PathVariable UUID id, @PathVariable UUID periodId,
+            @RequestParam(value = "client", required = false, defaultValue = "web") String client) {
+        orgPeriodService.deleteDraft(MasterOrgPeriodService.Axis.DEPT_MANAGER, id, periodId, client);
+        return Result.ok();
+    }
+
+    @PostMapping("/{id}/campus-periods/{periodId}/confirm")
+    @Transactional
+    public Result<Map<String, Object>> confirmCampus(
+            @PathVariable UUID id, @PathVariable UUID periodId, @RequestBody(required = false) Map<String, Object> body) {
+        return Result.ok(orgPeriodService.confirm(MasterOrgPeriodService.Axis.DEPT_CAMPUS, id, periodId,
+                body == null ? Map.of("client", "web") : body));
+    }
+
+    @PostMapping("/{id}/parent-periods/{periodId}/confirm")
+    @Transactional
+    public Result<Map<String, Object>> confirmParent(
+            @PathVariable UUID id, @PathVariable UUID periodId, @RequestBody(required = false) Map<String, Object> body) {
+        return Result.ok(orgPeriodService.confirm(MasterOrgPeriodService.Axis.DEPT_PARENT, id, periodId,
+                body == null ? Map.of("client", "web") : body));
+    }
+
+    @PostMapping("/{id}/manager-periods/{periodId}/confirm")
+    @Transactional
+    public Result<Map<String, Object>> confirmManager(
+            @PathVariable UUID id, @PathVariable UUID periodId, @RequestBody(required = false) Map<String, Object> body) {
+        return Result.ok(orgPeriodService.confirm(MasterOrgPeriodService.Axis.DEPT_MANAGER, id, periodId,
+                body == null ? Map.of("client", "web") : body));
+    }
+
+    private static String str(Object v) {
+        return v == null ? null : String.valueOf(v);
     }
 
     private Map<String, UUID> loadCampusByName() {

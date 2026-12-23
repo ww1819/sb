@@ -134,34 +134,105 @@ public class DeviceOwnershipPeriodService implements DeviceOwnershipWriteback {
 
     @Transactional
     public void changeDept(UUID deviceId, UUID newDeptId, boolean realTransfer) {
-        if (newDeptId == null) {
-            throw new BizException(400, "请选择所属科室");
+        changeOwnership(deviceId, null, null, newDeptId, realTransfer, false, false, true);
+    }
+
+    /**
+     * AST-OWN-LOC-LOCK-01：归属按钮可改院区、仓库、使用科室。仓库与使用科室互斥。
+     */
+    @Transactional
+    public void changeOwnership(UUID deviceId, UUID campusId, UUID warehouseId, UUID deptId,
+                                boolean realTransfer, boolean campusPresent, boolean warehousePresent,
+                                boolean deptPresent) {
+        Map<String, Object> device = requireDevice(deviceId);
+        if (!campusPresent && !warehousePresent && !deptPresent) {
+            throw new BizException(400, "请至少指定院区、仓库或科室之一");
         }
-        requireDevice(deviceId);
-        requireDept(newDeptId);
+        if (warehousePresent && warehouseId != null && deptPresent && deptId != null) {
+            throw new BizException(400, "仓库与使用科室不能同时指定");
+        }
+        if (campusPresent && campusId != null) {
+            requireCampus(campusId);
+        }
+        if (warehousePresent && warehouseId != null) {
+            requireWarehouse(warehouseId);
+        }
+        if (deptPresent && deptId != null) {
+            requireDept(deptId);
+        }
+        UUID nextCampus = campusPresent ? campusId : parseUuid(device.get("campus_id"));
+        UUID nextWarehouse = parseUuid(device.get("warehouse_id"));
+        UUID nextDept = parseUuid(device.get("dept_id"));
+        if (warehousePresent && warehouseId != null) {
+            nextWarehouse = warehouseId;
+            nextDept = null;
+        } else if (deptPresent && deptId != null) {
+            nextDept = deptId;
+            nextWarehouse = null;
+        } else if (warehousePresent && warehouseId == null && deptPresent && deptId == null) {
+            nextWarehouse = null;
+            nextDept = null;
+        } else if (warehousePresent && warehouseId == null && !deptPresent) {
+            nextWarehouse = null;
+        } else if (deptPresent && deptId == null && !warehousePresent) {
+            nextDept = null;
+        }
+        boolean campusChanged = !sameUuid(parseUuid(device.get("campus_id")), nextCampus);
+        boolean ownerChanged = !sameUuid(parseUuid(device.get("warehouse_id")), nextWarehouse)
+                || !sameUuid(parseUuid(device.get("dept_id")), nextDept);
+        if (!campusChanged && !ownerChanged) {
+            throw new BizException(400, "归属未变化");
+        }
+        List<String> sets = new ArrayList<>();
+        List<Object> args = new ArrayList<>();
+        sets.add("campus_id = ?::uuid");
+        args.add(nextCampus);
+        sets.add("warehouse_id = ?::uuid");
+        args.add(nextWarehouse);
+        sets.add("dept_id = ?::uuid");
+        args.add(nextDept);
+        SoftDeleteSupport.appendUpdateAuditSets(jdbc, TableColumnCache.columns(jdbc, "medical_device"), sets, args);
+        args.add(deviceId);
+        jdbc.update("UPDATE medical_device SET " + String.join(", ", sets)
+                + " WHERE id = ?::uuid"
+                + SoftDeleteSupport.notDeletedClause(jdbc, "medical_device", null), args.toArray());
         if (realTransfer) {
-            List<String> sets = new ArrayList<>();
-            List<Object> args = new ArrayList<>();
-            sets.add("dept_id = ?::uuid");
-            args.add(newDeptId);
-            sets.add("warehouse_id = NULL");
-            SoftDeleteSupport.appendUpdateAuditSets(jdbc, TableColumnCache.columns(jdbc, "medical_device"), sets, args);
-            args.add(deviceId);
-            jdbc.update("UPDATE medical_device SET " + String.join(", ", sets)
-                    + " WHERE id = ?::uuid"
-                    + SoftDeleteSupport.notDeletedClause(jdbc, "medical_device", null), args.toArray());
             openPeriodFromLedger(deviceId, "manual_transfer", "manual_transfer", null, null, null);
         } else {
-            correctCurrent(deviceId, newDeptId, null, null);
+            Map<String, Object> refreshed = requireDevice(deviceId);
+            var open = findOpenOwnershipPeriod(deviceId);
+            if (open.isEmpty()) {
+                ensureInitialPeriodIfMissing(deviceId);
+                open = findOpenOwnershipPeriod(deviceId);
+            }
+            if (!open.isEmpty()) {
+                patchOpenOwnershipSnapshot(UUID.fromString(open.get(0).get("id").toString()), refreshed, "manual_correct");
+            }
+        }
+        if (campusChanged) {
+            syncOpenLocationCampus(deviceId, nextCampus);
         }
     }
 
     @Transactional
     public void changeLocation(UUID deviceId, String locationFloor, String roomNumber,
                                String locationDetail, boolean realTransfer) {
+        changeLocation(deviceId, null, locationFloor, roomNumber, locationDetail, realTransfer, false);
+    }
+
+    @Transactional
+    public void changeLocation(UUID deviceId, UUID buildingId, String locationFloor, String roomNumber,
+                               String locationDetail, boolean realTransfer, boolean buildingPresent) {
         requireDevice(deviceId);
+        if (buildingPresent && buildingId != null) {
+            requireBuilding(buildingId);
+        }
         List<String> sets = new ArrayList<>();
         List<Object> args = new ArrayList<>();
+        if (buildingPresent) {
+            sets.add("building_id = ?::uuid");
+            args.add(buildingId);
+        }
         sets.add("location_floor = ?");
         args.add(blankToNull(locationFloor));
         sets.add("room_number = ?");
@@ -941,11 +1012,63 @@ public class DeviceOwnershipPeriodService implements DeviceOwnershipWriteback {
         return rows.get(0);
     }
 
+    private void syncOpenLocationCampus(UUID deviceId, UUID campusId) {
+        var open = findOpenLocationPeriod(deviceId);
+        if (open.isEmpty()) {
+            ensureInitialLocationPeriodIfMissing(deviceId);
+            open = findOpenLocationPeriod(deviceId);
+        }
+        if (open.isEmpty()) return;
+        UUID periodId = UUID.fromString(open.get(0).get("id").toString());
+        Map<String, Object> before = changeLog.loadRow(LOC_TABLE, periodId);
+        List<String> sets = new ArrayList<>();
+        List<Object> args = new ArrayList<>();
+        sets.add("campus_id = ?::uuid");
+        args.add(campusId);
+        sets.add("campus_name = ?");
+        args.add(resolveCampusName(campusId));
+        SoftDeleteSupport.appendUpdateAuditSets(jdbc, TableColumnCache.columns(jdbc, LOC_TABLE), sets, args);
+        args.add(periodId);
+        jdbc.update("UPDATE device_location_period SET " + String.join(", ", sets)
+                + " WHERE id = ?::uuid"
+                + SoftDeleteSupport.notDeletedClause(jdbc, LOC_TABLE, null), args.toArray());
+        changeLog.recordUpdate(LOC_TABLE, periodId, before, changeLog.loadRow(LOC_TABLE, periodId));
+    }
+
     private void requireDept(UUID deptId) {
         Integer cnt = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM department WHERE id = ?::uuid AND COALESCE(is_active, TRUE) = TRUE",
                 Integer.class, deptId);
         if (cnt == null || cnt == 0) throw new BizException(400, "科室不存在或已停用");
+    }
+
+    private void requireCampus(UUID campusId) {
+        Integer cnt = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM campus WHERE id = ?::uuid"
+                        + SoftDeleteSupport.notDeletedClause(jdbc, "campus", null),
+                Integer.class, campusId);
+        if (cnt == null || cnt == 0) throw new BizException(400, "院区不存在");
+    }
+
+    private void requireWarehouse(UUID warehouseId) {
+        Integer cnt = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM warehouse WHERE id = ?::uuid AND COALESCE(is_active, TRUE) = TRUE"
+                        + SoftDeleteSupport.notDeletedClause(jdbc, "warehouse", null),
+                Integer.class, warehouseId);
+        if (cnt == null || cnt == 0) throw new BizException(400, "仓库不存在或已停用");
+    }
+
+    private void requireBuilding(UUID buildingId) {
+        Integer cnt = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM building WHERE id = ?::uuid"
+                        + SoftDeleteSupport.notDeletedClause(jdbc, "building", null),
+                Integer.class, buildingId);
+        if (cnt == null || cnt == 0) throw new BizException(400, "楼宇不存在");
+    }
+
+    private static boolean sameUuid(UUID a, UUID b) {
+        if (a == null && b == null) return true;
+        return a != null && a.equals(b);
     }
 
     private void fillConfirmActor(Map<String, Object> body) {

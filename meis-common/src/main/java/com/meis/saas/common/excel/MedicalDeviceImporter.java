@@ -17,7 +17,12 @@ public final class MedicalDeviceImporter {
 
     private static final Set<String> UUID_COLUMNS = Set.of(
             "id", "category_id", "asset_category_id", "finance_category_id", "manufacturer_id", "supplier_id",
-            "dept_id", "campus_id", "building_id", "warehouse_id", "contract_id", "created_by", "updated_by"
+            "dept_id", "manage_dept_id", "campus_id", "building_id", "warehouse_id", "contract_id", "created_by", "updated_by"
+    );
+    /** 已建档设备导入更新忽略区间字段（AST-OWN-LOC-LOCK-01 / AST-MANAGE-DEPT-PERIOD-01） */
+    private static final Set<String> UPDATE_IGNORE_INTERVAL = Set.of(
+            "dept_id", "manage_dept_id", "campus_id", "warehouse_id", "building_id",
+            "location_floor", "room_number", "location_detail"
     );
     private static final Set<String> DATE_COLUMNS = Set.of(
             "purchase_date", "acceptance_date", "enable_date", "production_date", "warranty_end_date",
@@ -179,13 +184,18 @@ public final class MedicalDeviceImporter {
 
                 com.meis.saas.common.asset.SerialNumberSupport.applyNormalized(row);
                 SoftDeleteSupport.applyInsertAudit(jdbc, "medical_device", row);
+                UUID liveId = findLiveIdByCode(jdbc, code);
                 var softDeletedId = SoftDeleteSupport.findSoftDeletedId(jdbc, "medical_device", row);
-                if (softDeletedId.isPresent()) {
+                if (liveId != null) {
+                    com.meis.saas.common.asset.SerialNumberSupport.assertLedgerUnique(
+                            jdbc, row.get("serial_number"), liveId);
+                    updateRow(jdbc, liveId.toString(), row, dbColumns, true);
+                } else if (softDeletedId.isPresent()) {
                     String existingId = softDeletedId.get();
                     com.meis.saas.common.asset.SerialNumberSupport.assertLedgerUnique(
                             jdbc, row.get("serial_number"), UUID.fromString(existingId));
                     SoftDeleteSupport.prepareRestore(row, dbColumns);
-                    updateRow(jdbc, existingId, row, dbColumns);
+                    updateRow(jdbc, existingId, row, dbColumns, false);
                 } else {
                     com.meis.saas.common.asset.SerialNumberSupport.assertLedgerUnique(
                             jdbc, row.get("serial_number"), null);
@@ -229,11 +239,22 @@ public final class MedicalDeviceImporter {
         jdbc.update("INSERT INTO medical_device (" + colSql + ") VALUES (" + valSql + ")", args.toArray());
     }
 
-    private static void updateRow(JdbcTemplate jdbc, String id, Map<String, Object> body, Set<String> dbColumns) {
+    private static UUID findLiveIdByCode(JdbcTemplate jdbc, String code) {
+        var rows = jdbc.queryForList(
+                "SELECT id FROM medical_device WHERE device_code = ? AND COALESCE(is_deleted, 0) = 0 LIMIT 1",
+                code);
+        if (rows.isEmpty() || rows.get(0).get("id") == null) return null;
+        Object id = rows.get(0).get("id");
+        return id instanceof UUID u ? u : UUID.fromString(String.valueOf(id));
+    }
+
+    private static void updateRow(JdbcTemplate jdbc, String id, Map<String, Object> body, Set<String> dbColumns,
+                                  boolean ignoreInterval) {
         List<String> sets = new ArrayList<>();
         List<Object> args = new ArrayList<>();
         body.forEach((k, v) -> {
             if (!dbColumns.contains(k) || SoftDeleteSupport.isUpdateSkipColumn(k)) return;
+            if (ignoreInterval && UPDATE_IGNORE_INTERVAL.contains(k)) return;
             sets.add(k + " = " + placeholder(k));
             args.add(v);
         });

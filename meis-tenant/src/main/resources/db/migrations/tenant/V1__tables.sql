@@ -6601,4 +6601,297 @@ COMMENT ON COLUMN sys_user_dept_period.update_channel IS '修改途径 web/app/m
 COMMENT ON COLUMN sys_user_dept_period.confirm_channel IS '确认途径 web/app/mp';
 COMMENT ON COLUMN sys_user_dept_period.delete_channel IS '删除途径 web/app/mp';
 
+-- SYS-USER-WH-PERIOD-01：工作人员所属仓库区间
+CREATE TABLE sys_user_warehouse_period (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    user_id UUID NOT NULL REFERENCES sys_user(id),
+    username VARCHAR(50),
+    real_name VARCHAR(50),
+    warehouse_id UUID,
+    warehouse_code VARCHAR(50),
+    warehouse_name VARCHAR(100),
+    effective_from TIMESTAMPTZ NOT NULL,
+    effective_to TIMESTAMPTZ,
+    change_reason VARCHAR(40),
+    source_mode VARCHAR(40),
+    confirm_status VARCHAR(20) NOT NULL DEFAULT 'confirmed',
+    confirmed_at TIMESTAMPTZ,
+    confirmed_by UUID,
+    confirmed_by_name VARCHAR(100),
+    remark TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_by UUID,
+    created_by_name VARCHAR(100),
+    updated_by_name VARCHAR(100),
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    deleted_by UUID,
+    deleted_by_name VARCHAR(100),
+    create_channel VARCHAR(20),
+    update_channel VARCHAR(20),
+    confirm_channel VARCHAR(20),
+    delete_channel VARCHAR(20)
+);
+COMMENT ON TABLE sys_user_warehouse_period IS '工作人员所属仓库区间（SYS-USER-WH-PERIOD-01）';
+COMMENT ON COLUMN sys_user_warehouse_period.user_id IS '工作人员';
+COMMENT ON COLUMN sys_user_warehouse_period.username IS '用户名快照';
+COMMENT ON COLUMN sys_user_warehouse_period.real_name IS '姓名快照';
+COMMENT ON COLUMN sys_user_warehouse_period.warehouse_id IS '所属仓库（可空=无仓库）';
+COMMENT ON COLUMN sys_user_warehouse_period.warehouse_code IS '仓库编码快照';
+COMMENT ON COLUMN sys_user_warehouse_period.warehouse_name IS '仓库名称快照';
+COMMENT ON COLUMN sys_user_warehouse_period.effective_from IS '生效起';
+COMMENT ON COLUMN sys_user_warehouse_period.effective_to IS '生效止（空=当前开放段）';
+COMMENT ON COLUMN sys_user_warehouse_period.change_reason IS '变更原因';
+COMMENT ON COLUMN sys_user_warehouse_period.source_mode IS '生成方式';
+COMMENT ON COLUMN sys_user_warehouse_period.confirm_status IS '确认状态 draft|confirmed';
+COMMENT ON COLUMN sys_user_warehouse_period.confirmed_at IS '确认时间';
+COMMENT ON COLUMN sys_user_warehouse_period.confirmed_by IS '确认人';
+COMMENT ON COLUMN sys_user_warehouse_period.confirmed_by_name IS '确认人姓名快照';
+COMMENT ON COLUMN sys_user_warehouse_period.remark IS '备注';
+COMMENT ON COLUMN sys_user_warehouse_period.create_channel IS '制单途径 web/app/mp';
+COMMENT ON COLUMN sys_user_warehouse_period.update_channel IS '修改途径 web/app/mp';
+COMMENT ON COLUMN sys_user_warehouse_period.confirm_channel IS '确认途径 web/app/mp';
+COMMENT ON COLUMN sys_user_warehouse_period.delete_channel IS '删除途径 web/app/mp';
+
+-- AST-MANAGE-DEPT-PERIOD-01
+CREATE TABLE device_manage_dept_period (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    device_id UUID NOT NULL REFERENCES medical_device(id),
+    device_code VARCHAR(50),
+    device_name VARCHAR(200),
+    manage_dept_id UUID,
+    manage_dept_code VARCHAR(50),
+    manage_dept_name VARCHAR(100),
+    effective_from TIMESTAMPTZ NOT NULL,
+    effective_to TIMESTAMPTZ,
+    change_reason VARCHAR(40),
+    source_mode VARCHAR(40),
+    confirm_status VARCHAR(20) NOT NULL DEFAULT 'confirmed',
+    confirmed_at TIMESTAMPTZ,
+    confirmed_by UUID,
+    confirmed_by_name VARCHAR(100),
+    remark TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_by UUID,
+    created_by_name VARCHAR(100),
+    updated_by_name VARCHAR(100),
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    deleted_by UUID,
+    deleted_by_name VARCHAR(100),
+    create_channel VARCHAR(20),
+    update_channel VARCHAR(20),
+    confirm_channel VARCHAR(20),
+    delete_channel VARCHAR(20)
+);
+COMMENT ON TABLE device_manage_dept_period IS '设备管理科室区间（AST-MANAGE-DEPT-PERIOD-01）';
+
+-- SYS-MASTER-ORG-PERIOD-01
+CREATE TABLE department_campus_period (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    dept_id UUID NOT NULL REFERENCES department(id),
+    dept_code VARCHAR(50),
+    dept_name VARCHAR(100),
+    campus_id UUID,
+    campus_code VARCHAR(50),
+    campus_name VARCHAR(100),
+    effective_from TIMESTAMPTZ NOT NULL,
+    effective_to TIMESTAMPTZ,
+    change_reason VARCHAR(40),
+    source_mode VARCHAR(40),
+    confirm_status VARCHAR(20) NOT NULL DEFAULT 'confirmed',
+    confirmed_at TIMESTAMPTZ,
+    confirmed_by UUID,
+    confirmed_by_name VARCHAR(100),
+    remark TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_by UUID,
+    created_by_name VARCHAR(100),
+    updated_by_name VARCHAR(100),
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    deleted_by UUID,
+    deleted_by_name VARCHAR(100),
+    create_channel VARCHAR(20),
+    update_channel VARCHAR(20),
+    confirm_channel VARCHAR(20),
+    delete_channel VARCHAR(20)
+);
+COMMENT ON TABLE department_campus_period IS '科室所属院区区间（SYS-MASTER-ORG-PERIOD-01）';
+
+CREATE TABLE department_parent_period (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    dept_id UUID NOT NULL REFERENCES department(id),
+    dept_code VARCHAR(50),
+    dept_name VARCHAR(100),
+    parent_id UUID,
+    parent_code VARCHAR(50),
+    parent_name VARCHAR(100),
+    effective_from TIMESTAMPTZ NOT NULL,
+    effective_to TIMESTAMPTZ,
+    change_reason VARCHAR(40),
+    source_mode VARCHAR(40),
+    confirm_status VARCHAR(20) NOT NULL DEFAULT 'confirmed',
+    confirmed_at TIMESTAMPTZ,
+    confirmed_by UUID,
+    confirmed_by_name VARCHAR(100),
+    remark TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_by UUID,
+    created_by_name VARCHAR(100),
+    updated_by_name VARCHAR(100),
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    deleted_by UUID,
+    deleted_by_name VARCHAR(100),
+    create_channel VARCHAR(20),
+    update_channel VARCHAR(20),
+    confirm_channel VARCHAR(20),
+    delete_channel VARCHAR(20)
+);
+COMMENT ON TABLE department_parent_period IS '科室上级区间（SYS-MASTER-ORG-PERIOD-01）';
+
+CREATE TABLE department_manager_period (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    dept_id UUID NOT NULL REFERENCES department(id),
+    dept_code VARCHAR(50),
+    dept_name VARCHAR(100),
+    manager_id UUID,
+    manager_name VARCHAR(100),
+    effective_from TIMESTAMPTZ NOT NULL,
+    effective_to TIMESTAMPTZ,
+    change_reason VARCHAR(40),
+    source_mode VARCHAR(40),
+    confirm_status VARCHAR(20) NOT NULL DEFAULT 'confirmed',
+    confirmed_at TIMESTAMPTZ,
+    confirmed_by UUID,
+    confirmed_by_name VARCHAR(100),
+    remark TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_by UUID,
+    created_by_name VARCHAR(100),
+    updated_by_name VARCHAR(100),
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    deleted_by UUID,
+    deleted_by_name VARCHAR(100),
+    create_channel VARCHAR(20),
+    update_channel VARCHAR(20),
+    confirm_channel VARCHAR(20),
+    delete_channel VARCHAR(20)
+);
+COMMENT ON TABLE department_manager_period IS '科室负责人区间（SYS-MASTER-ORG-PERIOD-01）';
+
+CREATE TABLE warehouse_campus_period (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    warehouse_id UUID NOT NULL REFERENCES warehouse(id),
+    warehouse_code VARCHAR(50),
+    warehouse_name VARCHAR(100),
+    campus_id UUID,
+    campus_code VARCHAR(50),
+    campus_name VARCHAR(100),
+    effective_from TIMESTAMPTZ NOT NULL,
+    effective_to TIMESTAMPTZ,
+    change_reason VARCHAR(40),
+    source_mode VARCHAR(40),
+    confirm_status VARCHAR(20) NOT NULL DEFAULT 'confirmed',
+    confirmed_at TIMESTAMPTZ,
+    confirmed_by UUID,
+    confirmed_by_name VARCHAR(100),
+    remark TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_by UUID,
+    created_by_name VARCHAR(100),
+    updated_by_name VARCHAR(100),
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    deleted_by UUID,
+    deleted_by_name VARCHAR(100),
+    create_channel VARCHAR(20),
+    update_channel VARCHAR(20),
+    confirm_channel VARCHAR(20),
+    delete_channel VARCHAR(20)
+);
+COMMENT ON TABLE warehouse_campus_period IS '仓库所属院区区间（SYS-MASTER-ORG-PERIOD-01）';
+
+CREATE TABLE warehouse_dept_period (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    warehouse_id UUID NOT NULL REFERENCES warehouse(id),
+    warehouse_code VARCHAR(50),
+    warehouse_name VARCHAR(100),
+    dept_id UUID,
+    dept_code VARCHAR(50),
+    dept_name VARCHAR(100),
+    effective_from TIMESTAMPTZ NOT NULL,
+    effective_to TIMESTAMPTZ,
+    change_reason VARCHAR(40),
+    source_mode VARCHAR(40),
+    confirm_status VARCHAR(20) NOT NULL DEFAULT 'confirmed',
+    confirmed_at TIMESTAMPTZ,
+    confirmed_by UUID,
+    confirmed_by_name VARCHAR(100),
+    remark TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_by UUID,
+    created_by_name VARCHAR(100),
+    updated_by_name VARCHAR(100),
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    deleted_by UUID,
+    deleted_by_name VARCHAR(100),
+    create_channel VARCHAR(20),
+    update_channel VARCHAR(20),
+    confirm_channel VARCHAR(20),
+    delete_channel VARCHAR(20)
+);
+COMMENT ON TABLE warehouse_dept_period IS '仓库所属科室区间（SYS-MASTER-ORG-PERIOD-01）';
+
+CREATE TABLE warehouse_manager_period (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    warehouse_id UUID NOT NULL REFERENCES warehouse(id),
+    warehouse_code VARCHAR(50),
+    warehouse_name VARCHAR(100),
+    manager_id UUID,
+    manager_name VARCHAR(100),
+    effective_from TIMESTAMPTZ NOT NULL,
+    effective_to TIMESTAMPTZ,
+    change_reason VARCHAR(40),
+    source_mode VARCHAR(40),
+    confirm_status VARCHAR(20) NOT NULL DEFAULT 'confirmed',
+    confirmed_at TIMESTAMPTZ,
+    confirmed_by UUID,
+    confirmed_by_name VARCHAR(100),
+    remark TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    created_by UUID,
+    updated_by UUID,
+    created_by_name VARCHAR(100),
+    updated_by_name VARCHAR(100),
+    is_deleted SMALLINT NOT NULL DEFAULT 0,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    deleted_by UUID,
+    deleted_by_name VARCHAR(100),
+    create_channel VARCHAR(20),
+    update_channel VARCHAR(20),
+    confirm_channel VARCHAR(20),
+    delete_channel VARCHAR(20)
+);
+COMMENT ON TABLE warehouse_manager_period IS '仓库负责人区间（SYS-MASTER-ORG-PERIOD-01）';
+
+
 

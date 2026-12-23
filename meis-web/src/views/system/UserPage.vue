@@ -151,6 +151,11 @@
           <span class="text-muted">{{ deptLabel(row) }}</span>
         </template>
       </el-table-column>
+      <el-table-column prop="warehouse_name" label="仓库" min-width="140" show-overflow-tooltip>
+        <template #default="{ row }">
+          <span class="text-muted">{{ warehouseLabel(row) }}</span>
+        </template>
+      </el-table-column>
       <el-table-column prop="role_name" label="工作组" min-width="120" show-overflow-tooltip>
         <template #default="{ row }">
           <span class="text-muted">{{ row.role_name || '-' }}</span>
@@ -274,14 +279,30 @@
                 </el-select>
               </el-form-item>
               <el-form-item label="仓库">
-                <el-select v-model="form.warehouse_id" class="user-form__control" filterable clearable placeholder="选择仓库">
+                <el-select
+                  v-if="formMode === 'create'"
+                  v-model="form.warehouse_id"
+                  class="user-form__control"
+                  filterable
+                  clearable
+                  placeholder="选择仓库"
+                >
                   <el-option
                     v-for="w in warehouseOptions"
                     :key="w.id"
-                    :label="`${w.warehouse_code ?? ''} ${w.warehouse_name ?? ''}`.trim()"
+                    :label="warehouseLabel(w)"
                     :value="w.id"
                   />
                 </el-select>
+                <div v-else class="user-form__dept-readonly">
+                  <el-input :model-value="warehouseLabel(form)" class="user-form__control" disabled />
+                  <el-button
+                    v-if="formMode === 'edit'"
+                    type="primary"
+                    plain
+                    @click="openChangeWarehouse"
+                  >变更所属仓库</el-button>
+                </div>
               </el-form-item>
               <el-form-item label="启用状态">
                 <el-switch v-model="form.is_active" active-text="启用" inactive-text="停用" />
@@ -291,7 +312,7 @@
               </el-form-item>
             </div>
             <p v-if="formMode === 'create'" class="permission-hint">选择工作组后将自动同步该工作组的权限到用户</p>
-            <p v-if="formMode === 'edit'" class="permission-hint">所属科室请用「变更所属科室」；修改=纠错当前值，变更=真变更并生成历史。</p>
+            <p v-if="formMode === 'edit'" class="permission-hint">所属科室请用「变更所属科室」，所属仓库请用「变更所属仓库」；修改=纠错当前值，变更=真变更并生成历史。</p>
           </el-form>
         </el-tab-pane>
         <el-tab-pane v-if="form.id && formMode === 'view'" label="科室历史" name="dept_history">
@@ -360,6 +381,78 @@
                   <el-button link type="primary" @click="openBackfillEdit(row)">修改</el-button>
                   <el-button link type="success" @click="confirmBackfill(row)">确认</el-button>
                   <el-button link type="danger" @click="deleteBackfill(row)">删除</el-button>
+                </template>
+                <span v-else class="permission-hint">已生效</span>
+              </template>
+            </el-table-column>
+          </el-table>
+        </el-tab-pane>
+        <el-tab-pane v-if="form.id && formMode === 'view'" label="仓库历史" name="wh_history">
+          <el-table v-loading="whPeriodLoading" :data="whPeriodRows" border stripe size="small" max-height="360">
+            <el-table-column label="仓库" min-width="140" show-overflow-tooltip>
+              <template #default="{ row }">{{ warehouseLabel(row) }}</template>
+            </el-table-column>
+            <el-table-column label="开始" min-width="150">
+              <template #default="{ row }">{{ formatTime(row.effective_from) }}</template>
+            </el-table-column>
+            <el-table-column label="结束" min-width="150">
+              <template #default="{ row }">{{ row.effective_to ? formatTime(row.effective_to) : '当前' }}</template>
+            </el-table-column>
+            <el-table-column label="原因" width="110">
+              <template #default="{ row }">
+                <StatusTag v-if="row.change_reason" :value="row.change_reason" dict-type="ownership_change_reason" />
+                <span v-else>—</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="确认状态" width="100">
+              <template #default="{ row }">
+                <StatusTag :value="row.confirm_status" dict-type="confirm_status" />
+              </template>
+            </el-table-column>
+            <el-table-column label="生成方式" width="110">
+              <template #default="{ row }">
+                <StatusTag :value="row.source_mode" dict-type="source_mode" />
+              </template>
+            </el-table-column>
+          </el-table>
+        </el-tab-pane>
+        <el-tab-pane v-if="form.id && formMode === 'edit'" label="补录仓库历史" name="wh_backfill">
+          <div class="batch-field" style="margin-bottom: 12px">
+            <el-button type="primary" @click="openWhBackfillCreate">新增补录</el-button>
+            <span class="permission-hint">保存为待确认；确认后生效且不可改删。默认不改写当前所属仓库。</span>
+          </div>
+          <el-table v-loading="whPeriodLoading" :data="whPeriodRows" border stripe size="small" max-height="360">
+            <el-table-column label="仓库" min-width="140" show-overflow-tooltip>
+              <template #default="{ row }">{{ warehouseLabel(row) }}</template>
+            </el-table-column>
+            <el-table-column label="开始" min-width="150">
+              <template #default="{ row }">{{ formatTime(row.effective_from) }}</template>
+            </el-table-column>
+            <el-table-column label="结束" min-width="150">
+              <template #default="{ row }">{{ row.effective_to ? formatTime(row.effective_to) : '当前' }}</template>
+            </el-table-column>
+            <el-table-column label="原因" width="110">
+              <template #default="{ row }">
+                <StatusTag v-if="row.change_reason" :value="row.change_reason" dict-type="ownership_change_reason" />
+                <span v-else>—</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="确认状态" width="100">
+              <template #default="{ row }">
+                <StatusTag :value="row.confirm_status" dict-type="confirm_status" />
+              </template>
+            </el-table-column>
+            <el-table-column label="生成方式" width="110">
+              <template #default="{ row }">
+                <StatusTag :value="row.source_mode" dict-type="source_mode" />
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="200" fixed="right">
+              <template #default="{ row }">
+                <template v-if="row.confirm_status === 'draft'">
+                  <el-button link type="primary" @click="openWhBackfillEdit(row)">修改</el-button>
+                  <el-button link type="success" @click="confirmWhBackfill(row)">确认</el-button>
+                  <el-button link type="danger" @click="deleteWhBackfill(row)">删除</el-button>
                 </template>
                 <span v-else class="permission-hint">已生效</span>
               </template>
@@ -565,6 +658,53 @@
         <el-button type="primary" :loading="deptSaving" @click="saveBackfill">保存草稿</el-button>
       </template>
     </AppModal>
+
+    <AppModal v-model="whDialogVisible" title="变更所属仓库" size="sm">
+      <el-form label-width="96px">
+        <el-form-item label="所属仓库">
+          <el-select v-model="whForm.warehouse_id" filterable clearable placeholder="选择仓库（可清空表示无仓库）" style="width: 100%">
+            <el-option v-for="w in warehouseOptions" :key="w.id" :label="warehouseLabel(w)" :value="w.id" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="whDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="whSaving" @click="submitChangeWarehouse">确定</el-button>
+      </template>
+    </AppModal>
+
+    <AppModal v-model="whBackfillVisible" :title="whBackfillForm.id ? '编辑补录仓库' : '新增补录仓库'" size="md">
+      <el-form label-width="110px">
+        <el-form-item label="仓库">
+          <el-select v-model="whBackfillForm.warehouse_id" filterable clearable placeholder="选择仓库（可清空表示无仓库）" style="width: 100%">
+            <el-option v-for="w in warehouseOptions" :key="w.id" :label="warehouseLabel(w)" :value="w.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="开始时间" required>
+          <el-date-picker
+            v-model="whBackfillForm.effective_from"
+            type="datetime"
+            value-format="YYYY-MM-DDTHH:mm:ss"
+            style="width: 100%"
+          />
+        </el-form-item>
+        <el-form-item label="结束时间" required>
+          <el-date-picker
+            v-model="whBackfillForm.effective_to"
+            type="datetime"
+            value-format="YYYY-MM-DDTHH:mm:ss"
+            style="width: 100%"
+          />
+        </el-form-item>
+        <el-form-item label="备注">
+          <el-input v-model="whBackfillForm.remark" type="textarea" :rows="2" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="whBackfillVisible = false">取消</el-button>
+        <el-button type="primary" :loading="whSaving" @click="saveWhBackfill">保存草稿</el-button>
+      </template>
+    </AppModal>
   </SystemPageCard>
     </div>
   </div>
@@ -633,7 +773,7 @@ watch(treeKeyword, (val) => {
 })
 const formVisible = ref(false)
 const formMode = ref<'create' | 'edit' | 'view'>('create')
-const formTab = ref<'basic' | 'wx' | 'changelog' | 'dept_history' | 'dept_backfill'>('basic')
+const formTab = ref<'basic' | 'wx' | 'changelog' | 'dept_history' | 'dept_backfill' | 'wh_history' | 'wh_backfill'>('basic')
 const deptPeriodRows = ref<any[]>([])
 const deptPeriodLoading = ref(false)
 const deptDialogVisible = ref(false)
@@ -643,6 +783,19 @@ const backfillVisible = ref(false)
 const backfillForm = reactive({
   id: '' as string,
   dept_id: '' as string,
+  effective_from: '' as string,
+  effective_to: '' as string,
+  remark: '' as string
+})
+const whPeriodRows = ref<any[]>([])
+const whPeriodLoading = ref(false)
+const whDialogVisible = ref(false)
+const whSaving = ref(false)
+const whForm = reactive({ warehouse_id: '' as string })
+const whBackfillVisible = ref(false)
+const whBackfillForm = reactive({
+  id: '' as string,
+  warehouse_id: '' as string,
   effective_from: '' as string,
   effective_to: '' as string,
   remark: '' as string
@@ -687,10 +840,27 @@ function deptLabel(row: any) {
   return text || '-'
 }
 
+function warehouseLabel(row: any) {
+  if (!row) return '-'
+  let code = row.warehouse_code ? String(row.warehouse_code).trim() : ''
+  let name = row.warehouse_name ? String(row.warehouse_name).trim() : ''
+  if (!code && !name && row.warehouse_id) {
+    const hit = warehouseOptions.value.find((w: any) => String(w.id) === String(row.warehouse_id))
+    if (hit) {
+      code = hit.warehouse_code ? String(hit.warehouse_code).trim() : ''
+      name = hit.warehouse_name ? String(hit.warehouse_name).trim() : ''
+    }
+  }
+  const text = `${code} ${name}`.trim()
+  return text || '-'
+}
+
 async function onFormTabChange(name: string | number) {
   if (name === 'wx') await loadWxBinds()
   if (name === 'dept_history') await loadDeptPeriods(false)
   if (name === 'dept_backfill') await loadDeptPeriods(true)
+  if (name === 'wh_history') await loadWarehousePeriods(false)
+  if (name === 'wh_backfill') await loadWarehousePeriods(true)
 }
 
 async function loadWxBinds() {
@@ -873,6 +1043,7 @@ function openCreate() {
   formTitle.value = '新增用户'
   formTab.value = 'basic'
   deptPeriodRows.value = []
+  whPeriodRows.value = []
   wxRows.value = []
   wxForm.wx_openid = ''
   wxForm.remark = ''
@@ -892,6 +1063,7 @@ function openView(row: any) {
   formTitle.value = '查看用户'
   formTab.value = 'basic'
   deptPeriodRows.value = []
+  whPeriodRows.value = []
   wxRows.value = []
   wxForm.wx_openid = ''
   wxForm.remark = ''
@@ -908,6 +1080,7 @@ function openEdit(row: any) {
   formTitle.value = '编辑用户'
   formTab.value = 'basic'
   deptPeriodRows.value = []
+  whPeriodRows.value = []
   wxRows.value = []
   wxForm.wx_openid = ''
   wxForm.remark = ''
@@ -1212,6 +1385,148 @@ async function deleteBackfill(row: any) {
     }
     ElMessage.success('已删除')
     await loadDeptPeriods(true)
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.message || '删除失败')
+  }
+}
+
+async function loadWarehousePeriods(includeDraft: boolean) {
+  if (!form.value?.id) {
+    whPeriodRows.value = []
+    return
+  }
+  whPeriodLoading.value = true
+  try {
+    const { data } = await http.get(`/system/users/${form.value.id}/warehouse-periods`, {
+      params: { include_draft: includeDraft }
+    })
+    if (data.code !== 0 && data.code !== 200) {
+      ElMessage.error(data.message || '加载仓库历史失败')
+      whPeriodRows.value = []
+      return
+    }
+    whPeriodRows.value = Array.isArray(data.data) ? data.data : []
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.message || '加载仓库历史失败')
+    whPeriodRows.value = []
+  } finally {
+    whPeriodLoading.value = false
+  }
+}
+
+function openChangeWarehouse() {
+  whForm.warehouse_id = form.value?.warehouse_id ? String(form.value.warehouse_id) : ''
+  whDialogVisible.value = true
+}
+
+async function submitChangeWarehouse() {
+  if (!form.value?.id) return
+  const mode = await pickChangeMode()
+  if (!mode) return
+  whSaving.value = true
+  try {
+    const { data } = await http.post(`/system/users/${form.value.id}/change-warehouse`, {
+      warehouse_id: whForm.warehouse_id || null,
+      mode,
+      client: 'web'
+    })
+    if (data.code !== 0 && data.code !== 200) {
+      ElMessage.error(data.message || '变更所属仓库失败')
+      return
+    }
+    form.value = {
+      ...form.value,
+      ...data.data,
+      is_active: data.data?.is_active ?? form.value.is_active,
+      is_repair_engineer: !!data.data?.is_repair_engineer
+    }
+    ElMessage.success(mode === 'transfer' ? '已变更所属仓库' : '已修改所属仓库')
+    whDialogVisible.value = false
+    await load()
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.message || '变更所属仓库失败')
+  } finally {
+    whSaving.value = false
+  }
+}
+
+function openWhBackfillCreate() {
+  whBackfillForm.id = ''
+  whBackfillForm.warehouse_id = ''
+  whBackfillForm.effective_from = ''
+  whBackfillForm.effective_to = ''
+  whBackfillForm.remark = ''
+  whBackfillVisible.value = true
+}
+
+function openWhBackfillEdit(row: any) {
+  whBackfillForm.id = String(row.id)
+  whBackfillForm.warehouse_id = row.warehouse_id ? String(row.warehouse_id) : ''
+  whBackfillForm.effective_from = toPickerValue(row.effective_from)
+  whBackfillForm.effective_to = toPickerValue(row.effective_to)
+  whBackfillForm.remark = row.remark ? String(row.remark) : ''
+  whBackfillVisible.value = true
+}
+
+async function saveWhBackfill() {
+  if (!form.value?.id) return
+  if (!whBackfillForm.effective_from || !whBackfillForm.effective_to) {
+    ElMessage.warning('请填写闭合起止时间')
+    return
+  }
+  whSaving.value = true
+  try {
+    const payload = {
+      warehouse_id: whBackfillForm.warehouse_id || null,
+      effective_from: whBackfillForm.effective_from,
+      effective_to: whBackfillForm.effective_to,
+      remark: whBackfillForm.remark || null,
+      client: 'web'
+    }
+    const { data } = whBackfillForm.id
+      ? await http.put(`/system/users/${form.value.id}/warehouse-periods/${whBackfillForm.id}`, payload)
+      : await http.post(`/system/users/${form.value.id}/warehouse-periods/backfill`, payload)
+    if (data.code !== 0 && data.code !== 200) {
+      ElMessage.error(data.message || '保存补录失败')
+      return
+    }
+    ElMessage.success('已保存为待确认')
+    whBackfillVisible.value = false
+    await loadWarehousePeriods(true)
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.message || '保存补录失败')
+  } finally {
+    whSaving.value = false
+  }
+}
+
+async function confirmWhBackfill(row: any) {
+  await ElMessageBox.confirm('确认后该区间生效且不可修改或删除，是否继续？', '确认补录', { type: 'warning' })
+  try {
+    const { data } = await http.post(`/system/users/${form.value.id}/warehouse-periods/${row.id}/confirm`, { client: 'web' })
+    if (data.code !== 0 && data.code !== 200) {
+      ElMessage.error(data.message || '确认失败')
+      return
+    }
+    ElMessage.success('已确认生效')
+    await loadWarehousePeriods(true)
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.message || '确认失败')
+  }
+}
+
+async function deleteWhBackfill(row: any) {
+  await ElMessageBox.confirm('确认删除该待确认补录？', '删除补录', { type: 'warning' })
+  try {
+    const { data } = await http.delete(`/system/users/${form.value.id}/warehouse-periods/${row.id}`, {
+      params: { client: 'web' }
+    })
+    if (data.code !== 0 && data.code !== 200) {
+      ElMessage.error(data.message || '删除失败')
+      return
+    }
+    ElMessage.success('已删除')
+    await loadWarehousePeriods(true)
   } catch (e: any) {
     ElMessage.error(e?.response?.data?.message || '删除失败')
   }

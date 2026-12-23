@@ -116,6 +116,15 @@
       </view>
 
       <view class="card">
+        <view class="section-title">管理科室历史（只读）</view>
+        <view v-if="manageDepts.length === 0" class="sub-empty">暂无管理科室区间</view>
+        <view v-for="(row, i) in manageDepts" :key="row.id || i" class="sub-row">
+          <text class="sub-main">{{ text(row.manage_dept_name) }}</text>
+          <text class="sub-meta">{{ fmtRange(row.effective_from, row.effective_to) }}</text>
+        </view>
+      </view>
+
+      <view class="card">
         <view class="section-title">责任人历史（只读）</view>
         <view v-if="persons.length === 0" class="sub-empty">暂无责任人区间</view>
         <view v-for="(row, i) in persons" :key="row.id || i" class="sub-row">
@@ -157,6 +166,7 @@ const udiHist = ref<Record<string, unknown>[]>([])
 const ownerships = ref<Record<string, unknown>[]>([])
 const locations = ref<Record<string, unknown>[]>([])
 const persons = ref<Record<string, unknown>[]>([])
+const manageDepts = ref<Record<string, unknown>[]>([])
 const accessories = ref<Record<string, unknown>[]>([])
 const spareReplacements = ref<Record<string, unknown>[]>([])
 const changes = ref<Record<string, unknown>[]>([])
@@ -297,7 +307,7 @@ function channelLabel(v: unknown) {
 
 async function loadChildren(id: string) {
   try {
-    const [lic, tr, arch, udi, own, loc, person, acc, spare, ch] = await Promise.all([
+    const [lic, tr, arch, udi, own, loc, person, manageDept, acc, spare, ch] = await Promise.all([
       http.get<Record<string, unknown>[]>(`/asset/device-license/by-device/${id}`),
       http.get<Record<string, unknown>[]>(`/asset/device-training-auth/by-device/${id}`),
       http.get<Record<string, unknown>[]>(`/asset/device-archive/by-device/${id}`),
@@ -305,6 +315,7 @@ async function loadChildren(id: string) {
       http.get<Record<string, unknown>[]>(`/asset/ownership-period/by-device/${id}`),
       http.get<Record<string, unknown>[]>(`/asset/ownership-period/location/by-device/${id}`),
       http.get<Record<string, unknown>[]>(`/asset/person-period/by-device/${id}`),
+      http.get<Record<string, unknown>[]>(`/asset/ownership-period/manage-dept/by-device/${id}`),
       http.get<Record<string, unknown>[]>(`/asset/device-accessory/by-device/${id}`),
       http.get<Record<string, unknown>[]>(`/asset/device/${id}/spare-replacements`),
       http.get<{ records?: Record<string, unknown>[] }>('/system/entity-change-log', {
@@ -323,6 +334,7 @@ async function loadChildren(id: string) {
     ownerships.value = Array.isArray(own) ? own : []
     locations.value = Array.isArray(loc) ? loc : []
     persons.value = Array.isArray(person) ? person : []
+    manageDepts.value = Array.isArray(manageDept) ? manageDept : []
     accessories.value = Array.isArray(acc) ? acc : []
     spareReplacements.value = Array.isArray(spare) ? spare : []
     changes.value = Array.isArray(ch?.records) ? ch.records : []
@@ -334,6 +346,7 @@ async function loadChildren(id: string) {
     ownerships.value = []
     locations.value = []
     persons.value = []
+    manageDepts.value = []
     accessories.value = []
     spareReplacements.value = []
     changes.value = []
