@@ -66,6 +66,13 @@
             <el-radio-button value="matrix">过程对照</el-radio-button>
             <el-radio-button value="lattice">立体探索（实验）</el-radio-button>
           </el-radio-group>
+          <el-checkbox
+            v-model="showEffectivePurchaseOnly"
+            size="small"
+            @change="persistShowEffectivePurchaseOnly(showEffectivePurchaseOnly)"
+          >
+            仅显示最终生效历程链
+          </el-checkbox>
           <el-button size="small" :loading="loading" @click="reloadPurchaseViews">刷新</el-button>
           <el-button
             v-if="purchaseViewMode === 'timeline' || purchaseViewMode === 'sandbox'"
@@ -181,6 +188,8 @@
           ref="purchaseBranchRef"
           :device-id="deviceId"
           :mode="purchaseViewMode === 'lattice' ? 'lattice' : 'matrix'"
+          :only-effective="showEffectivePurchaseOnly"
+          :effective-chain-nos="[...effectiveChainNos]"
           @select-node="onBranchSelect"
           @open-chain="openHistChain"
         />
@@ -268,8 +277,12 @@ import { resolveCodedLabel } from '@/i18n/resolveCodedLabel'
 import { formatDisplayDateTime } from '@/utils/datetime'
 import { openPurchaseFocus } from '@/utils/purchaseHistory'
 import {
+  effectivePurchaseChainNos,
+  filterEffectivePurchaseNodes,
   filterLifecycleEdges,
   filterLifecycleNodes,
+  persistShowEffectivePurchaseOnly,
+  readShowEffectivePurchaseOnly,
   type LifecycleTimelineDomain
 } from '@/utils/lifecycleTimelineDomain'
 import { exportLifecycleExcel, exportLifecyclePdf } from '@/utils/lifecycleTimelineExport'
@@ -305,6 +318,9 @@ const purchaseBranchRef = ref<{ reload: () => Promise<void> } | null>(null)
 const nodes = ref<Record<string, unknown>[]>([])
 const lifecycleEdges = ref<Record<string, unknown>[]>([])
 const links = ref<Record<string, unknown>[]>([])
+const unitSlots = ref<Record<string, unknown>[]>([])
+const showEffectivePurchaseOnly = ref(readShowEffectivePurchaseOnly())
+const effectiveChainNos = computed(() => effectivePurchaseChainNos(unitSlots.value, props.deviceId))
 const deviceCode = ref('')
 const deviceName = ref('')
 const dagVisible = ref(false)
@@ -327,7 +343,14 @@ const docRefId = ref('')
 const docBizNo = ref('')
 const docConfig = ref<DrillConfig | null>(null)
 
-const purchaseNodes = computed(() => filterLifecycleNodes(nodes.value, 'purchase'))
+const purchaseNodes = computed(() =>
+  filterEffectivePurchaseNodes(
+    filterLifecycleNodes(nodes.value, 'purchase'),
+    unitSlots.value,
+    props.deviceId,
+    showEffectivePurchaseOnly.value
+  )
+)
 const hospitalNodes = computed(() => filterLifecycleNodes(nodes.value, 'hospital'))
 const purchaseEdges = computed(() => filterLifecycleEdges(lifecycleEdges.value, purchaseNodes.value))
 const hospitalEdges = computed(() => filterLifecycleEdges(lifecycleEdges.value, hospitalNodes.value))
@@ -1056,6 +1079,7 @@ async function load() {
       : []
     lifecycleEdges.value = Array.isArray(payload.edges) ? payload.edges : []
     links.value = Array.isArray(payload.links) ? payload.links : []
+    unitSlots.value = Array.isArray(payload.unit_slots) ? payload.unit_slots : []
     selectedPurchaseNode.value = null
     purchaseHighlightId.value = ''
     needsFormalLink.value = !!payload.needs_formal_link

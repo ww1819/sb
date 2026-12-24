@@ -90,3 +90,80 @@ export function filterLifecycleEdges(
 export function lifecycleDomainLabel(domain: LifecycleTimelineDomain): string {
   return domain === 'hospital' ? '生命周期时间轴' : '采购历程时间轴'
 }
+
+const EFFECTIVE_ONLY_KEY = 'meis.lc.showEffectivePurchaseOnly'
+
+export function readShowEffectivePurchaseOnly(): boolean {
+  return typeof localStorage !== 'undefined' && localStorage.getItem(EFFECTIVE_ONLY_KEY) === '1'
+}
+
+export function persistShowEffectivePurchaseOnly(on: boolean) {
+  if (typeof localStorage === 'undefined') return
+  localStorage.setItem(EFFECTIVE_ONLY_KEY, on ? '1' : '0')
+}
+
+function chainNoOf(row: Record<string, unknown>): string {
+  return String(row.chainNo || row.chain_no || '').trim()
+}
+
+function isPurchaseChainNo(chain: string): boolean {
+  return !!chain && !chain.includes(':')
+}
+
+function isPlanPrefixNode(n: Record<string, unknown>): boolean {
+  const stage = String(n.stage || n.subPhase || n.sub_phase || '')
+  return /^(apply_|demand_|engineer_|argumentation|bargain)/.test(stage)
+}
+
+/** 本设备已绑定台份所在链为最终生效链。 */
+export function effectivePurchaseChainNos(
+  unitSlots: Record<string, unknown>[] | null | undefined,
+  deviceId: string
+): Set<string> {
+  const out = new Set<string>()
+  for (const slot of unitSlots || []) {
+    const status = String(slot.status || '')
+    const slotDevice = String(slot.device_id || slot.deviceId || '')
+    const chain = chainNoOf(slot)
+    if (status === 'bound' && slotDevice === String(deviceId) && isPurchaseChainNo(chain)) {
+      out.add(chain)
+    }
+  }
+  return out
+}
+
+export function filterEffectivePurchaseNodes(
+  nodes: Record<string, unknown>[],
+  unitSlots: Record<string, unknown>[] | null | undefined,
+  deviceId: string,
+  onlyEffective: boolean
+): Record<string, unknown>[] {
+  if (!onlyEffective) return nodes
+  const effective = effectivePurchaseChainNos(unitSlots, deviceId)
+  if (!effective.size) return nodes
+  const ancestors = new Set<string>()
+  for (const n of nodes) {
+    const chain = chainNoOf(n)
+    if (!effective.has(chain)) continue
+    const origin = String(n.originChainNo || n.origin_chain_no || '').trim()
+    if (isPurchaseChainNo(origin)) ancestors.add(origin)
+  }
+  return nodes.filter((n) => {
+    const chain = chainNoOf(n)
+    if (!isPurchaseChainNo(chain)) return true
+    if (effective.has(chain)) return true
+    return ancestors.has(chain) && isPlanPrefixNode(n)
+  })
+}
+
+export function filterEffectiveChainRows<T extends Record<string, unknown>>(
+  rows: T[],
+  effective: Set<string>,
+  onlyEffective: boolean
+): T[] {
+  if (!onlyEffective || !effective.size) return rows
+  return rows.filter((row) => {
+    const chain = chainNoOf(row)
+    return !isPurchaseChainNo(chain) || effective.has(chain)
+  })
+}

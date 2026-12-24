@@ -77,6 +77,7 @@ class DeviceLifecycleServiceProjectionTest {
             if (sql.contains("FROM purchase_plan_item") && sql.contains("bargain_")) {
                 return List.of(Map.of(
                         "id", UUID.randomUUID(),
+                        "plan_id", planId,
                         "order_no", "OR-DEMO-004",
                         "bargain_review_result", "passed",
                         "bargain_reviewed_at", "2025-04-11",
@@ -90,6 +91,7 @@ class DeviceLifecycleServiceProjectionTest {
             if (sql.contains("FROM purchase_project")) {
                 return List.of(Map.of(
                         "id", UUID.fromString("a1000026-0000-4000-8000-000000000001"),
+                        "plan_id", planId,
                         "project_code", "PJ-DEMO-004",
                         "project_name", "麻醉机采购项目（演示）",
                         "status", "awarded",
@@ -99,12 +101,13 @@ class DeviceLifecycleServiceProjectionTest {
                 ));
             }
             if (sql.contains("FROM purchase_contract WHERE business_chain_no")
-                    || (sql.contains("FROM purchase_contract") && sql.contains("business_chain_no ="))) {
+                    || (sql.contains("FROM purchase_contract") && sql.contains("business_chain_no"))) {
                 return List.of(Map.of(
                         "id", contractId,
                         "contract_code", "CT-DEMO-004",
                         "approval_status", "approved",
                         "status", "active",
+                        "business_chain_no", "CH-DEMO-004",
                         "created_at", "2025-06-01",
                         "sign_date", "2025-06-01"
                 ));
@@ -113,18 +116,19 @@ class DeviceLifecycleServiceProjectionTest {
                 return List.of();
             }
             if (sql.contains("FROM contract_payment")) {
-                return List.of(Map.of(
-                        "id", UUID.randomUUID(),
-                        "payment_no", "PAY-DEMO-004-1",
-                        "payment_stage", "advance",
-                        "payment_amount", 204000,
-                        "status", "paid",
-                        "approval_status", "approved",
-                        "confirm_status", "confirmed",
-                        "payment_date", "2025-06-05",
-                        "actual_payment_date", "2025-06-06",
-                        "created_at", "2025-06-05"
-                ));
+                Map<String, Object> pay = new java.util.LinkedHashMap<>();
+                pay.put("id", UUID.randomUUID());
+                pay.put("contract_id", contractId);
+                pay.put("payment_no", "PAY-DEMO-004-1");
+                pay.put("payment_stage", "advance");
+                pay.put("payment_amount", 204000);
+                pay.put("status", "paid");
+                pay.put("approval_status", "approved");
+                pay.put("confirm_status", "confirmed");
+                pay.put("payment_date", "2025-06-05");
+                pay.put("actual_payment_date", "2025-06-06");
+                pay.put("created_at", "2025-06-05");
+                return List.of(pay);
             }
             if (sql.contains("FROM purchase_acceptance")) {
                 return List.of();
@@ -135,6 +139,8 @@ class DeviceLifecycleServiceProjectionTest {
             if (sql.contains("FROM purchase_pre_device")) {
                 return List.of(Map.of(
                         "id", UUID.randomUUID(),
+                        "contract_id", contractId,
+                        "device_id", deviceId,
                         "pre_no", "PD-DEMO-004",
                         "device_name", "麻醉机",
                         "status", "converted",
@@ -280,13 +286,11 @@ class DeviceLifecycleServiceProjectionTest {
                 );
             }
             if (sql.contains("FROM purchase_biz_chain WHERE id")) {
-                // mock 无法按参数分流：两次查询都返回带 plan 的行，origin 另查
-                return List.of(Map.of(
-                        "id", newChainId,
-                        "chain_no", "CH-DEMO-004",
-                        "plan_id", planId,
-                        "status", "closed"
-                ));
+                return List.of(
+                        Map.of("id", oldChainId, "chain_no", "CH-DEMO-004-OLD", "plan_id", planId, "status", "cancelled"),
+                        Map.of("id", newChainId, "chain_no", "CH-DEMO-004", "plan_id", planId,
+                                "origin_chain_id", oldChainId, "status", "closed")
+                );
             }
             if (sql.contains("origin_chain_id IS NOT NULL")) {
                 return List.of(Map.of("id", newChainId, "origin_chain_id", oldChainId));
@@ -305,6 +309,7 @@ class DeviceLifecycleServiceProjectionTest {
             if (sql.contains("FROM purchase_plan_item") && sql.contains("bargain_")) {
                 return List.of(Map.of(
                         "id", itemId,
+                        "plan_id", planId,
                         "order_no", "OR-DEMO-004",
                         "bargain_review_result", "passed",
                         "bargain_reviewed_at", "2025-03-29 10:00:00+08",
@@ -315,6 +320,7 @@ class DeviceLifecycleServiceProjectionTest {
             if (sql.contains("FROM purchase_project")) {
                 return List.of(Map.of(
                         "id", projectId,
+                        "plan_id", planId,
                         "project_code", "PJ-DEMO-004",
                         "project_name", "麻醉机采购项目（演示）",
                         "status", "awarded",
@@ -398,6 +404,7 @@ class DeviceLifecycleServiceProjectionTest {
             if (sql.contains("FROM purchase_unit_slot") && sql.contains("device_id")) {
                 return List.of(Map.of(
                         "id", UUID.randomUUID(),
+                        "chain_id", chainId,
                         "slot_no", "CH-DEMO-004-U01",
                         "serial_number", "SN-DEMO-004",
                         "status", "bound",
@@ -416,7 +423,7 @@ class DeviceLifecycleServiceProjectionTest {
             }
             if (sql.contains("FROM purchase_front_stage")) {
                 return List.of(Map.of(
-                        "id", fs, "stage_no", "FS-DEMO-004-3", "stage", "argumentation",
+                        "id", fs, "chain_id", chainId, "stage_no", "FS-DEMO-004-3", "stage", "argumentation",
                         "title", "论证", "result", "passed",
                         "occurred_at", "2025-03-24T01:30:00Z", "created_at", "2025-03-24T01:30:00Z"
                 ));
@@ -473,6 +480,7 @@ class DeviceLifecycleServiceProjectionTest {
             if (sql.contains("FROM purchase_unit_slot") && sql.contains("device_id")) {
                 return List.of(Map.of(
                         "id", UUID.randomUUID(),
+                        "chain_id", chainId,
                         "slot_no", "CH-DEMO-004-U01",
                         "serial_number", "SN-DEMO-004",
                         "status", "bound",
@@ -491,7 +499,7 @@ class DeviceLifecycleServiceProjectionTest {
             }
             if (sql.contains("FROM purchase_plan_item WHERE plan_id")) {
                 return List.of(Map.of(
-                        "id", itemId, "order_no", "1", "device_name", "麻醉工作站",
+                        "id", itemId, "plan_id", planId, "order_no", "1", "device_name", "麻醉工作站",
                         "specification", "WATO", "quantity", 1
                 ));
             }
@@ -570,26 +578,27 @@ class DeviceLifecycleServiceProjectionTest {
                 return List.of(Map.of(
                         "id", contractId, "contract_code", "CT-DEMO-004",
                         "approval_status", "approved", "status", "active",
+                        "business_chain_no", "CH-DEMO-004",
                         "created_at", "2025-06-01", "sign_date", "2025-06-01"
                 ));
             }
             if (sql.contains("FROM purchase_acceptance")) {
                 return List.of(Map.of(
-                        "id", accId, "acceptance_no", "AC-DEMO-004",
+                        "id", accId, "contract_id", contractId, "acceptance_no", "AC-DEMO-004",
                         "acceptance_status", "passed", "acceptance_result", "passed",
                         "approval_status", "approved", "acceptance_date", "2025-07-15",
                         "created_at", "2025-07-15"
                 ));
             }
             if (sql.contains("FROM purchase_pre_device") && sql.contains("acceptance_id")) {
-                return List.of(Map.of("device_id", linkedDeviceId));
+                return List.of(Map.of("acceptance_id", accId, "device_id", linkedDeviceId, "contract_id", contractId));
             }
             if (sql.contains("FROM device_entry_item")) {
-                return List.of(Map.of("device_id", linkedDeviceId));
+                return List.of(Map.of("entry_id", entryId, "device_id", linkedDeviceId));
             }
             if (sql.contains("FROM device_entry")) {
                 return List.of(Map.of(
-                        "id", entryId, "entry_no", "EN-DEMO-004", "status", "completed",
+                        "id", entryId, "contract_id", contractId, "entry_no", "EN-DEMO-004", "status", "completed",
                         "created_at", "2025-07-20", "entry_date", "2025-07-20"
                 ));
             }

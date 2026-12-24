@@ -48,11 +48,20 @@ import { ElMessage } from 'element-plus'
 import http from '@/api/http'
 import PurchaseHistorySwimlane, { type SwimLane } from '@/components/purchase/PurchaseHistorySwimlane.vue'
 import PurchaseHistoryLatticeCanvas from '@/components/purchase/PurchaseHistoryLatticeCanvas.vue'
+import { filterEffectiveChainRows } from '@/utils/lifecycleTimelineDomain'
 
-const props = defineProps<{
-  deviceId: string
-  mode: 'matrix' | 'lattice'
-}>()
+const props = withDefaults(
+  defineProps<{
+    deviceId: string
+    mode: 'matrix' | 'lattice'
+    onlyEffective?: boolean
+    effectiveChainNos?: string[]
+  }>(),
+  {
+    onlyEffective: false,
+    effectiveChainNos: () => []
+  }
+)
 
 const emit = defineEmits<{
   (e: 'select-node', nodeId: string, nodeType: string, raw?: Record<string, unknown>): void
@@ -63,11 +72,33 @@ const loading = ref(false)
 const payload = ref<Record<string, unknown> | null>(null)
 const highlightId = ref('')
 
-const swimlanes = computed(() => (payload.value?.swimlanes as SwimLane[]) || [])
-const nodes = computed(() => (payload.value?.nodes as Record<string, unknown>[]) || [])
-const edges = computed(() => (payload.value?.edges as Record<string, unknown>[]) || [])
-const relatedChains = computed(
-  () => (payload.value?.related_chains as Record<string, unknown>[]) || []
+const effectiveSet = computed(() => new Set((props.effectiveChainNos || []).filter(Boolean)))
+const swimlanes = computed(() =>
+  filterEffectiveChainRows(
+    ((payload.value?.swimlanes as SwimLane[]) || []) as Record<string, unknown>[],
+    effectiveSet.value,
+    !!props.onlyEffective
+  ) as SwimLane[]
+)
+const nodes = computed(() =>
+  filterEffectiveChainRows(
+    (payload.value?.nodes as Record<string, unknown>[]) || [],
+    effectiveSet.value,
+    !!props.onlyEffective
+  )
+)
+const edges = computed(() => {
+  const allowed = new Set(nodes.value.map((n) => String(n.id || '')))
+  return ((payload.value?.edges as Record<string, unknown>[]) || []).filter(
+    (e) => allowed.has(String(e.from || '')) && allowed.has(String(e.to || ''))
+  )
+})
+const relatedChains = computed(() =>
+  filterEffectiveChainRows(
+    (payload.value?.related_chains as Record<string, unknown>[]) || [],
+    effectiveSet.value,
+    !!props.onlyEffective
+  )
 )
 
 async function load() {

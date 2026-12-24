@@ -145,32 +145,52 @@ public class AssetDeviceController {
         fb = withExcludeIds(fb, excludeIds);
         long total = Optional.ofNullable(jdbc.queryForObject(
                 "SELECT COUNT(*) " + fb.fromFilter + fb.where, Long.class, fb.args.toArray())).orElse(0L);
-        List<Object> args = new ArrayList<>(fb.args);
+        List<Object> idArgs = new ArrayList<>(fb.args);
         int offset = (query.getPage() - 1) * query.getSize();
-        args.add(query.getSize());
-        args.add(offset);
-        var rows = jdbc.queryForList("""
-                SELECT d.*,
-                       use_dept.dept_name AS dept_name,
-                       mgr_dept.dept_name AS manage_dept_name,
-                       wh.warehouse_name AS warehouse_name,
-                       mdc.category_name AS category_name,
-                       ac.category_name AS asset_category_name,
-                       fc.finance_name AS finance_category_name,
-                       u.unit_name AS unit_name,
-                       mfr.manufacturer_code AS manufacturer_code,
-                       mfr.manufacturer_name AS manufacturer_name,
-                       sup.supplier_code AS supplier_code,
-                       sup.supplier_name AS supplier_name,
-                       CASE WHEN d.warehouse_id IS NOT NULL THEN 1 ELSE 0 END AS stock_quantity,
-                       CASE WHEN d.service_expiry_date IS NULL THEN NULL
-                            WHEN d.service_expiry_date <= CURRENT_DATE THEN TRUE
-                            ELSE FALSE END AS service_expiry_reached,
-                       CASE WHEN d.service_expiry_date IS NULL THEN NULL
-                            ELSE GREATEST(0, (d.service_expiry_date - CURRENT_DATE)) END AS service_expiry_remaining_days,
-                       d.use_dept_head AS responsible_person_name
-                """ + fb.fromSelect + fb.where + buildOrderBy(query)
-                + " LIMIT ? OFFSET ?", args.toArray());
+        idArgs.add(query.getSize());
+        idArgs.add(offset);
+        List<Map<String, Object>> idRows = jdbc.queryForList(
+                "SELECT d.id " + fb.fromFilter + fb.where + buildOrderBy(query) + " LIMIT ? OFFSET ?",
+                idArgs.toArray());
+        List<UUID> pageIds = new ArrayList<>();
+        for (Map<String, Object> idRow : idRows) {
+            if (idRow.get("id") == null) continue;
+            pageIds.add(idRow.get("id") instanceof UUID u ? u : UUID.fromString(idRow.get("id").toString()));
+        }
+        List<Map<String, Object>> rows = new ArrayList<>();
+        if (!pageIds.isEmpty()) {
+            String placeholders = String.join(",", Collections.nCopies(pageIds.size(), "?::uuid"));
+            List<Map<String, Object>> loaded = jdbc.queryForList("""
+                    SELECT d.*,
+                           use_dept.dept_name AS dept_name,
+                           mgr_dept.dept_name AS manage_dept_name,
+                           wh.warehouse_name AS warehouse_name,
+                           mdc.category_name AS category_name,
+                           ac.category_name AS asset_category_name,
+                           fc.finance_name AS finance_category_name,
+                           u.unit_name AS unit_name,
+                           mfr.manufacturer_code AS manufacturer_code,
+                           mfr.manufacturer_name AS manufacturer_name,
+                           sup.supplier_code AS supplier_code,
+                           sup.supplier_name AS supplier_name,
+                           CASE WHEN d.warehouse_id IS NOT NULL THEN 1 ELSE 0 END AS stock_quantity,
+                           CASE WHEN d.service_expiry_date IS NULL THEN NULL
+                                WHEN d.service_expiry_date <= CURRENT_DATE THEN TRUE
+                                ELSE FALSE END AS service_expiry_reached,
+                           CASE WHEN d.service_expiry_date IS NULL THEN NULL
+                                ELSE GREATEST(0, (d.service_expiry_date - CURRENT_DATE)) END AS service_expiry_remaining_days,
+                           d.use_dept_head AS responsible_person_name
+                    """ + fb.fromSelect + " WHERE d.id IN (" + placeholders + ")",
+                    pageIds.toArray());
+            Map<String, Map<String, Object>> byId = new LinkedHashMap<>();
+            for (Map<String, Object> row : loaded) {
+                if (row.get("id") != null) byId.put(String.valueOf(row.get("id")), row);
+            }
+            for (UUID id : pageIds) {
+                Map<String, Object> row = byId.get(id.toString());
+                if (row != null) rows.add(row);
+            }
+        }
         // AST-PERF-01：本页批量装展示列（电流标签/安装位置/在保），去掉行级子查询与 LATERAL
         enrichDevicePageDisplay(rows);
         MedicalDeviceDeleteGuard.enrichCanDelete(jdbc, rows);

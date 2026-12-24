@@ -150,88 +150,66 @@ class DeviceLifecycleServiceRefEdgeTest {
             return List.of(Map.of("id", NEW_CHAIN, "origin_chain_id", OLD_CHAIN));
         }
         if (sql.contains("FROM purchase_biz_chain WHERE id")) {
-            if (OLD_CHAIN.equals(arg1)) {
-                return List.of(chain(OLD_CHAIN, "CH-DEMO-004-OLD", PLAN, null, "cancelled"));
+            List<Map<String, Object>> matched = new ArrayList<>();
+            for (UUID id : uuidArgs(args)) {
+                if (OLD_CHAIN.equals(id)) {
+                    matched.add(chain(OLD_CHAIN, "CH-DEMO-004-OLD", PLAN, null, "cancelled"));
+                } else if (NEW_CHAIN.equals(id)) {
+                    matched.add(chain(NEW_CHAIN, "CH-DEMO-004", PLAN, OLD_CHAIN, "closed"));
+                } else if (OTHER_CHAIN.equals(id)) {
+                    matched.add(chain(OTHER_CHAIN, "CH-OTHER-001", OTHER_PLAN, null, "open"));
+                }
             }
-            if (NEW_CHAIN.equals(arg1)) {
-                return List.of(chain(NEW_CHAIN, "CH-DEMO-004", PLAN, OLD_CHAIN, "closed"));
-            }
-            if (OTHER_CHAIN.equals(arg1)) {
-                return List.of(chain(OTHER_CHAIN, "CH-OTHER-001", OTHER_PLAN, null, "open"));
-            }
-            return List.of();
+            return matched;
         }
         if (sql.contains("FROM purchase_plan WHERE id")) {
-            UUID planId = arg1;
-            String code = PLAN.equals(planId) ? "PP-DEMO-LC-004" : "PP-OTHER-001";
-            Map<String, Object> p = new LinkedHashMap<>();
-            p.put("id", planId);
-            p.put("plan_code", code);
-            p.put("approval_status", "approved");
-            p.put("apply_confirm_status", "confirmed");
-            p.put("created_at", "2025-03-01 09:00:00");
-            p.put("confirmed_at", PLAN.equals(planId) ? "2025-03-20 10:00:00" : "2025-03-20 10:05:00");
-            return List.of(p);
+            List<Map<String, Object>> matched = new ArrayList<>();
+            for (UUID planId : uuidArgs(args)) {
+                String code = PLAN.equals(planId) ? "PP-DEMO-LC-004" : "PP-OTHER-001";
+                Map<String, Object> p = new LinkedHashMap<>();
+                p.put("id", planId);
+                p.put("plan_code", code);
+                p.put("approval_status", "approved");
+                p.put("apply_confirm_status", "confirmed");
+                p.put("created_at", "2025-03-01 09:00:00");
+                p.put("confirmed_at", PLAN.equals(planId) ? "2025-03-20 10:00:00" : "2025-03-20 10:05:00");
+                matched.add(p);
+            }
+            return matched;
         }
         if (sql.contains("FROM purchase_plan WHERE plan_code")) {
             return List.of(Map.of("id", PLAN));
         }
         if (sql.contains("FROM purchase_package WHERE chain_id") || sql.contains("FROM purchase_package WHERE chain_id =")) {
-            if (OLD_CHAIN.equals(arg1)) {
-                return List.of(pack(OLD_PACK, "PKG-DEMO-004-OLD", "2025-04-01 09:00:00"));
+            List<Map<String, Object>> matched = new ArrayList<>();
+            for (UUID chainId : uuidArgs(args)) {
+                if (OLD_CHAIN.equals(chainId)) {
+                    matched.add(pack(OLD_PACK, OLD_CHAIN, "PKG-DEMO-004-OLD", "2025-04-01 09:00:00"));
+                } else if (NEW_CHAIN.equals(chainId)) {
+                    matched.add(pack(NEW_PACK, NEW_CHAIN, "PKG-DEMO-004", "2025-05-01 09:00:00"));
+                } else if (OTHER_CHAIN.equals(chainId)) {
+                    matched.add(pack(OTHER_PACK, OTHER_CHAIN, "PKG-OTHER-001", "2025-04-01 09:30:00"));
+                }
             }
-            if (NEW_CHAIN.equals(arg1)) {
-                return List.of(pack(NEW_PACK, "PKG-DEMO-004", "2025-05-01 09:00:00"));
-            }
-            if (OTHER_CHAIN.equals(arg1)) {
-                return List.of(pack(OTHER_PACK, "PKG-OTHER-001", "2025-04-01 09:30:00"));
-            }
+            return matched;
         }
         if (sql.contains("FROM purchase_package p") && sql.contains("purchase_package_item")) {
-            UUID chainId = arg1;
-            UUID planId = arg2;
-            if (PLAN.equals(planId) && (OLD_CHAIN.equals(chainId) || NEW_CHAIN.equals(chainId))) {
-                return List.of(Map.of("ok", 1));
+            List<UUID> ids = uuidArgs(args);
+            List<Map<String, Object>> matched = new ArrayList<>();
+            if (ids.contains(PLAN) && ids.contains(OLD_CHAIN)) {
+                matched.add(Map.of("chain_id", OLD_CHAIN, "plan_id", PLAN));
             }
-            return List.of();
+            if (ids.contains(PLAN) && ids.contains(NEW_CHAIN)) {
+                matched.add(Map.of("chain_id", NEW_CHAIN, "plan_id", PLAN));
+            }
+            return matched;
         }
         if (sql.contains("FROM purchase_biz_attempt")) {
-            if (OLD_CHAIN.equals(arg1)) {
-                Map<String, Object> a = new LinkedHashMap<>();
-                a.put("id", UUID.fromString("a1000020-0000-4000-8000-000000000081"));
-                a.put("chain_id", OLD_CHAIN);
-                a.put("attempt_no", 2);
-                a.put("status", "closed");
-                a.put("result", "failed_bid");
-                a.put("fork_reason", "failed_bid");
-                a.put("remark", "演示流标");
-                a.put("created_at", "2025-04-10 09:00:00");
-                a.put("updated_at", "2025-04-20 18:00:00");
-                return List.of(a);
+            List<Map<String, Object>> matched = new ArrayList<>();
+            for (UUID chainId : uuidArgs(args)) {
+                matched.addAll(attemptsOf(chainId));
             }
-            if (NEW_CHAIN.equals(arg1)) {
-                Map<String, Object> first = new LinkedHashMap<>();
-                first.put("id", UUID.fromString("a1000020-0000-4000-8000-000000000031"));
-                first.put("chain_id", NEW_CHAIN);
-                first.put("attempt_no", 1);
-                first.put("status", "closed");
-                first.put("result", "failed_bid");
-                first.put("fork_reason", "repack");
-                first.put("created_at", "2025-05-10 09:00:00");
-                first.put("updated_at", "2025-05-20 18:00:00");
-                Map<String, Object> second = new LinkedHashMap<>();
-                second.put("id", UUID.fromString("a1000020-0000-4000-8000-000000000032"));
-                second.put("chain_id", NEW_CHAIN);
-                second.put("parent_attempt_id", UUID.fromString("a1000020-0000-4000-8000-000000000031"));
-                second.put("attempt_no", 2);
-                second.put("status", "closed");
-                second.put("result", "passed");
-                second.put("fork_reason", "rebidding");
-                second.put("created_at", "2025-05-21 09:00:00");
-                second.put("updated_at", "2025-06-01 18:00:00");
-                return List.of(first, second);
-            }
-            return List.of();
+            return matched;
         }
         return List.of();
     }
@@ -257,9 +235,10 @@ class DeviceLifecycleServiceRefEdgeTest {
         return m;
     }
 
-    private static Map<String, Object> pack(UUID id, String no, String created) {
+    private static Map<String, Object> pack(UUID id, UUID chainId, String no, String created) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", id);
+        m.put("chain_id", chainId);
         m.put("package_no", no);
         m.put("title", no);
         m.put("package_lock_status", "locked");
@@ -268,6 +247,74 @@ class DeviceLifecycleServiceRefEdgeTest {
         m.put("created_at", created);
         m.put("locked_at", created);
         return m;
+    }
+
+    private List<Map<String, Object>> attemptsOf(UUID chainId) {
+        if (OLD_CHAIN.equals(chainId)) {
+            Map<String, Object> a = new LinkedHashMap<>();
+            a.put("id", UUID.fromString("a1000020-0000-4000-8000-000000000081"));
+            a.put("chain_id", OLD_CHAIN);
+            a.put("attempt_no", 2);
+            a.put("status", "closed");
+            a.put("result", "failed_bid");
+            a.put("fork_reason", "failed_bid");
+            a.put("remark", "演示流标");
+            a.put("created_at", "2025-04-10 09:00:00");
+            a.put("updated_at", "2025-04-20 18:00:00");
+            return List.of(a);
+        }
+        if (NEW_CHAIN.equals(chainId)) {
+            Map<String, Object> first = new LinkedHashMap<>();
+            first.put("id", UUID.fromString("a1000020-0000-4000-8000-000000000031"));
+            first.put("chain_id", NEW_CHAIN);
+            first.put("attempt_no", 1);
+            first.put("status", "closed");
+            first.put("result", "failed_bid");
+            first.put("fork_reason", "repack");
+            first.put("created_at", "2025-05-10 09:00:00");
+            first.put("updated_at", "2025-05-20 18:00:00");
+            Map<String, Object> second = new LinkedHashMap<>();
+            second.put("id", UUID.fromString("a1000020-0000-4000-8000-000000000032"));
+            second.put("chain_id", NEW_CHAIN);
+            second.put("parent_attempt_id", UUID.fromString("a1000020-0000-4000-8000-000000000031"));
+            second.put("attempt_no", 2);
+            second.put("status", "closed");
+            second.put("result", "passed");
+            second.put("fork_reason", "rebidding");
+            second.put("created_at", "2025-05-21 09:00:00");
+            second.put("updated_at", "2025-06-01 18:00:00");
+            return List.of(first, second);
+        }
+        return List.of();
+    }
+
+    private static List<UUID> uuidArgs(Object[] args) {
+        List<UUID> ids = new ArrayList<>();
+        if (args == null) return ids;
+        Object[] values = args;
+        if (args.length == 2 && args[1] instanceof Object[] nested) {
+            values = nested;
+            for (Object v : values) {
+                UUID id = toUuid(v);
+                if (id != null) ids.add(id);
+            }
+            return ids;
+        }
+        for (int i = 1; i < args.length; i++) {
+            UUID id = toUuid(args[i]);
+            if (id != null) ids.add(id);
+        }
+        return ids;
+    }
+
+    private static UUID toUuid(Object v) {
+        if (v == null) return null;
+        if (v instanceof UUID u) return u;
+        try {
+            return UUID.fromString(String.valueOf(v));
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private static UUID uuidArg(Object[] args, int bindIndex) {

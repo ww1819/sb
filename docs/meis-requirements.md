@@ -12,7 +12,7 @@
 
 
 
-**最后更新**：2026-12-23
+**最后更新**：2026-12-25
 
 
 
@@ -6332,6 +6332,9 @@ standby_current_min_ma DECIMAL(10,2)  -- 待机电流下限(mA)
 | Q-63 | 系统/用户 | 1.请扫描一下当前代码，还有哪些对象的哪些字段需要做历史区间记录功能？ 2.因为设备系统字段太多，后续也会不断追加字段。如果新增加的字段需要做历史区间功能，那么系统应该新增从表还是利用原有的从表，在从表添加字段区分修改的是哪个字段吗？ | 见 [PLT-PERIOD-SCAN-01](#plt-period-scan-01-主数据历史区间扫描与从表选型定稿2026-12-23)、[SYS-USER-WH-PERIOD-01](#sys-user-wh-period-01-工作人员所属仓库区间定稿2026-12-23) | **已确认并交付**（2026-12-23）：区间从表按同轴扩表 / 同类型角色列 / 新语义新建专用表，禁止万能字段区间表。本批工作人员所属仓库已交付，对齐所属科室。其余缺口入待开发池。结构版本 41。 |
 | Q-64 | 资产/系统 | p1,p2 | 见 [AST-MANAGE-DEPT-PERIOD-01](#ast-manage-dept-period-01-设备管理科室区间定稿2026-12-23)、[AST-OWN-LOC-LOCK-01](#ast-own-loc-lock-01-台账锁住院区仓库楼宇并纳入变更定稿2026-12-23)、[SYS-MASTER-ORG-PERIOD-01](#sys-master-org-period-01-科室仓库主数据组织区间定稿2026-12-23) | **已确认并交付**（2026-12-23）：只做 Q-63 入池区间缺口。本批已交付管理科室区间、台账锁院区/仓库/楼宇、科室/仓库主数据六字段区间。设备状态区间继续待确认。结构版本 42。 |
 | Q-65 | 资产 | 设备状态区间做 | 见 [AST-DEVICE-STATUS-PERIOD-01](#ast-device-status-period-01-设备状态区间定稿2026-12-23) | **已确认并交付**（2026-12-23）：对齐管理科室。编辑已建档只读；变更按钮二次确认修改/变更；查看历史、编辑补录。禁止批量改状态。业务写回视为真变更并开段。本批只落区间与历史展示，不做按日查询入口。Web 写入；App/小程序只读。导入更新忽略状态。结构版本 43。 |
+| Q-66 | 平台/Agent | 请问git上有哪些比较合适的skill或工作流可以引入到本系统？请帮忙引入一下，提高本系统的开发效率 | 见 [PLT-AGENT-SKILL-01](#plt-agent-skill-01-meis-核心开发-skill定稿2026-12-24) | **已确认并交付**（2026-12-24）：引入 MEIS 核心开发 Skill（需求审查、交付自检、启停与扫描、浏览器验收、迁库与字典）。以附录 Q 为准，不引入会改变交付顺序的公开工作流，不整包导入公开 Skill。结构版本保持 43。 |
+| Q-67 | 资产/平台 | 1.将可优化可提升的部分记录到待开发项中。2.台账采购历程链添加关闭开启已中断结束或未生效的历程链，可以显示台账所有相关采购历程也可以只显示最终生效的历程链。3.sql优化有什么好用的skill吗？请引入之后并优化sql。 | 见 [AST-LC-PUR-EFFECTIVE-01](#ast-lc-pur-effective-01-台账采购历程仅最终生效开关定稿2026-12-24)、[PLT-SQL-SKILL-01](#plt-sql-skill-01-sql-优化-skill-与本批热点定稿2026-12-24) | **已确认并交付**（2026-12-24）：可落地优化入待开发池。最终生效按本设备已绑定台份所在链认定；生效链内失败节点保留。默认显示全部；时间轴/沙盘/过程对照/立体探索一起过滤；院内轴不动；勾选本地记住。引入 MEIS 专用 SQL Skill，本批优化设备历程投影与台账列表 JOIN。结构版本保持 43。 |
+| Q-68 | 资产/平台 | 继续 | 见 [AST-LC-SQL-BATCH-01](#ast-lc-sql-batch-01-设备历程投影剩余查询批量改写定稿2026-12-25) | **已确认并交付**（2026-12-25）：只做设备历程投影剩余按链、按单据、按节点查询的批量改写。返回结构、节点、明细、台份与现在一致。先减查库次数；有 EXPLAIN 证据再加索引。维保列表、骨架按需加载本批不做。结构版本保持 43。 |
 
 ---
 
@@ -6346,6 +6349,12 @@ standby_current_min_ma DECIMAL(10,2)  -- 待机电流下限(mA)
 |------|------|------|----------|
 
 | 2.438 | 2026-12-16 | — | 定长日期/时间列完整显示，禁止省略号 |
+| 2.574 | 2026-12-25 | — | Q-68 交付：设备历程投影剩余按链/单据/节点查询改为批量；返回结构不变；结构版本保持 43 |
+| 2.573 | 2026-12-25 | — | Q-68 定稿：设备历程投影剩余按链/单据/节点查询改为批量；返回结构不变；维保列表与骨架本批不做 |
+| 2.572 | 2026-12-24 | — | Q-67 交付：优化项入池；台账采购历程仅最终生效开关；引入 SQL Skill 并优化历程投影与台账列表；结构版本保持 43 |
+| 2.571 | 2026-12-24 | — | Q-67 定稿：优化项入池；台账采购历程仅最终生效开关；引入 SQL Skill 并优化历程投影与台账列表 |
+| 2.570 | 2026-12-24 | — | Q-66 交付：引入 MEIS 核心开发 Skill；以附录 Q 为准；不整包导入公开工作流；结构版本保持 43 |
+| 2.569 | 2026-12-24 | — | Q-66 定稿：引入 MEIS 核心开发 Skill；以附录 Q 为准；不整包导入公开工作流 |
 | 2.568 | 2026-12-23 | — | Q-65 交付：设备状态区间；台账锁定并对齐管理科室；批量禁改；业务写回自动开段；本批只落区间；结构版本 43 |
 | 2.567 | 2026-12-23 | — | Q-65 定稿：设备状态区间；台账锁定并对齐管理科室；批量禁改；业务写回自动开段；本批只落区间；结构版本 43 |
 | 2.566 | 2026-12-23 | — | Q-64 交付：管理科室区间；台账锁院区/仓库/楼宇；科室/仓库主数据组织区间；设备状态区间继续待确认；结构版本 42 |
@@ -7592,7 +7601,8 @@ standby_current_min_ma DECIMAL(10,2)  -- 待机电流下限(mA)
 
 | BACKLOG-OPS-PERF-01 | 运维 | 保养/巡检/PM/计量执行单详情 results 批量装载 | REP-PERF-01 扫描 | P2 | — | 已完成 |
 
-| BACKLOG-AST-PERF-01 | 资产 | 设备台账/维保列表相关子查询与大 JOIN 性能评估优化 | REP-PERF-01 扫描 | P1 | 展示列批量+COUNT/SUM 裁剪 JOIN 已落；列表 SELECT 全 JOIN 可再 EXPLAIN | 部分完成 |
+| BACKLOG-AST-PERF-01 | 资产 | 设备台账列表相关子查询与大 JOIN 性能评估优化 | REP-PERF-01 扫描；Q-67 | P1 | 本批改列表先分页再补名称 | 已完成 |
+| BACKLOG-AST-MAINT-PERF-01 | 资产 | 维保列表相关子查询与大 JOIN 性能评估优化 | REP-PERF-01 扫描；Q-67 | P1 | 本批不扩；确认后再排 | 可排期 |
 
 | BACKLOG-PUR-PERF-01 | 采购 | 计划明细列表侧 `allocateMissingApproved` 移出热路径 | REP-PERF-01 扫描 | P2 | 含议价列表 `allocateMissingPassed` 同改 | 已完成 |
 
@@ -7674,6 +7684,15 @@ standby_current_min_ma DECIMAL(10,2)  -- 待机电流下限(mA)
 | BACKLOG-AST-MANAGE-DEPT-PERIOD-01 | 资产 | 设备管理科室区间；修改/变更；历史与补录 | [AST-MANAGE-DEPT-PERIOD-01](#ast-manage-dept-period-01-设备管理科室区间定稿2026-12-23)；Q-64 | P1 | 新建专用表；Web 写入；App/小程序只读 | 已完成 |
 | BACKLOG-AST-OWN-LOC-LOCK-01 | 资产 | 台账编辑锁住院区/仓库/楼宇，并纳入已有归属/位置变更 | [AST-OWN-LOC-LOCK-01](#ast-own-loc-lock-01-台账锁住院区仓库楼宇并纳入变更定稿2026-12-23)；Q-64 | P1 | 扩现有归属/位置变更按钮；院区同步位置快照 | 已完成 |
 | BACKLOG-AST-DEVICE-STATUS-PERIOD-01 | 资产 | 设备状态区间；修改/变更；历史与补录；业务写回开段 | [AST-DEVICE-STATUS-PERIOD-01](#ast-device-status-period-01-设备状态区间定稿2026-12-23)；Q-65 | P2 | 新建专用表；Web 写入；App/小程序只读；按日查询入口本批不做 | 已完成 |
+| BACKLOG-PLT-AGENT-SKILL-01 | 平台/Agent | 引入 MEIS 核心开发 Skill：需求审查、交付自检、启停与扫描、浏览器验收、迁库与字典 | [PLT-AGENT-SKILL-01](#plt-agent-skill-01-meis-核心开发-skill定稿2026-12-24)；Q-66 | P1 | 以附录 Q 为准；不整包导入公开工作流 | 已完成 |
+| BACKLOG-AST-LC-SKELETON-01 | 资产/采购 | 设备查看态采购轴首次只加载骨架，明细与会签按需再取 | Q-67 性能评估 | P2 | 对齐历程链骨架；本批不做 | 可排期 |
+| BACKLOG-AST-LC-CACHE-01 | 资产/采购 | 同一设备生命周期投影短缓存，写单据后失效 | Q-67 性能评估 | P2 | 本批不做 | 可排期 |
+| BACKLOG-AST-LC-3D-OVERLAY-01 | 资产/采购 | 立体探索与沙盘停止每帧改 overlay DOM | Q-67 性能评估 | P1 | 本批不做 | 可排期 |
+| BACKLOG-AST-LC-3D-SCENE-01 | 资产/采购 | 沙盘选中不整场景重建；复用几何体；静止停渲染 | Q-67 性能评估 | P1 | 本批不做 | 可排期 |
+| BACKLOG-AST-LC-LATTICE-LAYER-01 | 资产/采购 | 立体探索默认骨架，事件/参与方按层加载 | Q-67 性能评估 | P2 | 本批不做 | 可排期 |
+| BACKLOG-AST-LC-PUR-EFFECTIVE-01 | 资产/采购 | 台账采购历程可开关仅显示最终生效链 | [AST-LC-PUR-EFFECTIVE-01](#ast-lc-pur-effective-01-台账采购历程仅最终生效开关定稿2026-12-24)；Q-67 | P1 | 默认显示全部；院内轴不动 | 已完成 |
+| BACKLOG-PLT-SQL-SKILL-01 | 平台 | 引入 MEIS SQL 优化 Skill，并优化历程投影与台账列表 | [PLT-SQL-SKILL-01](#plt-sql-skill-01-sql-优化-skill-与本批热点定稿2026-12-24)；Q-67 | P1 | 不整包导入公开 Skill | 已完成 |
+| BACKLOG-AST-LC-SQL-BATCH-01 | 资产/采购 | 设备历程投影剩余按链、按单据、按节点查询改为批量 | [AST-LC-SQL-BATCH-01](#ast-lc-sql-batch-01-设备历程投影剩余查询批量改写定稿2026-12-25)；Q-68 | P1 | 返回结构不变；维保列表与骨架本批不做 | 已完成 |
 | BACKLOG-SYS-MASTER-ORG-PERIOD-01 | 系统 | 科室/仓库主数据的院区、上级、负责人区间 | [SYS-MASTER-ORG-PERIOD-01](#sys-master-org-period-01-科室仓库主数据组织区间定稿2026-12-23)；Q-64 | P2 | 六个专用从表；编辑只读+变更按钮 | 已完成 |
 | BACKLOG-AST-LC-LEDGER-JUMP-01 | 资产/采购 | 台账页签点单号后定位到采购时间轴对应节点 | Q-57 衍生 | P2 | 本批不做；确认后再排 | 待确认 |
 | BACKLOG-PLT-AUTOTEST-AXIS-01 | 平台/测试 | 采购轴连线单测 + 只读扫描补 DEMO-HIST-004 生命周期断言 | [PLT-AUTOTEST-AXIS-01](#plt-autotest-axis-01-采购轴连线单测与只读扫描补断言定稿2026-12-20)；Q-39 | P1 | 不做写操作 E2E | 已完成 |
@@ -9934,7 +9953,11 @@ powershell -File scripts/bs/ensure-tenant-tables.ps1
 
 |------|------|
 
-| **跨项目可复用约定全集** | [reusable-engineering-conventions.md](reusable-engineering-conventions.md)（**v2.01**） |
+| **跨项目可复用约定全集** | [reusable-engineering-conventions.md](reusable-engineering-conventions.md)（**v2.04**） |
+| SQL 优化 Skill / 先测量再改写 / 历程投影与台账列表 | [PLT-SQL-SKILL-01](#plt-sql-skill-01-sql-优化-skill-与本批热点定稿2026-12-24)、约定包 **§9.3** / **§5.20** |
+| 设备历程投影按集合批量查询 / 禁止按节点逐条查明细 | [AST-LC-SQL-BATCH-01](#ast-lc-sql-batch-01-设备历程投影剩余查询批量改写定稿2026-12-25)、约定包 **§5.20** / **§9.3** |
+| 台账采购历程仅最终生效开关 | [AST-LC-PUR-EFFECTIVE-01](#ast-lc-pur-effective-01-台账采购历程仅最终生效开关定稿2026-12-24) |
+| MEIS 核心开发 Skill / 附录 Q 优先 / 不整包导入公开工作流 | [PLT-AGENT-SKILL-01](#plt-agent-skill-01-meis-核心开发-skill定稿2026-12-24)、约定包 **§9.2** |
 | 主数据历史区间从表选型 / 禁止万能字段区间表 | [PLT-PERIOD-SCAN-01](#plt-period-scan-01-主数据历史区间扫描与从表选型定稿2026-12-23)、约定包 **§5.17** |
 | 设备管理科室区间 / 台账锁院区仓库楼宇 / 科室仓库主数据组织区间 | [AST-MANAGE-DEPT-PERIOD-01](#ast-manage-dept-period-01-设备管理科室区间定稿2026-12-23)、[AST-OWN-LOC-LOCK-01](#ast-own-loc-lock-01-台账锁住院区仓库楼宇并纳入变更定稿2026-12-23)、[SYS-MASTER-ORG-PERIOD-01](#sys-master-org-period-01-科室仓库主数据组织区间定稿2026-12-23)、约定包 **§5.17** |
 | 设备状态区间 / 业务写回开段 / 禁止批量静默改状态 | [AST-DEVICE-STATUS-PERIOD-01](#ast-device-status-period-01-设备状态区间定稿2026-12-23)、约定包 **§5.17** |
@@ -10480,6 +10503,24 @@ powershell -File scripts/bs/ensure-tenant-tables.ps1
 用户确认：设备状态做独立时间线，新建专用表，不并入归属区间。台账对齐管理科室：编辑已建档只读；「变更设备状态」二次确认修改/变更；查看「设备状态历史」；编辑「补录设备状态历史」。禁止批量改设备状态。出入库、退库/退货、维修、报废、盘亏处置等业务写回视为真变更，闭合旧段并开已确认新段，生成方式记业务来源。本批只落区间与历史展示，不做按日查询入口；若日后做，查询日 D 取当天 23:59:59 已生效状态。Web 写入；App/小程序只读状态历史。已建档导入更新忽略 `device_status`。
 
 已写入 [AST-DEVICE-STATUS-PERIOD-01](#ast-device-status-period-01-设备状态区间定稿2026-12-23) 与约定包 **§5.17**（v2.01）。**已交付**（2026-12-23）：设备状态独立区间；修改=纠错、变更=真变更；查看状态历史与编辑补录；禁止批量改状态；业务写回开段；App/小程序只读。结构版本 43。
+
+### Q.54 2026-12-24 MEIS 核心开发 Skill
+
+用户确认：引入 MEIS 核心开发 Skill，覆盖需求审查、交付自检、启停与扫描、浏览器验收、迁库与字典。以附录 Q 为准；不引入会改变交付顺序的公开工作流；不整包导入公开 Skill。Skill 是附录 Q 的操作手册，冲突时以附录 Q 与 `.cursor/rules/requirements-delivery-flow.mdc` 为准。
+
+已写入 [PLT-AGENT-SKILL-01](#plt-agent-skill-01-meis-核心开发-skill定稿2026-12-24) 与约定包 **§9.2**（v2.02）。**已交付**（2026-12-24）：`.cursor/skills/` 落地 5 个 MEIS 核心 Skill；alwaysApply 规则指向这些 Skill；结构版本保持 43。
+
+### Q.55 2026-12-24 优化入池、最终生效开关与 SQL Skill
+
+用户确认：可落地优化写入待开发池。台账采购历程最终生效按本设备已绑定台份所在链认定；生效链内失败节点保留。默认显示全部；时间轴、沙盘、过程对照、立体探索一起过滤；院内轴不动；勾选写入本地。引入 MEIS 专用 SQL Skill，不整包导入公开 Skill。本批优化设备历程投影与台账列表 JOIN。
+
+已写入 [AST-LC-PUR-EFFECTIVE-01](#ast-lc-pur-effective-01-台账采购历程仅最终生效开关定稿2026-12-24)、[PLT-SQL-SKILL-01](#plt-sql-skill-01-sql-优化-skill-与本批热点定稿2026-12-24) 与约定包 **§9.2** / **§9.3**（v2.03）。**已交付**（2026-12-24）：查看态采购历程可开关仅最终生效链；引入 `meis-sql-optimize`；历程投影批量查询、台账先分页再补名称。骨架/缓存/3D 观察项仍可排期。结构版本保持 43。
+
+### Q.56 2026-12-25 设备历程投影剩余查询批量改写
+
+用户确认：继续做 SQL 优化。本批只改设备历程投影里仍按链、按单据、按节点逐条查询的部分。返回结构、节点、明细、台份与现在一致。先减少查库次数；有 EXPLAIN 证据再加索引并升结构版本。维保列表、查看态骨架按需加载本批不做。
+
+已写入 [AST-LC-SQL-BATCH-01](#ast-lc-sql-batch-01-设备历程投影剩余查询批量改写定稿2026-12-25) 与约定包 **§5.20** / **§9.3**（v2.04）。**已交付**（2026-12-25）：历程投影按本次关联链/单据集合批量查询；DEMO-HIST-004 节点 126、边 7、明细 129、台份与改前一致；热请求约 612–670ms。结构版本保持 43。
 
 ---
 
@@ -26926,3 +26967,96 @@ Q-64 续作已交付：管理科室、台账锁院区/仓库/楼宇、科室/仓
 - 交付补强：业务变更原因写入字典种子与三端 catalog；嵌套小/中弹窗恢复约定宽度，避免变更与补录弹窗被挤窄。
 
 **BACKLOG**：`BACKLOG-AST-DEVICE-STATUS-PERIOD-01`（已完成）。
+
+
+#### PLT-AGENT-SKILL-01 MEIS 核心开发 Skill（定稿 2026-12-24）
+
+> 来源：Q-66。公开 Skill 库可借鉴写法，但不得整包导入，也不得用外部工作流替换附录 Q。
+
+| # | 定稿 |
+|---|------|
+| 1 | 本批只引入 5 个项目 Skill，目录 `.cursor/skills/`：`meis-requirements-review`、`meis-delivery-qa`、`meis-dev-ops`、`meis-browser-verify`、`meis-schema-dict`。 |
+| 2 | 交付顺序仍是附录 Q：先审查澄清 → 写入文档 → 按文档开发 → CRUD/交互缺口 → 基线 → 测例并跑通。Skill 只写操作步骤，不改顺序。 |
+| 3 | 不引入 Superpowers 等会改变交付顺序的公开工作流；不整包导入 anthropics/skills、awesome-cursor-skills 或其他公开合集。 |
+| 4 | Skill 可自动触发；冲突时以附录 Q、本定稿与 `.cursor/rules/requirements-delivery-flow.mdc` 为准。 |
+| 5 | Skill 引用现有脚本与文档：`scripts/bs/` 启停、健康检查、只读扫描、写冒烟；迁库固定槽位附录 D.6；字典种子 `R__data_fix.sql` 与三端 catalog。 |
+| 6 | 写冒烟只写 `tenant_test`；只读扫描默认可读 `tenant_demo`。改后端须先停服务再打包，禁止跑旧 jar。 |
+| 7 | 本批不改业务代码、不升结构版本、不新增 GitHub Actions。后续若再引入其他 Skill，须先审查并写入文档。 |
+
+**入口**：`.cursor/skills/*/SKILL.md`。结构版本保持 **43**。
+
+##### 交付结果（2026-12-24）
+
+- 已落地 `.cursor/skills/meis-requirements-review`、`meis-delivery-qa`、`meis-dev-ops`、`meis-browser-verify`、`meis-schema-dict`。五个 Skill 均可按场景自动触发。
+- `.cursor/rules/requirements-delivery-flow.mdc` 指向上述 Skill，并写明冲突时以附录 Q 为准。
+- 约定包升至 **v2.02**，新增 §9.2。未整包导入公开 Skill，未引入 Superpowers，未新增 GitHub Actions，未改业务代码。
+- 自检：五个 `SKILL.md` 的 `name` 与目录一致，description 长度合规，无 linter 错误。结构版本保持 43。
+
+**BACKLOG**：`BACKLOG-PLT-AGENT-SKILL-01`（已完成）。
+
+#### AST-LC-PUR-EFFECTIVE-01 台账采购历程仅最终生效开关（定稿 2026-12-24）
+
+> 来源：Q-67。仅设备查看态采购历程。最终生效按本设备已绑定台份所在链认定。
+
+| # | 定稿 |
+|---|------|
+| 1 | 采购历程工具条增加开关「仅显示最终生效历程链」。默认关闭，显示该设备全部已关联采购历程。 |
+| 2 | 打开后只保留本设备 `purchase_unit_slot.status=bound` 且 `device_id` 为本设备的链。已折返、已取消、未绑定到本设备的链隐藏。 |
+| 3 | 生效链内部的流标、再招、验收不合格等失败/中断节点仍保留。 |
+| 4 | 生效链的申请等共用前置节点保留。无任何已绑定台份时仍显示全部已关联链，避免空白。 |
+| 5 | 时间轴、沙盘、过程对照、立体探索一起过滤。院内轴不动。勾选写入本地记住。导出跟随当前过滤结果。 |
+| 6 | 本批只做 Web 台账查看态。不改历程链/网独立菜单。 |
+
+**入口**：资产登记查看态「采购历程时间轴」。结构版本本项不升。
+
+##### 交付结果（2026-12-24）
+
+- 查看态采购历程工具条增加「仅显示最终生效历程链」。默认关闭，显示全部已关联链。
+- 打开后按本设备已绑定台份认定生效链。`DEMO-HIST-004` 默认可见 `CH-DEMO-004` 与 `CH-DEMO-004-OLD`；打开后只保留 `CH-DEMO-004`，共用申请前置与生效链内流标/再招仍保留。
+- 时间轴、沙盘、过程对照、立体探索一起过滤。院内轴不动。勾选写入 `localStorage`，关闭再开仍记住。
+- 自检：`scripts/bs/assert-purchase-effective-filter.mjs` 通过；浏览器只读验收通过。结构版本保持 43。
+
+**BACKLOG**：`BACKLOG-AST-LC-PUR-EFFECTIVE-01`（已完成）。
+
+#### PLT-SQL-SKILL-01 SQL 优化 Skill 与本批热点（定稿 2026-12-24）
+
+> 来源：Q-67。借鉴公开 PostgreSQL measure-first / EXPLAIN 流程，写成 MEIS 专用 Skill，不整包导入。
+
+| # | 定稿 |
+|---|------|
+| 1 | 新增 `.cursor/skills/meis-sql-optimize`。先测量再改写；只读语句用 `EXPLAIN (ANALYZE, BUFFERS)`；写语句禁止直接 `EXPLAIN ANALYZE`。 |
+| 2 | 索引与结构变更走固定迁库槽位。冲突时以附录 Q 与附录 D 为准。 |
+| 3 | 本批优化设备生命周期投影：链、台份、起源编号改为按集合批量查询，去掉按链逐条往返。 |
+| 4 | 本批优化台账 `/api/asset/device/page`：先按筛选分页取 ID，再对本页补名称 JOIN。COUNT/SUM 仍走筛选 JOIN。 |
+| 5 | 维保列表、历程链独立菜单本批不扩。有计划证据才加索引；无证据不升结构版本。 |
+
+**入口**：`.cursor/skills/meis-sql-optimize/SKILL.md`。
+
+##### 交付结果（2026-12-24）
+
+- 已落地 `.cursor/skills/meis-sql-optimize`。alwaysApply 规则指向该 Skill。约定包 **§9.3**。未整包导入公开 Skill。
+- 设备生命周期投影：链、台份、再招尝试、起源编号改为按集合批量查询。
+- 台账 `/api/asset/device/page`：先按筛选分页取 ID，再对本页补名称 JOIN。COUNT/SUM 仍走筛选 JOIN。列表仍过滤已软删，科室名正常回填。
+- 台账分页取 ID 的 EXPLAIN 约 11.9ms，本页补科室名约 1.4ms。957 行 Seq Scan 可接受，本批未加索引、未升结构版本。
+- 自检：`meis-asset` 30 项通过。维保列表本批不扩，见 `BACKLOG-AST-MAINT-PERF-01`。
+
+**BACKLOG**：`BACKLOG-PLT-SQL-SKILL-01`、`BACKLOG-AST-PERF-01`（已完成）。维保列表见 `BACKLOG-AST-MAINT-PERF-01`（可排期）。优化观察项见第 7 章 `BACKLOG-AST-LC-SKELETON-01` 等。
+
+#### AST-LC-SQL-BATCH-01 设备历程投影剩余查询批量改写（定稿 2026-12-25）
+
+> 来源：Q-68。承接 Q-67 已完成的链/台份/尝试批量查询，继续压 `DeviceLifecycleService.lifecycle` 剩余逐条 SQL。
+
+| # | 定稿 |
+|---|------|
+| 1 | 只改设备查看态生命周期投影 `/api/asset/device/{id}/lifecycle`。 |
+| 2 | 申请、会签、前端阶段、议价、招标审核、项目、组包、标包、合同、付款、验收、入库、预台账、单据日志，改为按本次关联链/单据 id 集合批量查询。 |
+| 3 | 节点起源单据、会签进程、明细、台份改为按集合批量查询后内存归并。禁止按节点逐条 SQL。 |
+| 4 | 返回结构、节点、边、明细、台份与改前一致。不改前端展示口径。 |
+| 5 | 先减少查库次数。有 EXPLAIN 证据再加索引并升结构版本；无证据不升。 |
+| 6 | 维保列表、查看态骨架按需加载、投影短缓存、3D 渲染本批不做。 |
+
+**入口**：资产登记查看态「生命周期」。结构版本本项不升。
+
+**BACKLOG**：`BACKLOG-AST-LC-SQL-BATCH-01`（已完成）。
+
+**交付**（2026-12-25）：`DeviceLifecycleService.lifecycle` 按请求级缓存批量加载申请、会签、前端阶段、议价、招标审核、项目、组包、标包、合同、付款、验收、入库、预台账、单据日志、明细与台份。DEMO-HIST-004 改前改后节点签名与边一致。无 EXPLAIN 证据，未加索引。维保列表、骨架、缓存、3D 仍可排期。

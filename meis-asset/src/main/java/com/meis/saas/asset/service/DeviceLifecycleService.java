@@ -16,6 +16,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
@@ -156,8 +157,20 @@ public class DeviceLifecycleService {
 
     private final JdbcTemplate jdbc;
     private final EntityChangeLogService changeLog;
+    private static final ThreadLocal<ProjectionBag> PROJECTION = new ThreadLocal<>();
 
     public Map<String, Object> lifecycle(UUID deviceId) {
+        ProjectionBag previous = PROJECTION.get();
+        PROJECTION.set(new ProjectionBag());
+        try {
+            return lifecycleBody(deviceId);
+        } finally {
+            if (previous == null) PROJECTION.remove();
+            else PROJECTION.set(previous);
+        }
+    }
+
+    private Map<String, Object> lifecycleBody(UUID deviceId) {
         Map<String, Object> device = requireDevice(deviceId);
         List<Map<String, Object>> links = listLinks(deviceId);
 
@@ -209,13 +222,18 @@ public class DeviceLifecycleService {
             ));
         }
         List<Map<String, Object>> unitSlots = new ArrayList<>();
+        Map<UUID, Map<String, Object>> slotByChain = resolveSlotsForDeviceChains(deviceId, chainIds);
+        Map<UUID, Map<String, Object>> chainById = loadChainsByIds(chainIds);
+        Map<UUID, List<Map<String, Object>>> attemptsByChain = loadAttemptsByChainIds(chainIds);
+        preloadPurchaseProjection(deviceId, chainIds, chainById);
         for (UUID chainId : chainIds) {
-            Map<String, Object> slot = resolveSlotForDeviceChain(deviceId, chainId);
+            Map<String, Object> slot = slotByChain.get(chainId);
             if (slot != null) {
                 unitSlots.add(slot);
             }
             List<Map<String, Object>> purchaseNodes =
-                    projectPurchaseNodes(deviceId, chainId, linkTypeByChain.get(chainId), chainIds);
+                    projectPurchaseNodes(deviceId, chainId, linkTypeByChain.get(chainId), chainIds,
+                            chainById.get(chainId), attemptsByChain.getOrDefault(chainId, List.of()));
             stampSlot(purchaseNodes, slot);
             nodes.addAll(purchaseNodes);
         }
@@ -278,12 +296,16 @@ public class DeviceLifecycleService {
         Map<UUID, String> chainIdToNo = new HashMap<>();
         Map<UUID, UUID> chainPlanId = new HashMap<>();
         Map<UUID, UUID> chainOriginId = new HashMap<>();
+        Map<UUID, Map<String, Object>> edgeChains = loadChainsByIds(chainIds);
+        Set<UUID> originIds = new LinkedHashSet<>();
+        for (Map<String, Object> c : edgeChains.values()) {
+            UUID originId = asUuid(c.get("origin_chain_id"));
+            if (originId != null) originIds.add(originId);
+        }
+        Map<UUID, Map<String, Object>> originChains = loadChainsByIds(originIds);
         for (UUID chainId : chainIds) {
-            var rows = jdbc.queryForList("""
-                    SELECT id, chain_no, origin_chain_id, plan_id FROM purchase_biz_chain WHERE id = ?::uuid
-                    """ + SoftDeleteSupport.notDeletedClause(jdbc, CHAIN, null), chainId);
-            if (rows.isEmpty()) continue;
-            Map<String, Object> c = rows.get(0);
+            Map<String, Object> c = edgeChains.get(chainId);
+            if (c == null) continue;
             String no = String.valueOf(c.get("chain_no"));
             chainNoToId.put(no, chainId);
             chainIdToNo.put(chainId, no);
@@ -292,12 +314,10 @@ public class DeviceLifecycleService {
             UUID originId = asUuid(c.get("origin_chain_id"));
             if (originId != null) {
                 chainOriginId.put(chainId, originId);
-                var parents = jdbc.queryForList(
-                        "SELECT chain_no FROM purchase_biz_chain WHERE id = ?::uuid"
-                                + SoftDeleteSupport.notDeletedClause(jdbc, CHAIN, null),
-                        originId);
-                if (!parents.isEmpty() && parents.get(0).get("chain_no") != null) {
-                    childToParentNo.put(no, String.valueOf(parents.get(0).get("chain_no")));
+                Map<String, Object> parent = originChains.get(originId);
+                if (parent == null) parent = edgeChains.get(originId);
+                if (parent != null && parent.get("chain_no") != null) {
+                    childToParentNo.put(no, String.valueOf(parent.get("chain_no")));
                 }
             }
         }
@@ -369,22 +389,13 @@ public class DeviceLifecycleService {
             UUID id = asUuid(n.get("refId"));
             if (id != null) attemptNodeById.put(id.toString(), n);
         }
+        Map<UUID, List<Map<String, Object>>> restartAttempts = loadAttemptsByChainIds(chainIds);
         for (UUID chainId : chainIds) {
             String chainNo = chainIdToNo.get(chainId);
             if (chainNo == null) continue;
             Map<String, Object> from = restartAnchor(chainNo, lastLockByChain, lastOpenPackByChain);
             if (from == null) continue;
-            List<Map<String, Object>> attempts;
-            try {
-                attempts = jdbc.queryForList("""
-                        SELECT id, parent_attempt_id, fork_reason, attempt_no
-                        FROM purchase_biz_attempt WHERE chain_id = ?::uuid
-                        """ + SoftDeleteSupport.notDeletedClause(jdbc, ATTEMPT, null) + """
-                        ORDER BY attempt_no
-                        """, chainId);
-            } catch (Exception ignored) {
-                continue;
-            }
+            List<Map<String, Object>> attempts = restartAttempts.getOrDefault(chainId, List.of());
             for (Map<String, Object> a : attempts) {
                 if (a.get("parent_attempt_id") == null) continue;
                 String fork = String.valueOf(a.get("fork_reason") == null ? "" : a.get("fork_reason"));
@@ -616,6 +627,9 @@ public class DeviceLifecycleService {
 
     private boolean packageTracesToPlan(UUID chainId, UUID planId) {
         if (chainId == null || planId == null) return false;
+        if (bag() != null && bag().packageTraceReady) {
+            return bag().packageTraceKeys.contains(chainId + "|" + planId);
+        }
         if (!TableColumnCache.hasTable(jdbc, "purchase_package_item")) return false;
         try {
             var rows = jdbc.queryForList("""
@@ -767,25 +781,36 @@ public class DeviceLifecycleService {
 
     private List<Map<String, Object>> projectPurchaseNodes(
             UUID deviceId, UUID chainId, String linkType, Set<UUID> linkedChainIds) {
+        return projectPurchaseNodes(deviceId, chainId, linkType, linkedChainIds, null, null);
+    }
+
+    private List<Map<String, Object>> projectPurchaseNodes(
+            UUID deviceId, UUID chainId, String linkType, Set<UUID> linkedChainIds,
+            Map<String, Object> preloadedChain, List<Map<String, Object>> preloadedAttempts) {
         List<Map<String, Object>> nodes = new ArrayList<>();
-        var chains = jdbc.queryForList("""
-                SELECT * FROM purchase_biz_chain WHERE id = ?::uuid
-                """ + SoftDeleteSupport.notDeletedClause(jdbc, CHAIN, null), chainId);
-        if (chains.isEmpty()) return nodes;
-        Map<String, Object> chain = chains.get(0);
+        Map<String, Object> chain = preloadedChain;
+        if (chain == null) {
+            var chains = loadChainsByIds(List.of(chainId));
+            chain = chains.get(chainId);
+        }
+        if (chain == null) return nodes;
         String chainNo = String.valueOf(chain.get("chain_no"));
-        var attempts = jdbc.queryForList("""
-                SELECT * FROM purchase_biz_attempt WHERE chain_id = ?::uuid
-                """ + SoftDeleteSupport.notDeletedClause(jdbc, ATTEMPT, null) + " ORDER BY attempt_no", chainId);
+        List<Map<String, Object>> attempts = preloadedAttempts;
+        if (attempts == null) {
+            attempts = loadAttemptsByChainIds(List.of(chainId)).getOrDefault(chainId, List.of());
+        }
 
         Object planId = chain.get("plan_id");
         if (planId != null) {
-            var plans = jdbc.queryForList("""
+            Map<String, Object> cachedPlan = bag() == null ? null : bag().plans.get(asUuid(planId));
+            List<Map<String, Object>> plans = cachedOrQuery(
+                    bag() == null ? null : (cachedPlan == null ? List.of() : List.of(cachedPlan)),
+                    () -> jdbc.queryForList("""
                     SELECT id, plan_code, approval_status, apply_confirm_status, submit_status, accept_status,
                            fill_date, created_at, approved_at, accepted_at, confirmed_at,
                            suspend_status, suspended_at, void_status, voided_at
                     FROM purchase_plan WHERE id = ?::uuid
-                    """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", null), planId);
+                    """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", null), planId));
             if (!plans.isEmpty()) {
                 Map<String, Object> p = plans.get(0);
                 // 申请域/会签：仅在 formal（或非 backfill）链投影一次，避免旧链重复刷申请节点
@@ -798,14 +823,16 @@ public class DeviceLifecycleService {
                     if (nodes.size() == beforeDocs) {
                         nodes.addAll(projectPlanFieldNodes(p, linkType, chainNo));
                     }
-                    var audits = jdbc.queryForList("""
+                    var audits = cachedOrQuery(
+                            bag() == null ? null : bag().auditsByPlan.getOrDefault(asUuid(planId), List.of()),
+                            () -> jdbc.queryForList("""
                             SELECT id, biz_no, audit_level, auditor_name, signed_at, opinion, confirm_status, created_at
                             FROM biz_manual_audit_process
                             WHERE entity_type = 'purchase_plan' AND entity_id = ?::uuid
                               AND confirm_status = 'confirmed'
                             """ + SoftDeleteSupport.notDeletedClause(jdbc, "biz_manual_audit_process", null) + """
                             ORDER BY COALESCE(signed_at, created_at)
-                            """, planId);
+                            """, planId));
                     boolean emittedCsPre = false;
                     for (Map<String, Object> a : audits) {
                         Object at = firstNonNull(a.get("signed_at"), a.get("created_at"));
@@ -825,14 +852,16 @@ public class DeviceLifecycleService {
                     }
                 }
                 // PUR-FRONT-01：招标前阶段（按链优先；无链归属时挂计划）
-                var fronts = jdbc.queryForList("""
+                var fronts = cachedOrQuery(
+                        bag() == null ? null : bag().frontsFor(chainId, asUuid(planId)),
+                        () -> jdbc.queryForList("""
                         SELECT id, stage_no, stage, title, result, occurred_at, created_at, chain_id
                         FROM purchase_front_stage
                         WHERE chain_id = ?::uuid
                            OR (plan_id = ?::uuid AND chain_id IS NULL)
                         """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_front_stage", null) + """
                         ORDER BY COALESCE(occurred_at, created_at)
-                        """, chainId, planId);
+                        """, chainId, planId));
                 for (Map<String, Object> f : fronts) {
                     String st = String.valueOf(f.get("stage"));
                     nodes.add(node(st, mapFrontResult(f.get("result")),
@@ -846,14 +875,16 @@ public class DeviceLifecycleService {
                 // TRACE-LINK / Q-D1：议价环（挂 purchase_plan_item，不另建主单）
                 // AST-LC-UX-CHART-01：须有议价发生时间或议价单号，禁止招标审核行冒充议价
                 if (projectPlanAxis) {
-                var bargains = jdbc.queryForList("""
+                var bargains = cachedOrQuery(
+                        bag() == null ? null : bag().bargainsByPlan.getOrDefault(asUuid(planId), List.of()),
+                        () -> jdbc.queryForList("""
                         SELECT id, order_no, bargain_review_result, bargain_reviewed_at, bargain_at, created_at
                         FROM purchase_plan_item WHERE plan_id = ?::uuid
                           AND (bargain_at IS NOT NULL
                                OR (bargain_reviewed_at IS NOT NULL AND COALESCE(TRIM(order_no),'') <> ''))
                         """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan_item", null) + """
                         ORDER BY COALESCE(bargain_reviewed_at, bargain_at, created_at)
-                        """, planId);
+                        """, planId));
                 for (Map<String, Object> it : bargains) {
                     String result = it.get("bargain_review_result") == null
                             || it.get("bargain_review_result").toString().isBlank()
@@ -867,14 +898,16 @@ public class DeviceLifecycleService {
                             null, linkType, chainNo));
                 }
                 }
-                var items = jdbc.queryForList("""
+                var items = cachedOrQuery(
+                        bag() == null ? null : bag().biddingByPlan.getOrDefault(asUuid(planId), List.of()),
+                        () -> jdbc.queryForList("""
                         SELECT id, order_no, bidding_no, bidding_review_result, bidding_review_comment,
                                bidding_reviewed_at, created_at
                         FROM purchase_plan_item WHERE plan_id = ?::uuid
                           AND bidding_reviewed_at IS NOT NULL
                         """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan_item", null) + """
                         ORDER BY bidding_reviewed_at
-                        """, planId);
+                        """, planId));
                 for (Map<String, Object> it : items) {
                     if (!attemptWindowCovers(attempts, it.get("bidding_reviewed_at"))) continue;
                     String result = String.valueOf(it.get("bidding_review_result"));
@@ -886,13 +919,15 @@ public class DeviceLifecycleService {
                 }
                 // TRACE-LINK：采购项目作标包替身（单计划；非 BID-PACK 多申请组包）
                 if (projectPlanAxis) {
-                var projects = jdbc.queryForList("""
+                var projects = cachedOrQuery(
+                        bag() == null ? null : bag().projectsByPlan.getOrDefault(asUuid(planId), List.of()),
+                        () -> jdbc.queryForList("""
                         SELECT id, project_code, project_name, status, approval_status,
                                bid_open_date, award_date, created_at
                         FROM purchase_project WHERE plan_id = ?::uuid
                         """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_project", null) + """
                         ORDER BY COALESCE(award_date, bid_open_date, created_at)
-                        """, planId);
+                        """, planId));
                 for (Map<String, Object> pj : projects) {
                     nodes.add(node("project", mapProjectStatus(pj.get("status")),
                             "采购项目 " + nz(pj.get("project_code"), pj.get("project_name")),
@@ -910,13 +945,15 @@ public class DeviceLifecycleService {
             // 合同：优先 Doc 展开草案→自查→送签→盖章→生效，禁止单点「草案」直跳付款
             appendContractStageNodes(nodes, c, linkType, chainNo);
             // TRACE-LINK / Q-D1：付款期次进生命周期投影
-            var pays = jdbc.queryForList("""
+            var pays = cachedOrQuery(
+                    bag() == null ? null : bag().paymentsByContract.getOrDefault(asUuid(c.get("id")), List.of()),
+                    () -> jdbc.queryForList("""
                     SELECT id, payment_no, payment_stage, payment_amount, status, approval_status,
                            confirm_status, payment_date, actual_payment_date, created_at
                     FROM contract_payment WHERE contract_id = ?::uuid
                     """ + SoftDeleteSupport.notDeletedClause(jdbc, "contract_payment", null) + """
                     ORDER BY COALESCE(actual_payment_date, payment_date, created_at)
-                    """, c.get("id"));
+                    """, c.get("id")));
             for (Map<String, Object> pay : pays) {
                 String payResult = "confirmed".equals(String.valueOf(pay.get("confirm_status")))
                         || "paid".equals(String.valueOf(pay.get("status")))
@@ -929,21 +966,25 @@ public class DeviceLifecycleService {
                                 firstNonNull(pay.get("payment_date"), pay.get("created_at"))),
                         null, linkType, chainNo));
             }
-            var accs = jdbc.queryForList("""
+            var accs = cachedOrQuery(
+                    bag() == null ? null : bag().acceptancesByContract.getOrDefault(asUuid(c.get("id")), List.of()),
+                    () -> jdbc.queryForList("""
                     SELECT id, acceptance_no, acceptance_status, acceptance_result, approval_status,
                            acceptance_date, created_at
                     FROM purchase_acceptance WHERE contract_id = ?::uuid
                     """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_acceptance", null) + """
                     ORDER BY COALESCE(acceptance_date, created_at)
-                    """, c.get("id"));
+                    """, c.get("id")));
             for (Map<String, Object> a : accs) {
                 if (!acceptanceVisibleForDevice(a.get("id"), deviceId)) continue;
                 appendAcceptanceStageNodes(nodes, a, linkType, chainNo);
             }
-            var entries = jdbc.queryForList("""
+            var entries = cachedOrQuery(
+                    bag() == null ? null : bag().entriesByContract.getOrDefault(asUuid(c.get("id")), List.of()),
+                    () -> jdbc.queryForList("""
                     SELECT id, entry_no, status, created_at, entry_date
                     FROM device_entry WHERE contract_id = ?::uuid
-                    """ + SoftDeleteSupport.notDeletedClause(jdbc, "device_entry", null), c.get("id"));
+                    """ + SoftDeleteSupport.notDeletedClause(jdbc, "device_entry", null), c.get("id")));
             for (Map<String, Object> e : entries) {
                 if (!entryVisibleForDevice(e.get("id"), deviceId)) continue;
                 String result = "completed".equals(String.valueOf(e.get("status"))) ? "completed" : "in_progress";
@@ -954,13 +995,15 @@ public class DeviceLifecycleService {
                         null, linkType, chainNo));
             }
             // Q-D1：预台账（仅本设备已挂 device_id；未转正无 device_id 不在设备侧投影）
-            var pres = jdbc.queryForList("""
+            var pres = cachedOrQuery(
+                    bag() == null ? null : bag().preDevicesFor(asUuid(c.get("id")), deviceId),
+                    () -> jdbc.queryForList("""
                     SELECT id, pre_no, device_name, status, chain_no, created_at, converted_at
                     FROM purchase_pre_device
                     WHERE contract_id = ?::uuid AND device_id = ?::uuid
                     """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_pre_device", null) + """
                     ORDER BY COALESCE(converted_at, created_at)
-                    """, c.get("id"), deviceId);
+                    """, c.get("id"), deviceId));
             for (Map<String, Object> pre : pres) {
                 String preResult = "converted".equals(String.valueOf(pre.get("status")))
                         || pre.get("converted_at") != null ? "completed" : "in_progress";
@@ -1255,13 +1298,15 @@ public class DeviceLifecycleService {
         List<Map<String, Object>> nodes = new ArrayList<>();
         Object planId = plan.get("id");
         Object planCode = plan.get("plan_code");
-        var docs = jdbc.queryForList("""
+        var docs = cachedOrQuery(
+                bag() == null ? null : bag().docs("purchase_plan", asUuid(planId)),
+                () -> jdbc.queryForList("""
                 SELECT id, event_type, remark, occurred_at, created_at, operator_name
                 FROM sys_doc_change_log
                 WHERE module = 'purchase' AND doc_type = 'purchase_plan' AND doc_id = ?::uuid
                   AND confirm_status = 'confirmed'
                 ORDER BY COALESCE(occurred_at, created_at)
-                """, planId);
+                """, planId));
         for (Map<String, Object> d : docs) {
             String et = String.valueOf(d.get("event_type") == null ? "" : d.get("event_type"));
             Object at = firstNonNull(d.get("occurred_at"), d.get("created_at"));
@@ -1284,6 +1329,26 @@ public class DeviceLifecycleService {
     /** 作废/结束落点：按事件时刻会签进度选会签前/中/完成 */
     private String resolveCsProgressStage(Object planId, Object at) {
         if (planId == null) return "apply_cs_pre";
+        if (bag() != null) {
+            String ts = at == null ? null : String.valueOf(at);
+            int auditCnt = 0;
+            for (Map<String, Object> a : bag().auditsByPlan.getOrDefault(asUuid(planId), List.of())) {
+                Object signed = firstNonNull(a.get("signed_at"), a.get("created_at"));
+                if (ts == null || signed == null || String.valueOf(signed).compareTo(ts) <= 0) auditCnt++;
+            }
+            if (auditCnt > 0) {
+                int doneCnt = 0;
+                for (Map<String, Object> d : bag().docs("purchase_plan", asUuid(planId))) {
+                    String et = String.valueOf(d.get("event_type") == null ? "" : d.get("event_type"));
+                    if (!Set.of("audit_complete", "approve", "reject").contains(et)) continue;
+                    Object occurred = firstNonNull(d.get("occurred_at"), d.get("created_at"));
+                    if (ts == null || occurred == null || String.valueOf(occurred).compareTo(ts) <= 0) doneCnt++;
+                }
+                if (doneCnt > 0) return "apply_cs_done";
+                return "apply_cs_ing";
+            }
+            return "apply_cs_pre";
+        }
         Integer auditCnt = 0;
         try {
             auditCnt = jdbc.queryForObject("""
@@ -1376,26 +1441,30 @@ public class DeviceLifecycleService {
     private List<Map<String, Object>> projectPackageBidNodes(
             UUID chainId, String chainNo, String linkType, List<Map<String, Object>> attempts) {
         List<Map<String, Object>> nodes = new ArrayList<>();
-        var pkgs = jdbc.queryForList("""
+        var pkgs = cachedOrQuery(
+                bag() == null ? null : bag().packagesByChain.getOrDefault(chainId, List.of()),
+                () -> jdbc.queryForList("""
                 SELECT id, package_no, title, package_lock_status, self_check_status, void_status,
                        locked_at, created_at, updated_at
                 FROM purchase_package WHERE chain_id = ?::uuid
                 """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_package", null) + """
                 ORDER BY COALESCE(created_at, locked_at)
-                """, chainId);
+                """, chainId));
         for (Map<String, Object> pkg : pkgs) {
             Object no = pkg.get("package_no");
             nodes.add(node("pack_doc", "passed",
                     "组包 " + nz(no, pkg.get("title")),
                     no, "purchase_package", pkg.get("id"),
                     pkg.get("created_at"), null, linkType, chainNo));
-            var pkgDocs = jdbc.queryForList("""
+            var pkgDocs = cachedOrQuery(
+                    bag() == null ? null : bag().docs("purchase_package", asUuid(pkg.get("id"))),
+                    () -> jdbc.queryForList("""
                     SELECT id, event_type, remark, occurred_at, created_at
                     FROM sys_doc_change_log
                     WHERE module = 'purchase' AND doc_type = 'purchase_package' AND doc_id = ?::uuid
                       AND confirm_status = 'confirmed'
                     ORDER BY COALESCE(occurred_at, created_at)
-                    """, pkg.get("id"));
+                    """, pkg.get("id")));
             boolean docSelfCheck = pkgDocs.stream().anyMatch(d -> {
                 String et = String.valueOf(d.get("event_type") == null ? "" : d.get("event_type"));
                 return et.startsWith("self_check_");
@@ -1457,23 +1526,27 @@ public class DeviceLifecycleService {
                 }
             }
         }
-        var bids = jdbc.queryForList("""
+        var bids = cachedOrQuery(
+                bag() == null ? null : bag().bidsByChain.getOrDefault(chainId, List.of()),
+                () -> jdbc.queryForList("""
                 SELECT id, bid_no, title, bid_publish_status, bid_exec_status, void_status,
                        attempt_no, published_at, created_at, updated_at
                 FROM purchase_bid WHERE chain_id = ?::uuid
                 """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_bid", null) + """
                 ORDER BY COALESCE(published_at, created_at)
-                """, chainId);
+                """, chainId));
         for (Map<String, Object> b : bids) {
             Object no = b.get("bid_no");
             Integer att = b.get("attempt_no") instanceof Number n ? n.intValue() : resolveAttemptNo(attempts, b.get("published_at"));
-            var bidDocs = jdbc.queryForList("""
+            var bidDocs = cachedOrQuery(
+                    bag() == null ? null : bag().docs("purchase_bid", asUuid(b.get("id"))),
+                    () -> jdbc.queryForList("""
                     SELECT id, event_type, remark, occurred_at, created_at
                     FROM sys_doc_change_log
                     WHERE module = 'purchase' AND doc_type = 'purchase_bid' AND doc_id = ?::uuid
                       AND confirm_status = 'confirmed'
                     ORDER BY COALESCE(occurred_at, created_at)
-                    """, b.get("id"));
+                    """, b.get("id")));
             boolean docPublish = bidDocs.stream().anyMatch(d ->
                     "bid_publish".equals(String.valueOf(d.get("event_type") == null ? "" : d.get("event_type"))));
             if (!docPublish) {
@@ -1631,21 +1704,27 @@ public class DeviceLifecycleService {
     private void stampOriginChainNo(List<Map<String, Object>> nodes) {
         if (nodes == null || nodes.isEmpty() || !TableColumnCache.hasTable(jdbc, CHAIN)) return;
         Map<String, String> originByChain = new HashMap<>();
+        List<String> chainNos = new ArrayList<>();
         for (Map<String, Object> n : nodes) {
             String chainNo = n.get("chainNo") == null ? "" : String.valueOf(n.get("chainNo"));
             if (chainNo.isBlank() || chainNo.contains(":") || originByChain.containsKey(chainNo)) continue;
+            originByChain.put(chainNo, "");
+            chainNos.add(chainNo);
+        }
+        if (!chainNos.isEmpty()) {
+            String placeholders = String.join(",", Collections.nCopies(chainNos.size(), "?"));
             var rows = jdbc.queryForList("""
                     SELECT c.chain_no, p.chain_no AS origin_chain_no
                     FROM purchase_biz_chain c
                     LEFT JOIN purchase_biz_chain p ON p.id = c.origin_chain_id
                     """ + SoftDeleteSupport.notDeletedClause(jdbc, CHAIN, "p") + """
-                    WHERE c.chain_no = ?
-                    """ + SoftDeleteSupport.notDeletedClause(jdbc, CHAIN, "c"), chainNo);
-            String origin = "";
-            if (!rows.isEmpty() && rows.get(0).get("origin_chain_no") != null) {
-                origin = String.valueOf(rows.get(0).get("origin_chain_no"));
+                    WHERE c.chain_no IN (""" + placeholders + ")"
+                    + SoftDeleteSupport.notDeletedClause(jdbc, CHAIN, "c"), chainNos.toArray());
+            for (Map<String, Object> row : rows) {
+                if (row.get("chain_no") == null) continue;
+                String origin = row.get("origin_chain_no") == null ? "" : String.valueOf(row.get("origin_chain_no"));
+                originByChain.put(String.valueOf(row.get("chain_no")), origin);
             }
-            originByChain.put(chainNo, origin);
         }
         for (Map<String, Object> n : nodes) {
             String chainNo = n.get("chainNo") == null ? "" : String.valueOf(n.get("chainNo"));
@@ -1659,22 +1738,46 @@ public class DeviceLifecycleService {
         if (nodes == null || nodes.isEmpty()) return;
         Map<String, Map<String, Object>> logs = new HashMap<>();
         if (TableColumnCache.hasTable(jdbc, "sys_doc_change_log")) {
-            Set<String> ids = new LinkedHashSet<>();
+            Set<UUID> ids = new LinkedHashSet<>();
             for (Map<String, Object> n : nodes) {
                 if (!"sys_doc_change_log".equals(String.valueOf(n.get("refTable")))) continue;
-                if (n.get("refId") == null || String.valueOf(n.get("refId")).isBlank()) continue;
-                ids.add(String.valueOf(n.get("refId")));
+                UUID id = asUuid(n.get("refId"));
+                if (id != null) ids.add(id);
             }
-            for (String id : ids) {
+            if (!ids.isEmpty()) {
                 try {
-                    var rows = jdbc.queryForList("""
-                            SELECT id, doc_type, doc_id
-                            FROM sys_doc_change_log
-                            WHERE id = ?::uuid
-                            """, id);
-                    if (!rows.isEmpty()) logs.put(id, rows.get(0));
+                    var rows = jdbc.queryForList(
+                            "SELECT id, doc_type, doc_id FROM sys_doc_change_log WHERE id IN ("
+                                    + uuidPlaceholders(ids.size()) + ")",
+                            ids.toArray());
+                    for (Map<String, Object> row : rows) {
+                        if (row.get("id") != null) logs.put(String.valueOf(row.get("id")), row);
+                    }
                 } catch (Exception ignored) {
                     // 投影只读，缺日志时保持原节点
+                }
+            }
+        }
+        Map<String, Map<String, Object>> audits = new HashMap<>();
+        if (TableColumnCache.hasTable(jdbc, "biz_manual_audit_process")) {
+            Set<UUID> auditIds = new LinkedHashSet<>();
+            for (Map<String, Object> n : nodes) {
+                if (!"biz_manual_audit_process".equals(String.valueOf(n.get("refTable")))) continue;
+                UUID id = asUuid(n.get("refId"));
+                if (id != null) auditIds.add(id);
+            }
+            if (!auditIds.isEmpty()) {
+                try {
+                    var rows = jdbc.queryForList(
+                            "SELECT id, entity_type, entity_id FROM biz_manual_audit_process WHERE id IN ("
+                                    + uuidPlaceholders(auditIds.size()) + ")"
+                                    + SoftDeleteSupport.notDeletedClause(jdbc, "biz_manual_audit_process", null),
+                            auditIds.toArray());
+                    for (Map<String, Object> row : rows) {
+                        if (row.get("id") != null) audits.put(String.valueOf(row.get("id")), row);
+                    }
+                } catch (Exception ignored) {
+                    // 投影只读，缺会签进程时保持原节点
                 }
             }
         }
@@ -1689,21 +1792,12 @@ public class DeviceLifecycleService {
                 }
                 continue;
             }
-            if ("biz_manual_audit_process".equals(table) && refId != null
-                    && TableColumnCache.hasTable(jdbc, "biz_manual_audit_process")) {
-                try {
-                    var rows = jdbc.queryForList("""
-                            SELECT entity_type, entity_id
-                            FROM biz_manual_audit_process
-                            WHERE id = ?::uuid
-                            """ + SoftDeleteSupport.notDeletedClause(jdbc, "biz_manual_audit_process", null), refId);
-                    if (!rows.isEmpty() && rows.get(0).get("entity_type") != null && rows.get(0).get("entity_id") != null) {
-                        n.put("originTable", rows.get(0).get("entity_type"));
-                        n.put("originId", rows.get(0).get("entity_id"));
-                        continue;
-                    }
-                } catch (Exception ignored) {
-                    // 投影只读，缺会签进程时保持原节点
+            if ("biz_manual_audit_process".equals(table) && refId != null) {
+                Map<String, Object> audit = audits.get(String.valueOf(refId));
+                if (audit != null && audit.get("entity_type") != null && audit.get("entity_id") != null) {
+                    n.put("originTable", audit.get("entity_type"));
+                    n.put("originId", audit.get("entity_id"));
+                    continue;
                 }
             }
             if (refId != null && !table.isBlank() && !"null".equals(table)) {
@@ -1824,6 +1918,7 @@ public class DeviceLifecycleService {
     /** AST-LC-PUR-SLOT-LIST-01：按单据/明细/台份外键补明细与台份，禁止按时间猜。 */
     private void enrichPurchaseNodeItems(List<Map<String, Object>> nodes, UUID deviceId) {
         if (nodes == null) return;
+        preloadDocItems(nodes, deviceId);
         for (Map<String, Object> n : nodes) {
             String table = String.valueOf(n.getOrDefault("originTable", n.getOrDefault("refTable", "")));
             Object refId = n.get("originId") != null ? n.get("originId") : n.get("refId");
@@ -1860,32 +1955,39 @@ public class DeviceLifecycleService {
 
     private List<Map<String, Object>> planItems(Object planId) {
         if (!TableColumnCache.hasTable(jdbc, "purchase_plan_item")) return new ArrayList<>();
-        var rows = jdbc.queryForList("""
+        var rows = cachedOrQuery(
+                bag() == null ? null : bag().planItemsByPlan.getOrDefault(asUuid(planId), List.of()),
+                () -> jdbc.queryForList("""
                 SELECT id, order_no, device_name, specification, quantity
                 FROM purchase_plan_item WHERE plan_id = ?::uuid
                 """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan_item", null) + """
                 ORDER BY order_no
-                """, planId);
+                """, planId));
         return decorateItems(rows, "id", "order_no", "device_name", null, null, false);
     }
 
     private List<Map<String, Object>> planItemById(Object itemId) {
         if (!TableColumnCache.hasTable(jdbc, "purchase_plan_item")) return new ArrayList<>();
-        var rows = jdbc.queryForList("""
+        Map<String, Object> cached = bag() == null ? null : bag().planItemsById.get(asUuid(itemId));
+        var rows = cachedOrQuery(
+                bag() == null ? null : (cached == null ? List.of() : List.of(cached)),
+                () -> jdbc.queryForList("""
                 SELECT id, order_no, device_name, specification, quantity
                 FROM purchase_plan_item WHERE id = ?::uuid
-                """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan_item", null), itemId);
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan_item", null), itemId));
         return decorateItems(rows, "id", "order_no", "device_name", null, null, false);
     }
 
     private List<Map<String, Object>> packageItems(Object packageId, Object chainNo, UUID deviceId) {
         if (!TableColumnCache.hasTable(jdbc, "purchase_package_item")) return new ArrayList<>();
-        var rows = jdbc.queryForList("""
+        var rows = new ArrayList<>(cachedOrQuery(
+                bag() == null ? null : bag().packageItemsByPackage.getOrDefault(asUuid(packageId), List.of()),
+                () -> jdbc.queryForList("""
                 SELECT id, package_no, order_no, device_name, specification, quantity, plan_item_id
                 FROM purchase_package_item WHERE package_id = ?::uuid
                 """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_package_item", null) + """
                 ORDER BY sort_order, order_no
-                """, packageId);
+                """, packageId)));
         for (Map<String, Object> row : rows) {
             if (row.get("order_no") == null || String.valueOf(row.get("order_no")).isBlank()) {
                 row.put("order_no", row.get("package_no"));
@@ -1896,18 +1998,22 @@ public class DeviceLifecycleService {
 
     private List<Map<String, Object>> contractItems(Object contractId, Object chainNo, UUID deviceId) {
         if (!TableColumnCache.hasTable(jdbc, "purchase_contract_item")) return new ArrayList<>();
-        var rows = jdbc.queryForList("""
+        var rows = cachedOrQuery(
+                bag() == null ? null : bag().contractItemsByContract.getOrDefault(asUuid(contractId), List.of()),
+                () -> jdbc.queryForList("""
                 SELECT id, contract_code, device_name, specification, quantity, plan_item_id
                 FROM purchase_contract_item WHERE contract_id = ?::uuid
                 """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_contract_item", null) + """
                 ORDER BY sort_order
-                """, contractId);
+                """, contractId));
         return decorateItems(rows, "plan_item_id", "contract_code", "device_name", chainNo, deviceId, true);
     }
 
     private List<Map<String, Object>> acceptanceItems(Object acceptanceId, Object chainNo, UUID deviceId) {
         if (!TableColumnCache.hasTable(jdbc, "purchase_acceptance_device")) return new ArrayList<>();
-        var rows = jdbc.queryForList("""
+        var rows = cachedOrQuery(
+                bag() == null ? null : bag().acceptanceItemsByAcceptance.getOrDefault(asUuid(acceptanceId), List.of()),
+                () -> jdbc.queryForList("""
                 SELECT d.id, d.acceptance_no, d.device_name, d.specification, d.quantity, d.contract_item_id,
                        c.plan_item_id
                 FROM purchase_acceptance_device d
@@ -1915,16 +2021,19 @@ public class DeviceLifecycleService {
                 WHERE d.acceptance_id = ?::uuid
                 """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_acceptance_device", "d") + """
                 ORDER BY d.sort_order
-                """, acceptanceId);
+                """, acceptanceId));
         return decorateItems(rows, "plan_item_id", "acceptance_no", "device_name", chainNo, deviceId, true);
     }
 
     private List<Map<String, Object>> preDeviceItems(Object preId) {
         if (!TableColumnCache.hasTable(jdbc, "purchase_pre_device")) return new ArrayList<>();
-        var rows = jdbc.queryForList("""
+        Map<String, Object> cachedPre = bag() == null ? null : bag().preById.get(asUuid(preId));
+        var rows = cachedOrQuery(
+                bag() == null ? null : (cachedPre == null ? List.of() : List.of(cachedPre)),
+                () -> jdbc.queryForList("""
                 SELECT id, pre_no, device_name, serial_number, acceptance_device_id
                 FROM purchase_pre_device WHERE id = ?::uuid
-                """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_pre_device", null), preId);
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_pre_device", null), preId));
         List<Map<String, Object>> items = new ArrayList<>();
         for (Map<String, Object> row : rows) {
             Map<String, Object> item = new LinkedHashMap<>();
@@ -1939,10 +2048,12 @@ public class DeviceLifecycleService {
 
     private List<Map<String, Object>> entryItems(Object entryId) {
         if (!TableColumnCache.hasTable(jdbc, "device_entry_item")) return new ArrayList<>();
-        var rows = jdbc.queryForList("""
+        var rows = cachedOrQuery(
+                bag() == null ? null : bag().entryItemsByEntry.getOrDefault(asUuid(entryId), List.of()),
+                () -> jdbc.queryForList("""
                 SELECT id, entry_no, device_code, device_name, serial_number, device_id
                 FROM device_entry_item WHERE entry_id = ?::uuid
-                """ + SoftDeleteSupport.notDeletedClause(jdbc, "device_entry_item", null), entryId);
+                """ + SoftDeleteSupport.notDeletedClause(jdbc, "device_entry_item", null), entryId));
         List<Map<String, Object>> items = new ArrayList<>();
         for (Map<String, Object> row : rows) {
             Map<String, Object> item = new LinkedHashMap<>();
@@ -1980,19 +2091,23 @@ public class DeviceLifecycleService {
         if (!TableColumnCache.hasTable(jdbc, SLOT)) return new ArrayList<>();
         List<Map<String, Object>> rows;
         if (planItemId != null && !String.valueOf(planItemId).isBlank()) {
-            rows = jdbc.queryForList("""
+            rows = cachedOrQuery(
+                    bag() == null ? null : bag().slotsByPlanItem.getOrDefault(asUuid(planItemId), List.of()),
+                    () -> jdbc.queryForList("""
                     SELECT id, slot_no, serial_number, status, device_code, device_name, chain_no, plan_item_id
                     FROM purchase_unit_slot WHERE plan_item_id = ?::uuid
                     """ + SoftDeleteSupport.notDeletedClause(jdbc, SLOT, null) + """
                     ORDER BY unit_seq
-                    """, planItemId);
+                    """, planItemId));
         } else if (slotNo != null && !String.valueOf(slotNo).isBlank()) {
-            rows = jdbc.queryForList("""
+            rows = cachedOrQuery(
+                    bag() == null ? null : bag().slotsBySlotNo.getOrDefault(String.valueOf(slotNo), List.of()),
+                    () -> jdbc.queryForList("""
                     SELECT id, slot_no, serial_number, status, device_code, device_name, chain_no, plan_item_id
                     FROM purchase_unit_slot WHERE slot_no = ?
                     """ + SoftDeleteSupport.notDeletedClause(jdbc, SLOT, null) + """
                     ORDER BY unit_seq
-                    """, slotNo);
+                    """, slotNo));
         } else {
             return new ArrayList<>();
         }
@@ -2008,36 +2123,42 @@ public class DeviceLifecycleService {
     private List<Map<String, Object>> slotsForChainDevice(Object chainNo, UUID deviceId) {
         if (!TableColumnCache.hasTable(jdbc, SLOT)) return new ArrayList<>();
         if (chainNo == null || String.valueOf(chainNo).isBlank() || deviceId == null) return new ArrayList<>();
-        var rows = jdbc.queryForList("""
+        var rows = cachedOrQuery(
+                bag() == null ? null : bag().slotsForChainDevice(String.valueOf(chainNo), deviceId),
+                () -> jdbc.queryForList("""
                 SELECT id, slot_no, serial_number, status, device_code, device_name, chain_no, plan_item_id
                 FROM purchase_unit_slot
                 WHERE chain_no = ? AND device_id = ?::uuid
                 """ + SoftDeleteSupport.notDeletedClause(jdbc, SLOT, null) + """
                 ORDER BY unit_seq
-                """, chainNo, deviceId);
+                """, chainNo, deviceId));
         return decorateSlots(rows);
     }
 
     private List<Map<String, Object>> slotsForPreDevice(Object preId) {
         if (!TableColumnCache.hasTable(jdbc, SLOT)) return new ArrayList<>();
-        var rows = jdbc.queryForList("""
+        var rows = cachedOrQuery(
+                bag() == null ? null : bag().slotsByPreDevice.getOrDefault(asUuid(preId), List.of()),
+                () -> jdbc.queryForList("""
                 SELECT id, slot_no, serial_number, status, device_code, device_name, chain_no, plan_item_id
                 FROM purchase_unit_slot WHERE pre_device_id = ?::uuid
                 """ + SoftDeleteSupport.notDeletedClause(jdbc, SLOT, null) + """
                 ORDER BY unit_seq
-                """, preId);
+                """, preId));
         return decorateSlots(rows);
     }
 
     private List<Map<String, Object>> slotsForDevice(Object deviceId) {
         if (!TableColumnCache.hasTable(jdbc, SLOT)) return new ArrayList<>();
         if (deviceId == null || String.valueOf(deviceId).isBlank()) return new ArrayList<>();
-        var rows = jdbc.queryForList("""
+        var rows = cachedOrQuery(
+                bag() == null ? null : bag().slotsByDevice.getOrDefault(asUuid(deviceId), List.of()),
+                () -> jdbc.queryForList("""
                 SELECT id, slot_no, serial_number, status, device_code, device_name, chain_no, plan_item_id
                 FROM purchase_unit_slot WHERE device_id = ?::uuid
                 """ + SoftDeleteSupport.notDeletedClause(jdbc, SLOT, null) + """
                 ORDER BY unit_seq
-                """, deviceId);
+                """, deviceId));
         return decorateSlots(rows);
     }
 
@@ -2082,11 +2203,13 @@ public class DeviceLifecycleService {
     private boolean acceptanceVisibleForDevice(Object acceptanceId, UUID deviceId) {
         if (acceptanceId == null || deviceId == null) return true;
         if (!TableColumnCache.hasTable(jdbc, "purchase_pre_device")) return true;
-        var pres = jdbc.queryForList("""
+        var pres = cachedOrQuery(
+                bag() == null ? null : bag().preByAcceptance.getOrDefault(asUuid(acceptanceId), List.of()),
+                () -> jdbc.queryForList("""
                 SELECT device_id FROM purchase_pre_device
                 WHERE acceptance_id = ?::uuid
                 """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_pre_device", null),
-                acceptanceId);
+                acceptanceId));
         if (pres.isEmpty()) return true;
         for (Map<String, Object> p : pres) {
             if (p.get("device_id") != null && deviceId.toString().equals(String.valueOf(p.get("device_id")))) {
@@ -2100,11 +2223,13 @@ public class DeviceLifecycleService {
     private boolean entryVisibleForDevice(Object entryId, UUID deviceId) {
         if (entryId == null || deviceId == null) return true;
         if (!TableColumnCache.hasTable(jdbc, "device_entry_item")) return true;
-        var items = jdbc.queryForList("""
+        var items = cachedOrQuery(
+                bag() == null ? null : bag().entryItemsByEntry.getOrDefault(asUuid(entryId), List.of()),
+                () -> jdbc.queryForList("""
                 SELECT device_id FROM device_entry_item
                 WHERE entry_id = ?::uuid
                 """ + SoftDeleteSupport.notDeletedClause(jdbc, "device_entry_item", null),
-                entryId);
+                entryId));
         if (items.isEmpty()) return true;
         for (Map<String, Object> it : items) {
             if (it.get("device_id") != null && deviceId.toString().equals(String.valueOf(it.get("device_id")))) {
@@ -2201,10 +2326,18 @@ public class DeviceLifecycleService {
     /** 已 formal/backfill 挂上的子链存在时，父链不再重复投影计划级节点 */
     private boolean hasLinkedDescendant(UUID chainId, Set<UUID> linkedChainIds) {
         if (chainId == null || linkedChainIds == null || linkedChainIds.size() < 2) return false;
+        if (bag() != null && bag().linkedDescendantReady) {
+            return bag().parentsWithLinkedDescendant.contains(chainId);
+        }
+        String in = uuidPlaceholders(linkedChainIds.size());
+        List<Object> args = new ArrayList<>();
+        args.addAll(linkedChainIds);
+        args.addAll(linkedChainIds);
         var rows = jdbc.queryForList("""
                 SELECT id, origin_chain_id FROM purchase_biz_chain
                 WHERE origin_chain_id IS NOT NULL
-                """ + SoftDeleteSupport.notDeletedClause(jdbc, CHAIN, null));
+                  AND (id IN (""" + in + ") OR origin_chain_id IN (" + in + "))"
+                + SoftDeleteSupport.notDeletedClause(jdbc, CHAIN, null), args.toArray());
         for (Map<String, Object> r : rows) {
             if (r.get("id") == null || r.get("origin_chain_id") == null) continue;
             UUID id = r.get("id") instanceof UUID u ? u : UUID.fromString(String.valueOf(r.get("id")));
@@ -2220,13 +2353,15 @@ public class DeviceLifecycleService {
             List<Map<String, Object>> nodes, Map<String, Object> c, String linkType, String chainNo) {
         Object code = c.get("contract_code");
         Object cid = c.get("id");
-        var docs = jdbc.queryForList("""
+        var docs = cachedOrQuery(
+                bag() == null ? null : bag().docs("purchase_contract", asUuid(cid)),
+                () -> jdbc.queryForList("""
                 SELECT id, event_type, remark, occurred_at, created_at
                 FROM sys_doc_change_log
                 WHERE module = 'purchase' AND doc_type = 'purchase_contract' AND doc_id = ?::uuid
                   AND confirm_status = 'confirmed'
                 ORDER BY COALESCE(occurred_at, created_at)
-                """, cid);
+                """, cid));
         boolean any = false;
         for (Map<String, Object> d : docs) {
             String et = String.valueOf(d.get("event_type") == null ? "" : d.get("event_type"));
@@ -2272,13 +2407,15 @@ public class DeviceLifecycleService {
             List<Map<String, Object>> nodes, Map<String, Object> a, String linkType, String chainNo) {
         Object no = a.get("acceptance_no");
         Object aid = a.get("id");
-        var docs = jdbc.queryForList("""
+        var docs = cachedOrQuery(
+                bag() == null ? null : bag().docs("purchase_acceptance", asUuid(aid)),
+                () -> jdbc.queryForList("""
                 SELECT id, event_type, remark, occurred_at, created_at
                 FROM sys_doc_change_log
                 WHERE module = 'purchase' AND doc_type = 'purchase_acceptance' AND doc_id = ?::uuid
                   AND confirm_status = 'confirmed'
                 ORDER BY COALESCE(occurred_at, created_at)
-                """, aid);
+                """, aid));
         boolean any = false;
         for (Map<String, Object> d : docs) {
             MappedDoc m = mapAcceptanceDocEvent(String.valueOf(d.get("event_type") == null ? "" : d.get("event_type")));
@@ -2336,6 +2473,9 @@ public class DeviceLifecycleService {
      * 合同：优先 business_chain_no；链号缺失时按计划→项目→合同 FK 兜底（禁路径猜）。
      */
     private List<Map<String, Object>> loadContractsForChain(String chainNo, Object planId) {
+        if (bag() != null) {
+            return bag().contractsFor(chainNo, asUuid(planId));
+        }
         LinkedHashMap<String, Map<String, Object>> byId = new LinkedHashMap<>();
         if (chainNo != null && !chainNo.isBlank() && !"null".equalsIgnoreCase(chainNo)) {
             for (Map<String, Object> c : jdbc.queryForList("""
@@ -2992,6 +3132,101 @@ public class DeviceLifecycleService {
         };
     }
 
+    private static String uuidPlaceholders(int n) {
+        return String.join(",", Collections.nCopies(Math.max(n, 0), "?::uuid"));
+    }
+
+    private Map<UUID, Map<String, Object>> loadChainsByIds(Collection<UUID> chainIds) {
+        Map<UUID, Map<String, Object>> out = new LinkedHashMap<>();
+        if (chainIds == null || chainIds.isEmpty()) return out;
+        List<UUID> ids = chainIds.stream().filter(Objects::nonNull).distinct().toList();
+        if (ids.isEmpty()) return out;
+        var rows = jdbc.queryForList(
+                "SELECT * FROM purchase_biz_chain WHERE id IN (" + uuidPlaceholders(ids.size()) + ")"
+                        + SoftDeleteSupport.notDeletedClause(jdbc, CHAIN, null),
+                ids.toArray());
+        for (Map<String, Object> row : rows) {
+            UUID id = asUuid(row.get("id"));
+            if (id != null) out.put(id, row);
+        }
+        return out;
+    }
+
+    private Map<UUID, List<Map<String, Object>>> loadAttemptsByChainIds(Collection<UUID> chainIds) {
+        Map<UUID, List<Map<String, Object>>> out = new LinkedHashMap<>();
+        if (chainIds == null || chainIds.isEmpty() || !TableColumnCache.hasTable(jdbc, ATTEMPT)) return out;
+        List<UUID> ids = chainIds.stream().filter(Objects::nonNull).distinct().toList();
+        if (ids.isEmpty()) return out;
+        var rows = jdbc.queryForList(
+                "SELECT * FROM purchase_biz_attempt WHERE chain_id IN (" + uuidPlaceholders(ids.size()) + ")"
+                        + SoftDeleteSupport.notDeletedClause(jdbc, ATTEMPT, null)
+                        + " ORDER BY chain_id, attempt_no",
+                ids.toArray());
+        for (Map<String, Object> row : rows) {
+            UUID chainId = asUuid(row.get("chain_id"));
+            if (chainId == null) continue;
+            out.computeIfAbsent(chainId, k -> new ArrayList<>()).add(row);
+        }
+        return out;
+    }
+
+    private Map<UUID, Map<String, Object>> resolveSlotsForDeviceChains(UUID deviceId, Collection<UUID> chainIds) {
+        Map<UUID, Map<String, Object>> out = new LinkedHashMap<>();
+        if (deviceId == null || chainIds == null || chainIds.isEmpty() || !TableColumnCache.hasTable(jdbc, SLOT)) {
+            return out;
+        }
+        List<UUID> ids = chainIds.stream().filter(Objects::nonNull).distinct().toList();
+        if (ids.isEmpty()) return out;
+        String in = uuidPlaceholders(ids.size());
+        List<Object> boundArgs = new ArrayList<>();
+        boundArgs.add(deviceId);
+        boundArgs.addAll(ids);
+        var bound = jdbc.queryForList("""
+                SELECT id, chain_id, slot_no, serial_number, status, device_id, origin_slot_id, superseded_by_slot_id, chain_no
+                FROM purchase_unit_slot
+                WHERE device_id = ?::uuid AND chain_id IN (""" + in + ")"
+                + SoftDeleteSupport.notDeletedClause(jdbc, SLOT, null) + """
+                ORDER BY unit_seq
+                """, boundArgs.toArray());
+        for (Map<String, Object> row : bound) {
+            UUID chainId = asUuid(row.get("chain_id"));
+            if (chainId == null && ids.size() == 1) chainId = ids.get(0);
+            if (chainId != null) out.putIfAbsent(chainId, row);
+        }
+        List<UUID> missing = ids.stream().filter(id -> !out.containsKey(id)).toList();
+        if (missing.isEmpty()) return out;
+        String missingIn = uuidPlaceholders(missing.size());
+        List<Object> lineageArgs = new ArrayList<>();
+        lineageArgs.addAll(missing);
+        lineageArgs.add(deviceId);
+        lineageArgs.add(deviceId);
+        var lineage = jdbc.queryForList("""
+                SELECT s.id, s.chain_id, s.slot_no, s.serial_number, s.status, s.device_id,
+                       s.origin_slot_id, s.superseded_by_slot_id, s.chain_no
+                FROM purchase_unit_slot s
+                WHERE s.chain_id IN (""" + missingIn + ")"
+                + SoftDeleteSupport.notDeletedClause(jdbc, SLOT, "s") + """
+                  AND (
+                    s.superseded_by_slot_id IN (
+                        SELECT b.id FROM purchase_unit_slot b
+                        WHERE b.device_id = ?::uuid
+                        """ + SoftDeleteSupport.notDeletedClause(jdbc, SLOT, "b") + """
+                    )
+                    OR s.id IN (
+                        SELECT b.origin_slot_id FROM purchase_unit_slot b
+                        WHERE b.device_id = ?::uuid AND b.origin_slot_id IS NOT NULL
+                        """ + SoftDeleteSupport.notDeletedClause(jdbc, SLOT, "b") + """
+                    )
+                  )
+                ORDER BY s.unit_seq
+                """, lineageArgs.toArray());
+        for (Map<String, Object> row : lineage) {
+            UUID chainId = asUuid(row.get("chain_id"));
+            if (chainId != null) out.putIfAbsent(chainId, row);
+        }
+        return out;
+    }
+
     private static Object firstNonNull(Object a, Object b) {
         return a != null ? a : b;
     }
@@ -2999,5 +3234,636 @@ public class DeviceLifecycleService {
     private static String nz(Object v, Object fallback) {
         if (v != null && !v.toString().isBlank()) return v.toString();
         return fallback == null ? "" : fallback.toString();
+    }
+
+    private static ProjectionBag bag() {
+        return PROJECTION.get();
+    }
+
+    private static List<Map<String, Object>> cachedOrQuery(
+            List<Map<String, Object>> cached, Supplier<List<Map<String, Object>>> query) {
+        return cached != null ? cached : query.get();
+    }
+
+    private List<Map<String, Object>> queryByUuidIn(String sqlPrefix, Collection<UUID> ids, String suffix) {
+        List<UUID> list = ids == null ? List.of() : ids.stream().filter(Objects::nonNull).distinct().toList();
+        if (list.isEmpty()) return List.of();
+        return jdbc.queryForList(sqlPrefix + " IN (" + uuidPlaceholders(list.size()) + ")" + suffix, list.toArray());
+    }
+
+    private static void groupByUuid(
+            List<Map<String, Object>> rows, String key, Map<UUID, List<Map<String, Object>>> out) {
+        groupByUuid(rows, key, out, null);
+    }
+
+    private static void groupByUuid(
+            List<Map<String, Object>> rows, String key, Map<UUID, List<Map<String, Object>>> out,
+            Collection<UUID> fallbackIds) {
+        for (Map<String, Object> row : rows) {
+            UUID id = keyOrSingle(row.get(key), fallbackIds);
+            if (id != null) out.computeIfAbsent(id, k -> new ArrayList<>()).add(row);
+        }
+    }
+
+    private static UUID keyOrSingle(Object raw, Collection<UUID> ids) {
+        UUID id = asUuid(raw);
+        if (id != null) return id;
+        if (ids == null) return null;
+        List<UUID> list = ids.stream().filter(Objects::nonNull).distinct().toList();
+        return list.size() == 1 ? list.get(0) : null;
+    }
+
+    private void preloadPurchaseProjection(
+            UUID deviceId, Set<UUID> chainIds, Map<UUID, Map<String, Object>> chainById) {
+        ProjectionBag bag = bag();
+        if (bag == null) return;
+        Set<UUID> planIds = new LinkedHashSet<>();
+        Set<String> chainNos = new LinkedHashSet<>();
+        for (Map<String, Object> chain : chainById.values()) {
+            UUID planId = asUuid(chain.get("plan_id"));
+            if (planId != null) planIds.add(planId);
+            if (chain.get("chain_no") != null) chainNos.add(String.valueOf(chain.get("chain_no")));
+        }
+        if (!planIds.isEmpty() && TableColumnCache.hasTable(jdbc, "purchase_plan")) {
+            for (Map<String, Object> row : queryByUuidIn(
+                    """
+                    SELECT id, plan_code, approval_status, apply_confirm_status, submit_status, accept_status,
+                           fill_date, created_at, approved_at, accepted_at, confirmed_at,
+                           suspend_status, suspended_at, void_status, voided_at
+                    FROM purchase_plan WHERE id
+                    """,
+                    planIds,
+                    SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan", null))) {
+                UUID id = asUuid(row.get("id"));
+                if (id != null) bag.plans.put(id, row);
+            }
+        }
+        if (!planIds.isEmpty() && TableColumnCache.hasTable(jdbc, "sys_doc_change_log")) {
+            groupByUuid(queryByUuidIn(
+                    """
+                    SELECT id, doc_id, event_type, remark, occurred_at, created_at, operator_name
+                    FROM sys_doc_change_log
+                    WHERE module = 'purchase' AND doc_type = 'purchase_plan' AND confirm_status = 'confirmed'
+                      AND doc_id
+                    """,
+                    planIds,
+                    " ORDER BY COALESCE(occurred_at, created_at)"), "doc_id", wrapDocs(bag, "purchase_plan"), planIds);
+        }
+        if (!planIds.isEmpty() && TableColumnCache.hasTable(jdbc, "biz_manual_audit_process")) {
+            groupByUuid(queryByUuidIn(
+                    """
+                    SELECT id, entity_id, biz_no, audit_level, auditor_name, signed_at, opinion, confirm_status, created_at
+                    FROM biz_manual_audit_process
+                    WHERE entity_type = 'purchase_plan' AND confirm_status = 'confirmed' AND entity_id
+                    """,
+                    planIds,
+                    SoftDeleteSupport.notDeletedClause(jdbc, "biz_manual_audit_process", null)
+                            + " ORDER BY COALESCE(signed_at, created_at)"), "entity_id", bag.auditsByPlan, planIds);
+        }
+        if (TableColumnCache.hasTable(jdbc, "purchase_front_stage") && (!chainIds.isEmpty() || !planIds.isEmpty())) {
+            List<Object> args = new ArrayList<>();
+            StringBuilder sql = new StringBuilder("""
+                    SELECT id, stage_no, stage, title, result, occurred_at, created_at, chain_id, plan_id
+                    FROM purchase_front_stage WHERE (
+                    """);
+            boolean has = false;
+            if (!chainIds.isEmpty()) {
+                sql.append(" chain_id IN (").append(uuidPlaceholders(chainIds.size())).append(")");
+                args.addAll(chainIds);
+                has = true;
+            }
+            if (!planIds.isEmpty()) {
+                if (has) sql.append(" OR ");
+                sql.append(" (plan_id IN (").append(uuidPlaceholders(planIds.size())).append(") AND chain_id IS NULL)");
+                args.addAll(planIds);
+            }
+            sql.append(")").append(SoftDeleteSupport.notDeletedClause(jdbc, "purchase_front_stage", null))
+                    .append(" ORDER BY COALESCE(occurred_at, created_at)");
+            for (Map<String, Object> row : jdbc.queryForList(sql.toString(), args.toArray())) {
+                UUID chainId = keyOrSingle(row.get("chain_id"), chainIds);
+                UUID planId = asUuid(row.get("plan_id"));
+                if (chainId != null) bag.frontsByChain.computeIfAbsent(chainId, k -> new ArrayList<>()).add(row);
+                else if (planId != null) bag.frontsByPlanNullChain.computeIfAbsent(planId, k -> new ArrayList<>()).add(row);
+            }
+        }
+        if (!planIds.isEmpty() && TableColumnCache.hasTable(jdbc, "purchase_plan_item")) {
+            var items = queryByUuidIn(
+                    """
+                    SELECT id, plan_id, order_no, device_name, specification, quantity,
+                           bargain_review_result, bargain_reviewed_at, bargain_at,
+                           bidding_no, bidding_review_result, bidding_review_comment, bidding_reviewed_at, created_at
+                    FROM purchase_plan_item WHERE plan_id
+                    """,
+                    planIds,
+                    SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan_item", null) + " ORDER BY order_no");
+            for (Map<String, Object> row : items) {
+                UUID planId = keyOrSingle(row.get("plan_id"), planIds);
+                UUID itemId = asUuid(row.get("id"));
+                if (itemId != null) bag.planItemsById.put(itemId, row);
+                if (planId == null) continue;
+                bag.planItemsByPlan.computeIfAbsent(planId, k -> new ArrayList<>()).add(row);
+                boolean bargain = row.get("bargain_at") != null
+                        || (row.get("bargain_reviewed_at") != null
+                        && row.get("order_no") != null
+                        && !String.valueOf(row.get("order_no")).trim().isEmpty());
+                if (bargain) bag.bargainsByPlan.computeIfAbsent(planId, k -> new ArrayList<>()).add(row);
+                if (row.get("bidding_reviewed_at") != null) {
+                    bag.biddingByPlan.computeIfAbsent(planId, k -> new ArrayList<>()).add(row);
+                }
+            }
+        }
+        if (!planIds.isEmpty() && TableColumnCache.hasTable(jdbc, "purchase_project")) {
+            groupByUuid(queryByUuidIn(
+                    """
+                    SELECT id, plan_id, project_code, project_name, status, approval_status,
+                           bid_open_date, award_date, created_at
+                    FROM purchase_project WHERE plan_id
+                    """,
+                    planIds,
+                    SoftDeleteSupport.notDeletedClause(jdbc, "purchase_project", null)
+                            + " ORDER BY COALESCE(award_date, bid_open_date, created_at)"), "plan_id", bag.projectsByPlan, planIds);
+        }
+        if (!chainIds.isEmpty() && TableColumnCache.hasTable(jdbc, "purchase_package")) {
+            groupByUuid(queryByUuidIn(
+                    """
+                    SELECT id, chain_id, package_no, title, package_lock_status, self_check_status, void_status,
+                           locked_at, created_at, updated_at
+                    FROM purchase_package WHERE chain_id
+                    """,
+                    chainIds,
+                    SoftDeleteSupport.notDeletedClause(jdbc, "purchase_package", null)
+                            + " ORDER BY COALESCE(created_at, locked_at)"), "chain_id", bag.packagesByChain, chainIds);
+        }
+        if (!chainIds.isEmpty() && TableColumnCache.hasTable(jdbc, "purchase_bid")) {
+            groupByUuid(queryByUuidIn(
+                    """
+                    SELECT id, chain_id, bid_no, title, bid_publish_status, bid_exec_status, void_status,
+                           attempt_no, published_at, created_at, updated_at
+                    FROM purchase_bid WHERE chain_id
+                    """,
+                    chainIds,
+                    SoftDeleteSupport.notDeletedClause(jdbc, "purchase_bid", null)
+                            + " ORDER BY COALESCE(published_at, created_at)"), "chain_id", bag.bidsByChain, chainIds);
+        }
+        preloadDocsByType(bag, "purchase_package", idsOf(bag.packagesByChain));
+        preloadDocsByType(bag, "purchase_bid", idsOf(bag.bidsByChain));
+        preloadContracts(bag, chainNos, planIds);
+        Set<UUID> contractIds = new LinkedHashSet<>();
+        bag.contractsByChainNo.values().forEach(list -> list.forEach(c -> {
+            UUID id = asUuid(c.get("id"));
+            if (id != null) contractIds.add(id);
+        }));
+        bag.fallbackContractsByPlan.values().forEach(list -> list.forEach(c -> {
+            UUID id = asUuid(c.get("id"));
+            if (id != null) contractIds.add(id);
+        }));
+        preloadDocsByType(bag, "purchase_contract", contractIds);
+        if (!contractIds.isEmpty() && TableColumnCache.hasTable(jdbc, "contract_payment")) {
+            groupByUuid(queryByUuidIn(
+                    """
+                    SELECT id, contract_id, payment_no, payment_stage, payment_amount, status, approval_status,
+                           confirm_status, payment_date, actual_payment_date, created_at
+                    FROM contract_payment WHERE contract_id
+                    """,
+                    contractIds,
+                    SoftDeleteSupport.notDeletedClause(jdbc, "contract_payment", null)
+                            + " ORDER BY COALESCE(actual_payment_date, payment_date, created_at)"),
+                    "contract_id", bag.paymentsByContract, contractIds);
+        }
+        Set<UUID> acceptanceIds = new LinkedHashSet<>();
+        if (!contractIds.isEmpty() && TableColumnCache.hasTable(jdbc, "purchase_acceptance")) {
+            var accs = queryByUuidIn(
+                    """
+                    SELECT id, contract_id, acceptance_no, acceptance_status, acceptance_result, approval_status,
+                           acceptance_date, created_at
+                    FROM purchase_acceptance WHERE contract_id
+                    """,
+                    contractIds,
+                    SoftDeleteSupport.notDeletedClause(jdbc, "purchase_acceptance", null)
+                            + " ORDER BY COALESCE(acceptance_date, created_at)");
+            groupByUuid(accs, "contract_id", bag.acceptancesByContract, contractIds);
+            for (Map<String, Object> a : accs) {
+                UUID id = asUuid(a.get("id"));
+                if (id != null) acceptanceIds.add(id);
+            }
+        }
+        preloadDocsByType(bag, "purchase_acceptance", acceptanceIds);
+        Set<UUID> entryIds = new LinkedHashSet<>();
+        if (!contractIds.isEmpty() && TableColumnCache.hasTable(jdbc, "device_entry")) {
+            var entries = queryByUuidIn(
+                    """
+                    SELECT id, contract_id, entry_no, status, created_at, entry_date
+                    FROM device_entry WHERE contract_id
+                    """,
+                    contractIds, SoftDeleteSupport.notDeletedClause(jdbc, "device_entry", null));
+            groupByUuid(entries, "contract_id", bag.entriesByContract, contractIds);
+            for (Map<String, Object> e : entries) {
+                UUID id = asUuid(e.get("id"));
+                if (id != null) entryIds.add(id);
+            }
+        }
+        if (!contractIds.isEmpty() && TableColumnCache.hasTable(jdbc, "purchase_pre_device")) {
+            var pres = queryByUuidIn(
+                    """
+                    SELECT id, contract_id, device_id, acceptance_id, pre_no, device_name, serial_number,
+                           acceptance_device_id, status, chain_no, created_at, converted_at
+                    FROM purchase_pre_device WHERE contract_id
+                    """,
+                    contractIds,
+                    SoftDeleteSupport.notDeletedClause(jdbc, "purchase_pre_device", null)
+                            + " ORDER BY COALESCE(converted_at, created_at)");
+            for (Map<String, Object> pre : pres) {
+                UUID id = asUuid(pre.get("id"));
+                UUID contractId = keyOrSingle(pre.get("contract_id"), contractIds);
+                UUID accId = keyOrSingle(pre.get("acceptance_id"), acceptanceIds);
+                if (id != null) bag.preById.put(id, pre);
+                if (contractId != null) bag.presByContract.computeIfAbsent(contractId, k -> new ArrayList<>()).add(pre);
+                if (accId != null) bag.preByAcceptance.computeIfAbsent(accId, k -> new ArrayList<>()).add(pre);
+            }
+        }
+        if (!entryIds.isEmpty() && TableColumnCache.hasTable(jdbc, "device_entry_item")) {
+            groupByUuid(queryByUuidIn(
+                    """
+                    SELECT id, entry_id, entry_no, device_code, device_name, serial_number, device_id
+                    FROM device_entry_item WHERE entry_id
+                    """,
+                    entryIds, SoftDeleteSupport.notDeletedClause(jdbc, "device_entry_item", null)),
+                    "entry_id", bag.entryItemsByEntry, entryIds);
+        }
+        preloadLinkedDescendants(bag, chainIds);
+        preloadPackageTraces(bag, chainIds, planIds);
+        bag.deviceId = deviceId;
+    }
+
+    private Map<UUID, List<Map<String, Object>>> wrapDocs(ProjectionBag bag, String docType) {
+        return bag.docsByType.computeIfAbsent(docType, k -> new LinkedHashMap<>());
+    }
+
+    private void preloadDocsByType(ProjectionBag bag, String docType, Collection<UUID> docIds) {
+        if (docIds == null || docIds.isEmpty() || !TableColumnCache.hasTable(jdbc, "sys_doc_change_log")) return;
+        groupByUuid(queryByUuidIn(
+                """
+                SELECT id, doc_id, event_type, remark, occurred_at, created_at
+                FROM sys_doc_change_log
+                WHERE module = 'purchase' AND confirm_status = 'confirmed' AND doc_type = '%s' AND doc_id
+                """.formatted(docType),
+                docIds,
+                " ORDER BY COALESCE(occurred_at, created_at)"), "doc_id", wrapDocs(bag, docType));
+    }
+
+    private static Set<UUID> idsOf(Map<UUID, List<Map<String, Object>>> grouped) {
+        Set<UUID> ids = new LinkedHashSet<>();
+        for (List<Map<String, Object>> rows : grouped.values()) {
+            for (Map<String, Object> row : rows) {
+                UUID id = asUuid(row.get("id"));
+                if (id != null) ids.add(id);
+            }
+        }
+        return ids;
+    }
+
+    private void preloadContracts(ProjectionBag bag, Set<String> chainNos, Set<UUID> planIds) {
+        if (!TableColumnCache.hasTable(jdbc, "purchase_contract")) return;
+        if (!chainNos.isEmpty()) {
+            String placeholders = String.join(",", Collections.nCopies(chainNos.size(), "?"));
+            var rows = jdbc.queryForList("""
+                    SELECT id, contract_code, approval_status, status, contract_effect_status, created_at, sign_date,
+                           business_chain_no
+                    FROM purchase_contract WHERE business_chain_no IN (""" + placeholders + ")"
+                    + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_contract", null) + """
+                    ORDER BY created_at
+                    """, chainNos.toArray());
+            for (Map<String, Object> row : rows) {
+                String no = row.get("business_chain_no") == null ? "" : String.valueOf(row.get("business_chain_no"));
+                if (no.isBlank() && chainNos.size() == 1) no = chainNos.iterator().next();
+                if (!no.isBlank()) bag.contractsByChainNo.computeIfAbsent(no, k -> new ArrayList<>()).add(row);
+            }
+        }
+        if (!planIds.isEmpty() && TableColumnCache.hasTable(jdbc, "purchase_project")) {
+            var rows = queryByUuidIn(
+                    """
+                    SELECT pc.id, pc.contract_code, pc.approval_status, pc.status, pc.contract_effect_status,
+                           pc.created_at, pc.sign_date, pc.business_chain_no, pj.plan_id
+                    FROM purchase_contract pc
+                    INNER JOIN purchase_project pj ON pj.id = pc.project_id
+                    WHERE pj.plan_id
+                    """,
+                    planIds,
+                    SoftDeleteSupport.notDeletedClause(jdbc, "purchase_contract", "pc")
+                            + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_project", "pj")
+                            + " ORDER BY pc.created_at");
+            groupByUuid(rows, "plan_id", bag.fallbackContractsByPlan, planIds);
+        }
+    }
+
+    private void preloadLinkedDescendants(ProjectionBag bag, Set<UUID> chainIds) {
+        bag.linkedDescendantReady = true;
+        if (chainIds == null || chainIds.size() < 2) return;
+        String in = uuidPlaceholders(chainIds.size());
+        List<Object> args = new ArrayList<>();
+        args.addAll(chainIds);
+        args.addAll(chainIds);
+        var rows = jdbc.queryForList("""
+                SELECT id, origin_chain_id FROM purchase_biz_chain
+                WHERE origin_chain_id IS NOT NULL
+                  AND (id IN (""" + in + ") OR origin_chain_id IN (" + in + "))"
+                + SoftDeleteSupport.notDeletedClause(jdbc, CHAIN, null), args.toArray());
+        for (Map<String, Object> r : rows) {
+            UUID id = asUuid(r.get("id"));
+            UUID origin = asUuid(r.get("origin_chain_id"));
+            if (id != null && origin != null && chainIds.contains(id) && chainIds.contains(origin)) {
+                bag.parentsWithLinkedDescendant.add(origin);
+            }
+        }
+    }
+
+    private void preloadPackageTraces(ProjectionBag bag, Set<UUID> chainIds, Set<UUID> planIds) {
+        bag.packageTraceReady = true;
+        if (chainIds == null || chainIds.isEmpty() || planIds == null || planIds.isEmpty()) return;
+        if (!TableColumnCache.hasTable(jdbc, "purchase_package_item")) return;
+        try {
+            List<Object> args = new ArrayList<>();
+            args.addAll(chainIds);
+            args.addAll(planIds);
+            args.addAll(planIds);
+            String sql = """
+                    SELECT p.chain_id, COALESCE(i.plan_id, pi.plan_id) AS plan_id
+                    FROM purchase_package p
+                    JOIN purchase_package_item i ON i.package_id = p.id
+                    LEFT JOIN purchase_plan_item pi ON pi.id = i.plan_item_id
+                    """ + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan_item", "pi") + """
+                    WHERE p.chain_id IN (""" + uuidPlaceholders(chainIds.size()) + ")"
+                    + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_package", "p")
+                    + SoftDeleteSupport.notDeletedClause(jdbc, "purchase_package_item", "i")
+                    + " AND (i.plan_id IN (" + uuidPlaceholders(planIds.size())
+                    + ") OR pi.plan_id IN (" + uuidPlaceholders(planIds.size()) + "))";
+            var rows = jdbc.queryForList(sql, args.toArray());
+            for (Map<String, Object> row : rows) {
+                UUID chainId = asUuid(row.get("chain_id"));
+                UUID planId = asUuid(row.get("plan_id"));
+                if (chainId != null && planId != null) bag.packageTraceKeys.add(chainId + "|" + planId);
+            }
+        } catch (Exception ignored) {
+            bag.packageTraceReady = false;
+        }
+    }
+
+    private void preloadDocItems(List<Map<String, Object>> nodes, UUID deviceId) {
+        ProjectionBag bag = bag();
+        if (bag == null || nodes == null) return;
+        Set<UUID> planIds = new LinkedHashSet<>();
+        Set<UUID> planItemIds = new LinkedHashSet<>();
+        Set<UUID> packageIds = new LinkedHashSet<>();
+        Set<UUID> contractIds = new LinkedHashSet<>();
+        Set<UUID> acceptanceIds = new LinkedHashSet<>();
+        Set<UUID> preIds = new LinkedHashSet<>();
+        Set<UUID> entryIds = new LinkedHashSet<>();
+        Set<String> slotNos = new LinkedHashSet<>();
+        for (Map<String, Object> n : nodes) {
+            String table = String.valueOf(n.getOrDefault("originTable", n.getOrDefault("refTable", "")));
+            UUID refId = asUuid(n.get("originId") != null ? n.get("originId") : n.get("refId"));
+            if (n.get("slot_no") != null && !String.valueOf(n.get("slot_no")).isBlank()) {
+                slotNos.add(String.valueOf(n.get("slot_no")));
+            }
+            if (refId == null) continue;
+            switch (table) {
+                case "purchase_plan" -> planIds.add(refId);
+                case "purchase_plan_item" -> planItemIds.add(refId);
+                case "purchase_package" -> packageIds.add(refId);
+                case "purchase_contract" -> contractIds.add(refId);
+                case "purchase_acceptance" -> acceptanceIds.add(refId);
+                case "purchase_pre_device" -> preIds.add(refId);
+                case "device_entry" -> entryIds.add(refId);
+                default -> {
+                }
+            }
+        }
+        if (!packageIds.isEmpty() && TableColumnCache.hasTable(jdbc, "purchase_package_item")) {
+            groupByUuid(queryByUuidIn(
+                    """
+                    SELECT id, package_id, package_no, order_no, device_name, specification, quantity, plan_item_id
+                    FROM purchase_package_item WHERE package_id
+                    """,
+                    packageIds,
+                    SoftDeleteSupport.notDeletedClause(jdbc, "purchase_package_item", null)
+                            + " ORDER BY sort_order, order_no"), "package_id", bag.packageItemsByPackage);
+        }
+        if (!contractIds.isEmpty() && TableColumnCache.hasTable(jdbc, "purchase_contract_item")) {
+            groupByUuid(queryByUuidIn(
+                    """
+                    SELECT id, contract_id, contract_code, device_name, specification, quantity, plan_item_id
+                    FROM purchase_contract_item WHERE contract_id
+                    """,
+                    contractIds,
+                    SoftDeleteSupport.notDeletedClause(jdbc, "purchase_contract_item", null)
+                            + " ORDER BY sort_order"), "contract_id", bag.contractItemsByContract);
+        }
+        if (!acceptanceIds.isEmpty() && TableColumnCache.hasTable(jdbc, "purchase_acceptance_device")) {
+            groupByUuid(queryByUuidIn(
+                    """
+                    SELECT d.id, d.acceptance_id, d.acceptance_no, d.device_name, d.specification, d.quantity, d.contract_item_id,
+                           c.plan_item_id
+                    FROM purchase_acceptance_device d
+                    LEFT JOIN purchase_contract_item c ON c.id = d.contract_item_id
+                    WHERE d.acceptance_id
+                    """,
+                    acceptanceIds,
+                    SoftDeleteSupport.notDeletedClause(jdbc, "purchase_acceptance_device", "d")
+                            + " ORDER BY d.sort_order"), "acceptance_id", bag.acceptanceItemsByAcceptance);
+        }
+        Set<UUID> missingEntries = entryIds.stream().filter(id -> !bag.entryItemsByEntry.containsKey(id)).collect(Collectors.toCollection(LinkedHashSet::new));
+        if (!missingEntries.isEmpty() && TableColumnCache.hasTable(jdbc, "device_entry_item")) {
+            groupByUuid(queryByUuidIn(
+                    """
+                    SELECT id, entry_id, entry_no, device_code, device_name, serial_number, device_id
+                    FROM device_entry_item WHERE entry_id
+                    """,
+                    missingEntries, SoftDeleteSupport.notDeletedClause(jdbc, "device_entry_item", null)),
+                    "entry_id", bag.entryItemsByEntry);
+        }
+        if (!preIds.isEmpty() && TableColumnCache.hasTable(jdbc, "purchase_pre_device")) {
+            for (Map<String, Object> row : queryByUuidIn(
+                    """
+                    SELECT id, pre_no, device_name, serial_number, acceptance_device_id
+                    FROM purchase_pre_device WHERE id
+                    """,
+                    preIds, SoftDeleteSupport.notDeletedClause(jdbc, "purchase_pre_device", null))) {
+                UUID id = asUuid(row.get("id"));
+                if (id != null) bag.preById.putIfAbsent(id, row);
+            }
+        }
+        Set<UUID> missingPlanItems = planItemIds.stream()
+                .filter(id -> !bag.planItemsById.containsKey(id))
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        if (!missingPlanItems.isEmpty() && TableColumnCache.hasTable(jdbc, "purchase_plan_item")) {
+            for (Map<String, Object> row : queryByUuidIn(
+                    """
+                    SELECT id, plan_id, order_no, device_name, specification, quantity
+                    FROM purchase_plan_item WHERE id
+                    """,
+                    missingPlanItems,
+                    SoftDeleteSupport.notDeletedClause(jdbc, "purchase_plan_item", null))) {
+                UUID itemId = asUuid(row.get("id"));
+                UUID planId = asUuid(row.get("plan_id"));
+                if (itemId != null) bag.planItemsById.put(itemId, row);
+                if (planId != null) bag.planItemsByPlan.computeIfAbsent(planId, k -> new ArrayList<>()).add(row);
+            }
+        }
+        Set<UUID> slotPlanItemIds = new LinkedHashSet<>(planItemIds);
+        bag.planItemsByPlan.values().forEach(list -> list.forEach(r -> {
+            UUID id = asUuid(r.get("id"));
+            if (id != null) slotPlanItemIds.add(id);
+        }));
+        bag.packageItemsByPackage.values().forEach(list -> list.forEach(r -> {
+            UUID id = asUuid(r.get("plan_item_id"));
+            if (id != null) slotPlanItemIds.add(id);
+        }));
+        bag.contractItemsByContract.values().forEach(list -> list.forEach(r -> {
+            UUID id = asUuid(r.get("plan_item_id"));
+            if (id != null) slotPlanItemIds.add(id);
+        }));
+        bag.acceptanceItemsByAcceptance.values().forEach(list -> list.forEach(r -> {
+            UUID id = asUuid(r.get("plan_item_id"));
+            if (id != null) slotPlanItemIds.add(id);
+        }));
+        if (TableColumnCache.hasTable(jdbc, SLOT)) {
+            if (!slotPlanItemIds.isEmpty()) {
+                groupByUuid(queryByUuidIn(
+                        """
+                        SELECT id, slot_no, serial_number, status, device_code, device_name, chain_no, plan_item_id, device_id, pre_device_id
+                        FROM purchase_unit_slot WHERE plan_item_id
+                        """,
+                        slotPlanItemIds,
+                        SoftDeleteSupport.notDeletedClause(jdbc, SLOT, null) + " ORDER BY unit_seq"),
+                        "plan_item_id", bag.slotsByPlanItem);
+            }
+            if (!slotNos.isEmpty()) {
+                String placeholders = String.join(",", Collections.nCopies(slotNos.size(), "?"));
+                var rows = jdbc.queryForList("""
+                        SELECT id, slot_no, serial_number, status, device_code, device_name, chain_no, plan_item_id, device_id, pre_device_id
+                        FROM purchase_unit_slot WHERE slot_no IN (""" + placeholders + ")"
+                        + SoftDeleteSupport.notDeletedClause(jdbc, SLOT, null) + """
+                        ORDER BY unit_seq
+                        """, slotNos.toArray());
+                for (Map<String, Object> row : rows) {
+                    if (row.get("slot_no") != null) {
+                        bag.slotsBySlotNo.computeIfAbsent(String.valueOf(row.get("slot_no")), k -> new ArrayList<>()).add(row);
+                    }
+                }
+            }
+            if (!preIds.isEmpty()) {
+                groupByUuid(queryByUuidIn(
+                        """
+                        SELECT id, slot_no, serial_number, status, device_code, device_name, chain_no, plan_item_id, pre_device_id
+                        FROM purchase_unit_slot WHERE pre_device_id
+                        """,
+                        preIds,
+                        SoftDeleteSupport.notDeletedClause(jdbc, SLOT, null) + " ORDER BY unit_seq"),
+                        "pre_device_id", bag.slotsByPreDevice);
+            }
+            Set<UUID> slotDeviceIds = new LinkedHashSet<>();
+            if (deviceId != null) slotDeviceIds.add(deviceId);
+            bag.entryItemsByEntry.values().forEach(list -> list.forEach(r -> {
+                UUID did = asUuid(r.get("device_id"));
+                if (did != null) slotDeviceIds.add(did);
+            }));
+            if (!slotDeviceIds.isEmpty()) {
+                groupByUuid(queryByUuidIn(
+                        """
+                        SELECT id, slot_no, serial_number, status, device_code, device_name, chain_no, plan_item_id, device_id
+                        FROM purchase_unit_slot WHERE device_id
+                        """,
+                        slotDeviceIds,
+                        SoftDeleteSupport.notDeletedClause(jdbc, SLOT, null) + " ORDER BY unit_seq"),
+                        "device_id", bag.slotsByDevice);
+            }
+        }
+        bag.itemsReady = true;
+    }
+
+    private static final class ProjectionBag {
+        UUID deviceId;
+        boolean linkedDescendantReady;
+        boolean packageTraceReady;
+        boolean itemsReady;
+        final Map<UUID, Map<String, Object>> plans = new LinkedHashMap<>();
+        final Map<UUID, List<Map<String, Object>>> auditsByPlan = new LinkedHashMap<>();
+        final Map<UUID, List<Map<String, Object>>> frontsByChain = new LinkedHashMap<>();
+        final Map<UUID, List<Map<String, Object>>> frontsByPlanNullChain = new LinkedHashMap<>();
+        final Map<UUID, List<Map<String, Object>>> bargainsByPlan = new LinkedHashMap<>();
+        final Map<UUID, List<Map<String, Object>>> biddingByPlan = new LinkedHashMap<>();
+        final Map<UUID, List<Map<String, Object>>> projectsByPlan = new LinkedHashMap<>();
+        final Map<UUID, List<Map<String, Object>>> packagesByChain = new LinkedHashMap<>();
+        final Map<UUID, List<Map<String, Object>>> bidsByChain = new LinkedHashMap<>();
+        final Map<String, Map<UUID, List<Map<String, Object>>>> docsByType = new LinkedHashMap<>();
+        final Map<String, List<Map<String, Object>>> contractsByChainNo = new LinkedHashMap<>();
+        final Map<UUID, List<Map<String, Object>>> fallbackContractsByPlan = new LinkedHashMap<>();
+        final Map<UUID, List<Map<String, Object>>> paymentsByContract = new LinkedHashMap<>();
+        final Map<UUID, List<Map<String, Object>>> acceptancesByContract = new LinkedHashMap<>();
+        final Map<UUID, List<Map<String, Object>>> entriesByContract = new LinkedHashMap<>();
+        final Map<UUID, List<Map<String, Object>>> presByContract = new LinkedHashMap<>();
+        final Map<UUID, Map<String, Object>> preById = new LinkedHashMap<>();
+        final Map<UUID, List<Map<String, Object>>> preByAcceptance = new LinkedHashMap<>();
+        final Map<UUID, List<Map<String, Object>>> entryItemsByEntry = new LinkedHashMap<>();
+        final Map<UUID, List<Map<String, Object>>> planItemsByPlan = new LinkedHashMap<>();
+        final Map<UUID, Map<String, Object>> planItemsById = new LinkedHashMap<>();
+        final Map<UUID, List<Map<String, Object>>> packageItemsByPackage = new LinkedHashMap<>();
+        final Map<UUID, List<Map<String, Object>>> contractItemsByContract = new LinkedHashMap<>();
+        final Map<UUID, List<Map<String, Object>>> acceptanceItemsByAcceptance = new LinkedHashMap<>();
+        final Map<UUID, List<Map<String, Object>>> slotsByPlanItem = new LinkedHashMap<>();
+        final Map<String, List<Map<String, Object>>> slotsBySlotNo = new LinkedHashMap<>();
+        final Map<UUID, List<Map<String, Object>>> slotsByPreDevice = new LinkedHashMap<>();
+        final Map<UUID, List<Map<String, Object>>> slotsByDevice = new LinkedHashMap<>();
+        final Set<UUID> parentsWithLinkedDescendant = new LinkedHashSet<>();
+        final Set<String> packageTraceKeys = new LinkedHashSet<>();
+
+        List<Map<String, Object>> docs(String docType, UUID docId) {
+            if (docId == null) return List.of();
+            return docsByType.getOrDefault(docType, Map.of()).getOrDefault(docId, List.of());
+        }
+
+        List<Map<String, Object>> frontsFor(UUID chainId, UUID planId) {
+            List<Map<String, Object>> out = new ArrayList<>();
+            if (chainId != null) out.addAll(frontsByChain.getOrDefault(chainId, List.of()));
+            if (planId != null) out.addAll(frontsByPlanNullChain.getOrDefault(planId, List.of()));
+            out.sort(Comparator.comparing(r -> String.valueOf(firstNonNull(r.get("occurred_at"), r.get("created_at"))),
+                    Comparator.nullsLast(String::compareTo)));
+            return out;
+        }
+
+        List<Map<String, Object>> preDevicesFor(UUID contractId, UUID deviceId) {
+            if (contractId == null) return List.of();
+            List<Map<String, Object>> out = new ArrayList<>();
+            for (Map<String, Object> pre : presByContract.getOrDefault(contractId, List.of())) {
+                if (deviceId != null && deviceId.equals(asUuid(pre.get("device_id")))) out.add(pre);
+            }
+            return out;
+        }
+
+        List<Map<String, Object>> contractsFor(String chainNo, UUID planId) {
+            LinkedHashMap<String, Map<String, Object>> byId = new LinkedHashMap<>();
+            if (chainNo != null && !chainNo.isBlank() && !"null".equalsIgnoreCase(chainNo)) {
+                for (Map<String, Object> c : contractsByChainNo.getOrDefault(chainNo, List.of())) {
+                    byId.put(String.valueOf(c.get("id")), c);
+                }
+            }
+            if (planId != null) {
+                for (Map<String, Object> c : fallbackContractsByPlan.getOrDefault(planId, List.of())) {
+                    String no = c.get("business_chain_no") == null ? "" : String.valueOf(c.get("business_chain_no")).trim();
+                    if (no.isBlank() || no.equals(chainNo == null ? "" : chainNo)) {
+                        byId.putIfAbsent(String.valueOf(c.get("id")), c);
+                    }
+                }
+            }
+            return new ArrayList<>(byId.values());
+        }
+
+        List<Map<String, Object>> slotsForChainDevice(String chainNo, UUID deviceId) {
+            List<Map<String, Object>> out = new ArrayList<>();
+            for (Map<String, Object> row : slotsByDevice.getOrDefault(deviceId, List.of())) {
+                if (chainNo != null && chainNo.equals(String.valueOf(row.get("chain_no")))) out.add(row);
+            }
+            return out;
+        }
     }
 }
