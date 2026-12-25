@@ -44,7 +44,8 @@
 import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { useAuthStore } from '@/stores/auth'
-import http from '@/api/http'
+import { http } from '@/api/http'
+import { resolveStatusLabel } from '@/utils/statusLabels'
 import { scanBarcode } from '@/utils/scanCode'
 
 const auth = useAuthStore()
@@ -74,10 +75,9 @@ const loanLabel = computed(() => {
   return String(loan.loan_no || '')
 })
 const lockStatusLabel = computed(() => {
-  const s = String(previewData.value?.lock_status || '')
-  if (s === 'open') return '已开锁'
-  if (s === 'closed') return '合扣锁闭'
-  return s || '—'
+  const s = previewData.value?.lock_status
+  if (s == null || s === '') return '—'
+  return resolveStatusLabel('lock_status', s)
 })
 
 onShow(() => {

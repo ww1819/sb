@@ -1,6 +1,7 @@
 <template>
   <view class="page">
     <view class="hint">不强制阶段顺序；保存后可在列表裁定通过/驳回。</view>
+    <view v-if="!editable" class="hint">裁定结果：{{ resolveStatusLabel('lifecycle_result', result) }}</view>
 
     <view class="section">
       <text class="section-title">基本信息</text>
@@ -106,6 +107,10 @@
       <view class="field">
         <text class="label">年运行成本</text>
         <text class="value">{{ annualOperating.toFixed(2) }}</text>
+      </view>
+      <view class="field">
+        <text class="label">单位服务成本</text>
+        <text class="value">{{ unitServiceCostText }}</text>
       </view>
       <view class="field">
         <text class="label">回收周期(年)</text>
@@ -366,6 +371,11 @@ function numOf(s: string) {
 const annualOperating = computed(
   () => numOf(annualMaint.value) + numOf(annualConsumable.value) + numOf(annualEnergy.value) + numOf(annualLabor.value)
 )
+const unitServiceCostText = computed(() => {
+  const vol = Number(annualVolume.value)
+  if (!Number.isFinite(vol) || vol <= 0) return '—'
+  return (annualOperating.value / vol).toFixed(4)
+})
 const saving = ref(false)
 const loading = ref(false)
 
@@ -427,6 +437,9 @@ async function loadDetail(stageId: string) {
     attachmentUrl.value = data.attachment_url ? String(data.attachment_url) : ''
     remark.value = data.remark ? String(data.remark) : ''
     result.value = data.result ? String(data.result) : 'draft'
+    uni.setNavigationBarTitle({
+      title: result.value === 'draft' || result.value === 'in_progress' ? '编辑招标前阶段' : '查看招标前阶段'
+    })
     chkParamOk.value = data.chk_param_ok == null || data.chk_param_ok === '' ? undefined : Number(data.chk_param_ok)
     chkSiteOk.value = data.chk_site_ok == null || data.chk_site_ok === '' ? undefined : Number(data.chk_site_ok)
     chkQualOk.value =

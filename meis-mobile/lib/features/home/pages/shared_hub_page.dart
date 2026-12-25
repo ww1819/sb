@@ -31,7 +31,13 @@ class SharedHubPage extends ConsumerWidget {
     final user = ref.watch(authProvider).user;
     final features = ref.watch(featureCapabilityProvider).valueOrNull ?? const FeatureCapability();
     final canUnmanned = features.lock &&
-        (hasMenu(user, 'shared_unmanned') ||
+        (hasMobileMenu(user, 'mob_shared', webFallbacks: const [
+              'shared_unmanned',
+              'shared_loan',
+              'shared_return',
+              'shared_lock',
+            ]) ||
+            hasMenu(user, 'shared_unmanned') ||
             hasMenu(user, 'shared_loan') ||
             hasMenu(user, 'shared_return') ||
             hasMenu(user, 'shared_lock'));

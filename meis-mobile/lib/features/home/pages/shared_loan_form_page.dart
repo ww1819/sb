@@ -6,6 +6,7 @@ import '../../../core/theme/app_spacing.dart';
 import '../../../shared/services/api_service.dart';
 import '../../../shared/utils/barcode_scan.dart';
 import '../../../shared/utils/datetime_format.dart';
+import '../../../shared/utils/status_labels.dart';
 import '../../../shared/widgets/meis_list_card.dart';
 import '../../../shared/widgets/meis_section_label.dart';
 import '../../auth/providers/auth_provider.dart';
@@ -219,7 +220,7 @@ class _SharedLoanFormPageState extends ConsumerState<SharedLoanFormPage> {
       'on_loan': '已借用',
       'return_pending': '归还申请中',
     };
-    return map[s] ?? s;
+    return map[s] ?? resolveStatusLabel('loan_status', s);
   }
 
   Future<void> pickDept() async {

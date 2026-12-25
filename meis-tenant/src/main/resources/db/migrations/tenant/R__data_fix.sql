@@ -2513,6 +2513,70 @@ WHERE COALESCE(w.is_deleted, 0) = 0
       WHERE p.warehouse_id = w.id AND p.confirm_status = 'confirmed' AND COALESCE(p.is_deleted, 0) = 0
   );
 
+-- MOB-14：存量角色按对应 Web 菜单码回填独立移动菜单码
+DO $$
+DECLARE
+  rec RECORD;
+  menus jsonb;
+  mapping text[][] := ARRAY[
+    ARRAY['asset_device','mob_device_lookup'],
+    ARRAY['ops_repair','mob_repair'],
+    ARRAY['ops_repair','mob_my_repair'],
+    ARRAY['ops_repair','mob_repair_verify'],
+    ARRAY['ops_repair','mob_engineer'],
+    ARRAY['asset_inventory','mob_inventory'],
+    ARRAY['warehouse_inventory','mob_inventory'],
+    ARRAY['asset_dept_inventory_apply','mob_inventory'],
+    ARRAY['asset_inventory','mob_label_reprint'],
+    ARRAY['qc_adverse_report','mob_adverse'],
+    ARRAY['qc_adverse_query','mob_adverse'],
+    ARRAY['qc_adverse','mob_adverse'],
+    ARRAY['shared_loan','mob_shared'],
+    ARRAY['shared_return','mob_shared'],
+    ARRAY['purchase_front','mob_purchase_front'],
+    ARRAY['purchase_device_param','mob_purchase_param'],
+    ARRAY['power_tag','mob_power_tag'],
+    ARRAY['power_station','mob_power_station'],
+    ARRAY['ops_maintain','mob_maintain'],
+    ARRAY['ops_inspect','mob_inspect'],
+    ARRAY['pm_execution','mob_pm'],
+    ARRAY['ops_metrology','mob_metrology'],
+    ARRAY['asset_dept_inventory_apply','mob_dept_inventory'],
+    ARRAY['asset_dept_inventory_report','mob_dept_inventory_report']
+  ];
+  pair text[];
+BEGIN
+  FOR rec IN SELECT id, permissions FROM sys_role WHERE COALESCE(is_deleted, 0) = 0 LOOP
+    menus := COALESCE(rec.permissions->'menus', '[]'::jsonb);
+    IF menus @> '"*"'::jsonb THEN
+      CONTINUE;
+    END IF;
+    FOREACH pair SLICE 1 IN ARRAY mapping LOOP
+      IF menus @> to_jsonb(pair[1]) AND NOT (menus @> to_jsonb(pair[2])) THEN
+        menus := menus || to_jsonb(pair[2]);
+      END IF;
+    END LOOP;
+    -- 原先工作台未按菜单码隐藏的入口：角色只要有任意菜单即回填
+    IF jsonb_array_length(menus) > 0 THEN
+      FOREACH pair SLICE 1 IN ARRAY ARRAY[
+        ARRAY['mob_device_lookup'], ARRAY['mob_repair'], ARRAY['mob_my_repair'],
+        ARRAY['mob_repair_verify'], ARRAY['mob_engineer'], ARRAY['mob_inventory'],
+        ARRAY['mob_label_reprint'], ARRAY['mob_adverse'], ARRAY['mob_maintain'],
+        ARRAY['mob_inspect'], ARRAY['mob_pm'], ARRAY['mob_metrology']
+      ] LOOP
+        IF NOT (menus @> to_jsonb(pair[1])) THEN
+          menus := menus || to_jsonb(pair[1]);
+        END IF;
+      END LOOP;
+    END IF;
+    UPDATE sys_role
+    SET permissions = jsonb_set(COALESCE(permissions, '{}'::jsonb), '{menus}', menus, true),
+        updated_at = NOW()
+    WHERE id = rec.id
+      AND COALESCE(permissions->'menus', '[]'::jsonb) IS DISTINCT FROM menus;
+  END LOOP;
+END $$;
+
 
 
 

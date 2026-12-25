@@ -75,3 +75,57 @@ CREATE TABLE IF NOT EXISTS local_repair_draft (
 CREATE INDEX IF NOT EXISTS idx_local_repair_user ON local_repair_draft(user_id)
 ''');
 }
+
+const _mob16DeviceColumns = <String, String>{
+  'brand': 'TEXT',
+  'model': 'TEXT',
+  'udi_di': 'TEXT',
+  'udi_pi': 'TEXT',
+  'eq_class': 'TEXT',
+  'risk_level': 'TEXT',
+  'criticality': 'TEXT',
+  'manage_dept_id': 'TEXT',
+  'manage_dept_name': 'TEXT',
+  'campus_id': 'TEXT',
+  'campus_name': 'TEXT',
+  'warehouse_id': 'TEXT',
+  'warehouse_name': 'TEXT',
+  'location_floor': 'TEXT',
+  'room_number': 'TEXT',
+  'location_detail': 'TEXT',
+  'enable_date': 'TEXT',
+  'expected_scrap_date': 'TEXT',
+  'acquisition_mode': 'TEXT',
+  'service_expiry_date': 'TEXT',
+  'service_expiry_basis': 'TEXT',
+};
+
+/// MOB-16：本地台账补 G1 标量（schema v4）
+Future<void> ensureMob16Tables(Database db) async {
+  await ensureMob8Tables(db);
+  final cols = await db.rawQuery('PRAGMA table_info(local_device)');
+  final names = cols.map((c) => c['name']?.toString()).whereType<String>().toSet();
+  for (final e in _mob16DeviceColumns.entries) {
+    if (!names.contains(e.key)) {
+      await db.execute('ALTER TABLE local_device ADD COLUMN ${e.key} ${e.value}');
+    }
+  }
+}
+
+/// MOB-10：运维执行弱网草稿（schema v4）
+Future<void> ensureMob10Tables(Database db) async {
+  await db.execute('''
+CREATE TABLE IF NOT EXISTS local_ops_draft (
+  id TEXT PRIMARY KEY NOT NULL,
+  user_id TEXT NOT NULL,
+  module TEXT,
+  execution_id TEXT,
+  item_id TEXT,
+  payload_json TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+)
+''');
+  await db.execute('''
+CREATE INDEX IF NOT EXISTS idx_local_ops_draft_user ON local_ops_draft(user_id)
+''');
+}

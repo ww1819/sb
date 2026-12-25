@@ -6,6 +6,7 @@ import '../../../core/theme/app_spacing.dart';
 import '../../../shared/services/api_service.dart';
 import '../../../shared/widgets/meis_list_card.dart';
 import '../../../shared/widgets/meis_section_label.dart';
+import '../../../shared/utils/status_labels.dart';
 import '../../../shared/widgets/meis_status_chip.dart';
 
 /// 标签补打一期：记流水 + 展示编码（蓝牙 SDK 后置，MOB.12）
@@ -187,7 +188,7 @@ class _LabelReprintPageState extends ConsumerState<LabelReprintPage> {
                                     ),
                                     const SizedBox(height: 6),
                                     Text(
-                                      '状态：${c['status'] ?? '—'} / 审核：${c['audit_status'] ?? '—'}',
+                                      '状态：${inventoryCheckStatusLabel(c['status'])} / 审核：${resolveStatusLabel('audit_status', c['audit_status'])}',
                                       style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
                                     ),
                                   ],

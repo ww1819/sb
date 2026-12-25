@@ -1,4 +1,4 @@
-import { API_BASE, STORAGE_TOKEN, STORAGE_USER } from '@/config/env'
+import { API_BASE, STORAGE_TOKEN, STORAGE_USER, STORAGE_WX_OPENID } from '@/config/env'
 
 function authHeaders(): Record<string, string> {
   const headers: Record<string, string> = {}
@@ -24,6 +24,12 @@ function authHeaders(): Record<string, string> {
         })
       }
     }
+  } catch {
+    /* ignore */
+  }
+  try {
+    const wxOpenid = uni.getStorageSync(STORAGE_WX_OPENID)
+    if (wxOpenid) headers['X-Meis-Wx-Openid'] = String(wxOpenid)
   } catch {
     /* ignore */
   }

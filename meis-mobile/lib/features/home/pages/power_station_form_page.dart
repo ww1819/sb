@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/services/api_service.dart';
+import '../../../shared/utils/status_labels.dart';
 import '../../../shared/widgets/meis_section_label.dart';
 import '../../auth/providers/auth_provider.dart';
 
@@ -219,7 +220,7 @@ class _PowerStationFormPageState extends ConsumerState<PowerStationFormPage> {
                   value: statuses.contains(status) ? status : 'online',
                   decoration: const InputDecoration(labelText: '状态'),
                   items: statuses
-                      .map((p) => DropdownMenuItem(value: p, child: Text(p)))
+                      .map((p) => DropdownMenuItem(value: p, child: Text(stationStatusLabel(p))))
                       .toList(),
                   onChanged: (v) {
                     if (v != null) setState(() => status = v);

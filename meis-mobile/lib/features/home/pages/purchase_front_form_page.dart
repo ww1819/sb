@@ -93,6 +93,7 @@ class _PurchaseFrontFormPageState extends ConsumerState<PurchaseFrontFormPage> {
   var loading = false;
   var saving = false;
   var readonly = false;
+  String resultCode = '';
   int? chkParamOk;
   int? chkSiteOk;
   int? chkQualOk;
@@ -100,6 +101,17 @@ class _PurchaseFrontFormPageState extends ConsumerState<PurchaseFrontFormPage> {
   final List<_ExpertRow> experts = [];
 
   ApiService get api => ref.read(apiServiceProvider);
+
+  double _numOf(TextEditingController c) => double.tryParse(c.text.trim()) ?? 0;
+
+  double _annualOperatingCost() =>
+      _numOf(annualMaintCtrl) + _numOf(annualConsumableCtrl) + _numOf(annualEnergyCtrl) + _numOf(annualLaborCtrl);
+
+  String _unitServiceCostText() {
+    final vol = int.tryParse(annualVolumeCtrl.text.trim()) ?? 0;
+    if (vol <= 0) return '—';
+    return (_annualOperatingCost() / vol).toStringAsFixed(4);
+  }
 
   @override
   void initState() {
@@ -174,6 +186,7 @@ class _PurchaseFrontFormPageState extends ConsumerState<PurchaseFrontFormPage> {
         paybackYearsCtrl.text = m['payback_years']?.toString() ?? '';
         complementarityCtrl.text = m['complementarity_note']?.toString() ?? '';
         suggestionCtrl.text = m['procurement_suggestion']?.toString() ?? '';
+        resultCode = result;
         readonly = result != 'draft' && result != 'in_progress';
         final rawExperts = m['experts'];
         final loaded = <_ExpertRow>[];
@@ -291,7 +304,7 @@ class _PurchaseFrontFormPageState extends ConsumerState<PurchaseFrontFormPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(id == null ? '新建招标前阶段' : '编辑招标前阶段'),
+        title: Text(id == null ? '新建招标前阶段' : (readonly ? '查看招标前阶段' : '编辑招标前阶段')),
       ),
       body: loading
           ? const Center(child: CircularProgressIndicator())
@@ -308,6 +321,13 @@ class _PurchaseFrontFormPageState extends ConsumerState<PurchaseFrontFormPage> {
                   style: TextStyle(fontSize: 12, color: AppColors.textMuted, height: 1.4),
                 ),
                 const SizedBox(height: AppSpacing.md),
+                if (readonly) ...[
+                  Text(
+                    '裁定结果：${resolveStatusLabel('lifecycle_result', resultCode)}',
+                    style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                ],
                 const MeisSectionLabel('基本信息'),
                 DropdownButtonFormField<String>(
                   value: stage,
@@ -471,6 +491,24 @@ class _PurchaseFrontFormPageState extends ConsumerState<PurchaseFrontFormPage> {
                       border: OutlineInputBorder(),
                       isDense: true,
                     ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  InputDecorator(
+                    decoration: const InputDecoration(
+                      labelText: '年运行成本',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    child: Text(_annualOperatingCost().toStringAsFixed(2)),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  InputDecorator(
+                    decoration: const InputDecoration(
+                      labelText: '单位服务成本',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    child: Text(_unitServiceCostText()),
                   ),
                   const SizedBox(height: AppSpacing.md),
                   TextField(

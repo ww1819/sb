@@ -10,7 +10,7 @@
     <view v-for="s in rows" :key="String(s.id)" class="card" @click="openActions(s)">
       <text class="title">{{ s.station_code }} · {{ s.station_name }}</text>
       <text class="meta">位置：{{ s.location || '—' }} · {{ s.campus_name || '' }}</text>
-      <text class="meta muted">{{ s.status || '' }} · {{ s.is_active ? '启用' : '停用' }}</text>
+      <text class="meta muted">{{ stationStatusLabel(s.status) }} · {{ s.is_active ? '启用' : '停用' }}</text>
     </view>
     <view v-if="!rows.length && !looking" class="empty">暂无基站</view>
   </view>
@@ -21,6 +21,7 @@ import { ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { http } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
+import { stationStatusLabel } from '@/utils/statusLabels'
 
 type Row = Record<string, unknown>
 

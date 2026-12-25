@@ -38,6 +38,8 @@ public class MenuService {
         expandAllowedWithParents(allowed, allMenus);
         allowed.remove("mod_platform");
         allowed.removeIf(code -> code.startsWith("platform_"));
+        allowed.remove("mod_mobile");
+        allowed.removeIf(code -> code.startsWith("mob_"));
 
         List<Map<String, Object>> modules = allMenus.stream()
                 .filter(m -> "module".equals(m.get("menu_type")) && isModuleVisible(m.get("menu_code").toString(), allowed, allMenus))

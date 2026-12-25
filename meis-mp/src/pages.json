@@ -104,6 +104,18 @@
       }
     },
     {
+      "path": "pages/inventory/apply",
+      "style": {
+        "navigationBarTitleText": "科室盘点申请"
+      }
+    },
+    {
+      "path": "pages/inventory/report",
+      "style": {
+        "navigationBarTitleText": "盘点报表"
+      }
+    },
+    {
       "path": "pages/metrology/hub",
       "style": {
         "navigationBarTitleText": "移动计量"
@@ -137,6 +149,18 @@
       "path": "pages/purchase/front-form",
       "style": {
         "navigationBarTitleText": "招标前阶段表单"
+      }
+    },
+    {
+      "path": "pages/purchase/param-list",
+      "style": {
+        "navigationBarTitleText": "设备参数"
+      }
+    },
+    {
+      "path": "pages/purchase/param-form",
+      "style": {
+        "navigationBarTitleText": "设备参数表单"
       }
     },
     {
@@ -209,6 +233,18 @@
       "path": "pages/power/readings",
       "style": {
         "navigationBarTitleText": "监测记录"
+      }
+    },
+    {
+      "path": "pages/power/limits",
+      "style": {
+        "navigationBarTitleText": "待机电流上下限"
+      }
+    },
+    {
+      "path": "pages/power/bind-log",
+      "style": {
+        "navigationBarTitleText": "绑定历史"
       }
     },
     {

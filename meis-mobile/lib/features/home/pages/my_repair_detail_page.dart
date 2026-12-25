@@ -250,12 +250,12 @@ class _MyRepairDetailPageState extends ConsumerState<MyRepairDetailPage> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            map['event_type']?.toString() ?? map['remark']?.toString() ?? '',
+                            resolveStatusLabel('doc_event_type', map['event_type'] ?? map['remark']),
                             style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            '${map['to_status'] ?? ''} · ${formatDisplayDateTime(map['created_at'])}',
+                            '${resolveStatusLabel('wo_status', map['to_status'])} · ${formatDisplayDateTime(map['created_at'])}',
                             style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
                           ),
                         ],

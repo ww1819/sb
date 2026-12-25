@@ -5,11 +5,13 @@ import 'package:image_picker/image_picker.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/services/api_service.dart';
+import '../../../shared/services/ops_draft_store.dart';
 import '../../../shared/utils/image_pick.dart';
 import '../../../shared/utils/status_labels.dart';
 import '../../../shared/widgets/meis_list_card.dart';
 import '../../../shared/widgets/meis_section_label.dart';
 import '../../../shared/widgets/meis_status_chip.dart';
+import '../../auth/providers/auth_provider.dart';
 import 'ops_hub_page.dart';
 import 'signature_pad_page.dart';
 
@@ -37,6 +39,7 @@ class _OpsExecDetailPageState extends ConsumerState<OpsExecDetailPage> {
   String? signatureUrl;
   var loading = true;
   var saving = false;
+  var hasLocalDraft = false;
 
   OpsModuleConfig get cfg => widget.config;
   ApiService get api => ref.read(apiServiceProvider);
@@ -83,13 +86,85 @@ class _OpsExecDetailPageState extends ConsumerState<OpsExecDetailPage> {
           );
         }).toList();
       });
+      await _restoreDraft();
     } on ApiException catch (e) {
-      if (mounted) {
+      final restored = await _restoreDraft(allowWithoutServer: true);
+      if (!restored && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
       }
     } finally {
       if (mounted) setState(() => loading = false);
     }
+  }
+
+  Map<String, dynamic> _draftPayload() => {
+        'itemPhotos': itemPhotos,
+        'signatureUrl': signatureUrl,
+        'results': results
+            .map((r) => {
+                  'id': r.id,
+                  'name': r.name,
+                  'content': r.content,
+                  'status': r.status,
+                  'value': r.value,
+                  'remark': r.remark,
+                  'photos': r.photos,
+                  'rowVersion': r.rowVersion,
+                })
+            .toList(),
+      };
+
+  Future<void> saveLocalDraft() async {
+    final userId = ref.read(authProvider).user?.userId;
+    if (userId == null) return;
+    await ref.read(opsDraftStoreProvider).upsert(
+          userId: userId,
+          module: cfg.module,
+          executionId: widget.executionId,
+          itemId: widget.itemId,
+          payload: _draftPayload(),
+        );
+    if (mounted) {
+      setState(() => hasLocalDraft = true);
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已保存本地草稿')));
+    }
+  }
+
+  Future<bool> _restoreDraft({bool allowWithoutServer = false}) async {
+    final draft = await ref.read(opsDraftStoreProvider).get(cfg.module, widget.itemId);
+    final payload = draft?['payload'];
+    if (payload is! Map) {
+      if (mounted) setState(() => hasLocalDraft = false);
+      return false;
+    }
+    final map = Map<String, dynamic>.from(payload);
+    final rawResults = map['results'] is List ? map['results'] as List : [];
+    if (!mounted) return true;
+    setState(() {
+      hasLocalDraft = true;
+      itemPhotos = _asUrlList(map['itemPhotos']);
+      signatureUrl = map['signatureUrl']?.toString();
+      if (rawResults.isNotEmpty) {
+        results = rawResults.map((e) {
+          final m = Map<String, dynamic>.from(e as Map);
+          return _ResultRow(
+            id: m['id']?.toString() ?? '',
+            name: m['name']?.toString() ?? '检查项',
+            content: m['content']?.toString() ?? '',
+            status: m['status']?.toString() ?? 'pending',
+            value: m['value']?.toString() ?? '',
+            remark: m['remark']?.toString() ?? '',
+            photos: _asUrlList(m['photos']),
+            rowVersion: (m['rowVersion'] as num?)?.toInt() ?? 1,
+          );
+        }).toList();
+      }
+      if (allowWithoutServer && item == null) {
+        item = {'id': widget.itemId, 'status': 'pending'};
+        exec = {'status': 'in_progress'};
+      }
+    });
+    return true;
   }
 
   List<String> _asUrlList(dynamic raw) {
@@ -215,13 +290,16 @@ class _OpsExecDetailPageState extends ConsumerState<OpsExecDetailPage> {
                 })
             .toList(),
       });
+      await ref.read(opsDraftStoreProvider).delete(cfg.module, widget.itemId);
       if (mounted) {
+        setState(() => hasLocalDraft = false);
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已完成本设备项')));
       }
       await load();
     } on ApiException catch (e) {
+      await saveLocalDraft();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('提交失败，已写入本地草稿：${e.message}')));
       }
     } finally {
       if (mounted) setState(() => saving = false);
@@ -305,6 +383,11 @@ class _OpsExecDetailPageState extends ConsumerState<OpsExecDetailPage> {
                 AppSpacing.xl,
               ),
               children: [
+                if (hasLocalDraft)
+                  const Padding(
+                    padding: EdgeInsets.only(bottom: 8),
+                    child: Text('存在未回传本地草稿，完成后将自动清除。', style: TextStyle(color: AppColors.warning)),
+                  ),
                 MeisListCard(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -421,11 +504,16 @@ class _OpsExecDetailPageState extends ConsumerState<OpsExecDetailPage> {
                   ),
                 if (editable) ...[
                   const SizedBox(height: AppSpacing.lg),
+                  OutlinedButton(
+                    onPressed: saving ? null : saveLocalDraft,
+                    child: const Text('保存本地草稿'),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
                   FilledButton(
                     onPressed: saving ? null : complete,
                     child: saving
                         ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                        : Text(completeLabel),
+                        : Text(hasLocalDraft ? '回传并$completeLabel' : completeLabel),
                   ),
                 ],
                 if (canConfirmItem) ...[

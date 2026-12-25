@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/services/api_service.dart';
 import '../../../shared/utils/barcode_scan.dart';
+import '../../../shared/utils/status_labels.dart';
 import '../../../shared/widgets/app_snackbar.dart';
 import '../../../shared/widgets/meis_section_label.dart';
 
@@ -175,6 +176,7 @@ class _SharedUnmannedScanPageState extends ConsumerState<SharedUnmannedScanPage>
                     Text(preview!['message']?.toString() ?? ''),
                     if (_deviceLabel().isNotEmpty) Text('设备 ${_deviceLabel()}'),
                     if (_loanLabel().isNotEmpty) Text('借调 ${_loanLabel()}'),
+                    Text('锁状态 ${resolveStatusLabel('lock_status', preview!['lock_status'])}'),
                   ],
                 ),
               ),

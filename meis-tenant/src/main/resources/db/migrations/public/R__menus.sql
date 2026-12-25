@@ -397,6 +397,48 @@ ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_nam
 INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('metrology_device', 'mod_ops', '计量设备管理', 'menu', '/metrology/device', NULL, 21, FALSE)
 ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
 
+-- MOB-14：移动端独立菜单码（Web 导航不展示，角色授权树展示）
+INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('mod_mobile', NULL, '移动端', 'module', NULL, NULL, 14, TRUE)
+ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
+INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('mob_device_lookup', 'mod_mobile', '台账查询', 'menu', NULL, NULL, 1, TRUE)
+ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
+INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('mob_repair', 'mod_mobile', '扫码报修', 'menu', NULL, NULL, 2, TRUE)
+ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
+INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('mob_my_repair', 'mod_mobile', '我的报修', 'menu', NULL, NULL, 3, TRUE)
+ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
+INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('mob_repair_verify', 'mod_mobile', '待我验收', 'menu', NULL, NULL, 4, TRUE)
+ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
+INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('mob_engineer', 'mod_mobile', '工程师维修', 'menu', NULL, NULL, 5, TRUE)
+ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
+INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('mob_inventory', 'mod_mobile', '移动盘点', 'menu', NULL, NULL, 6, TRUE)
+ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
+INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('mob_label_reprint', 'mod_mobile', '标签补打', 'menu', NULL, NULL, 7, TRUE)
+ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
+INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('mob_adverse', 'mod_mobile', '不良事件', 'menu', NULL, NULL, 8, TRUE)
+ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
+INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('mob_shared', 'mod_mobile', '设备调配', 'menu', NULL, NULL, 9, TRUE)
+ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
+INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('mob_purchase_front', 'mod_mobile', '招标前阶段', 'menu', NULL, NULL, 10, TRUE)
+ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
+INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('mob_purchase_param', 'mod_mobile', '设备参数', 'menu', NULL, NULL, 11, TRUE)
+ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
+INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('mob_power_tag', 'mod_mobile', '电流标签', 'menu', NULL, NULL, 12, TRUE)
+ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
+INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('mob_power_station', 'mod_mobile', '电流基站', 'menu', NULL, NULL, 13, TRUE)
+ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
+INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('mob_maintain', 'mod_mobile', '移动保养', 'menu', NULL, NULL, 14, TRUE)
+ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
+INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('mob_inspect', 'mod_mobile', '移动巡检', 'menu', NULL, NULL, 15, TRUE)
+ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
+INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('mob_pm', 'mod_mobile', '预防性维护', 'menu', NULL, NULL, 16, TRUE)
+ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
+INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('mob_metrology', 'mod_mobile', '移动计量', 'menu', NULL, NULL, 17, TRUE)
+ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
+INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('mob_dept_inventory', 'mod_mobile', '科室盘点申请', 'menu', NULL, NULL, 18, TRUE)
+ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
+INSERT INTO sys_menu (menu_code, parent_code, menu_name, menu_type, path, icon, sort_order, is_active) VALUES ('mob_dept_inventory_report', 'mod_mobile', '盘点报表', 'menu', NULL, NULL, 19, TRUE)
+ON CONFLICT (menu_code) DO UPDATE SET parent_code=EXCLUDED.parent_code, menu_name=EXCLUDED.menu_name, menu_type=EXCLUDED.menu_type, path=EXCLUDED.path, icon=EXCLUDED.icon, sort_order=EXCLUDED.sort_order, is_active=EXCLUDED.is_active;
+
 -- ========== 2. sys_package_menu ==========
 INSERT INTO sys_package_menu (package_code, menu_code) VALUES
 ('flagship','analytics_asset_change'),
@@ -482,6 +524,26 @@ INSERT INTO sys_package_menu (package_code, menu_code) VALUES
 ('flagship','mod_special'),
 ('flagship','mod_system'),
 ('flagship','mod_warehouse'),
+('flagship','mod_mobile'),
+('flagship','mob_device_lookup'),
+('flagship','mob_repair'),
+('flagship','mob_my_repair'),
+('flagship','mob_repair_verify'),
+('flagship','mob_engineer'),
+('flagship','mob_inventory'),
+('flagship','mob_label_reprint'),
+('flagship','mob_adverse'),
+('flagship','mob_shared'),
+('flagship','mob_purchase_front'),
+('flagship','mob_purchase_param'),
+('flagship','mob_power_tag'),
+('flagship','mob_power_station'),
+('flagship','mob_maintain'),
+('flagship','mob_inspect'),
+('flagship','mob_pm'),
+('flagship','mob_metrology'),
+('flagship','mob_dept_inventory'),
+('flagship','mob_dept_inventory_report'),
 ('flagship','ops_inspect'),
 ('flagship','ops_maintain'),
 ('flagship','ops_metrology'),
@@ -701,6 +763,26 @@ INSERT INTO sys_package_menu (package_code, menu_code) VALUES
 ('standard','mod_special'),
 ('standard','mod_system'),
 ('standard','mod_warehouse'),
+('standard','mod_mobile'),
+('standard','mob_device_lookup'),
+('standard','mob_repair'),
+('standard','mob_my_repair'),
+('standard','mob_repair_verify'),
+('standard','mob_engineer'),
+('standard','mob_inventory'),
+('standard','mob_label_reprint'),
+('standard','mob_adverse'),
+('standard','mob_shared'),
+('standard','mob_purchase_front'),
+('standard','mob_purchase_param'),
+('standard','mob_power_tag'),
+('standard','mob_power_station'),
+('standard','mob_maintain'),
+('standard','mob_inspect'),
+('standard','mob_pm'),
+('standard','mob_metrology'),
+('standard','mob_dept_inventory'),
+('standard','mob_dept_inventory_report'),
 ('standard','ops_inspect'),
 ('standard','ops_maintain'),
 ('standard','ops_metrology'),

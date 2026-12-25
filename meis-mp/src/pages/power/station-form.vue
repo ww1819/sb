@@ -32,7 +32,7 @@
     <view class="field">
       <text class="label">状态</text>
       <picker :range="statuses" :value="statusIndex" @change="onStatus">
-        <text class="value">{{ form.status }}</text>
+        <text class="value">{{ stationStatusLabel(form.status) }}</text>
       </picker>
     </view>
     <view class="field row">
@@ -52,6 +52,7 @@ import { computed, reactive, ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import { http } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
+import { stationStatusLabel } from '@/utils/statusLabels'
 
 const auth = useAuthStore()
 const saving = ref(false)

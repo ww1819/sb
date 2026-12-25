@@ -176,6 +176,27 @@ public class DeviceScrapController {
 
     private record FilterWhere(StringBuilder where, List<Object> args) {}
 
+    /** MOB-16：按设备只读报废进度。 */
+    @GetMapping("/by-device/{deviceId}")
+    public Result<List<Map<String, Object>>> byDevice(@PathVariable UUID deviceId) {
+        String itemNotDel = SoftDeleteSupport.notDeletedClause(jdbc, "device_scrap_item", "i");
+        String scrapNotDel = SoftDeleteSupport.notDeletedClause(jdbc, "device_scrap", "s");
+        return Result.ok(jdbc.queryForList("""
+                SELECT s.id, s.scrap_no, s.status, s.approval_status, s.scrap_type,
+                       s.application_date, s.created_at, s.updated_at, s.approved_at,
+                       s.scrap_date, s.disposal_date,
+                       s.device_id, s.device_code, s.device_name
+                FROM device_scrap s
+                WHERE (s.device_id = ?::uuid OR EXISTS (
+                    SELECT 1 FROM device_scrap_item i
+                    WHERE i.scrap_id = s.id AND i.device_id = ?::uuid
+                """ + itemNotDel + """
+                ))
+                """ + scrapNotDel + """
+                ORDER BY COALESCE(s.application_date, s.created_at) DESC NULLS LAST
+                """, deviceId, deviceId));
+    }
+
     @GetMapping("/{id}")
     public Result<Map<String, Object>> get(@PathVariable UUID id) {
         return Result.ok(loadWithItems(id));

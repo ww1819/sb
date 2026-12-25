@@ -9,8 +9,10 @@ import '../../../shared/widgets/meis_list_card.dart';
 import '../../../shared/widgets/meis_section_label.dart';
 import '../../auth/providers/auth_provider.dart';
 import 'power_readings_page.dart';
+import 'power_tag_bind_log_page.dart';
 import 'power_tag_bind_page.dart';
 import 'power_tag_form_page.dart';
+import 'power_tag_limits_page.dart';
 
 /// MOB-PWR-01：电流标签 — 扫码 / 手输查询 / 新增入口
 class PowerTagHubPage extends ConsumerStatefulWidget {
@@ -185,6 +187,35 @@ class _PowerTagHubPageState extends ConsumerState<PowerTagHubPage> {
                   context,
                   MaterialPageRoute(
                     builder: (_) => PowerTagBindPage(tagId: tag['id']!.toString()),
+                  ),
+                );
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.speed_outlined),
+              title: const Text('待机电流上下限'),
+              onTap: () {
+                Navigator.pop(ctx);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => PowerTagLimitsPage(tagId: tag['id']!.toString()),
+                  ),
+                );
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.history),
+              title: const Text('绑定历史'),
+              onTap: () {
+                Navigator.pop(ctx);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => PowerTagBindLogPage(
+                      tagId: tag['id']!.toString(),
+                      tagCode: tag['tag_code']?.toString(),
+                    ),
                   ),
                 );
               },

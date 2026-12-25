@@ -73,8 +73,7 @@
         <view class="hint">起止默认 {{ adhoc.plannedDate }} 00:00:00 ～ 23:59:59</view>
         <view class="adhoc-actions">
           <button size="mini" @click="closeAdhoc">取消</button>
-          <button type="primary" size="mini" :loading="adhoc.saving" @click="submitAdhoc">创建            创建
-          </button>
+          <button type="primary" size="mini" :loading="adhoc.saving" @click="submitAdhoc">创建</button>
         </view>
       </view>
     </view>
@@ -90,6 +89,7 @@ import { useAuthStore } from '@/stores/auth'
 import { calcCycleDays, todayYmd } from '@/utils/cycleDays'
 import { formatDisplayDate, toDateParam } from '@/utils/datetime'
 import { scanBarcode } from '@/utils/scanCode'
+import { opsExecItemStatusLabel, resolveStatusLabel, resolveStatusLabelAny } from '@/utils/statusLabels'
 
 const auth = useAuthStore()
 const moduleKey = ref<OpsModule>('maintain')
@@ -341,13 +341,16 @@ async function pickOpenItem(device: Record<string, unknown>, forConfirm: boolean
     openPicker(
       forConfirm ? '确认明细' : '执行明细',
       items.map((it) => {
-        const st = String(it.status || it.execution_status || '')
+        const st = String(it.status || '')
+        const execSt = it.execution_status
+        const itemLabel = opsExecItemStatusLabel(st)
+        const execLabel = resolveStatusLabelAny(['ops_execution_status', 'maintain_exec_status'], execSt)
         return {
           key: String(it.id || ''),
           title: String(it.execution_no || it.id || ''),
           subtitle: forConfirm
-            ? st
-            : `${st}${st === 'completed' ? '（可修改）' : ''}`,
+            ? `${itemLabel} · ${resolveStatusLabel('ops_source_type', it.source_type)}`
+            : `${execLabel} · ${itemLabel}${st === 'completed' ? '（可修改）' : ''}`,
           raw: it
         }
       }),

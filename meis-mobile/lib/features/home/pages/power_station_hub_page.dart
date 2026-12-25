@@ -5,6 +5,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/services/api_service.dart';
 import '../../../shared/widgets/meis_list_card.dart';
+import '../../../shared/utils/status_labels.dart';
 import '../../../shared/widgets/meis_section_label.dart';
 import '../../auth/providers/auth_provider.dart';
 import 'power_readings_page.dart';
@@ -78,7 +79,7 @@ class _PowerStationHubPageState extends ConsumerState<PowerStationHubPage> {
           children: [
             ListTile(
               title: Text('${s['station_code'] ?? ''} · ${s['station_name'] ?? ''}'),
-              subtitle: Text('位置：${s['location'] ?? '—'} · ${s['status'] ?? ''}'),
+              subtitle: Text('位置：${s['location'] ?? '—'} · ${stationStatusLabel(s['status'])}'),
             ),
             const Divider(height: 1),
             ListTile(
@@ -190,7 +191,7 @@ class _PowerStationHubPageState extends ConsumerState<PowerStationHubPage> {
                                   style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
                                 ),
                                 Text(
-                                  '${s['status'] ?? ''} · ${s['is_active'] == true || s['is_active'] == 'true' ? '启用' : '停用'}',
+                                  '${stationStatusLabel(s['status'])} · ${s['is_active'] == true || s['is_active'] == 'true' ? '启用' : '停用'}',
                                   style: const TextStyle(color: AppColors.textMuted, fontSize: 12),
                                 ),
                               ],

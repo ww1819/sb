@@ -125,7 +125,7 @@ function goCreate(code?: string, lock?: boolean) {
 function openActions(tag: TagRow) {
   const id = String(tag.id ?? '')
   uni.showActionSheet({
-    itemList: ['维护标签信息', '查看绑定设备', '修改绑定设备', '监测记录'],
+    itemList: ['维护标签信息', '查看绑定设备', '修改绑定设备', '待机电流上下限', '绑定历史', '监测记录'],
     success: (res) => {
       if (res.tapIndex === 0) {
         uni.navigateTo({ url: `/pages/power/form?id=${encodeURIComponent(id)}` })
@@ -134,6 +134,12 @@ function openActions(tag: TagRow) {
       } else if (res.tapIndex === 2) {
         uni.navigateTo({ url: `/pages/power/bind?id=${encodeURIComponent(id)}` })
       } else if (res.tapIndex === 3) {
+        uni.navigateTo({ url: `/pages/power/limits?id=${encodeURIComponent(id)}` })
+      } else if (res.tapIndex === 4) {
+        uni.navigateTo({
+          url: `/pages/power/bind-log?id=${encodeURIComponent(id)}&code=${encodeURIComponent(String(tag.tag_code || ''))}`
+        })
+      } else if (res.tapIndex === 5) {
         const path = encodeURIComponent(`/power/tag/${id}/readings/page`)
         const title = encodeURIComponent(`监测记录 · ${tag.tag_code || ''}`)
         uni.navigateTo({ url: `/pages/power/readings?path=${path}&title=${title}` })

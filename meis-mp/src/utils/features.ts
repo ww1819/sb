@@ -1,4 +1,4 @@
-import http from '@/api/http'
+import { http } from '@/api/http'
 
 /** PLT-HW-OPT-01：租户能力开关缓存 */
 let cache: Record<string, boolean> | null = null

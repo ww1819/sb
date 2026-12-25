@@ -91,8 +91,39 @@ public class InventoryCheckController {
         var rows = jdbc.queryForList(
                 "SELECT * FROM inventory_check" + where + " ORDER BY created_at DESC NULLS LAST LIMIT ? OFFSET ?",
                 pageArgs.toArray());
+        enrichDeptNames(rows);
         com.meis.saas.common.persistence.ListAuditSupport.enrichAll(rows);
         return Result.ok(PageResult.of(rows, total != null ? total : 0, query.getPage(), query.getSize()));
+    }
+
+    /** 列表一次查出科室编码/名称，避免逐行补全。 */
+    private void enrichDeptNames(List<Map<String, Object>> rows) {
+        if (rows == null || rows.isEmpty()) return;
+        List<String> ids = rows.stream()
+                .map(r -> r.get("dept_id"))
+                .filter(Objects::nonNull)
+                .map(Object::toString)
+                .filter(s -> !s.isBlank())
+                .distinct()
+                .toList();
+        if (ids.isEmpty()) return;
+        String ph = String.join(",", Collections.nCopies(ids.size(), "?::uuid"));
+        var depts = jdbc.queryForList(
+                "SELECT id, dept_code, dept_name FROM department WHERE id IN (" + ph + ")"
+                        + SoftDeleteSupport.notDeletedClause(jdbc, "department", null),
+                ids.toArray());
+        Map<String, Map<String, Object>> byId = new HashMap<>();
+        for (Map<String, Object> d : depts) {
+            byId.put(String.valueOf(d.get("id")), d);
+        }
+        for (Map<String, Object> row : rows) {
+            Object deptId = row.get("dept_id");
+            if (deptId == null) continue;
+            Map<String, Object> d = byId.get(deptId.toString());
+            if (d == null) continue;
+            row.put("dept_code", d.get("dept_code"));
+            row.put("dept_name", d.get("dept_name"));
+        }
     }
 
     /** AST-UI-07 / BACKLOG-AST-07：科室盘点报表明细（按盘点单） */
@@ -301,6 +332,7 @@ public class InventoryCheckController {
                         + SoftDeleteSupport.notDeletedClause(jdbc, "inventory_check", null), id);
         if (rows.isEmpty()) throw new BizException(404, "not found");
         Map<String, Object> t = rows.get(0);
+        enrichDeptNames(List.of(t));
         t.put("items", jdbc.queryForList("""
                 SELECT i.*,
                        dept.dept_name,

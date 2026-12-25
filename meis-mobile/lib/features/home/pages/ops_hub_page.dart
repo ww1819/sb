@@ -6,6 +6,7 @@ import '../../../core/theme/app_spacing.dart';
 import '../../../shared/services/api_service.dart';
 import '../../../shared/utils/barcode_scan.dart';
 import '../../../shared/utils/datetime_format.dart';
+import '../../../shared/utils/status_labels.dart';
 import '../../../shared/widgets/meis_list_card.dart';
 import '../../../shared/widgets/meis_section_label.dart';
 import 'ops_exec_detail_page.dart';
@@ -370,7 +371,7 @@ class _OpsHubPageState extends ConsumerState<OpsHubPage> {
                   ...items.map(
                     (it) => ListTile(
                       title: Text(it['execution_no']?.toString() ?? ''),
-                      subtitle: Text('${it['status'] ?? ''} · ${it['source_type'] ?? ''}'),
+                      subtitle: Text('${opsExecItemStatusLabel(it['status'])} · ${resolveStatusLabel('ops_source_type', it['source_type'])}'),
                       onTap: () => Navigator.pop(ctx, it),
                     ),
                   ),
@@ -419,7 +420,7 @@ class _OpsHubPageState extends ConsumerState<OpsHubPage> {
                   final st = it['status']?.toString() ?? '';
                   return ListTile(
                     title: Text(it['execution_no']?.toString() ?? ''),
-                    subtitle: Text('${it['execution_status'] ?? ''} · $st${st == 'completed' ? '（可修改）' : ''}'),
+                    subtitle: Text('${resolveStatusLabelAny(const ['ops_execution_status', 'maintain_exec_status'], it['execution_status'])} · ${opsExecItemStatusLabel(st)}${st == 'completed' ? '（可修改）' : ''}'),
                     onTap: () {
                       Navigator.pop(ctx);
                       if (execId != null && itemId != null) openDetail(execId, itemId);

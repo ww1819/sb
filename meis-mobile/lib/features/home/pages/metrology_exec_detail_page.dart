@@ -4,9 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/services/api_service.dart';
+import '../../../shared/services/ops_draft_store.dart';
 import '../../../shared/widgets/meis_list_card.dart';
 import '../../../shared/widgets/meis_section_label.dart';
 import '../../../shared/widgets/meis_status_chip.dart';
+import '../../auth/providers/auth_provider.dart';
 
 /// 计量执行明细填写（一期：结果状态 + 证书号）
 class MetrologyExecDetailPage extends ConsumerStatefulWidget {
@@ -32,6 +34,7 @@ class _MetrologyExecDetailPageState extends ConsumerState<MetrologyExecDetailPag
   String overall = 'pass';
   var loading = true;
   var saving = false;
+  var hasLocalDraft = false;
 
   ApiService get api => ref.read(apiServiceProvider);
 
@@ -82,13 +85,77 @@ class _MetrologyExecDetailPageState extends ConsumerState<MetrologyExecDetailPag
           );
         }).toList();
       });
+      await _restoreDraft();
     } on ApiException catch (e) {
-      if (mounted) {
+      final restored = await _restoreDraft();
+      if (!restored && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
       }
     } finally {
       if (mounted) setState(() => loading = false);
     }
+  }
+
+  Future<void> saveLocalDraft() async {
+    final userId = ref.read(authProvider).user?.userId;
+    if (userId == null) return;
+    await ref.read(opsDraftStoreProvider).upsert(
+          userId: userId,
+          module: 'metrology',
+          executionId: widget.executionId,
+          itemId: widget.itemId,
+          payload: {
+            'overall': overall,
+            'certificate_no': certCtrl.text,
+            'remark': remarkCtrl.text,
+            'results': results
+                .map((r) => {
+                      'id': r.id,
+                      'name': r.name,
+                      'status': r.status,
+                      'value': r.value,
+                      'remark': r.remark,
+                    })
+                .toList(),
+          },
+        );
+    if (mounted) {
+      setState(() => hasLocalDraft = true);
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已保存本地草稿')));
+    }
+  }
+
+  Future<bool> _restoreDraft() async {
+    final draft = await ref.read(opsDraftStoreProvider).get('metrology', widget.itemId);
+    final payload = draft?['payload'];
+    if (payload is! Map) {
+      if (mounted) setState(() => hasLocalDraft = false);
+      return false;
+    }
+    final map = Map<String, dynamic>.from(payload);
+    if (!mounted) return true;
+    setState(() {
+      hasLocalDraft = true;
+      overall = map['overall']?.toString() ?? overall;
+      certCtrl.text = map['certificate_no']?.toString() ?? certCtrl.text;
+      remarkCtrl.text = map['remark']?.toString() ?? remarkCtrl.text;
+      final raw = map['results'] is List ? map['results'] as List : [];
+      if (raw.isNotEmpty) {
+        results = raw.map((e) {
+          final m = Map<String, dynamic>.from(e as Map);
+          return _MetroResult(
+            id: m['id']?.toString() ?? '',
+            name: m['name']?.toString() ?? '检定项',
+            status: m['status']?.toString() ?? 'pending',
+            value: m['value']?.toString() ?? '',
+            remark: m['remark']?.toString() ?? '',
+          );
+        }).toList();
+      }
+      item ??= {'id': widget.itemId, 'status': 'pending'};
+      exec ??= {'status': 'in_progress'};
+    });
+    return true;
   }
 
   bool get editable {
@@ -119,13 +186,15 @@ class _MetrologyExecDetailPageState extends ConsumerState<MetrologyExecDetailPag
                 })
             .toList(),
       });
+      await ref.read(opsDraftStoreProvider).delete('metrology', widget.itemId);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已完成该项')));
         Navigator.pop(context, true);
       }
     } on ApiException catch (e) {
+      await saveLocalDraft();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('提交失败，已写入本地草稿：${e.message}')));
       }
     } finally {
       if (mounted) setState(() => saving = false);
@@ -250,7 +319,18 @@ class _MetrologyExecDetailPageState extends ConsumerState<MetrologyExecDetailPag
                         ],
                       ),
                     ),
+                if (hasLocalDraft)
+                  const Padding(
+                    padding: EdgeInsets.only(bottom: 8),
+                    child: Text('存在未回传本地草稿，完成后将自动清除。'),
+                  ),
                 const SizedBox(height: AppSpacing.lg),
+                if (editable)
+                  OutlinedButton(
+                    onPressed: saving ? null : saveLocalDraft,
+                    child: const Text('保存本地草稿'),
+                  ),
+                if (editable) const SizedBox(height: AppSpacing.sm),
                 if (editable)
                   FilledButton(
                     onPressed: saving ? null : complete,

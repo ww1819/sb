@@ -19,7 +19,7 @@
           <view class="chips">
             <text v-if="it.serial_number" class="chip">SN {{ it.serial_number }}</text>
             <text class="chip">
-              {{ resolveStatusLabel('inventory_item_result', it.check_result) || it.check_result || '未盘' }}
+              {{ it.check_result ? resolveStatusLabel('inventory_item_result', it.check_result) : '未盘' }}
             </text>
           </view>
           <text class="meta">账面 {{ it.book_qty ?? '—' }} · 实盘 {{ it.actual_qty ?? '—' }}</text>

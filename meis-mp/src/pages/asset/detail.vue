@@ -3,6 +3,7 @@
     <view v-if="loading" class="empty">加载中…</view>
     <view v-else-if="!device" class="empty">设备不存在</view>
     <view v-else>
+      <view v-if="childError" class="child-error">部分明细加载失败：{{ childError }}</view>
       <view class="card">
         <view class="section-title">基本信息</view>
         <view class="row" v-for="f in basicFields" :key="f.key">
@@ -45,7 +46,7 @@
 
       <view class="card">
         <view class="section-title">附属低值品（只读）</view>
-        <view v-if="accessories.length === 0" class="sub-empty">暂无附属低值品</view>
+        <view v-if="accessories.length === 0" class="sub-empty">{{ childEmpty('accessories', '暂无附属低值品') }}</view>
         <view v-for="(row, i) in accessories" :key="row.id || i" class="sub-row">
           <text class="sub-main">{{ text(row.accessory_name) }} · {{ text(row.accessory_code) }}</text>
           <text class="sub-meta">数量 {{ text(row.quantity) }} · 单价 {{ text(row.unit_price) }}</text>
@@ -54,7 +55,7 @@
 
       <view class="card">
         <view class="section-title">换件履历（只读）</view>
-        <view v-if="spareReplacements.length === 0" class="sub-empty">暂无换件记录</view>
+        <view v-if="spareReplacements.length === 0" class="sub-empty">{{ childEmpty('spareReplacements', '暂无换件记录') }}</view>
         <view v-for="(row, i) in spareReplacements" :key="row.id || i" class="sub-row">
           <text class="sub-main">{{ text(row.part_name || row.spare_part_name) }} · {{ text(row.part_code || row.spare_part_code) }}</text>
           <text class="sub-meta">{{ text(row.replaced_at || row.created_at) }} · {{ resolveStatusLabel('source_mode', row.source_mode || row.row_kind) }}</text>
@@ -62,8 +63,17 @@
       </view>
 
       <view class="card">
+        <view class="section-title">报废进度（只读）</view>
+        <view v-if="scraps.length === 0" class="sub-empty">{{ childEmpty('scraps', '暂无报废申请') }}</view>
+        <view v-for="(row, i) in scraps" :key="row.id || i" class="sub-row">
+          <text class="sub-main">{{ text(row.scrap_no) }} · {{ resolveStatusLabel('scrap_status', row.status) }}</text>
+          <text class="sub-meta">申请 {{ text(row.application_date || row.created_at) }} · 完成 {{ scrapDoneAt(row) }}</text>
+        </view>
+      </view>
+
+      <view class="card">
         <view class="section-title">证照（只读）</view>
-        <view v-if="licenses.length === 0" class="sub-empty">暂无证照</view>
+        <view v-if="licenses.length === 0" class="sub-empty">{{ childEmpty('licenses', '暂无证照') }}</view>
         <view v-for="(row, i) in licenses" :key="row.id || i" class="sub-row">
           <text class="sub-main">{{ resolveStatusLabel('device_license_type', row.license_type) }} · {{ text(row.license_no) }}</text>
           <text class="sub-meta">有效期 {{ text(row.expiry_date) }}</text>
@@ -72,7 +82,7 @@
 
       <view class="card">
         <view class="section-title">培训授权（只读）</view>
-        <view v-if="trainings.length === 0" class="sub-empty">暂无授权记录</view>
+        <view v-if="trainings.length === 0" class="sub-empty">{{ childEmpty('trainings', '暂无授权记录') }}</view>
         <view v-for="(row, i) in trainings" :key="row.id || i" class="sub-row">
           <text class="sub-main">{{ text(row.user_name) }} · {{ resolveStatusLabel('auth_scope', row.auth_scope) }}</text>
           <text class="sub-meta">有效期至 {{ text(row.expiry_date) }}</text>
@@ -81,7 +91,7 @@
 
       <view class="card">
         <view class="section-title">设备档案（只读）</view>
-        <view v-if="archives.length === 0" class="sub-empty">暂无档案附件</view>
+        <view v-if="archives.length === 0" class="sub-empty">{{ childEmpty('archives', '暂无档案附件') }}</view>
         <view v-for="(row, i) in archives" :key="row.id || i" class="sub-row">
           <text class="sub-main">{{ text(row.title || row.file_name) }}</text>
           <text class="sub-meta">{{ resolveStatusLabel('device_archive_type', row.archive_type) }} · {{ text(row.created_at) }}</text>
@@ -90,7 +100,7 @@
 
       <view class="card">
         <view class="section-title">UDI 变更史（只读）</view>
-        <view v-if="udiHist.length === 0" class="sub-empty">暂无 UDI 变更</view>
+        <view v-if="udiHist.length === 0" class="sub-empty">{{ childEmpty('udiHist', '暂无 UDI 变更') }}</view>
         <view v-for="(row, i) in udiHist" :key="row.id || i" class="sub-row">
           <text class="sub-main">DI {{ text(row.udi_di) }} · PI {{ text(row.udi_pi) }}</text>
           <text class="sub-meta">{{ fmtRange(row.effective_from, row.effective_to) }} · {{ resolveStatusLabel('udi_change_reason', row.change_reason) }}</text>
@@ -99,7 +109,7 @@
 
       <view class="card">
         <view class="section-title">归属历史（只读）</view>
-        <view v-if="ownerships.length === 0" class="sub-empty">暂无归属区间</view>
+        <view v-if="ownerships.length === 0" class="sub-empty">{{ childEmpty('ownerships', '暂无归属区间') }}</view>
         <view v-for="(row, i) in ownerships" :key="row.id || i" class="sub-row">
           <text class="sub-main">{{ text(row.dept_name || row.warehouse_name) }}</text>
           <text class="sub-meta">{{ fmtRange(row.effective_from, row.effective_to) }}</text>
@@ -108,7 +118,7 @@
 
       <view class="card">
         <view class="section-title">位置历史（只读）</view>
-        <view v-if="locations.length === 0" class="sub-empty">暂无位置区间</view>
+        <view v-if="locations.length === 0" class="sub-empty">{{ childEmpty('locations', '暂无位置区间') }}</view>
         <view v-for="(row, i) in locations" :key="row.id || i" class="sub-row">
           <text class="sub-main">{{ locLabel(row) }}</text>
           <text class="sub-meta">{{ fmtRange(row.effective_from, row.effective_to) }}</text>
@@ -117,7 +127,7 @@
 
       <view class="card">
         <view class="section-title">管理科室历史（只读）</view>
-        <view v-if="manageDepts.length === 0" class="sub-empty">暂无管理科室区间</view>
+        <view v-if="manageDepts.length === 0" class="sub-empty">{{ childEmpty('manageDepts', '暂无管理科室区间') }}</view>
         <view v-for="(row, i) in manageDepts" :key="row.id || i" class="sub-row">
           <text class="sub-main">{{ text(row.manage_dept_name) }}</text>
           <text class="sub-meta">{{ fmtRange(row.effective_from, row.effective_to) }}</text>
@@ -126,7 +136,7 @@
 
       <view class="card">
         <view class="section-title">设备状态历史（只读）</view>
-        <view v-if="statusPeriods.length === 0" class="sub-empty">暂无设备状态区间</view>
+        <view v-if="statusPeriods.length === 0" class="sub-empty">{{ childEmpty('statusPeriods', '暂无设备状态区间') }}</view>
         <view v-for="(row, i) in statusPeriods" :key="row.id || i" class="sub-row">
           <text class="sub-main">{{ resolveStatusLabel('device_status', row.device_status) }}</text>
           <text class="sub-meta">{{ fmtRange(row.effective_from, row.effective_to) }}</text>
@@ -135,7 +145,7 @@
 
       <view class="card">
         <view class="section-title">责任人历史（只读）</view>
-        <view v-if="persons.length === 0" class="sub-empty">暂无责任人区间</view>
+        <view v-if="persons.length === 0" class="sub-empty">{{ childEmpty('persons', '暂无责任人区间') }}</view>
         <view v-for="(row, i) in persons" :key="row.id || i" class="sub-row">
           <text class="sub-main">{{ resolveStatusLabel('device_person_role', row.person_role) }} · {{ text(row.user_name) }}</text>
           <text class="sub-meta">{{ fmtRange(row.effective_from, row.effective_to) }}</text>
@@ -144,9 +154,9 @@
 
       <view class="card">
         <view class="section-title">变更记录（只读）</view>
-        <view v-if="changes.length === 0" class="sub-empty">暂无变更记录</view>
+        <view v-if="changes.length === 0" class="sub-empty">{{ childEmpty('changes', '暂无变更记录') }}</view>
         <view v-for="(row, i) in changes" :key="row.id || i" class="sub-row">
-          <text class="sub-main">{{ text(row.action) }} · {{ text(row.operator_name) }}</text>
+          <text class="sub-main">{{ entityChangeActionLabel(row.action) }} · {{ text(row.operator_name) }}</text>
           <text class="sub-meta">{{ text(row.created_at) }} · {{ channelLabel(row.client) }}</text>
         </view>
       </view>
@@ -161,13 +171,15 @@ import { ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { http } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
-import { resolveStatusLabel } from '@/utils/statusLabels'
+import { entityChangeActionLabel, resolveStatusLabel } from '@/utils/statusLabels'
 
 type Field = { key: string; label: string; dictType?: string }
 
 const auth = useAuthStore()
 const deviceId = ref('')
 const device = ref<Record<string, unknown> | null>(null)
+const childError = ref('')
+const childFailed = ref<Record<string, boolean>>({})
 const licenses = ref<Record<string, unknown>[]>([])
 const trainings = ref<Record<string, unknown>[]>([])
 const archives = ref<Record<string, unknown>[]>([])
@@ -180,6 +192,7 @@ const statusPeriods = ref<Record<string, unknown>[]>([])
 const accessories = ref<Record<string, unknown>[]>([])
 const spareReplacements = ref<Record<string, unknown>[]>([])
 const changes = ref<Record<string, unknown>[]>([])
+const scraps = ref<Record<string, unknown>[]>([])
 const loading = ref(false)
 
 const basicFields: Field[] = [
@@ -205,6 +218,10 @@ const basicFields: Field[] = [
   { key: 'production_date', label: '生产日期' },
   { key: 'acceptance_date', label: '验收日期' },
   { key: 'expected_scrap_date', label: '预计报废' },
+  { key: 'service_expiry_date', label: '使用到期日期' },
+  { key: 'service_expiry_basis', label: '使用到期推算方式', dictType: 'service_expiry_basis' },
+  { key: '_expiry_reached', label: '使用日期是否已到' },
+  { key: '_expiry_remaining', label: '使用到期剩余天数' },
   { key: 'planned_boot_hours', label: '计划开机(h)' },
   { key: 'planned_use_hours', label: '计划使用(h)' }
 ]
@@ -273,6 +290,8 @@ function deviceLocation(d: Record<string, unknown>) {
 function display(f: Field) {
   if (!device.value) return '—'
   if (f.key === '_location') return deviceLocation(device.value)
+  if (f.key === '_expiry_reached') return expiryReached(device.value)
+  if (f.key === '_expiry_remaining') return expiryRemaining(device.value)
   if (f.key === '_manufacturer') {
     const code = text(device.value.manufacturer_code)
     const name = text(device.value.manufacturer_name)
@@ -307,6 +326,10 @@ function locLabel(row: Record<string, unknown>) {
   return parts.length ? parts.join(' / ') : '—'
 }
 
+function scrapDoneAt(row: Record<string, unknown>) {
+  return text(row.disposal_date || row.scrap_date || row.approved_at)
+}
+
 function channelLabel(v: unknown) {
   const s = v == null ? '' : String(v)
   if (s === 'web') return 'Web'
@@ -315,54 +338,118 @@ function channelLabel(v: unknown) {
   return s || '—'
 }
 
+function childEmpty(key: string, emptyText: string) {
+  return childFailed.value[key] ? '加载失败' : emptyText
+}
+
+function parseDate(v: unknown): Date | null {
+  const s = v == null ? '' : String(v).trim()
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s)
+  if (!m) return null
+  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+}
+
+function expiryReached(d: Record<string, unknown>) {
+  const raw = d.service_expiry_reached
+  if (raw === true || raw === 'true' || raw === 1 || raw === '1') return '是'
+  if (raw === false || raw === 'false' || raw === 0 || raw === '0') return '否'
+  const date = parseDate(d.service_expiry_date)
+  if (!date) return '—'
+  const today = new Date()
+  const d0 = new Date(today.getFullYear(), today.getMonth(), today.getDate())
+  return date.getTime() > d0.getTime() ? '否' : '是'
+}
+
+function expiryRemaining(d: Record<string, unknown>) {
+  const raw = d.service_expiry_remaining_days
+  if (raw !== null && raw !== undefined && String(raw).trim() !== '') return String(raw)
+  const date = parseDate(d.service_expiry_date)
+  if (!date) return '—'
+  const today = new Date()
+  const d0 = new Date(today.getFullYear(), today.getMonth(), today.getDate())
+  const days = Math.round((date.getTime() - d0.getTime()) / 86400000)
+  return String(days < 0 ? 0 : days)
+}
+
 async function loadChildren(id: string) {
-  try {
-    const [lic, tr, arch, udi, own, loc, person, manageDept, statusHist, acc, spare, ch] = await Promise.all([
-      http.get<Record<string, unknown>[]>(`/asset/device-license/by-device/${id}`),
-      http.get<Record<string, unknown>[]>(`/asset/device-training-auth/by-device/${id}`),
-      http.get<Record<string, unknown>[]>(`/asset/device-archive/by-device/${id}`),
-      http.get<Record<string, unknown>[]>(`/asset/device-udi-history/by-device/${id}`),
-      http.get<Record<string, unknown>[]>(`/asset/ownership-period/by-device/${id}`),
-      http.get<Record<string, unknown>[]>(`/asset/ownership-period/location/by-device/${id}`),
-      http.get<Record<string, unknown>[]>(`/asset/person-period/by-device/${id}`),
-      http.get<Record<string, unknown>[]>(`/asset/ownership-period/manage-dept/by-device/${id}`),
-      http.get<Record<string, unknown>[]>(`/asset/ownership-period/status/by-device/${id}`),
-      http.get<Record<string, unknown>[]>(`/asset/device-accessory/by-device/${id}`),
-      http.get<Record<string, unknown>[]>(`/asset/device/${id}/spare-replacements`),
-      http.get<{ records?: Record<string, unknown>[] }>('/system/entity-change-log', {
-        entityType: 'medical_device',
-        entityId: id,
-        page: 1,
-        size: 20
-      })
-    ])
-    licenses.value = Array.isArray(lic) ? lic : []
-    trainings.value = Array.isArray(tr) ? tr : []
-    archives.value = Array.isArray(arch)
-      ? arch.filter((r) => String(r.row_kind || 'archive') !== 'ref')
-      : []
-    udiHist.value = Array.isArray(udi) ? udi : []
-    ownerships.value = Array.isArray(own) ? own : []
-    locations.value = Array.isArray(loc) ? loc : []
-    persons.value = Array.isArray(person) ? person : []
-    manageDepts.value = Array.isArray(manageDept) ? manageDept : []
-    statusPeriods.value = Array.isArray(statusHist) ? statusHist : []
-    accessories.value = Array.isArray(acc) ? acc : []
-    spareReplacements.value = Array.isArray(spare) ? spare : []
-    changes.value = Array.isArray(ch?.records) ? ch.records : []
-  } catch {
-    licenses.value = []
-    trainings.value = []
-    archives.value = []
-    udiHist.value = []
-    ownerships.value = []
-    locations.value = []
-    persons.value = []
-    manageDepts.value = []
-    statusPeriods.value = []
-    accessories.value = []
-    spareReplacements.value = []
-    changes.value = []
+  childFailed.value = {}
+  const results = await Promise.allSettled([
+    http.get<Record<string, unknown>[]>(`/asset/device-license/by-device/${id}`),
+    http.get<Record<string, unknown>[]>(`/asset/device-training-auth/by-device/${id}`),
+    http.get<Record<string, unknown>[]>(`/asset/device-archive/by-device/${id}`),
+    http.get<Record<string, unknown>[]>(`/asset/device-udi-history/by-device/${id}`),
+    http.get<Record<string, unknown>[]>(`/asset/ownership-period/by-device/${id}`),
+    http.get<Record<string, unknown>[]>(`/asset/ownership-period/location/by-device/${id}`),
+    http.get<Record<string, unknown>[]>(`/asset/person-period/by-device/${id}`),
+    http.get<Record<string, unknown>[]>(`/asset/ownership-period/manage-dept/by-device/${id}`),
+    http.get<Record<string, unknown>[]>(`/asset/ownership-period/status/by-device/${id}`),
+    http.get<Record<string, unknown>[]>(`/asset/device-accessory/by-device/${id}`),
+    http.get<Record<string, unknown>[]>(`/asset/device/${id}/spare-replacements`),
+    http.get<{ records?: Record<string, unknown>[] }>('/system/entity-change-log', {
+      entityType: 'medical_device',
+      entityId: id,
+      page: 1,
+      size: 20
+    }),
+    http.get<Record<string, unknown>[]>(`/asset/scrap/by-device/${id}`)
+  ])
+  const failed = results.filter((r) => r.status === 'rejected')
+  const keys = [
+    'licenses',
+    'trainings',
+    'archives',
+    'udiHist',
+    'ownerships',
+    'locations',
+    'persons',
+    'manageDepts',
+    'statusPeriods',
+    'accessories',
+    'spareReplacements',
+    'changes',
+    'scraps'
+  ]
+  const failedMap: Record<string, boolean> = {}
+  keys.forEach((key, i) => {
+    if (results[i].status === 'rejected') failedMap[key] = true
+  })
+  childFailed.value = failedMap
+  const val = <T,>(i: number, fallback: T): T =>
+    results[i].status === 'fulfilled' ? ((results[i] as PromiseFulfilledResult<T>).value ?? fallback) : fallback
+  const lic = val(0, [] as Record<string, unknown>[])
+  const tr = val(1, [] as Record<string, unknown>[])
+  const arch = val(2, [] as Record<string, unknown>[])
+  const udi = val(3, [] as Record<string, unknown>[])
+  const own = val(4, [] as Record<string, unknown>[])
+  const loc = val(5, [] as Record<string, unknown>[])
+  const person = val(6, [] as Record<string, unknown>[])
+  const manageDept = val(7, [] as Record<string, unknown>[])
+  const statusHist = val(8, [] as Record<string, unknown>[])
+  const acc = val(9, [] as Record<string, unknown>[])
+  const spare = val(10, [] as Record<string, unknown>[])
+  const ch = val(11, { records: [] as Record<string, unknown>[] })
+  const scrap = val(12, [] as Record<string, unknown>[])
+  licenses.value = Array.isArray(lic) ? lic : []
+  trainings.value = Array.isArray(tr) ? tr : []
+  archives.value = Array.isArray(arch)
+    ? arch.filter((r) => String(r.row_kind || 'archive') !== 'ref')
+    : []
+  udiHist.value = Array.isArray(udi) ? udi : []
+  ownerships.value = Array.isArray(own) ? own : []
+  locations.value = Array.isArray(loc) ? loc : []
+  persons.value = Array.isArray(person) ? person : []
+  manageDepts.value = Array.isArray(manageDept) ? manageDept : []
+  statusPeriods.value = Array.isArray(statusHist) ? statusHist : []
+  accessories.value = Array.isArray(acc) ? acc : []
+  spareReplacements.value = Array.isArray(spare) ? spare : []
+  changes.value = Array.isArray(ch?.records) ? ch.records : []
+  scraps.value = Array.isArray(scrap) ? scrap : []
+  if (failed.length) {
+    const first = failed[0] as PromiseRejectedResult
+    childError.value = first.reason instanceof Error ? first.reason.message : '部分明细加载失败'
+    uni.showToast({ title: childError.value, icon: 'none' })
+  } else {
+    childError.value = ''
   }
 }
 
@@ -408,6 +495,11 @@ onLoad((query) => {
   min-height: 100vh;
   background: $meis-page-bg;
   box-sizing: border-box;
+}
+.child-error {
+  color: #f56c6c;
+  font-size: 24rpx;
+  margin-bottom: 16rpx;
 }
 .card {
   background: #fff;

@@ -19,6 +19,7 @@
       <text class="section-label">常用功能</text>
 
       <view
+        v-if="showLookup"
         class="tile tile--primary"
         hover-class="tile--pressed"
         :hover-stay-time="80"
@@ -35,6 +36,7 @@
       </view>
 
       <view
+        v-if="showRepair"
         class="tile"
         hover-class="tile--pressed"
         :hover-stay-time="80"
@@ -51,6 +53,7 @@
       </view>
 
       <view
+        v-if="showMyRepair"
         class="tile"
         hover-class="tile--pressed"
         :hover-stay-time="80"
@@ -64,6 +67,7 @@
       </view>
 
       <view
+        v-if="showEngineer"
         class="tile"
         hover-class="tile--pressed"
         :hover-stay-time="80"
@@ -77,6 +81,7 @@
       </view>
 
       <view
+        v-if="showMetrology"
         class="tile"
         hover-class="tile--pressed"
         :hover-stay-time="80"
@@ -90,6 +95,7 @@
       </view>
 
       <view
+        v-if="showLookup"
         class="tile"
         hover-class="tile--pressed"
         :hover-stay-time="80"
@@ -106,6 +112,7 @@
       </view>
 
       <view
+        v-if="showAdverse"
         class="tile"
         hover-class="tile--pressed"
         :hover-stay-time="80"
@@ -119,6 +126,7 @@
       </view>
 
       <view
+        v-if="showInventory"
         class="tile"
         hover-class="tile--pressed"
         :hover-stay-time="80"
@@ -186,12 +194,54 @@
         </view>
         <text class="tile-arrow">›</text>
       </view>
+
+      <view
+        v-if="showPurchaseParam"
+        class="tile"
+        hover-class="tile--pressed"
+        :hover-stay-time="80"
+        @click="go('/pages/purchase/param-list')"
+      >
+        <view class="tile-body">
+          <text class="tile-title">设备参数</text>
+          <text class="tile-desc">已确认申请后填写、提交参数单</text>
+        </view>
+        <text class="tile-arrow">›</text>
+      </view>
+
+      <view
+        v-if="showDeptApply"
+        class="tile"
+        hover-class="tile--pressed"
+        :hover-stay-time="80"
+        @click="go('/pages/inventory/apply')"
+      >
+        <view class="tile-body">
+          <text class="tile-title">科室盘点申请</text>
+          <text class="tile-desc">新建并查看科室盘点单</text>
+        </view>
+        <text class="tile-arrow">›</text>
+      </view>
+
+      <view
+        v-if="showDeptReport"
+        class="tile"
+        hover-class="tile--pressed"
+        :hover-stay-time="80"
+        @click="go('/pages/inventory/report')"
+      >
+        <view class="tile-body">
+          <text class="tile-title">盘点报表</text>
+          <text class="tile-desc">只读查看盘点明细与科室汇总</text>
+        </view>
+        <text class="tile-arrow">›</text>
+      </view>
     </view>
 
     <view class="section">
       <text class="section-label">运维执行</text>
       <view
-        v-for="item in opsTiles"
+        v-for="item in visibleOpsTiles"
         :key="item.module"
         class="tile"
         hover-class="tile--pressed"
@@ -220,7 +270,7 @@ import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { useAuthStore } from '@/stores/auth'
 import type { OpsModule } from '@/config/ops'
-import { hasMenu } from '@/utils/permission'
+import { hasMobileMenu } from '@/utils/permission'
 import { featureEnabled, loadFeatures } from '@/utils/features'
 
 const auth = useAuthStore()
@@ -232,21 +282,60 @@ const opsTiles: { module: OpsModule; title: string; desc: string }[] = [
   { module: 'pm', title: '预防性维护', desc: '扫码执行 PM 任务，可直开' }
 ]
 
-const showShared = computed(
-  () =>
-    hasMenu(auth.user, 'shared_loan') ||
-    hasMenu(auth.user, 'shared_loan_approve') ||
-    hasMenu(auth.user, 'shared_return') ||
-    hasMenu(auth.user, 'shared_return_approve')
+const showLookup = computed(() =>
+  hasMobileMenu(auth.user, 'mob_device_lookup', ['asset_device'], true)
 )
-
-const showPurchaseFront = computed(() => hasMenu(auth.user, 'purchase_front'))
-
+const showRepair = computed(() => hasMobileMenu(auth.user, 'mob_repair', ['ops_repair'], true))
+const showMyRepair = computed(() =>
+  hasMobileMenu(auth.user, 'mob_my_repair', ['ops_repair'], true) ||
+  hasMobileMenu(auth.user, 'mob_repair_verify', ['ops_repair'], true)
+)
+const showEngineer = computed(() => hasMobileMenu(auth.user, 'mob_engineer', ['ops_repair'], true))
+const showMetrology = computed(() => hasMobileMenu(auth.user, 'mob_metrology', ['ops_metrology'], true))
+const showAdverse = computed(() =>
+  hasMobileMenu(auth.user, 'mob_adverse', ['qc_adverse_report', 'qc_adverse_query', 'qc_adverse'], true)
+)
+const showInventory = computed(() =>
+  hasMobileMenu(
+    auth.user,
+    'mob_inventory',
+    ['asset_inventory', 'warehouse_inventory', 'asset_dept_inventory_apply'],
+    true
+  )
+)
+const showShared = computed(() =>
+  hasMobileMenu(auth.user, 'mob_shared', [
+    'shared_loan',
+    'shared_loan_approve',
+    'shared_return',
+    'shared_return_approve'
+  ])
+)
+const showPurchaseFront = computed(() => hasMobileMenu(auth.user, 'mob_purchase_front', ['purchase_front']))
+const showPurchaseParam = computed(() =>
+  hasMobileMenu(auth.user, 'mob_purchase_param', ['purchase_device_param'])
+)
+const showDeptApply = computed(() =>
+  hasMobileMenu(auth.user, 'mob_dept_inventory', ['asset_dept_inventory_apply'])
+)
+const showDeptReport = computed(() =>
+  hasMobileMenu(auth.user, 'mob_dept_inventory_report', ['asset_dept_inventory_report'])
+)
 const showPowerTag = computed(
-  () => featuresReady.value && featureEnabled('power') && hasMenu(auth.user, 'power_tag')
+  () => featuresReady.value && featureEnabled('power') && hasMobileMenu(auth.user, 'mob_power_tag', ['power_tag'])
 )
 const showPowerStation = computed(
-  () => featuresReady.value && featureEnabled('power') && hasMenu(auth.user, 'power_station')
+  () =>
+    featuresReady.value &&
+    featureEnabled('power') &&
+    hasMobileMenu(auth.user, 'mob_power_station', ['power_station'])
+)
+const visibleOpsTiles = computed(() =>
+  opsTiles.filter((item) => {
+    if (item.module === 'maintain') return hasMobileMenu(auth.user, 'mob_maintain', ['ops_maintain'], true)
+    if (item.module === 'inspect') return hasMobileMenu(auth.user, 'mob_inspect', ['ops_inspect'], true)
+    return hasMobileMenu(auth.user, 'mob_pm', ['pm_execution'], true)
+  })
 )
 
 onShow(async () => {

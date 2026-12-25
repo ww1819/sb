@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/services/api_service.dart';
+import '../../../shared/services/local_sync_service.dart';
 import '../../../shared/utils/barcode_scan.dart';
 import '../../../shared/utils/status_labels.dart';
 import '../../../shared/widgets/meis_list_card.dart';
@@ -86,9 +87,17 @@ class _DeviceLookupPageState extends ConsumerState<DeviceLookupPage> {
         rows = reset ? list : [...rows, ...list];
       });
     } on ApiException catch (e) {
-      if (mounted) setState(() => error = e.message);
+      if (reset) {
+        await _fallbackLocal(e.message);
+      } else if (mounted) {
+        setState(() => error = e.message);
+      }
     } catch (e) {
-      if (mounted) setState(() => error = e.toString());
+      if (reset) {
+        await _fallbackLocal(e.toString());
+      } else if (mounted) {
+        setState(() => error = e.toString());
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -96,6 +105,20 @@ class _DeviceLookupPageState extends ConsumerState<DeviceLookupPage> {
           loadingMore = false;
         });
       }
+    }
+  }
+
+  Future<void> _fallbackLocal(String message) async {
+    try {
+      final local = await ref.read(localSyncServiceProvider).searchLocalDevices(keywordCtrl.text);
+      if (!mounted) return;
+      setState(() {
+        rows = local;
+        total = local.length;
+        error = local.isEmpty ? message : '网络不可用，已显示本地台账';
+      });
+    } catch (_) {
+      if (mounted) setState(() => error = message);
     }
   }
 
@@ -316,8 +339,12 @@ class _DeviceLookupDetailPageState extends ConsumerState<_DeviceLookupDetailPage
   List<Map<String, dynamic>> accessories = [];
   List<Map<String, dynamic>> spareReplacements = [];
   List<Map<String, dynamic>> changes = [];
+  List<Map<String, dynamic>> scraps = [];
   var loading = true;
+  var localOnly = false;
   String? error;
+  String? childError;
+  final failedChildren = <String>{};
 
   @override
   void initState() {
@@ -333,27 +360,65 @@ class _DeviceLookupDetailPageState extends ConsumerState<_DeviceLookupDetailPage
     try {
       final api = ref.read(apiServiceProvider);
       final id = widget.deviceId;
-      final detail = await api.getData('/asset/device/$id/detail');
-      final lic = await api.getData('/asset/device-license/by-device/$id');
-      final tr = await api.getData('/asset/device-training-auth/by-device/$id');
-      final arch = await api.getData('/asset/device-archive/by-device/$id');
-      final udi = await api.getData('/asset/device-udi-history/by-device/$id');
-      final own = await api.getData('/asset/ownership-period/by-device/$id');
-      final loc = await api.getData('/asset/ownership-period/location/by-device/$id');
-      final person = await api.getData('/asset/person-period/by-device/$id');
-      final manageDept = await api.getData('/asset/ownership-period/manage-dept/by-device/$id');
-      final statusHist = await api.getData('/asset/ownership-period/status/by-device/$id');
-      final acc = await api.getData('/asset/device-accessory/by-device/$id');
-      final spare = await api.getData('/asset/device/$id/spare-replacements');
-      final ch = await api.getData('/system/entity-change-log', query: {
+      Map<String, dynamic>? detailMap;
+      try {
+        final detail = await api.getData('/asset/device/$id/detail');
+        detailMap = detail is Map ? Map<String, dynamic>.from(detail) : null;
+        localOnly = false;
+      } catch (_) {
+        detailMap = await ref.read(localSyncServiceProvider).findLocalDeviceById(id);
+        localOnly = detailMap != null;
+        if (detailMap == null) rethrow;
+      }
+      if (!mounted) return;
+      setState(() {
+        device = detailMap;
+        childError = null;
+        failedChildren.clear();
+      });
+      if (localOnly) {
+        setState(() {
+          scraps = [];
+          childError = '当前为本地台账，报废进度与明细需联网后查看';
+        });
+        return;
+      }
+      String? firstChildError;
+      Future<dynamic> take(String key, Future<dynamic> future) async {
+        try {
+          return await future;
+        } on ApiException catch (e) {
+          firstChildError ??= e.message;
+          failedChildren.add(key);
+          return null;
+        } catch (e) {
+          firstChildError ??= e.toString();
+          failedChildren.add(key);
+          return null;
+        }
+      }
+
+      final lic = await take('licenses', api.getData('/asset/device-license/by-device/$id'));
+      final tr = await take('trainings', api.getData('/asset/device-training-auth/by-device/$id'));
+      final arch = await take('archives', api.getData('/asset/device-archive/by-device/$id'));
+      final udi = await take('udiHist', api.getData('/asset/device-udi-history/by-device/$id'));
+      final own = await take('ownerships', api.getData('/asset/ownership-period/by-device/$id'));
+      final loc = await take('locations', api.getData('/asset/ownership-period/location/by-device/$id'));
+      final person = await take('persons', api.getData('/asset/person-period/by-device/$id'));
+      final manageDept = await take('manageDepts', api.getData('/asset/ownership-period/manage-dept/by-device/$id'));
+      final statusHist = await take('statusPeriods', api.getData('/asset/ownership-period/status/by-device/$id'));
+      final acc = await take('accessories', api.getData('/asset/device-accessory/by-device/$id'));
+      final spare = await take('spareReplacements', api.getData('/asset/device/$id/spare-replacements'));
+      final ch = await take('changes', api.getData('/system/entity-change-log', query: {
         'entityType': 'medical_device',
         'entityId': id,
         'page': '1',
         'size': '20',
-      });
+      }));
+      final scrap = await take('scraps', api.getData('/asset/scrap/by-device/$id'));
       if (!mounted) return;
       setState(() {
-        device = detail is Map ? Map<String, dynamic>.from(detail) : null;
+        childError = firstChildError;
         licenses = lic is List
             ? lic.map((e) => Map<String, dynamic>.from(e as Map)).toList()
             : <Map<String, dynamic>>[];
@@ -397,6 +462,9 @@ class _DeviceLookupDetailPageState extends ConsumerState<_DeviceLookupDetailPage
         } else {
           changes = <Map<String, dynamic>>[];
         }
+        scraps = scrap is List
+            ? scrap.map((e) => Map<String, dynamic>.from(e as Map)).toList()
+            : <Map<String, dynamic>>[];
       });
     } on ApiException catch (e) {
       if (mounted) setState(() => error = e.message);
@@ -405,6 +473,10 @@ class _DeviceLookupDetailPageState extends ConsumerState<_DeviceLookupDetailPage
     } finally {
       if (mounted) setState(() => loading = false);
     }
+  }
+
+  String _childEmpty(String key, String emptyText) {
+    return failedChildren.contains(key) ? '加载失败' : emptyText;
   }
 
   String _text(Object? v) {
@@ -455,6 +527,20 @@ class _DeviceLookupDetailPageState extends ConsumerState<_DeviceLookupDetailPage
                         AppSpacing.xxl,
                       ),
                       children: [
+                        if (localOnly) ...[
+                          const Text(
+                            '当前为本地台账，仅展示已同步的 G1 字段',
+                            style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                        ],
+                        if (childError != null) ...[
+                          Text(
+                            localOnly ? childError! : '部分明细加载失败：$childError',
+                            style: const TextStyle(color: AppColors.danger, fontSize: 13),
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                        ],
                         const MeisSectionLabel('基本信息'),
                         _row('设备编码', _text(device!['device_code'])),
                         _row('设备名称', _text(device!['device_name'])),
@@ -478,8 +564,26 @@ class _DeviceLookupDetailPageState extends ConsumerState<_DeviceLookupDetailPage
                         _row('生产日期', _text(device!['production_date'])),
                         _row('验收日期', _text(device!['acceptance_date'])),
                         _row('预计报废', _text(device!['expected_scrap_date'])),
+                        _row('使用到期日期', _text(device!['service_expiry_date'])),
+                        _row('使用到期推算方式', resolveStatusLabel('service_expiry_basis', device!['service_expiry_basis'])),
+                        _row('使用日期是否已到', _expiryReached(device!)),
+                        _row('使用到期剩余天数', _expiryRemaining(device!)),
                         _row('计划开机(h)', _text(device!['planned_boot_hours'])),
                         _row('计划使用(h)', _text(device!['planned_use_hours'])),
+                        const SizedBox(height: AppSpacing.md),
+                        const MeisSectionLabel('报废进度（只读）'),
+                        if (scraps.isEmpty)
+                          Text(_childEmpty('scraps', '暂无报废申请'), style: const TextStyle(color: AppColors.textMuted))
+                        else
+                          ...scraps.map(
+                            (r) => Padding(
+                              padding: const EdgeInsets.only(bottom: 10),
+                              child: Text(
+                                '${_text(r['scrap_no'])} · ${resolveStatusLabel('scrap_status', r['status'])}\n申请 ${_text(r['application_date'] ?? r['created_at'])} · 完成 ${_scrapDoneAt(r)}',
+                                style: const TextStyle(fontSize: 13, height: 1.4),
+                              ),
+                            ),
+                          ),
                         const SizedBox(height: AppSpacing.md),
                         const MeisSectionLabel('证照与合规'),
                         _row('注册证号', _text(device!['registration_no'])),
@@ -541,7 +645,7 @@ class _DeviceLookupDetailPageState extends ConsumerState<_DeviceLookupDetailPage
                         const SizedBox(height: AppSpacing.md),
                         const MeisSectionLabel('附属低值品（只读）'),
                         if (accessories.isEmpty)
-                          const Text('暂无附属低值品', style: TextStyle(color: AppColors.textMuted))
+                          Text(_childEmpty('accessories', '暂无附属低值品'), style: const TextStyle(color: AppColors.textMuted))
                         else
                           ...accessories.map(
                             (r) => Padding(
@@ -555,7 +659,7 @@ class _DeviceLookupDetailPageState extends ConsumerState<_DeviceLookupDetailPage
                         const SizedBox(height: AppSpacing.md),
                         const MeisSectionLabel('换件履历（只读）'),
                         if (spareReplacements.isEmpty)
-                          const Text('暂无换件记录', style: TextStyle(color: AppColors.textMuted))
+                          Text(_childEmpty('spareReplacements', '暂无换件记录'), style: const TextStyle(color: AppColors.textMuted))
                         else
                           ...spareReplacements.map(
                             (r) => Padding(
@@ -569,7 +673,7 @@ class _DeviceLookupDetailPageState extends ConsumerState<_DeviceLookupDetailPage
                         const SizedBox(height: AppSpacing.md),
                         const MeisSectionLabel('证照（只读）'),
                         if (licenses.isEmpty)
-                          const Text('暂无证照', style: TextStyle(color: AppColors.textMuted))
+                          Text(_childEmpty('licenses', '暂无证照'), style: const TextStyle(color: AppColors.textMuted))
                         else
                           ...licenses.map(
                             (r) => Padding(
@@ -583,7 +687,7 @@ class _DeviceLookupDetailPageState extends ConsumerState<_DeviceLookupDetailPage
                         const SizedBox(height: AppSpacing.md),
                         const MeisSectionLabel('培训授权（只读）'),
                         if (trainings.isEmpty)
-                          const Text('暂无授权记录', style: TextStyle(color: AppColors.textMuted))
+                          Text(_childEmpty('trainings', '暂无授权记录'), style: const TextStyle(color: AppColors.textMuted))
                         else
                           ...trainings.map(
                             (r) => Padding(
@@ -597,7 +701,7 @@ class _DeviceLookupDetailPageState extends ConsumerState<_DeviceLookupDetailPage
                         const SizedBox(height: AppSpacing.md),
                         const MeisSectionLabel('设备档案（只读）'),
                         if (archives.isEmpty)
-                          const Text('暂无档案附件', style: TextStyle(color: AppColors.textMuted))
+                          Text(_childEmpty('archives', '暂无档案附件'), style: const TextStyle(color: AppColors.textMuted))
                         else
                           ...archives.map(
                             (r) => Padding(
@@ -611,7 +715,7 @@ class _DeviceLookupDetailPageState extends ConsumerState<_DeviceLookupDetailPage
                         const SizedBox(height: AppSpacing.md),
                         const MeisSectionLabel('UDI 变更史（只读）'),
                         if (udiHist.isEmpty)
-                          const Text('暂无 UDI 变更', style: TextStyle(color: AppColors.textMuted))
+                          Text(_childEmpty('udiHist', '暂无 UDI 变更'), style: const TextStyle(color: AppColors.textMuted))
                         else
                           ...udiHist.map(
                             (r) => Padding(
@@ -625,7 +729,7 @@ class _DeviceLookupDetailPageState extends ConsumerState<_DeviceLookupDetailPage
                         const SizedBox(height: AppSpacing.md),
                         const MeisSectionLabel('归属历史（只读）'),
                         if (ownerships.isEmpty)
-                          const Text('暂无归属区间', style: TextStyle(color: AppColors.textMuted))
+                          Text(_childEmpty('ownerships', '暂无归属区间'), style: const TextStyle(color: AppColors.textMuted))
                         else
                           ...ownerships.map(
                             (r) => Padding(
@@ -639,7 +743,7 @@ class _DeviceLookupDetailPageState extends ConsumerState<_DeviceLookupDetailPage
                         const SizedBox(height: AppSpacing.md),
                         const MeisSectionLabel('位置历史（只读）'),
                         if (locations.isEmpty)
-                          const Text('暂无位置区间', style: TextStyle(color: AppColors.textMuted))
+                          Text(_childEmpty('locations', '暂无位置区间'), style: const TextStyle(color: AppColors.textMuted))
                         else
                           ...locations.map(
                             (r) => Padding(
@@ -653,7 +757,7 @@ class _DeviceLookupDetailPageState extends ConsumerState<_DeviceLookupDetailPage
                         const SizedBox(height: AppSpacing.md),
                         const MeisSectionLabel('管理科室历史（只读）'),
                         if (manageDepts.isEmpty)
-                          const Text('暂无管理科室区间', style: TextStyle(color: AppColors.textMuted))
+                          Text(_childEmpty('manageDepts', '暂无管理科室区间'), style: const TextStyle(color: AppColors.textMuted))
                         else
                           ...manageDepts.map(
                             (r) => Padding(
@@ -667,7 +771,7 @@ class _DeviceLookupDetailPageState extends ConsumerState<_DeviceLookupDetailPage
                         const SizedBox(height: AppSpacing.md),
                         const MeisSectionLabel('设备状态历史（只读）'),
                         if (statusPeriods.isEmpty)
-                          const Text('暂无设备状态区间', style: TextStyle(color: AppColors.textMuted))
+                          Text(_childEmpty('statusPeriods', '暂无设备状态区间'), style: const TextStyle(color: AppColors.textMuted))
                         else
                           ...statusPeriods.map(
                             (r) => Padding(
@@ -681,7 +785,7 @@ class _DeviceLookupDetailPageState extends ConsumerState<_DeviceLookupDetailPage
                         const SizedBox(height: AppSpacing.md),
                         const MeisSectionLabel('责任人历史（只读）'),
                         if (persons.isEmpty)
-                          const Text('暂无责任人区间', style: TextStyle(color: AppColors.textMuted))
+                          Text(_childEmpty('persons', '暂无责任人区间'), style: const TextStyle(color: AppColors.textMuted))
                         else
                           ...persons.map(
                             (r) => Padding(
@@ -695,13 +799,13 @@ class _DeviceLookupDetailPageState extends ConsumerState<_DeviceLookupDetailPage
                         const SizedBox(height: AppSpacing.md),
                         const MeisSectionLabel('变更记录（只读）'),
                         if (changes.isEmpty)
-                          const Text('暂无变更记录', style: TextStyle(color: AppColors.textMuted))
+                          Text(_childEmpty('changes', '暂无变更记录'), style: const TextStyle(color: AppColors.textMuted))
                         else
                           ...changes.map(
                             (r) => Padding(
                               padding: const EdgeInsets.only(bottom: 10),
                               child: Text(
-                                '${_text(r['action'])} · ${_text(r['operator_name'])}\n${_text(r['created_at'])} · ${_channel(r['client'])}',
+                                '${entityChangeActionLabel(r['action'])} · ${_text(r['operator_name'])}\n${_text(r['created_at'])} · ${_channel(r['client'])}',
                                 style: const TextStyle(fontSize: 13, height: 1.4),
                               ),
                             ),
@@ -736,6 +840,46 @@ class _DeviceLookupDetailPageState extends ConsumerState<_DeviceLookupDetailPage
       r['location_detail'],
     ].map(_text).where((s) => s != '—').toList();
     return parts.isEmpty ? '—' : parts.join(' / ');
+  }
+
+  String _expiryReached(Map<String, dynamic> d) {
+    final raw = d['service_expiry_reached'];
+    if (raw == true || raw == 'true' || raw == 1 || raw == '1') return '是';
+    if (raw == false || raw == 'false' || raw == 0 || raw == '0') return '否';
+    final date = _parseDate(d['service_expiry_date']);
+    if (date == null) return '—';
+    final today = DateTime.now();
+    final d0 = DateTime(today.year, today.month, today.day);
+    return date.isAfter(d0) ? '否' : '是';
+  }
+
+  String _expiryRemaining(Map<String, dynamic> d) {
+    final raw = d['service_expiry_remaining_days'];
+    if (raw != null && raw.toString().trim().isNotEmpty && raw.toString() != 'null') {
+      return raw.toString();
+    }
+    final date = _parseDate(d['service_expiry_date']);
+    if (date == null) return '—';
+    final today = DateTime.now();
+    final d0 = DateTime(today.year, today.month, today.day);
+    final days = date.difference(d0).inDays;
+    return (days < 0 ? 0 : days).toString();
+  }
+
+  DateTime? _parseDate(Object? v) {
+    final s = v?.toString().trim() ?? '';
+    if (s.isEmpty || s == 'null') return null;
+    final parsed = DateTime.tryParse(s.length >= 10 ? s.substring(0, 10) : s);
+    if (parsed == null) return null;
+    return DateTime(parsed.year, parsed.month, parsed.day);
+  }
+
+  String _scrapDoneAt(Map<String, dynamic> r) {
+    for (final k in ['disposal_date', 'scrap_date', 'approved_at']) {
+      final t = _text(r[k]);
+      if (t != '—') return t;
+    }
+    return '—';
   }
 
   String _channel(Object? v) {

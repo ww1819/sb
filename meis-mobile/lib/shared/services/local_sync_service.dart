@@ -77,6 +77,27 @@ class LocalSyncService {
               'dept_name': m['dept_name']?.toString(),
               'device_status': m['device_status']?.toString(),
               'updated_at': m['updated_at']?.toString(),
+              'brand': m['brand']?.toString(),
+              'model': m['model']?.toString(),
+              'udi_di': m['udi_di']?.toString(),
+              'udi_pi': m['udi_pi']?.toString(),
+              'eq_class': m['eq_class']?.toString(),
+              'risk_level': m['risk_level']?.toString(),
+              'criticality': m['criticality']?.toString(),
+              'manage_dept_id': m['manage_dept_id']?.toString(),
+              'manage_dept_name': m['manage_dept_name']?.toString(),
+              'campus_id': m['campus_id']?.toString(),
+              'campus_name': m['campus_name']?.toString(),
+              'warehouse_id': m['warehouse_id']?.toString(),
+              'warehouse_name': m['warehouse_name']?.toString(),
+              'location_floor': m['location_floor']?.toString(),
+              'room_number': m['room_number']?.toString(),
+              'location_detail': m['location_detail']?.toString(),
+              'enable_date': m['enable_date']?.toString(),
+              'expected_scrap_date': m['expected_scrap_date']?.toString(),
+              'acquisition_mode': m['acquisition_mode']?.toString(),
+              'service_expiry_date': m['service_expiry_date']?.toString(),
+              'service_expiry_basis': m['service_expiry_basis']?.toString(),
             },
             conflictAlgorithm: ConflictAlgorithm.replace,
           );
@@ -104,7 +125,26 @@ class LocalSyncService {
       whereArgs: [code.trim()],
       limit: 1,
     );
-    return rows.isEmpty ? null : rows.first;
+    return rows.isEmpty ? null : Map<String, dynamic>.from(rows.first);
+  }
+
+  Future<List<Map<String, dynamic>>> searchLocalDevices(String keyword, {int limit = 50}) async {
+    final kw = keyword.trim();
+    final rows = kw.isEmpty
+        ? await _db.query('local_device', orderBy: 'device_code', limit: limit)
+        : await _db.query(
+            'local_device',
+            where: 'device_code LIKE ? OR device_name LIKE ? OR serial_number LIKE ?',
+            whereArgs: ['%$kw%', '%$kw%', '%$kw%'],
+            orderBy: 'device_code',
+            limit: limit,
+          );
+    return rows.map((e) => Map<String, dynamic>.from(e)).toList();
+  }
+
+  Future<Map<String, dynamic>?> findLocalDeviceById(String id) async {
+    final rows = await _db.query('local_device', where: 'id = ?', whereArgs: [id], limit: 1);
+    return rows.isEmpty ? null : Map<String, dynamic>.from(rows.first);
   }
 
   Future<int> downloadUnauditedChecks() async {

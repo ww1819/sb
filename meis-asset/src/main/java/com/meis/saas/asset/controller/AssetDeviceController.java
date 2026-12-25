@@ -80,9 +80,18 @@ public class AssetDeviceController {
         pageArgs.add(offset);
         var rows = jdbc.queryForList("""
                 SELECT d.id, d.device_code, d.device_name, d.specification, d.serial_number,
-                       d.dept_id, d.device_status, d.updated_at, dept.dept_name
+                       d.brand, d.model, d.dept_id, d.device_status, d.updated_at, dept.dept_name,
+                       d.udi_di, d.udi_pi, d.eq_class, d.risk_level, d.criticality,
+                       d.manage_dept_id, md.dept_name AS manage_dept_name,
+                       d.campus_id, c.campus_name, d.warehouse_id, w.warehouse_name,
+                       d.location_floor, d.room_number, d.location_detail,
+                       d.enable_date, d.expected_scrap_date, d.acquisition_mode,
+                       d.service_expiry_date, d.service_expiry_basis
                 FROM medical_device d
                 LEFT JOIN department dept ON dept.id = d.dept_id
+                LEFT JOIN department md ON md.id = d.manage_dept_id
+                LEFT JOIN campus c ON c.id = d.campus_id
+                LEFT JOIN warehouse w ON w.id = d.warehouse_id
                 """ + where + " ORDER BY d.updated_at ASC NULLS FIRST, d.id ASC LIMIT ? OFFSET ?",
                 pageArgs.toArray());
         String watermark = rows.isEmpty() ? updatedAfter : Objects.toString(rows.get(rows.size() - 1).get("updated_at"), updatedAfter);

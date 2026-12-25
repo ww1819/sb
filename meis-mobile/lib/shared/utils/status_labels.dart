@@ -102,6 +102,66 @@ const Map<String, Map<String, String>> _zhCatalog = {
     'medium': '中',
     'low': '低',
   },
+  'risk_level': {
+    'high': '高风险',
+    'medium': '中风险',
+    'low': '低风险',
+  },
+  'power_station_status': {
+    'online': '在线',
+    'offline': '离线',
+    'fault': '故障',
+    'maintenance': '维护中',
+  },
+  'entity_change_action': {
+    'create': '创建',
+    'update': '修改',
+    'delete': '删除',
+    'submit': '提交',
+    'withdraw': '撤回',
+    'cancel': '取消',
+  },
+  'inventory_check_status': {
+    'planning': '计划中',
+    'in_progress': '盘点中',
+    'completed': '已完成',
+    'cancelled': '已取消',
+  },
+  'inventory_item_result': {
+    'matched': '账实相符',
+    'mismatch': '不符',
+    'missing': '未找到',
+    'surplus': '盘盈',
+    'pending': '待盘',
+  },
+  'ops_execution_status': {
+    'draft': '草稿',
+    'pending': '待执行',
+    'in_progress': '执行中',
+    'submitted': '已提交',
+    'audited': '已审核',
+    'completed': '已完成',
+    'cancelled': '已取消',
+  },
+  'ops_source_type': {
+    'from_plan': '计划生成',
+    'ad_hoc': '直开',
+  },
+  'doc_event_type': {
+    'created': '创建',
+    'draft': '草稿',
+    'submit': '提交',
+    'resubmit': '重新提交',
+    'withdraw': '撤回',
+    'accept': '受理',
+    'return': '打回',
+    'reject': '整单不通过',
+    'audit_complete': '审核完成',
+    'suspend': '挂起',
+    'resume': '恢复挂起',
+    'confirm': '单据确认',
+    'void': '作废',
+  },
   'acquisition_mode': {
     'purchase': '购入',
     'donation': '捐赠',
@@ -300,10 +360,6 @@ const Map<String, Map<String, String>> _zhCatalog = {
     'aborted': '已中止',
     'superseded': '已取代',
   },
-  'apply_confirm_status': {
-    'draft': '未确认',
-    'confirmed': '已确认',
-  },
   'void_status': {
     'normal': '正常',
     'voided': '已作废',
@@ -360,6 +416,10 @@ const Map<String, Map<String, String>> _zhCatalog = {
     'converted': '已转正',
     'cancelled': '已作废',
   },
+  'purchase_param_status': {
+    'draft': '草稿',
+    'submitted': '已提交',
+  },
 };
 
 /// [dictType] 如 wo_status；未命中返回「未知(码)」。
@@ -384,3 +444,24 @@ String opsExecStatusLabel(Object? value) =>
 
 String opsExecItemStatusLabel(Object? value) =>
     resolveStatusLabel('maintain_exec_item_status', value);
+
+String resolveStatusLabelAny(List<String> dictTypes, Object? value) {
+  if (value == null) return '—';
+  final code = value.toString();
+  if (code.isEmpty) return '—';
+  if (RegExp(r'[\u4e00-\u9fff]').hasMatch(code)) return code;
+  for (final dictType in dictTypes) {
+    final hit = _zhCatalog[dictType]?[code];
+    if (hit != null) return hit;
+  }
+  return '未知($code)';
+}
+
+String entityChangeActionLabel(Object? value) =>
+    resolveStatusLabel('entity_change_action', value);
+
+String stationStatusLabel(Object? value) =>
+    resolveStatusLabel('power_station_status', value);
+
+String inventoryCheckStatusLabel(Object? value) =>
+    resolveStatusLabelAny(const ['inventory_check_status', 'check_status'], value);
